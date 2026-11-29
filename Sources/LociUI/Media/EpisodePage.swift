@@ -10,22 +10,24 @@ struct EpisodeModel {
   let chapters: [Outline.Chapter]
   let notes: [Note]
   let mode: Binding<SubtitleMode>
-  /// Still being recognized: more sentences come.
-  let growing: Bool
+  let state: EpisodeState
   let actions: (ReadableTranscript) -> PassageActions
   let toggle: () -> Void
   let play: (Duration) -> Void
+  let fix: (JobLine.Fix) -> Void
 }
 
 /// A podcast episode: the head with a small cover and the play button, the chapters, then the transcript in
 /// paragraphs of talk. The sentence playing is washed in amber and kept in view until the reader scrolls; a
-/// click plays from a sentence; a drag across sentences chooses them for a highlight or a question.
-struct EpisodePage<Pending: View>: View {
+/// click plays from a sentence; a drag across sentences chooses them for a highlight or a question. Without a
+/// transcript the page offers to recognize one, shows recognition growing it, or says what stopped it.
+struct EpisodePage: View {
+  @Environment(\.host) private var host
+  @Environment(\.showFailure) private var showFailure
   @Environment(\.reducesMotion) private var reduceMotion
   let model: EpisodeModel
   @Binding var follow: TranscriptFollow
   @Binding var chosen: ClosedRange<Int>?
-  @ViewBuilder let pending: () -> Pending
   @State private var lines: [Int: [CGRect]] = [:]
   @State private var visible = CGRect.zero
   @State private var dragStart: Int?
@@ -40,7 +42,8 @@ struct EpisodePage<Pending: View>: View {
       VStack(alignment: .leading, spacing: 0) {
         EpisodeHead(
           item: model.item, length: model.length, playing: model.player.playing, canPlay: model.player.canPlay,
-          mode: model.transcript?.translation == nil ? nil : model.mode, toggle: model.toggle)
+          language: model.state.language, mode: model.mode, toggle: model.toggle,
+          translate: { run(TranslateTranscript(item: model.item.id)) })
         if !model.chapters.isEmpty {
           EpisodeChapters(
             chapters: model.chapters, current: model.chapters.last { $0.start <= model.player.time },
@@ -49,12 +52,8 @@ struct EpisodePage<Pending: View>: View {
           .padding(.top, Spacing.l)
           .padding(.horizontal, -Spacing.xs)
         }
-        Rectangle().fill(Palette.line).frame(height: Size.hairline).padding(.vertical, Spacing.l)
-        if let transcript = model.transcript {
-          transcriptView(transcript, paragraphs: paragraphs, playing: playing)
-        } else {
-          pending().frame(maxWidth: .infinity)
-        }
+        RecognitionRule(progress: recognizing).padding(.vertical, Spacing.l)
+        main(paragraphs: paragraphs, playing: playing)
       }
       .frame(maxWidth: Size.episodeColumn)
       .padding(.horizontal, Spacing.xl)
@@ -87,6 +86,41 @@ struct EpisodePage<Pending: View>: View {
     .animation(reduceMotion ? nil : Motion.quick, value: follow.following)
   }
 
+  /// How far recognition has got, while it runs.
+  private var recognizing: Fraction? {
+    if case .growing(let progress) = model.state.body { progress } else { nil }
+  }
+
+  @ViewBuilder private func main(paragraphs: [TranscriptParagraph], playing: Int?) -> some View {
+    switch model.state.body {
+    case .offer:
+      RecognitionOffer(spokenIn: model.item.language) { run(RecognizeTranscript(item: model.item.id, language: $0)) }
+    case .stopped(let fix, let problem, _):
+      EpisodeTrouble(fix: fix, problem: problem, act: model.fix)
+        .padding(.bottom, model.transcript == nil ? 0 : Spacing.l)
+        .transition(.opacity)
+      if let transcript = model.transcript { transcriptView(transcript, paragraphs: paragraphs, playing: playing) }
+    case .growing:
+      if let transcript = model.transcript {
+        transcriptView(transcript, paragraphs: paragraphs, playing: playing)
+      } else {
+        GrowingLines()
+      }
+    case .transcript:
+      if let transcript = model.transcript { transcriptView(transcript, paragraphs: paragraphs, playing: playing) }
+    }
+  }
+
+  private func run<C: Command>(_ command: C) {
+    Task {
+      do throws(HostError) {
+        _ = try await host.run(command)
+      } catch {
+        showFailure(error)
+      }
+    }
+  }
+
   private var playingSentence: Int? {
     model.transcript.flatMap { TranscriptFollow.playing(in: $0.segments, at: model.player.time) }
   }
@@ -108,8 +142,9 @@ struct EpisodePage<Pending: View>: View {
         .equatable()
         .id(Self.id(of: paragraph))
       }
-      if model.growing { GrowingLines() }
+      if case .growing = model.state.body { GrowingLines() }
     }
+    .animation(reduceMotion ? nil : Motion.arrive, value: transcript.translation != nil)
     .contentShape(Rectangle())
     .gesture(choosing)
     .onTapGesture(coordinateSpace: .named(Self.space)) { point in
@@ -190,15 +225,5 @@ struct EpisodePage<Pending: View>: View {
 
   private func sentence(at point: CGPoint) -> Int? {
     lines.first { $0.value.contains { $0.insetBy(dx: -2, dy: -3).contains(point) } }?.key
-  }
-}
-
-/// Faint bars after the last paragraph while more is being recognized.
-private struct GrowingLines: View {
-  var body: some View {
-    VStack(alignment: .leading, spacing: 9) {
-      Capsule().fill(Palette.fillStrong).frame(height: 10).frame(maxWidth: .infinity).padding(.trailing, 40)
-      Capsule().fill(Palette.fill).frame(height: 10).frame(width: 220)
-    }
   }
 }

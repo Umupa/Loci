@@ -96,10 +96,11 @@ actor JobQueue {
     return jobs[item] ?? Job(item: item, stage: stage, state: .queued)
   }
 
-  func requestArticleTranslation(_ item: EntityID) async throws {
-    let saved = context.choice(of: item)
-    if saved?.translation == nil {
-      var choice = saved ?? context.lastChoice
+  /// Translates an article or a transcript into the reader's language. The choice it was taken in with now
+  /// translates, so a job still on an earlier stage translates when it gets there.
+  func requestTranslation(_ item: EntityID) async throws {
+    if let saved = try choice(of: item), saved.new || saved.choice.translation == nil {
+      var choice = saved.choice
       choice.translation = .init(language: context.targetLanguage, model: nil)
       try context.store.saveImportChoice(choice, of: item)
     }
@@ -112,6 +113,36 @@ actor JobQueue {
     }
     await set(Job(item: item, stage: .translate, state: .queued))
     start(item, at: .translate)
+  }
+
+  /// Recognizes the speech of a video or episode in `language`, or the one recognition hears; the stages
+  /// its choice has after recognition follow. A job already going is left alone.
+  func requestRecognition(_ item: EntityID, language: String?) async throws {
+    if var choice = try choice(of: item)?.choice {
+      choice.recognition = .init(language: language, model: choice.recognition?.model ?? context.speechModel)
+      try context.store.saveImportChoice(choice, of: item)
+    }
+    if let pending = jobs[item], Self.isGoing(pending.state), work[item] != nil { return }
+    await set(Job(item: item, stage: .transcribe, state: .queued))
+    start(item, at: .transcribe)
+  }
+
+  /// The choice `item` was taken in with, `new` when it had none. An article or a video taken in before
+  /// choices were kept gets one that keeps its stages: an article as the last choice made, a video kept on
+  /// this Mac and translated.
+  private func choice(of item: EntityID) throws -> (choice: ImportChoice, new: Bool)? {
+    if let saved = context.choice(of: item) { return (saved, false) }
+    let found = try context.store.item(item)
+    switch found.kind {
+    case .article: return (context.lastChoice, true)
+    case .video, .audio:
+      let choice = ImportChoice(
+        keeping: .local, quality: .hd1080, siteSubtitles: false,
+        recognition: .init(language: nil, model: context.speechModel),
+        translation: .init(language: context.targetLanguage, model: nil))
+      return (choice, true)
+    case .paper, .repository, .book: return nil
+    }
   }
 
   /// Tidies an article on its own job. While other work on it is going, it is not tidied: a translation made

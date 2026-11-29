@@ -243,16 +243,11 @@ struct MediaScreen: View {
       model: EpisodeModel(
         item: item, player: player, length: length, transcript: readable,
         chapters: media?.value?.outline?.chapters ?? [], notes: notes?.value ?? [], mode: $subtitles,
-        growing: recognizing != nil,
-        actions: passageActions,
-        toggle: toggle, play: play(from:)),
-      follow: $follow, chosen: $chosen
-    ) {
-      TranscriptPending(job: job?.value ?? nil, act: { fixes.apply($0, to: item) })
-    }
-    .overlay(alignment: .bottom) {
-      if let recognizing { RecognitionCard(progress: recognizing).frame(maxWidth: 420).padding(Spacing.s) }
-    }
+        state: EpisodeState(
+          transcript: readable != nil, translated: readable?.translation != nil,
+          translatable: media?.value?.translatable ?? false, job: job?.value ?? nil),
+        actions: passageActions, toggle: toggle, play: play(from:), fix: { fixes.apply($0, to: item) }),
+      follow: $follow, chosen: $chosen)
   }
 
   private func styleSubtitles() {

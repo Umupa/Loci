@@ -32,6 +32,7 @@ public enum Wire {
     .reads(DataLocation.self),
     .writes(RetryJob.self), .writes(PauseJob.self), .writes(StopSaving.self), .reads(ListJobs.self),
     .writes(TranslateArticle.self), .writes(TidyArticle.self),
+    .writes(RecognizeTranscript.self), .writes(TranslateTranscript.self),
     .writes(RenameSpeaker.self), .reads(ReadMediaPage.self), .reads(ReadPlayback.self), .reads(ReadMediaSetup.self),
     .reads(DetectComponents.self), .writes(InstallComponent.self),
     .writes(DownloadSpeechModel.self), .writes(DeleteSpeechModel.self), .writes(SetSpeechModel.self),

@@ -12,6 +12,8 @@ struct LibraryCodingTests {
   @Test func everyLibraryCommandSurvivesJSON() throws {
     #expect(try Self.roundTrips(AddLink(url: URL(string: "https://youtu.be/x")!)))
     #expect(try Self.roundTrips(ImportMediaFile(upload: Upload(id: Fixture.item), mode: .link)))
+    #expect(try Self.roundTrips(RecognizeTranscript(item: Fixture.item, language: "zh")))
+    #expect(try Self.roundTrips(TranslateTranscript(item: Fixture.item)))
     #expect(try Self.roundTrips(RetryJob(item: Fixture.item)))
     #expect(try Self.roundTrips(PauseJob(item: Fixture.item)))
     #expect(try Self.roundTrips(ListJobs()))
@@ -56,6 +58,13 @@ struct LibraryCodingTests {
         ])))
   }
 
+  @Test func aMediaPageFromAnOlderMacReadsAsNotTranslatable() throws {
+    let json = #"{"translations":[],"hasCover":false,"downloaded":true}"#
+    let page = try JSONDecoder().decode(MediaPage.self, from: Data(json.utf8))
+    #expect(!page.translatable)
+    #expect(page.downloaded)
+  }
+
   @Test func everyLibraryReplyAndFeedSurvivesJSON() throws {
     let stream = OnlineStream(
       url: URL(string: "https://media.example.com/a.m4a")!, headers: ["Referer": "https://www.bilibili.com/"],
@@ -65,7 +74,7 @@ struct LibraryCodingTests {
       segments: [try .init(start: .zero, end: .seconds(1), text: "Hi", speaker: 1)], speakerNames: [1: "Maya"])
     let page = MediaPage(
       transcript: transcript, translations: [try Translation(language: "zh-Hans", lines: ["你好"])],
-      outline: try Outline(chapters: []), hasCover: true, downloaded: false)
+      outline: try Outline(chapters: []), hasCover: true, downloaded: false, translatable: true)
     let setup = MediaSetup(
       components: [
         ComponentStatus(component: .ytDlp, installation: .system(path: "/opt/homebrew/bin/yt-dlp", version: nil))

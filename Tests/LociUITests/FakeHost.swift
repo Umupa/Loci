@@ -12,6 +12,8 @@ final class FakeHost: LociModel.Host, CommandHandler {
   let library: SampleLibrary?
   /// The library's video is still having its speech recognized.
   let recognizing: Bool
+  /// How far the library's podcast episode has got.
+  let episode: SampleEpisode
   /// Loci is answering in the main conversation.
   let working: Bool
   let chat: Conversation?
@@ -49,7 +51,8 @@ final class FakeHost: LociModel.Host, CommandHandler {
   let presence: LociPresence?
 
   init(
-    _ sample: Sample, library: SampleLibrary? = nil, recognizing: Bool = false, working: Bool = false,
+    _ sample: Sample, library: SampleLibrary? = nil, recognizing: Bool = false, episode: SampleEpisode = .translated,
+    working: Bool = false,
     avatar: Avatar? = nil, panels: PanelColumn = PanelColumn(slots: []), activity: Activity = Activity(),
     lastChoice: ImportChoice? = nil, keyPoints: SampleKeyPoints = .picked,
     modelSettings: (any ModelSettingsAccess)? = nil, piWork: Transfer? = nil, courses: SampleCourses? = nil,
@@ -77,6 +80,7 @@ final class FakeHost: LociModel.Host, CommandHandler {
     self.library = library
     self.keyPoints = keyPoints
     self.recognizing = recognizing
+    self.episode = episode
     self.working = working
     self.chat = chat
     self.avatar = avatar

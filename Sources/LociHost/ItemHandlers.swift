@@ -175,7 +175,38 @@ extension LocalHost {
     let page = try await itemPage(id)
     guard page.translatable else { throw .invalidRequest("\(page.item.title) is not an article in another language") }
     do {
-      try await library.queue.requestArticleTranslation(id)
+      try await library.queue.requestTranslation(id)
+    } catch {
+      throw HostError(error)
+    }
+    return Done()
+  }
+
+  public func recognizeTranscript(_ command: RecognizeTranscript) async throws(HostError) -> Done {
+    let item = try attempt { try store.item(command.item) }
+    switch item.kind {
+    case .video, .audio: break
+    case .article, .paper, .repository, .book: throw .invalidRequest("\(item.title) has no speech to recognize")
+    }
+    if let transcript = try attempt({ try store.transcript(of: command.item) }), !transcript.segments.isEmpty,
+      await library.queue.job(of: command.item) == nil
+    {
+      throw .invalidRequest("\(item.title) has a transcript already")
+    }
+    do {
+      try await library.queue.requestRecognition(command.item, language: command.language)
+    } catch {
+      throw HostError(error)
+    }
+    return Done()
+  }
+
+  public func translateTranscript(_ id: EntityID) async throws(HostError) -> Done {
+    guard try await mediaPage(id).translatable else {
+      throw .invalidRequest("this transcript is in the language it would be translated into")
+    }
+    do {
+      try await library.queue.requestTranslation(id)
     } catch {
       throw HostError(error)
     }

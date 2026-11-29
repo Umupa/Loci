@@ -53,6 +53,8 @@ extension FakeHost {
   }
   func pauseJob(_ item: EntityID) async throws(HostError) -> Done { Done() }
   func translateArticle(_ item: EntityID) async throws(HostError) -> Done { Done() }
+  func recognizeTranscript(_ command: RecognizeTranscript) async throws(HostError) -> Done { Done() }
+  func translateTranscript(_ item: EntityID) async throws(HostError) -> Done { Done() }
   func tidyArticle(_ item: EntityID) async throws(HostError) -> Done { Done() }
   func pickKeyPoints(_ command: PickKeyPoints) async throws(HostError) -> Done { Done() }
 
@@ -67,7 +69,10 @@ extension FakeHost {
         keyPoints: try? library?.keyPoints(of: item), picking: nil, choice: choice, model: model)
     }
   }
-  func jobs() async throws(HostError) -> [Job] { (library?.jobs ?? []) + (recognizing ? [recognition] : []) }
+  func jobs() async throws(HostError) -> [Job] {
+    (library?.jobs ?? []) + (recognizing ? [recognition] : [])
+      + (library.flatMap { episode.job(of: $0.podcast.id) }.map { [$0] } ?? [])
+  }
 
   func job(of item: EntityID) async throws(HostError) -> Job? {
     try await jobs().first { $0.item == item }
@@ -82,7 +87,7 @@ extension FakeHost {
   func mediaPage(_ item: EntityID) async throws(HostError) -> MediaPage {
     if let library {
       if item == library.video.id, let page = try? library.videoPage(recognizing: recognizing) { return page }
-      if item == library.podcast.id, let page = try? library.podcastPage() { return page }
+      if item == library.podcast.id, let page = try? library.podcastPage(episode) { return page }
     }
     return MediaPage(transcript: nil, translations: [], outline: nil, hasCover: false, downloaded: false)
   }

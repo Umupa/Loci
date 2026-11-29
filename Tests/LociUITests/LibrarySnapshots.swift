@@ -17,7 +17,8 @@ struct LibrarySnapshots {
 
   static func shoot(
     _ name: String, _ library: SampleLibrary, at place: WindowState, appearance: Snapshot.Appearance,
-    recognizing: Bool = false, working: Bool = false, avatar: Avatar? = nil, standIns: StandIns? = nil,
+    recognizing: Bool = false, episode: SampleEpisode = .translated, working: Bool = false, avatar: Avatar? = nil,
+    standIns: StandIns? = nil,
     browser: BrowserSession = BrowserSession(), english: Bool = false, size: CGSize = window, panel: Bool = true,
     machine: MachineChoice? = nil, keyPoints: SampleKeyPoints = .picked, panels: PanelColumn = PanelColumn(slots: []),
     defaults: UserDefaults? = nil, activity: Activity = Activity(), modelOptions: ModelOptions = .sample,
@@ -26,7 +27,8 @@ struct LibrarySnapshots {
     let view = MachineWindow(memory: WindowMemory(recall: { place }, remember: { _ in }), browser: browser)
       .lociHost(
         FakeHost(
-          try Sample(problems: false), library: library, recognizing: recognizing, working: working, avatar: avatar,
+          try Sample(problems: false), library: library, recognizing: recognizing, episode: episode, working: working,
+          avatar: avatar,
           panels: panels, activity: activity, keyPoints: keyPoints, modelOptions: modelOptions, presence: presence)
       )
       .environment(\.standIns, standIns)

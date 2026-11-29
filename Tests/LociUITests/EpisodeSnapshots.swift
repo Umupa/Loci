@@ -28,6 +28,18 @@ struct EpisodeSnapshots {
     )
   }
 
+  /// E-S11–E-S15: where the transcript goes with none yet, while it is recognized, before and while it is
+  /// translated, and when recognition waits for its model.
+  @Test(arguments: [SampleEpisode.untranscribed, .recognizing, .untranslated, .translating, .stopped])
+  func states(episode: SampleEpisode) async throws {
+    for appearance in Snapshot.Appearance.allCases {
+      let library = try SampleLibrary()
+      try await LibrarySnapshots.shoot(
+        "episode-\(episode)", library, at: LibrarySnapshots.reading(library.podcast.id), appearance: appearance,
+        episode: episode, standIns: StandIns(moment: MediaMoment(panelFolded: true)), defaults: Self.defaults(.both))
+    }
+  }
+
   /// E-S1: the episode goes on playing in the bar over the main conversation.
   @Test(arguments: Snapshot.Appearance.allCases)
   func playBar(appearance: Snapshot.Appearance) async throws {

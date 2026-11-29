@@ -2,15 +2,16 @@ import LociModel
 import SwiftUI
 
 /// The top of an episode's page: a small cover beside the show, the title, the date and length, and the
-/// play button, with which words the transcript shows once there is a translation.
+/// play button, with the translate control beside it for a transcript in another language.
 struct EpisodeHead: View {
   let item: Item
   let length: Duration
   let playing: Bool
   let canPlay: Bool
-  /// `nil` without a translation.
-  let mode: Binding<SubtitleMode>?
+  let language: EpisodeState.Language
+  let mode: Binding<SubtitleMode>
   let toggle: () -> Void
+  let translate: () -> Void
 
   var body: some View {
     HStack(alignment: .top, spacing: Spacing.l) {
@@ -32,9 +33,13 @@ struct EpisodeHead: View {
         Text(verbatim: facts).font(Typography.mono).foregroundStyle(Palette.inkFaint).padding(.top, 6)
         HStack(spacing: Spacing.xs) {
           PlayButton(playing: playing, action: toggle).disabled(!canPlay)
-          if let mode { TranscriptModePicker(mode: mode) }
+          if language != .none {
+            EpisodeLanguageControl(language: language, mode: mode, translate: translate)
+              .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .leading)))
+          }
         }
         .padding(.top, Spacing.s)
+        .animation(Motion.standard, value: language == .none)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -72,33 +77,6 @@ private struct PlayButton: View {
       .contentShape(Capsule())
     }
     .buttonStyle(PressStyle())
-  }
-}
-
-/// Original, both, or the translation, for the words of the transcript.
-private struct TranscriptModePicker: View {
-  @Binding var mode: SubtitleMode
-
-  var body: some View {
-    Menu {
-      Picker(selection: $mode) {
-        ForEach(SubtitleMode.allCases, id: \.self) { mode in Text(mode.name).tag(mode) }
-      } label: {
-        EmptyView()
-      }
-      .pickerStyle(.inline)
-    } label: {
-      Label {
-        Text(mode.name)
-      } icon: {
-        Image(systemName: Symbols.translate)
-      }
-    }
-    .menuStyle(.button)
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
-    .controlSize(.large)
-    .fixedSize()
   }
 }
 

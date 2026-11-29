@@ -118,8 +118,8 @@ extension SampleLibrary {
       outline: try Outline(chapters: chapters), hasCover: true, downloaded: videoSaved)
   }
 
-  func podcastPage() throws -> MediaPage {
-    let lines = Self.podcastLines
+  func podcastPage(_ episode: SampleEpisode = .translated) throws -> MediaPage {
+    let lines = episode == .recognizing ? Array(Self.podcastLines.prefix(3)) : Self.podcastLines
     let segments = try lines.enumerated().map { index, line in
       let start = Self.time(line.0)
       let end = index + 1 < lines.count ? Self.time(lines[index + 1].0) : start + .seconds(6)
@@ -128,11 +128,24 @@ extension SampleLibrary {
     let chapters = try [("0:00", "开场"), ("6:10", "推理的两段"), ("31:00", "批处理"), ("48:30", "硬件")].map {
       try Outline.Chapter(start: Self.time($0.0), title: $0.1)
     }
-    return MediaPage(
-      transcript: try Transcript(
-        language: "en", origin: .recognized(.largeV3TurboQuantized), segments: segments, speakerNames: [1: "Maya Chen"]),
-      translations: [try Translation(language: "zh-Hans", lines: lines.map(\.3))],
-      outline: try Outline(chapters: chapters), hasCover: true, downloaded: true)
+    let transcript = try Transcript(
+      language: "en", origin: .recognized(.largeV3TurboQuantized), segments: segments, speakerNames: [1: "Maya Chen"])
+    switch episode {
+    case .untranscribed, .stopped:
+      return MediaPage(transcript: nil, translations: [], outline: nil, hasCover: true, downloaded: true)
+    case .recognizing:
+      return MediaPage(
+        transcript: transcript, translations: [], outline: try Outline(chapters: chapters), hasCover: true,
+        downloaded: true, translatable: true)
+    case .untranslated, .translating:
+      return MediaPage(
+        transcript: transcript, translations: [], outline: try Outline(chapters: chapters), hasCover: true,
+        downloaded: true, translatable: true)
+    case .translated:
+      return MediaPage(
+        transcript: transcript, translations: [try Translation(language: "zh-Hans", lines: lines.map(\.3))],
+        outline: try Outline(chapters: chapters), hasCover: true, downloaded: true, translatable: true)
+    }
   }
 
   static let videoKeyPoints: [(String, String, String, String)] = [
@@ -208,4 +221,19 @@ extension SampleLibrary {
     In production it uses about 70% less CPU and 67% less memory than the service it replaced, while handling more \
     than a trillion requests a day.
     """
+}
+
+/// How far the library's podcast episode has got: no transcript, speech being recognized, a transcript not
+/// translated, being translated, translated, or recognition waiting for its model.
+enum SampleEpisode: Equatable {
+  case untranscribed, recognizing, untranslated, translating, translated, stopped
+
+  func job(of item: EntityID) -> Job? {
+    switch self {
+    case .recognizing: Job(item: item, stage: .transcribe, state: .running(progress: Fraction(0.42)))
+    case .translating: Job(item: item, stage: .translate, state: .running(progress: Fraction(0.45)))
+    case .stopped: Job(item: item, stage: .transcribe, state: .waiting(.speechModel(.recommended)))
+    case .untranscribed, .untranslated, .translated: nil
+    }
+  }
 }

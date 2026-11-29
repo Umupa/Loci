@@ -93,6 +93,39 @@ public struct TranslateArticle: RemoteCommand {
   }
 }
 
+/// Recognizes the speech of a video or episode that has no transcript, in `language` or the one recognition hears;
+/// the translation and chapters it was taken in with follow.
+public struct RecognizeTranscript: RemoteCommand {
+  public static let name = "library.recognizeTranscript"
+  public let item: EntityID
+  /// A BCP 47 tag; `nil` lets recognition tell.
+  public let language: String?
+
+  public init(item: EntityID, language: String?) {
+    self.item = item
+    self.language = language
+  }
+
+  public func run(on handler: any CommandHandler) async throws(HostError) -> Done {
+    try await handler.recognizeTranscript(self)
+  }
+}
+
+/// Translates the transcript of a video or episode into the reader's language, keeping what was translated
+/// before.
+public struct TranslateTranscript: RemoteCommand {
+  public static let name = "library.translateTranscript"
+  public let item: EntityID
+
+  public init(item: EntityID) {
+    self.item = item
+  }
+
+  public func run(on handler: any CommandHandler) async throws(HostError) -> Done {
+    try await handler.translateTranscript(item)
+  }
+}
+
 /// Where a video or audio item plays from now. `refresh` asks the site for a new address, for when the
 /// one given before has stopped working.
 public struct ReadPlayback: RemoteCommand {

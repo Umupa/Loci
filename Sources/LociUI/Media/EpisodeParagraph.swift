@@ -24,7 +24,7 @@ struct EpisodeParagraph: View, Equatable {
         Text(verbatim: MediaTime.text(paragraph.start)).font(Typography.mono).foregroundStyle(Palette.inkFaint)
       }
       words
-      if let translation { translated(translation) }
+      if let translation { translated(translation).transition(.opacity.combined(with: .offset(y: -4))) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
