@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "update.version %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loci %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loci %@"
+          }
+        }
+      }
+    },
+    "update.upToDate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to date"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已是最新版本"
+          }
+        }
+      }
+    },
+    "update.downloaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已下载好"
+          }
+        }
+      }
+    },
     "sidebar.replied": {
       "extractionState": "manual",
       "localizations": {
@@ -9098,23 +9149,6 @@
         }
       }
     },
-    "update.current %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is up to date"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已是最新版本 · %@"
-          }
-        }
-      }
-    },
     "update.downloading %@": {
       "extractionState": "manual",
       "localizations": {
@@ -9213,23 +9247,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "新版本的签名和当前版本不一致"
-          }
-        }
-      }
-    },
-    "update.found %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Version %@ is available"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可以更新到 %@"
           }
         }
       }

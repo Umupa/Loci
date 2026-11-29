@@ -55,15 +55,29 @@ struct AppUpdateWindowTests {
     window.orderBack(nil)
     defer { window.orderOut(nil) }
 
-    let list = NSHostingController(rootView: ReleaseChanges.Rows(notes: notes).frame(width: 440 - 48))
-    let listHeight = list.sizeThatFits(in: CGSize(width: 440 - 48, height: 10_000)).height
+    let wide = AppUpdateWindow.wide
+    let inner = wide - 2 * Spacing.l - 2 * ReleaseChanges.inset
+    let list = NSHostingController(rootView: ReleaseChanges.Rows(notes: notes).frame(width: inner))
+    let listHeight = list.sizeThatFits(in: CGSize(width: inner, height: 10_000)).height + 2 * ReleaseChanges.inset
     try await eventually("the window to hold every change and the button", within: .seconds(10)) {
-      let squeezed = controller.sizeThatFits(in: CGSize(width: 440, height: 0)).height
-      let roomy = controller.sizeThatFits(in: CGSize(width: 440, height: 10_000)).height
+      let squeezed = controller.sizeThatFits(in: CGSize(width: wide, height: 0)).height
+      let roomy = controller.sizeThatFits(in: CGSize(width: wide, height: 10_000)).height
       let shown = min(listHeight, ReleaseChanges.tallest)
       return squeezed == roomy && squeezed >= shown + 100 && squeezed <= shown + 200
         && window.contentLayoutRect.height >= squeezed
     }
+  }
+
+  @Test func aChangeLeadsWithItsShortPhraseBeforeTheColonInBold() {
+    func lead(_ change: String) -> String? {
+      let text = ReleaseChanges.inline(change)
+      return ReleaseChanges.lead(of: text).map { String(text[$0].characters) }
+    }
+
+    #expect(lead("返回更可靠：从页面里跳到设置，左上角都有返回。") == "返回更可靠：")
+    #expect(lead("**Play bar**: back along the bottom.") == "Play bar:")
+    #expect(lead("输入框里的模型按钮只写模型名，不再写思考程度：卡片里看。") == nil)
+    #expect(lead("没有冒号的一条变化。") == nil)
   }
 
   @Test func theButtonSaysWhenTheNewVersionDidNotStartOrLociMustMoveFirst() {

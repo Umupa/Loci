@@ -22,9 +22,9 @@ struct UpdateSnapshots {
       ("failed", .failed(Self.release, .checksum)),
     ]
     for (name, state) in states {
+      let window = AppUpdateWindow(updates: FixedUpdates(state: state), version: "1.1.1")
       try await Snapshot.render(
-        AppUpdateWindow(updates: FixedUpdates(state: state), version: "1.1.1"),
-        named: "update-check-\(name)", size: CGSize(width: 352, height: 128), appearance: appearance)
+        window, named: "update-check-\(name)", size: try await Self.fitted(window), appearance: appearance)
     }
   }
 
@@ -51,6 +51,7 @@ struct UpdateSnapshots {
         changes: [
           "更新只下补丁：从上一版升级通常十几 MB，打好后逐个文件核对，再验整包签名。",
           "**项目栏**切换更顺，`检查更新` 窗口列出跨版本的变化。",
+          "返回更可靠：从页面里跳到设置、浏览器、伙伴主页或一门课，左上角都有返回，回到刚才那一页，连跳几次就一步步退回去。",
         ])
     }
   }
@@ -71,7 +72,7 @@ struct UpdateSnapshots {
     try await Task.sleep(for: .milliseconds(500))
     var size = CGSize.zero
     try await eventually("the update window to settle") {
-      let next = controller.sizeThatFits(in: CGSize(width: 440, height: 0))
+      let next = controller.sizeThatFits(in: CGSize(width: AppUpdateWindow.wide, height: 0))
       defer { size = next }
       return next == size
     }
@@ -88,7 +89,8 @@ struct UpdateSnapshots {
   @Test(arguments: Snapshot.Appearance.allCases)
   func everyState(appearance: Snapshot.Appearance) async throws {
     let states: [AppUpdate] = [
-      .ready(Self.release), .waiting(Self.release, for: .answering), .waiting(Self.release, for: .library),
+      .downloading(Self.release, Fraction(0.4)), .downloading(Self.release, nil), .ready(Self.release),
+      .waiting(Self.release, for: .answering), .waiting(Self.release, for: .library),
       .failed(Self.release, .signature), .failed(Self.release, .launch), .misplaced,
     ]
     let row = HStack(spacing: Spacing.m) {
@@ -97,14 +99,13 @@ struct UpdateSnapshots {
     .padding(Spacing.m)
     .background(Palette.sidebarWash)
     let file = try await Snapshot.render(
-      row, named: "update-states", size: CGSize(width: 340, height: 60), appearance: appearance)
+      row, named: "update-states", size: CGSize(width: 420, height: 60), appearance: appearance)
     #expect(try Data(contentsOf: file).count > 1_000)
   }
 
-  @Test(arguments: [AppUpdate.current, .downloading(release, Fraction(0.4)), .downloading(release, nil)])
-  func noButtonUntilTheUpdateIsReady(state: AppUpdate) async throws {
+  @Test func noButtonWithoutANewerRelease() async throws {
     let file = try await Snapshot.render(
-      UpdateMark(state: state, act: {}).frame(width: 40, height: 40).background(Palette.canvas),
+      UpdateMark(state: .current, act: {}).frame(width: 40, height: 40).background(Palette.canvas),
       named: "update-none", size: CGSize(width: 40, height: 40), appearance: .light)
     let other = try await Snapshot.render(
       Color.clear.frame(width: 40, height: 40).background(Palette.canvas), named: "update-empty",

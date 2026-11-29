@@ -27,47 +27,58 @@ public struct AppUpdateWindow: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: Spacing.m) {
-      message
+      VStack(alignment: .leading, spacing: Spacing.xs) {
+        Text(.loci("update.version \(shownVersion)"))
+          .font(Typography.title)
+        progress
+      }
       if !changes.isEmpty { ReleaseChanges(notes: changes) }
       actions
     }
     .padding(Spacing.l)
-    .frame(width: changes.isEmpty ? 352 : 440, alignment: .leading)
-    .frame(minHeight: 128, alignment: .topLeading)
+    .frame(width: changes.isEmpty ? 360 : Self.wide, alignment: .leading)
+    .frame(minHeight: 112, alignment: .topLeading)
     .fixedSize(horizontal: false, vertical: true)
     .foregroundStyle(Palette.ink)
     .background(Palette.canvas)
+    .animation(.smooth(duration: 0.3), value: phase)
     .task(id: attempt) { await check() }
   }
 
-  @ViewBuilder private var message: some View {
+  /// How wide the window is while it lists changes.
+  static let wide: CGFloat = 480
+
+  /// The release found, or the version running while there is none.
+  private var shownVersion: String { release?.version.description ?? version }
+
+  private var release: AppRelease? {
+    guard case .checked(let state) = status else { return nil }
+    return Self.release(in: state)
+  }
+
+  @ViewBuilder private var progress: some View {
     switch status {
     case .checking:
-      HStack {
-        ProgressView().controlSize(.small)
-        Text(.loci("update.checking"))
+      HStack(spacing: Spacing.xs) {
+        ProgressView().controlSize(.mini)
+        Note(.loci("update.checking"))
       }
     case .failed(.unsupported):
-      Text(.loci("update.unsupported"))
+      Note(.loci("update.unsupported"))
     case .failed(.misplaced), .checked(.misplaced):
-      Text(.loci("update.misplaced"))
+      Note(.loci("update.misplaced"))
     case .failed(.unavailable):
-      Text(.loci("update.checkFailed"))
+      Note(.loci("update.checkFailed"))
     case .checked(.current):
-      Text(.loci("update.current \(version)"))
-    case .checked(.downloading(let release, let progress)):
-      Text(.loci("update.downloading \(release.version.description)"))
-      if let progress {
-        ProgressView(value: progress.value)
-      } else {
-        ProgressView().progressViewStyle(.linear)
-      }
-    case .checked(.ready(let release)):
-      Text(.loci("update.found \(release.version.description)"))
+      Note(.loci("update.upToDate"), symbol: Symbols.done)
+    case .checked(.downloading(_, let share)):
+      DownloadBar(share: share)
+    case .checked(.ready):
+      Note(.loci("update.downloaded"), symbol: Symbols.done)
     case .checked(.waiting(_, let busy)):
-      Text(UpdateWords.waiting(for: busy))
+      Note(UpdateWords.waiting(for: busy), symbol: Symbols.waiting)
     case .checked(.failed(_, let failure)):
-      Text(UpdateWords.failed(failure))
+      Note(UpdateWords.failed(failure), symbol: Symbols.retry)
     }
   }
 
@@ -88,6 +99,16 @@ public struct AppUpdateWindow: View {
     }
   }
 
+  /// Which of the window's looks is showing, so moving between them animates.
+  private var phase: Int {
+    switch status {
+    case .checking: 0
+    case .failed: 1
+    case .checked(.downloading): 2
+    case .checked: 3
+    }
+  }
+
   private var changes: [ReleaseNotes] {
     guard case .checked(let state) = status else { return [] }
     return Self.changes(in: state, running: version)
@@ -96,13 +117,15 @@ public struct AppUpdateWindow: View {
   /// What changed in every version between the one running and the release `state` found.
   static func changes(in state: AppUpdate, running version: String) -> [ReleaseNotes] {
     guard let running = ReleaseVersion(version) else { return [] }
-    let release: AppRelease? =
-      switch state {
-      case .downloading(let release, _), .ready(let release), .waiting(let release, _), .failed(let release, _):
-        release
-      case .current, .misplaced: nil
-      }
-    return release?.changes(since: running) ?? []
+    return release(in: state)?.changes(since: running) ?? []
+  }
+
+  private static func release(in state: AppUpdate) -> AppRelease? {
+    switch state {
+    case .downloading(let release, _), .ready(let release), .waiting(let release, _), .failed(let release, _):
+      release
+    case .current, .misplaced: nil
+    }
   }
 
   private func action(_ title: LocalizedStringResource, perform: @escaping () -> Void) -> some View {
@@ -122,5 +145,53 @@ public struct AppUpdateWindow: View {
     }
     guard !Task.isCancelled else { return }
     for await next in updates.states() { status = .checked(next) }
+  }
+}
+
+/// A line under the version saying where the update stands, with a mark for how it stands.
+private struct Note: View {
+  let words: LocalizedStringResource
+  let symbol: String?
+
+  init(_ words: LocalizedStringResource, symbol: String? = nil) {
+    self.words = words
+    self.symbol = symbol
+  }
+
+  var body: some View {
+    HStack(spacing: Spacing.xxs + 2) {
+      if let symbol {
+        Image(systemName: symbol)
+          .font(.system(size: 11, weight: .semibold))
+          .foregroundStyle(symbol == Symbols.done ? Palette.accent : Palette.inkMuted)
+      }
+      Text(words)
+    }
+    .font(Typography.body)
+    .foregroundStyle(Palette.inkMuted)
+  }
+}
+
+/// How much of the new version has arrived: a bar in the accent and the share as a number beside it.
+private struct DownloadBar: View {
+  let share: Fraction?
+
+  var body: some View {
+    HStack(spacing: Spacing.s) {
+      Group {
+        if let share {
+          ProgressView(value: share.value)
+        } else {
+          ProgressView().progressViewStyle(.linear)
+        }
+      }
+      .tint(Palette.accent)
+      Text(share.map { $0.value.formatted(.percent.precision(.fractionLength(0))) } ?? "")
+        .font(Typography.caption.monospacedDigit())
+        .foregroundStyle(Palette.inkMuted)
+        .frame(width: 34, alignment: .trailing)
+        .contentTransition(.numericText())
+    }
+    .padding(.top, Spacing.xxs)
   }
 }
