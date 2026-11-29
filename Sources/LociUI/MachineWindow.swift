@@ -103,6 +103,7 @@ struct MachineWindow: View {
       .animation(.easeInOut(duration: 0.6), value: (saving?.value ?? nil) != nil)
       .background(WindowButtons(inset: Size.windowButtons))
       .background(WindowKeys(whileTyping: true, handle: key))
+      .background(BackGestures(back: window.swipesBack ? goBack : nil))
       .toolbar(removing: .title)
       .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
       .tint(Palette.accent)
@@ -136,7 +137,9 @@ struct MachineWindow: View {
         if !sidebarShown {
           SidebarToggle(shown: false, toggle: toggleSidebar).glassEffect(.regular, in: .capsule)
         }
-        ForEach(window.pages.isEmpty ? placeButtons : [pageBack]) { WindowCornerButton(button: $0) }
+        ForEach(WindowCornerItem.row(back: goBack, place: placeButtons, pagesOver: !window.pages.isEmpty)) {
+          WindowCornerButton(button: $0)
+        }
       }
       .padding(.leading, sidebarShown ? sidebarEdge + Spacing.s : Size.sidebarToggleLeading)
       .padding(.top, Spacing.xs)
@@ -148,11 +151,10 @@ struct MachineWindow: View {
     .environment(\.openPlace, openPlace)
   }
 
-  /// Closes the page on top and goes back to the one under it, or to the place.
-  private var pageBack: WindowCornerItem {
-    WindowCornerItem(symbol: Symbols.back, label: .loci("page.back"), shortcut: KeyboardShortcut("[")) {
-      window.pages.removeLast()
-    }
+  /// Goes back one step; `nil` where there is nowhere to go back to.
+  private var goBack: (@MainActor () -> Void)? {
+    guard let back = window.back else { return nil }
+    return { window = back }
   }
 
   private var sidebar: some View {
@@ -233,7 +235,7 @@ struct MachineWindow: View {
   }
 
   private var openPlace: OpenPlace {
-    OpenPlace { window = WindowState(place: $0) }
+    OpenPlace { window = window.going(to: $0) }
   }
 
   /// The place the sidebar shows as chosen: an item open over the library chooses its category.
@@ -259,15 +261,13 @@ struct MachineWindow: View {
         memory: memory, visits: conversationVisits, chatShown: talkShown
       )
       .environment(\.sidebarShown, sidebarShown)
-      .environment(\.pagesOver, !window.pages.isEmpty)
     } else {
       switch window.place {
       case .talk, .loci, .connector, .watch:
         EmptyView()
       case .library(let category):
         LibraryScreen(
-          category: category, chooseFiles: { dialogs.importing = true }, opened: { window = $0 },
-          failed: { dialogs.failure = $0 })
+          category: category, chooseFiles: { dialogs.importing = true }, failed: { dialogs.failure = $0 })
       case .browser:
         BrowserScreen(session: browser)
       case .courses(let open):
@@ -295,6 +295,7 @@ struct MachineWindow: View {
       showLibrary: { window = WindowState(place: .library(nil)) },
       showSettings: { window = WindowState(place: .settings(.general)) },
       toggleSidebar: toggleSidebar,
+      goBack: goBack,
       addFile: changesAllowed ? { dialogs.importing = true } : nil,
       pasteLink: linkPaste.map { paste in { _ = paste() } })
   }

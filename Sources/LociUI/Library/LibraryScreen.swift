@@ -21,7 +21,6 @@ struct LibraryScreen: View {
   @Environment(\.webPictures) private var pictures
   let category: LibraryCategory?
   let chooseFiles: () -> Void
-  let opened: (WindowState) -> Void
   let failed: (HostError) -> Void
   @State private var feed: Feed<[Item]>?
   @State private var jobs: Feed<[Job]>?
@@ -182,7 +181,7 @@ struct LibraryScreen: View {
   private func click(_ item: EntityID, in items: [Item]) {
     let click = LibrarySelection.Click(event: NSApp.currentEvent)
     if selection.click(item, click, in: items.map(\.id)) {
-      opened(WindowState(place: .library(category), pages: [.item(item)]))
+      openPage(.item(item))
     }
   }
 

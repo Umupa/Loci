@@ -9,7 +9,6 @@ struct ReadingCourse: View {
   @Environment(\.showFailure) private var showFailure
   @Environment(\.changesAllowed) private var changesAllowed
   let course: EntityID
-  let back: () -> Void
   @State private var page: Feed<CoursePage>?
   @State private var spot: CourseSpot?
   @State private var text: Feed<String?>?
@@ -21,7 +20,7 @@ struct ReadingCourse: View {
         CourseReader(
           shown: shown(page, spot: spot),
           actions: ReadingActions(
-            back: back, choose: choose, openAtlas: { withAnimation(Motion.swap) { self.spot = .atlas } },
+            choose: choose, openAtlas: { withAnimation(Motion.swap) { self.spot = .atlas } },
             writeNow: { lesson in
               run { () async throws(HostError) in _ = try await host.run(WriteLessonNow(course: course, lesson: lesson))
               }

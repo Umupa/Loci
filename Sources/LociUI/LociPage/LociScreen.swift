@@ -29,8 +29,8 @@ enum LociTab: String, CaseIterable, Hashable {
   }
 }
 
-/// The companion's home page: back to the chat in the corner, its face, name and how it is, what you have done
-/// together, a button to message it, and its tabs, which stay at the top as the page scrolls.
+/// The companion's home page: its face, name and how it is, what you have done together, a button to message
+/// it, and its tabs, which stay at the top as the page scrolls. The window's back button returns to the chat.
 struct LociScreen: View {
   /// Where the page opens: at a tab, or the one last looked at, and what inside it is open.
   struct Opening: Hashable {
@@ -50,19 +50,16 @@ struct LociScreen: View {
   @Environment(\.sidebarShown) private var sidebarShown
   @Environment(\.companionFlight) private var flight
   @Environment(\.reducesMotion) private var reduceMotion
-  @Environment(\.pagesOver) private var pagesOver
   @AppStorage(LociTab.key) private var rememberedTab = ""
   @State private var chosen: LociTab?
   @State private var stuck = false
   @State private var risen = false
   private let opening: Opening
-  private let back: (() -> Void)?
   private let message: (() -> Void)?
 
-  /// `back` returns to the chat and `message` puts the keyboard in its field; without them the page has neither.
-  init(_ opening: Opening = Opening(), back: (() -> Void)? = nil, message: (() -> Void)? = nil) {
+  /// `message` returns to the chat and puts the keyboard in its field; without it the page has no such button.
+  init(_ opening: Opening = Opening(), message: (() -> Void)? = nil) {
     self.opening = opening
-    self.back = back
     self.message = message
   }
 
@@ -140,25 +137,9 @@ struct LociScreen: View {
     }
   }
 
-  /// Back to the chat, and the companion's face and name once the header has scrolled away.
+  /// The companion's face and name once the header has scrolled away, clear of the window's back button.
   private var topRow: some View {
     HStack(spacing: Spacing.s) {
-      if let back {
-        Button(action: back) {
-          HStack(spacing: Spacing.xxs) {
-            Image(systemName: Symbols.back).font(.system(size: 12, weight: .medium))
-            Text(.loci("projects.chat")).font(.system(size: 13))
-          }
-          .foregroundStyle(Palette.inkMuted)
-          .padding(.vertical, Spacing.xxs)
-          .padding(.horizontal, Spacing.xs)
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
-        .keyboardShortcut(pagesOver ? nil : KeyboardShortcut("[", modifiers: .command))
-        .help(Text(.loci("companion.backToChat")))
-        .rising(0, risen: risen, when: rise)
-      }
       CompanionMini()
         .opacity(stuck ? 1 : 0)
         .offset(y: stuck || reduceMotion ? 0 : 4)
@@ -167,7 +148,7 @@ struct LociScreen: View {
       Spacer(minLength: 0)
     }
     .frame(height: Self.topRow)
-    .padding(.leading, CompanionBadge.leading(sidebarShown: sidebarShown) - Spacing.xs)
+    .padding(.leading, CompanionBadge.leading(sidebarShown: sidebarShown) + Size.iconButton + Spacing.xxs)
     .padding(.top, Spacing.xs)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(Palette.canvas)

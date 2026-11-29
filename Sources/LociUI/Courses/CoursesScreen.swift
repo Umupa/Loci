@@ -21,7 +21,7 @@ struct CoursesScreen: View {
   var body: some View {
     Group {
       if let open {
-        ReadingCourse(course: open) { openPlace(.courses(nil)) }
+        ReadingCourse(course: open)
       } else {
         CoursesLayout(
           books: books, building: building,

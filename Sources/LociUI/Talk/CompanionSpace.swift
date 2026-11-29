@@ -43,7 +43,7 @@ struct CompanionSpace: View {
       .allowsHitTesting(!homeShown)
       .accessibilityHidden(homeShown)
       if let home {
-        LociScreen(home, back: { openPlace(.talk) }, message: message)
+        LociScreen(home, message: message)
           .id(home)
           .transition(.opacity)
       }
@@ -73,8 +73,6 @@ extension EnvironmentValues {
   @Entry var companionFlight: Namespace.ID?
   /// Whether the companion's home page is in front of the chat.
   @Entry var companionHomeShown = false
-  /// Whether pages are open over the place, so ⌘[ goes back from them and not from the place.
-  @Entry var pagesOver = false
 }
 
 extension View {

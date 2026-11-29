@@ -143,6 +143,97 @@ struct NavigationTests {
         == WindowState(place: .talk))
   }
 
+  /// UI-S29: a button that takes the window to another place leaves the way back to the page it was on.
+  @Test func goingToSettingsFromAnArticleGoesBackToTheArticle() throws {
+    let sample = try Sample()
+    let reading = WindowState(place: .library(.article), pages: [.item(sample.borg.id)])
+
+    let settings = reading.going(to: .settings(.models))
+
+    #expect(settings.place == .settings(.models))
+    #expect(settings.pages.isEmpty)
+    #expect(settings.back == reading)
+  }
+
+  /// UI-S29: back leaves the page on top first, then the place, then goes up from the companion's home page.
+  @Test func backStepsOffPagesThenPlacesThenUp() throws {
+    let sample = try Sample()
+    let chat = WindowState(place: .talk)
+    let home = chat.going(to: .loci)
+    let browser = home.going(to: .browser)
+    let item = browser.opening(.item(sample.borg.id))
+
+    #expect(item.back == browser)
+    #expect(browser.back == home)
+    #expect(home.back == chat)
+    #expect(chat.back == nil)
+  }
+
+  /// UI-S29: a place chosen in the sidebar starts the way back over.
+  @Test(arguments: [Place.library(nil), .browser, .settings(.general), .talk])
+  func aPlaceChosenInTheSidebarHasNoWayBack(place: Place) {
+    #expect(WindowState(place: place).back == nil)
+  }
+
+  /// UI-S29, CH-S5: the companion's home page and a course always go back up, even opened at launch.
+  @Test func theHomePageAndACourseGoBackUpWithNothingBehindThem() {
+    let course = EntityID()
+
+    #expect(WindowState(place: .loci).back == WindowState(place: .talk))
+    #expect(WindowState(place: .connector(ConnectorID(rawValue: "github"))).back == WindowState(place: .talk))
+    #expect(WindowState(place: .watch(.chat)).back == WindowState(place: .talk))
+    #expect(WindowState(place: .courses(course)).back == WindowState(place: .courses(nil)))
+    #expect(WindowState(place: .courses(nil)).going(to: .courses(course)).back == WindowState(place: .courses(nil)))
+  }
+
+  /// UI-S29: going to a place already on the way back returns there instead of going round in a circle.
+  @Test func goingToAPlaceOnTheWayBackReturnsThere() throws {
+    let sample = try Sample()
+    let reading = WindowState(place: .talk, pages: [.item(sample.borg.id)])
+    let home = reading.going(to: .loci)
+
+    #expect(home.going(to: .talk) == WindowState(place: .talk))
+    #expect(reading.going(to: .browser).going(to: .settings(.models)).going(to: .talk) == reading)
+    #expect(WindowState(place: .loci).going(to: .talk) == WindowState(place: .talk))
+    #expect(WindowState(place: .browser).going(to: .browser) == WindowState(place: .browser))
+  }
+
+  @Test func theWayBackKeepsTheLatestPlaces() {
+    let courses = (0..<(WindowState.longestTrail + 5)).map { _ in EntityID() }
+    var window = WindowState(place: .browser)
+    for course in courses { window = window.going(to: .courses(course)) }
+
+    #expect(window.trail.count == WindowState.longestTrail)
+    #expect(
+      window.back == WindowState(place: .courses(courses[courses.count - 2]), trail: Array(window.trail.dropLast())))
+  }
+
+  /// UI-S29: the way back comes back after relaunch, without the pages of items deleted since.
+  @Test func theWayBackComesBackAfterRelaunch() throws {
+    let sample = try Sample()
+    let window = WindowState(place: .library(.article), pages: [.item(sample.borg.id)]).going(to: .settings(.models))
+
+    #expect(WindowState(restoring: window.text) == window)
+    #expect(window.keeping(items: []).back == WindowState(place: .library(.article)))
+  }
+
+  @Test func aWindowRememberedBeforeTheWayBackStillOpens() {
+    #expect(WindowState(restoring: #"{"place":{"browser":{}},"pages":[]}"#) == WindowState(place: .browser))
+  }
+
+  @Test func choosingTheCompanionStartsTheWayBackOver() {
+    #expect(WindowState(place: .browser).going(to: .settings(.models)).choosingCompanion().back == nil)
+  }
+
+  /// UI-S29: fingers moving right on the trackpad go back, whichever way scrolling is set to run.
+  @Test(arguments: [
+    (CGFloat(6), CGFloat(1), true, SwipeWay?.some(.back)), (-6, 1, false, .back), (-6, 1, true, .forward),
+    (6, 1, false, .forward), (1, 6, true, .along), (0, 0, true, nil),
+  ])
+  func aSwipeToTheRightGoesBack(dx: CGFloat, dy: CGFloat, natural: Bool, way: SwipeWay?) {
+    #expect(SwipeWay(dx: dx, dy: dy, inverted: natural) == way)
+  }
+
   @Test func commandsWaitForTheHostToBeReady() async throws {
     let deferred = DeferredHost()
     let sample = try Sample()

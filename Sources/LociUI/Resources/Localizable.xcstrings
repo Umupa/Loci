@@ -11155,23 +11155,6 @@
         }
       }
     },
-    "course.back": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "返回"
-          }
-        }
-      }
-    },
     "course.contents": {
       "extractionState": "manual",
       "localizations": {
@@ -11882,23 +11865,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "发消息"
-          }
-        }
-      }
-    },
-    "companion.backToChat": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back to the chat"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "回到聊天"
           }
         }
       }

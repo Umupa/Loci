@@ -69,6 +69,14 @@ public struct LociCommands: Commands {
     }
     CommandMenu(Text(.loci("menu.go"))) {
       Button {
+        navigator?.goBack?()
+      } label: {
+        Text(.loci("page.back"))
+      }
+      .keyboardShortcut("[")
+      .disabled(navigator?.goBack == nil)
+      Divider()
+      Button {
         navigator?.showTalk()
       } label: {
         Text(.loci("companion.title"))

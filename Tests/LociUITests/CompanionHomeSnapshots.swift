@@ -50,7 +50,7 @@ struct CompanionHomeSnapshots {
   /// CH-S5: scrolled down, the tabs stay at the top and the companion's small face and name show above them.
   @Test(arguments: Snapshot.Appearance.allCases)
   func homeScrolled(appearance: Snapshot.Appearance) async throws {
-    let view = HStack(spacing: 0) { LociScreen(LociScreen.Opening(tab: .memory), back: {}, message: {}) }
+    let view = HStack(spacing: 0) { LociScreen(LociScreen.Opening(tab: .memory), message: {}) }
       .defaultScrollAnchor(.bottom)
       .lociHost(FakeHost(try Sample(problems: false), library: try SampleLibrary()))
       .environment(\.companionName, "小满")

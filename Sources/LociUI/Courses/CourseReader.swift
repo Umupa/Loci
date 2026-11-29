@@ -18,7 +18,6 @@ struct ReadingShown: Equatable {
 
 /// What the person does on the reading page.
 struct ReadingActions {
-  var back: () -> Void = {}
   var choose: (Lesson.ID) -> Void = { _ in }
   var openAtlas: () -> Void = {}
   var writeNow: (Lesson.ID) -> Void = { _ in }
@@ -65,14 +64,11 @@ struct CourseReader<Conversation: View>: View {
       }
     }
     .windowCorner([
-      WindowCornerItem(
-        symbol: Symbols.back, label: .loci("course.back"), shortcut: KeyboardShortcut("[")
-      ) { actions.back() },
       WindowCornerItem(symbol: Symbols.contents, label: .loci("course.contents")) {
         withAnimation(Motion.fold) {
           if navBeside { navShown.toggle() } else { navFloating.toggle() }
         }
-      },
+      }
     ])
     .onGeometryChange(for: CGFloat.self) {
       $0.size.width

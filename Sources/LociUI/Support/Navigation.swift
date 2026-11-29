@@ -70,34 +70,74 @@ enum Page: Codable, Hashable {
   }
 }
 
-/// Where a window is, as text the system can keep across launches.
+extension Place {
+  /// The place this one sits under, where going back from it lands when nothing led to it: the chat under the
+  /// companion's home page, the gallery under a course.
+  var up: Place? {
+    switch self {
+    case .loci, .connector, .watch: .talk
+    case .courses(.some): .courses(nil)
+    case .talk, .library, .browser, .courses(.none), .settings: nil
+    }
+  }
+}
+
+/// Where the window was before something on screen took it to another place.
+struct Stop: Codable, Equatable {
+  var place: Place
+  var pages: [Page] = []
+}
+
+/// Where a window is and the way back, as text the system can keep across launches.
 struct WindowState: Codable, Equatable {
   var place: Place = .talk
   var pages: [Page] = []
+  /// The places left for this one, the latest last. Choosing a place in the sidebar starts it over.
+  var trail: [Stop] = []
 
-  init(place: Place = .talk, pages: [Page] = []) {
+  init(place: Place = .talk, pages: [Page] = [], trail: [Stop] = []) {
     self.place = place
     self.pages = pages
+    self.trail = trail
   }
 
   init(restoring text: String) {
     self = (try? JSONDecoder().decode(WindowState.self, from: Data(text.utf8))) ?? WindowState()
   }
 
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    place = try container.decode(Place.self, forKey: .place)
+    pages = try container.decode([Page].self, forKey: .pages)
+    trail = try container.decodeIfPresent([Stop].self, forKey: .trail) ?? []
+  }
+
   var text: String {
-    let remembered = WindowState(place: place, pages: pages.compactMap { $0.itemID.map(Page.item) })
+    let remembered = WindowState(
+      place: place, pages: Self.remembered(pages),
+      trail: trail.map { Stop(place: $0.place, pages: Self.remembered($0.pages)) })
     return (try? String(decoding: JSONEncoder().encode(remembered), as: UTF8.self)) ?? ""
+  }
+
+  private static func remembered(_ pages: [Page]) -> [Page] {
+    pages.compactMap { $0.itemID.map(Page.item) }
   }
 
   /// Drops the pages of items that no longer exist, so the window goes back to the place they were opened
   /// from, such as the library an item was deleted from, and a remembered place never opens onto a blank page.
   /// A follow page stays: it goes back by itself once the follow is gone.
   func keeping(items: Set<EntityID>) -> WindowState {
-    let kept = pages.filter { page in
+    let kept = WindowState(
+      place: place, pages: Self.kept(pages, items: items),
+      trail: trail.map { Stop(place: $0.place, pages: Self.kept($0.pages, items: items)) })
+    return kept == self ? self : kept
+  }
+
+  private static func kept(_ pages: [Page], items: Set<EntityID>) -> [Page] {
+    pages.filter { page in
       if case .follow = page { return true }
       return page.itemID.map(items.contains) == true
     }
-    return kept == pages ? self : WindowState(place: place, pages: kept)
   }
 
   /// Brings `item` to the front: back to its page if it is open, or on top of where the window is.
@@ -105,18 +145,54 @@ struct WindowState: Codable, Equatable {
     guard let open = pages.lastIndex(where: { $0.itemID == item }) else {
       return opening(.item(item))
     }
-    return WindowState(place: place, pages: Array(pages[...open]))
+    return WindowState(place: place, pages: Array(pages[...open]), trail: trail)
   }
 
   /// `page` opened over where the window is, so going back returns there.
   func opening(_ page: Page) -> WindowState {
-    WindowState(place: place, pages: pages + [page])
+    WindowState(place: place, pages: pages + [page], trail: trail)
+  }
+
+  /// `place` reached from something on screen, so going back returns to where the window is now. The place
+  /// above this one is gone up to, bare, and a place already on the way back is gone back to as it was left, so
+  /// the way back never runs in a circle.
+  func going(to place: Place) -> WindowState {
+    let earlier = trail.lastIndex { $0.place == place }
+    if place == self.place.up {
+      return WindowState(place: place, trail: Array(trail[..<(earlier ?? trail.endIndex)]))
+    }
+    if let earlier {
+      return WindowState(place: place, pages: trail[earlier].pages, trail: Array(trail[..<earlier]))
+    }
+    guard place != self.place || !pages.isEmpty else { return self }
+    let left = trail + [Stop(place: self.place, pages: pages)]
+    return WindowState(place: place, trail: Array(left.suffix(Self.longestTrail)))
+  }
+
+  /// One step back: off the page on top, else to the place left for this one, else up to the place above it;
+  /// `nil` where there is nowhere to go back to.
+  var back: WindowState? {
+    if !pages.isEmpty {
+      return WindowState(place: place, pages: Array(pages.dropLast()), trail: trail)
+    }
+    if let last = trail.last {
+      return WindowState(place: last.place, pages: last.pages, trail: Array(trail.dropLast()))
+    }
+    return place.up.map { WindowState(place: $0) }
+  }
+
+  /// A swipe on the chat turns between projects, so it goes back only from what is over the chat.
+  var swipesBack: Bool {
+    place.companion != .chat || !pages.isEmpty
   }
 
   /// Where choosing the companion at the top of the sidebar goes: the chat, from anywhere.
   func choosingCompanion() -> WindowState {
     WindowState(place: .talk)
   }
+
+  /// How many places back the window remembers.
+  static let longestTrail = 20
 }
 
 /// What the menu bar can ask of the frontmost window.
@@ -125,6 +201,8 @@ struct Navigator {
   let showLibrary: () -> Void
   let showSettings: () -> Void
   let toggleSidebar: () -> Void
+  /// Goes back one step; `nil` where there is nowhere to go back to.
+  let goBack: (@MainActor () -> Void)?
   /// Picks a file to add; `nil` while the Mac behind the window cannot take changes.
   let addFile: (() -> Void)?
   /// Adds the link on the pasteboard; `nil` on a page that does not take links.

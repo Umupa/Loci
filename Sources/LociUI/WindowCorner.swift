@@ -5,10 +5,15 @@ import SwiftUI
 struct WindowCornerItem: Identifiable {
   let symbol: String
   let label: LocalizedStringResource
-  var shortcut: KeyboardShortcut?
   let action: @MainActor () -> Void
 
   var id: String { symbol }
+
+  /// Back where there is somewhere to go back to, then the place's own buttons while no page is over it.
+  static func row(back: (@MainActor () -> Void)?, place: [WindowCornerItem], pagesOver: Bool) -> [WindowCornerItem] {
+    let back = back.map { [WindowCornerItem(symbol: Symbols.back, label: .loci("page.back"), action: $0)] } ?? []
+    return back + (pagesOver ? [] : place)
+  }
 }
 
 /// The corner buttons of the place on screen, in order.
@@ -42,7 +47,6 @@ struct WindowCornerButton: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle())
-    .keyboardShortcut(button.shortcut)
     .onHover { hovering = $0 }
     .help(Text(button.label))
     .accessibilityLabel(Text(button.label))
