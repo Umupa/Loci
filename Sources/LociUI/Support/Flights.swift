@@ -53,6 +53,24 @@ final class Flights {
 
   func frame(of mark: FlightMark) -> CGRect? { marks[mark] }
 
+  /// Where `mark` comes to rest, looking again after each `wait`: its frame once it holds still for `steady`
+  /// looks in a row, which a place still sliding or growing in does not. `nil` when it never shows up within
+  /// `looks`; where it last was when it keeps moving.
+  func resting(
+    _ mark: FlightMark, looks: Int = 40, steady: Int = 3, wait: () async -> Void
+  ) async -> CGRect? {
+    var last: CGRect?
+    var still = 0
+    for _ in 0..<looks {
+      let frame = marks[mark]
+      still = frame != nil && frame == last ? still + 1 : 0
+      last = frame
+      if still + 1 >= steady { return frame }
+      await wait()
+    }
+    return marks[mark]
+  }
+
   /// Whether a picture is on its way to `mark`, which keeps its own hidden meanwhile.
   func isLanding(on mark: FlightMark) -> Bool {
     flights.contains { $0.to == mark }
@@ -125,7 +143,7 @@ struct FlightLayer: View {
   }
 }
 
-/// One picture on its way: it waits, unseen, for the place it lands on to be laid out, then goes there.
+/// One picture on its way: it waits, unseen, for the place it lands on to come to rest, then goes there.
 private struct FlightView: View {
   @Environment(\.flights) private var flights
   let flight: Flights.Flight
@@ -159,13 +177,7 @@ private struct FlightView: View {
   }
 
   private func fly() async {
-    for _ in 0..<40 {
-      if let target = flights?.frame(of: flight.to) {
-        landing = target
-        break
-      }
-      try? await Task.sleep(for: .milliseconds(15))
-    }
+    landing = await flights?.resting(flight.to) { try? await Task.sleep(for: .milliseconds(15)) }
     guard landing != nil else {
       flights?.landed(flight)
       return
