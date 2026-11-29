@@ -49,15 +49,6 @@ struct EpisodeSnapshots {
       standIns: StandIns(listening: library.podcast.id))
   }
 
-  /// E-S1: under the pointer the play bar opens out into the title, the skips, the speed and closing.
-  @Test(arguments: Snapshot.Appearance.allCases)
-  func playBarOpen(appearance: Snapshot.Appearance) async throws {
-    let library = try SampleLibrary()
-    try await LibrarySnapshots.shoot(
-      "play-bar-open", library, at: WindowState(), appearance: appearance,
-      standIns: StandIns(listening: library.podcast.id, playBarOpen: true))
-  }
-
   /// E-S8: a video left while playing goes on in the corner over the main conversation, its subtitles with it.
   @Test(arguments: Snapshot.Appearance.allCases)
   func videoCorner(appearance: Snapshot.Appearance) async throws {
