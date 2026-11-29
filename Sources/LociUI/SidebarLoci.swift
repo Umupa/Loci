@@ -2,7 +2,8 @@ import LociModel
 import SwiftUI
 
 /// The companion at the top of the sidebar, like the first chat in a chat app: its face with its dot, its
-/// name, and under it what it is doing, or else the last thing it said in the chat. A thin ring goes round the
+/// name, and under it what it is doing, or in amber that it replied or that new cards wait; otherwise the
+/// name stands alone. A thin ring goes round the
 /// face while the chat or its home page is on screen. While it works, an amber ring breathes there instead.
 struct SidebarLoci: View {
   @Environment(\.companionName) private var name
@@ -18,9 +19,9 @@ struct SidebarLoci: View {
         VStack(alignment: .leading, spacing: 1) {
           label.lineLimit(1).font(.system(size: 16.5, weight: .semibold, design: .serif))
           if let line = now.sidebarLine {
-            line
-              .font(.system(size: 12))
-              .foregroundStyle(Palette.ink.opacity(Self.faint))
+            line.text
+              .font(.system(size: 12, weight: line.forYou ? .medium : .regular))
+              .foregroundStyle(line.forYou ? Palette.accentInk : Palette.ink.opacity(Self.faint))
               .lineLimit(1)
               .truncationMode(.tail)
               .id(lineKey)
@@ -38,16 +39,12 @@ struct SidebarLoci: View {
     .buttonStyle(PressStyle())
     .accessibilityLabel(label)
     .accessibilityAddTraits(chosen ? .isSelected : [])
-    .accessibilityValue(now.sidebarLine ?? Text(verbatim: ""))
+    .accessibilityValue(now.sidebarLine?.text ?? Text(verbatim: ""))
   }
 
   private var label: Text { name.isEmpty ? Text(.loci("companion.title")) : Text(verbatim: name) }
 
-  /// What the line says, so it changes over only when the words do.
-  private var lineKey: String {
-    if let work = now.work { return "\(work.said)" }
-    return now.presence?.lastSaid ?? ""
-  }
+  private var lineKey: String { now.sidebarLine?.key ?? "" }
 
   private var face: some View {
     LociAvatar(size: Self.face)

@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "sidebar.replied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New reply"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有新回复"
+          }
+        }
+      }
+    },
+    "sidebar.waiting %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting for you"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 件事等你"
+          }
+        }
+      }
+    },
     "episode.recognize": {
       "extractionState": "manual",
       "localizations": {

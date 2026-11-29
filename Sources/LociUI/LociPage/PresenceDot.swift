@@ -49,6 +49,10 @@ struct CompanionNow: Equatable {
   var presence: LociPresence?
   var work: LociWork?
   var offline: Bool
+  /// It replied in the chat while the chat was not on screen.
+  var replied = false
+  /// New cards on the deck.
+  var waiting = 0
 
   var tone: PresenceTone { PresenceTone(tiredness: presence?.tiredness, offline: offline) }
 }

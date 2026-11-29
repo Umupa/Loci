@@ -29,9 +29,34 @@ struct CompanionHomeTests {
     #expect(LociTab.opening(asked: nil, remembered: "gone") == .soul)
   }
 
-  /// CH-S1: the sidebar shows the last bubble the companion sent, as plain words on one line.
-  @Test func theSidebarLineIsTheLastBubbleAsOnePlainLine() {
-    #expect(CompanionNow.oneLine("Borg 读完了。\n\n写好了，放在**调度器**里。\n最值得看抢占。") == "写好了，放在调度器里。 最值得看抢占。")
-    #expect(CompanionNow.oneLine("") == nil)
+  /// CH-S1: the sidebar says what the companion is doing, else that a reply came, else how many new cards wait,
+  /// and otherwise nothing.
+  @Test func theSidebarLineSaysOnlyWhatIsWorthAGlance() {
+    var now = CompanionNow(presence: LociPresence(tiredness: .awake, lastSaid: "先睡吧。"), work: nil, offline: false)
+    #expect(now.sidebarLine == nil)
+    now.waiting = 2
+    #expect(now.sidebarLine == .waiting(2))
+    now.replied = true
+    #expect(now.sidebarLine == .replied)
+    now.work = .reviewing
+    #expect(now.sidebarLine == .doing(.reviewing))
+  }
+
+  /// CH-S1: a reply is new when it comes while the chat is not on screen, and stops being new once it is.
+  @Test func aReplyIsNewOnlyUntilTheChatIsSeen() {
+    let before = LociPresence(tiredness: .awake, lastSaid: "在看。")
+    let after = LociPresence(tiredness: .awake, lastSaid: "看完了。")
+    var reply = UnreadReply()
+
+    reply.presence(from: nil, to: before, chatShown: false)
+    #expect(!reply.unread)
+    reply.presence(from: before, to: after, chatShown: true)
+    #expect(!reply.unread)
+    reply.presence(from: before, to: LociPresence(tiredness: .tired, lastSaid: "在看。"), chatShown: false)
+    #expect(!reply.unread)
+    reply.presence(from: before, to: after, chatShown: false)
+    #expect(reply.unread)
+    reply.chat(shown: true)
+    #expect(!reply.unread)
   }
 }

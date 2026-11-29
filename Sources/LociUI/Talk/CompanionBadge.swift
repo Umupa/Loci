@@ -83,19 +83,57 @@ extension CompanionNow {
     return presence.map { FeelingLine.name($0.tiredness) }
   }
 
-  /// The line under its name in the sidebar: what it is doing, or else the last thing it said in the chat.
-  var sidebarLine: Text? {
-    if let work { return Text(work.words) }
-    return presence?.lastSaid.flatMap(Self.oneLine).map { Text(verbatim: $0) }
+  /// The line under its name in the sidebar, when anything is worth a glance: what it is doing, else that a
+  /// reply came while the chat was away, else how many new cards wait.
+  var sidebarLine: SidebarLine? {
+    if let work { return .doing(work) }
+    if replied { return .replied }
+    return waiting > 0 ? .waiting(waiting) : nil
+  }
+}
+
+/// What the line under the companion's name in the sidebar says.
+enum SidebarLine: Equatable {
+  case doing(LociWork)
+  /// It replied in the chat while the chat was not on screen.
+  case replied
+  /// New cards on the deck.
+  case waiting(Int)
+
+  var text: Text {
+    switch self {
+    case .doing(let work): Text(work.words)
+    case .replied: Text(.loci("sidebar.replied"))
+    case .waiting(let count): Text(.loci("sidebar.waiting \(count)"))
+    }
   }
 
-  /// The last bubble of a reply as one line of plain words, as a chat list shows the latest message.
-  static func oneLine(_ reply: String) -> String? {
-    guard let last = BubbleLayout.bubbles(in: reply).last else { return nil }
-    let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-    let plain = (try? AttributedString(markdown: last, options: options)).map { String($0.characters) } ?? last
-    let words = plain.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-      .filter { !$0.isEmpty }.joined(separator: " ")
-    return words.isEmpty ? nil : words
+  /// Something for the person, rather than what the companion is busy with.
+  var forYou: Bool {
+    if case .doing = self { false } else { true }
+  }
+
+  /// What it says, so it changes over only when the words do.
+  var key: String {
+    switch self {
+    case .doing(let work): "\(work.said)"
+    case .replied: "replied"
+    case .waiting(let count): "waiting \(count)"
+    }
+  }
+}
+
+/// Whether the companion replied in the chat while the chat was not on screen. The first word heard is not
+/// new; a change of how tired it is without new words is not either.
+struct UnreadReply: Equatable {
+  private(set) var unread = false
+
+  mutating func presence(from old: LociPresence?, to new: LociPresence?, chatShown: Bool) {
+    guard let old, let new, new.lastSaid != nil, new.lastSaid != old.lastSaid, !chatShown else { return }
+    unread = true
+  }
+
+  mutating func chat(shown: Bool) {
+    if shown { unread = false }
   }
 }

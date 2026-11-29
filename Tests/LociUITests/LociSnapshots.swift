@@ -48,7 +48,8 @@ struct LociSnapshots {
       "talk-working", try SampleLibrary(), at: WindowState(), appearance: appearance, working: true)
   }
 
-  /// H-S1, H-S2: Loci at the top of the sidebar, chosen and not, idle and at each kind of work.
+  /// H-S1, H-S2, CH-S1: Loci at the top of the sidebar, chosen and not, idle, with a reply or cards waiting, and at
+  /// each kind of work.
   @Test(arguments: Snapshot.Appearance.allCases)
   func sidebarLoci(appearance: Snapshot.Appearance) async throws {
     let search = ToolActivity(
@@ -60,6 +61,8 @@ struct LociSnapshots {
       (true, CompanionNow(presence: said, work: nil, offline: false)),
       (false, CompanionNow(presence: asleep, work: nil, offline: false)),
       (false, CompanionNow(presence: said, work: nil, offline: true)),
+      (false, CompanionNow(presence: said, work: nil, offline: false, replied: true)),
+      (false, CompanionNow(presence: said, work: nil, offline: false, waiting: 2)),
       (true, CompanionNow(presence: said, work: .answering(nil), offline: false)),
       (false, CompanionNow(presence: said, work: .answering(search), offline: false)),
       (false, CompanionNow(presence: nil, work: .refreshing(title: "沙箱雷达"), offline: false)),
@@ -77,7 +80,7 @@ struct LociSnapshots {
     .background(Palette.sidebarWash)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(Palette.canvas)
-    try await ScreenSnapshots.shoot("sidebar-loci", view, appearance: appearance, size: CGSize(width: 480, height: 560))
+    try await ScreenSnapshots.shoot("sidebar-loci", view, appearance: appearance, size: CGSize(width: 480, height: 680))
   }
 
   /// H-S4: a link from the main conversation open over it.

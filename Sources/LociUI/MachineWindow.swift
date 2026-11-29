@@ -87,7 +87,7 @@ struct MachineWindow: View {
       .environment(\.nowPlaying, nowPlaying)
       .environment(\.companionName, name?.value ?? "")
       .environment(\.lociFace, face)
-      .environment(\.companionNow, companionNow)
+      .sharingCompanion(companionNow, chatShown: window.pages.isEmpty && window.place.companion == .chat)
       .environment(\.showFailure, ShowFailure { dialogs.failure = $0 })
       .takingIn(takeIn)
       .lociAppearance()
