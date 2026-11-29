@@ -63,7 +63,7 @@ extension AgentContext {
     }
     guard !lines.isEmpty else { return nil }
     return TurnContext.ShownFile(
-      path: "Projects (each has its own conversation and memory; you know only this line of each here)",
+      path: "Projects (each has its own conversation and memory; `loci help projects` says how to look into one)",
       text: lines.joined(separator: "\n"), keep: nil)
   }
 
@@ -164,6 +164,7 @@ enum Recap {
       let line: String
       switch message.body {
       case .prompt(let prompt) where prompt.purpose == .chat: line = "Person: " + prompt.text
+      case .prompt(let prompt) where prompt.purpose == .handover: line = "Companion: " + prompt.text
       case .reply(let text), .told(let text): line = "Companion: " + text
       default: continue
       }

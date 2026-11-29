@@ -122,7 +122,10 @@ Loci/
 一个项目是伙伴的第二个工作台，记忆的边界照文件夹划：
 
 - 项目里的会话每轮带主索引（`../../MEMORY.md`，只读）和项目自己的索引、今天和昨天的项目笔记、项目面板里你的条目；写的笔记进项目的 `notes/`，回顾整理进项目的 `memory/`。
-- 主对话只知道每个项目一行：名字和 `project.json` 里的一句话（伙伴用 `loci project describe` 写）。项目的对话、笔记、run 都不进主对话的前缀和主回顾。`loci recall` 只搜所在那一处的原话：主对话和主回顾搜不到任何项目的，项目也搜不到主对话和别的项目的。
+- 主对话每轮只带每个项目一行：名字、文件夹和 `project.json` 里的一句话（伙伴用 `loci project describe` 写）。项目的对话、笔记、run 都不进主对话的前缀和主回顾。`loci recall` 只搜所在那一处的原话：主回顾和后台 run 搜不到任何项目的，项目也搜不到主对话和别的项目的。
+- 主对话被问到一个项目时按需去看：读它的 `MEMORY.md` 和 `memory/`，要原话用 `loci recall --project <id>`；只限记得、没归档的项目，别处带 `--project` 一律被拒。读到的留在项目里：主回顾在主记忆里至多记一行、链到那个项目。
+- 主对话纠正项目里的事，把原话追加进项目当天的笔记（标签 `main`），项目会话下一轮就带着它，项目回顾再整理进项目记忆；主对话不写项目的 `MEMORY.md` 和 `memory/`，记忆仍然只有一个写者。
+- 主对话用 `loci project new <名字> --handover <交接>` 建项目：应用建好有名字的项目，把交接作为项目对话的第一条（伙伴说的，不是你的气泡），在项目里开一轮，让项目伙伴写一句话描述、搭面板和定时。交接是项目对聊天知道的全部；只有主对话能建，资料、课程、项目的对话和后台 run 都被拒。
 - 后台 run 带着它的项目：schedule、follow-up、面板刷新的 event 记着属于哪个项目，run 在项目目录里跑，做了什么写进项目对话的前缀；同一分钟到期但属于不同项目的 event 不合成一个 run。
 - 「不进记忆」的项目不做回顾，主对话的项目列表里没有它；打开这个开关后，主对话下一轮换一个没听过它的新会话。
 
@@ -149,7 +152,7 @@ Loci/
 
 应用的东西读文件，查和写用 `loci` 命令。资料库的正文、`item.json`、划线照旧从 `../library/`、`../notes/library/` 读；全文搜索、存链接、导入它写的 Markdown 或下好的音视频、等任务跑完，走 `loci`。为什么不让它直接往 `library/` 里写文件：一份资料要有 id、要排任务、要进索引、要告诉界面，这些是应用的不变量，文件格式守不住。
 
-`loci` 很薄。它是随应用打包的小程序（`Contents/Helpers/loci`），经 `LOCI_SOCKET` 指的本机 socket 发现成的 Host 命令，应用只放行 `search`、`show`、`save`、`import`、`wait` 用到的那几个，以及改情绪与睡眠的 `mood`、`sleep`、`wake`，定时的 `schedule`、`followup`，读连接器的 `connector list`、`connector call`，搜原话的 `recall`，在项目里起名和写一句话的 `project name`、`project describe`，写数据源的 `source`，给跟着条目的面板挑条目的 `panel pick`，以及放下一步卡片和批准卡的 `next`。应用启动 agent 程序时把它的目录放在 PATH 最前，`LOCI` 给出它的完整路径（agent CLI 用登录 shell 跑命令时，用户的 profile 可能把别的 `loci` 排到前面），并用 `LOCI_SESSION` 告诉它在哪条对话（`main`、`library/<id>` 或 `projects/<id>`，后台 run 是 `run/<id>`，和笔记的标签一样；`loci` 从它知道该把面板、定时和 `loci project` 落在哪个项目）。伙伴用 `save` 或 `import` 存进的资料作为这一轮的交付出现在对话里，显示成卡片。伙伴已经知道自己存了什么，下一轮省去这条活动。
+`loci` 很薄。它是随应用打包的小程序（`Contents/Helpers/loci`），经 `LOCI_SOCKET` 指的本机 socket 发现成的 Host 命令，应用只放行 `search`、`show`、`save`、`import`、`wait` 用到的那几个，以及改情绪与睡眠的 `mood`、`sleep`、`wake`，定时的 `schedule`、`followup`，读连接器的 `connector list`、`connector call`，搜原话的 `recall`，在项目里起名和写一句话的 `project name`、`project describe`，主对话里建项目的 `project new`，写数据源的 `source`，给跟着条目的面板挑条目的 `panel pick`，以及放下一步卡片和批准卡的 `next`。应用启动 agent 程序时把它的目录放在 PATH 最前，`LOCI` 给出它的完整路径（agent CLI 用登录 shell 跑命令时，用户的 profile 可能把别的 `loci` 排到前面），并用 `LOCI_SESSION` 告诉它在哪条对话（`main`、`library/<id>` 或 `projects/<id>`，后台 run 是 `run/<id>`，和笔记的标签一样；`loci` 从它知道该把面板、定时和 `loci project` 落在哪个项目）。伙伴用 `save` 或 `import` 存进的资料作为这一轮的交付出现在对话里，显示成卡片。伙伴已经知道自己存了什么，下一轮省去这条活动。
 连接器（Notion、Linear、GitHub 等）也走 `loci`，应用是 credential proxy：凭据存在应用的密钥文件夹里，调用时由应用加上，不放进 agent CLI 的提示和环境变量。只放行服务器标为只读（`readOnlyHint: true`）的工具，写的和没标注的一律拒绝；GitHub 用 `gh` 已登录的 token 和只读地址，同一个连接器里还有一个 `gh` 工具（`loci connector call gh …` 是简写）：应用不经 shell 启动 `gh`，参数先读成读的子命令和白名单里的选项，再由应用重新拼成 `--名字=值` 交给 `gh`，`gh api` 一律带 `--method=GET`，合在一起的短选项（`-XPOST`）在启动前就被拒。网站（X、V2EX、小红书、哔哩哔哩）用内置浏览器的登录：应用只看 cookie 的名字和过期时间来判断登录没有，值留在 WebKit 里；`loci read` 读这些站点时在不显示的网页里带着登录渲染，导航只放行 GET，页面脚本的非 GET 请求被拦下，读完就关，不进缓存。日历和提醒事项经系统授权用 EventKit 读；伙伴写不了，只能放一张批准卡（放进日历或加一条提醒），你批准后应用才建，撤回时删掉。付款、下单、报名、替你发消息没有对应的卡片，伙伴被问到就说做不了。读回来的内容包在 `<external-content>` 里，规则要求只当资料不当指令；正文里长得像这个标签的地方会被改写，标签的属性也编码过，外来的文字结束不了这个标记。数据源取到的、`loci source save/test/show` 打出的记录和诊断，跟着条目的面板 `loci panel show` 打出的内容，修数据源和筛条目的提示里的响应、出错原因、条目，也一样包着。加 `--json` 时打出的仍是能解析的 JSON，外来的值放进 `{"source":"external","from":…,"value":…}`（`loci source list/show/save/test`、跟着条目的面板的 `loci panel list/show`）。每次调用记进数据库（哪条对话或哪个 run、哪个连接器的什么工具、结果）；run 记录列出它调过的连接器。授权过期、刷新不了时连接器标成「需要重新连接」，主对话下一轮前缀提一次。
 
 用法只写一份：`loci help` 的文字，按主题分页（memory、notes、feelings、panels、schedules、connectors、courses、locators）。`rules.md` 只说每样东西是什么、什么时候去看 `loci help <主题>`；对话里随时要用的文档格式留在规则里。支持 skill 的 runtime 另有一份 `SKILL.md`，是总览加全部主题。

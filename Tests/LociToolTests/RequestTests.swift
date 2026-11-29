@@ -28,6 +28,18 @@ struct RequestTests {
     #expect(try Request.parse(["project", "icon", "airplane"]) == (.iconProject("airplane"), false))
   }
 
+  /// PJ-S19, PJ-S22: the main conversation starts a project with a handover, and recalls what a project said.
+  @Test func theChatStartsAProjectWithAHandoverAndRecallsOneByItsID() throws {
+    #expect(
+      try Request.parse(["project", "new", "东京", "旅行", "--icon", "airplane", "--handover", "下个月", "去东京"])
+        == (.handOverProject("东京 旅行", icon: "airplane", handover: "下个月 去东京"), false))
+    #expect(
+      try Request.parse(["project", "new", "投资", "--handover", "盯纳指"])
+        == (.handOverProject("投资", icon: nil, handover: "盯纳指"), false))
+    let id = EntityID()
+    #expect(try Request.parse(["recall", "--project", id.description, "酒店"]) == (.recall("酒店", project: id), false))
+  }
+
   @Test func sourceCommandsTakeAWebLinkAndAnOptionalFullCommit() throws {
     let link = "https://example.com/owner/repo"
     let url = try #require(URL(string: link))
@@ -53,7 +65,10 @@ struct RequestTests {
     ["search"], ["show"], ["show", "not-an-id"], ["wait", "a", "b"], ["save", "example.com"], ["save", "ftp://x/y"],
     ["import"], ["import", "a.md", "--title"], ["import", "talk.mp4", "--title", "Talk"], ["delete", "x"],
     ["project", "name"], ["project", "name", "投资", "--icon"], ["project", "name", "投资", "--icon", "sparkles"],
-    ["project", "icon"], ["project", "icon", "not.a.symbol"],
+    ["project", "icon"], ["project", "icon", "not.a.symbol"], ["project", "new", "投资"],
+    ["project", "new", "投资", "--handover"], ["project", "new", "--handover", "盯纳指"],
+    ["project", "new", "投资", "--icon", "sparkles", "--handover", "盯纳指"], ["recall", "--project", "x", "酒店"],
+    ["recall", "--project", "019a8f40-1b2c-7d3e-8f40-5a6b7c8d9e0f"],
   ])
   func aCommandWrittenWrongSaysHowToWriteIt(arguments: [String]) {
     #expect(throws: UsageError.self) { try Request.parse(arguments) }

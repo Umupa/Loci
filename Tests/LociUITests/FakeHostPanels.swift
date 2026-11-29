@@ -32,6 +32,10 @@ extension FakeHost {
     return Project(id: EntityID(at: .now, entropy: &entropy), name: nil, createdAt: Timestamp(.now))
   }
 
+  func handOverProject(_ command: HandOverProject) async throws(HostError) -> Project {
+    throw .invalidRequest(HandOverProject.outside)
+  }
+
   func renameProject(_ command: RenameProject) async throws(HostError) -> Project { try project(command.project) }
   func setProjectIcon(_ command: SetProjectIcon) async throws(HostError) -> Project {
     try project(command.project).with(icon: .some(command.icon))

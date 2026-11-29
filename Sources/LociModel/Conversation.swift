@@ -44,16 +44,29 @@ public struct Conversation: Hashable, Codable, Sendable {
     self.context = context
   }
 
-  /// The shape a Mac asks for when it can show what the companion says on its own.
-  public static let shape = 2
+  /// The shape a Mac asks for when it can show what the companion says on its own and what it hands a project.
+  public static let shape = 3
 
-  /// The conversation as a Mac older than `told` can read it: each such message as a reply.
-  public var forOlderMacs: Conversation {
-    let shown = entries.map { entry -> Entry in
-      guard case .message(let message) = entry, case .told(let text) = message.body else { return entry }
-      return .message(Message(id: message.id, at: message.at, body: .reply(text)))
+  /// The conversation as a Mac that asks for `shape` can read it: a handover as a line the companion says on its
+  /// own, and on a Mac older than those, each such line as a reply.
+  public func shown(to shape: Int?) -> Conversation {
+    guard (shape ?? 0) < Self.shape else { return self }
+    let older = shape.map { $0 < 2 } ?? true
+    func shown(_ message: Message) -> Message {
+      let text: String
+      switch message.body {
+      case .prompt(let prompt) where prompt.purpose == .handover: text = prompt.text
+      case .told(let told) where older: text = told
+      default: return message
+      }
+      return Message(id: message.id, at: message.at, body: older ? .reply(text) : .told(text))
     }
-    return Conversation(ref: ref, entries: shown, turn: turn, context: context)
+    let entries = entries.map { entry -> Entry in
+      guard case .message(let message) = entry else { return entry }
+      return .message(shown(message))
+    }
+    let turn = turn.map { LiveTurn(startedAt: $0.startedAt, messages: $0.messages.map(shown)) }
+    return Conversation(ref: ref, entries: entries, turn: turn, context: context)
   }
 
   public enum Entry: Hashable, Codable, Sendable, Identifiable {
@@ -164,6 +177,9 @@ public struct Prompt: Hashable, Codable, Sendable {
     /// The app asking Loci to do a run in the background. It belongs to no conversation.
     case run(Run.ID)
     case course(CourseEvent)
+    /// What the main conversation handed the project it started: the project conversation's first message, in
+    /// the companion's words, which the project is set up from.
+    case handover
   }
 }
 

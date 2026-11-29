@@ -19,8 +19,9 @@ enum Request: Hashable, Sendable {
   case next(NextRequest)
   case follow(FollowRequest)
   case connector(ConnectorRequest)
-  case recall(String)
+  case recall(String, project: Project.ID? = nil)
   case nameProject(String, icon: String? = nil)
+  case handOverProject(String, icon: String?, handover: String)
   case iconProject(String)
   case describeProject(String)
   /// The overview, or one topic of it.
@@ -65,10 +66,7 @@ enum Request: Hashable, Sendable {
     case "sleep", "wake":
       guard words.isEmpty else { throw UsageError("loci \(verb) takes nothing more: loci \(verb)") }
       return (.feeling(verb == "sleep" ? .sleep : .wake), json)
-    case "recall":
-      let text = words.joined(separator: " ").trimmingCharacters(in: .whitespaces)
-      guard !text.isEmpty else { throw UsageError("loci recall needs words to look for: loci recall <words>") }
-      return (.recall(text), json)
+    case "recall": return (try recall(words), json)
     case "project": return (try project(words), json)
     case "help", "--help", "-h":
       guard words.count <= 1 else { throw UsageError("loci help takes at most one topic: loci help [<topic>]") }
@@ -78,23 +76,45 @@ enum Request: Hashable, Sendable {
     }
   }
 
+  private static func recall(_ words: [String]) throws(UsageError) -> Request {
+    let usage = "loci recall needs words to look for: loci recall [--project <id>] <words>"
+    var rest = words
+    var project: Project.ID?
+    if let flag = rest.firstIndex(of: "--project") {
+      guard rest.indices.contains(flag + 1), let id = Project.ID(rest[flag + 1]) else {
+        throw UsageError("--project needs a project id, as projects/<id> shows it: --project <id>")
+      }
+      project = id
+      rest.removeSubrange(flag...(flag + 1))
+    }
+    let text = rest.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+    guard !text.isEmpty else { throw UsageError(usage) }
+    return .recall(text, project: project)
+  }
+
   private static func project(_ words: [String]) throws(UsageError) -> Request {
     let usage =
       "loci project needs: loci project name <name> [--icon <symbol>] | loci project icon <symbol>"
-      + " | loci project describe <line>"
+      + " | loci project describe <line> | loci project new <name> [--icon <symbol>] --handover <text>"
     guard let subcommand = words.first else { throw UsageError(usage) }
     var rest = Array(words.dropFirst())
     switch subcommand {
     case "name":
-      var icon: String?
-      if let flag = rest.firstIndex(of: "--icon") {
-        guard rest.indices.contains(flag + 1) else { throw UsageError("--icon needs a symbol name: --icon <symbol>") }
-        icon = try validProjectIcon(rest[flag + 1])
-        rest.removeSubrange(flag...(flag + 1))
-      }
+      let icon = try projectIcon(in: &rest)
       let text = rest.joined(separator: " ").trimmingCharacters(in: .whitespaces)
       guard !text.isEmpty else { throw UsageError(usage) }
       return .nameProject(text, icon: icon)
+    case "new":
+      guard let flag = rest.firstIndex(of: "--handover") else {
+        throw UsageError("loci project new needs what to hand the project, last: --handover <text>")
+      }
+      let handover = rest[(flag + 1)...].joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !handover.isEmpty else { throw UsageError("--handover needs the text to hand over: --handover <text>") }
+      rest.removeSubrange(flag...)
+      let icon = try projectIcon(in: &rest)
+      let name = rest.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+      guard !name.isEmpty else { throw UsageError(usage) }
+      return .handOverProject(name, icon: icon, handover: handover)
     case "icon":
       guard rest.count == 1 else { throw UsageError("loci project icon takes one symbol: loci project icon <symbol>") }
       return .iconProject(try validProjectIcon(rest[0]))
@@ -105,6 +125,15 @@ enum Request: Hashable, Sendable {
     default:
       throw UsageError(usage)
     }
+  }
+
+  /// The icon `--icon` names, taken out of the words; `nil` without one.
+  private static func projectIcon(in words: inout [String]) throws(UsageError) -> String? {
+    guard let flag = words.firstIndex(of: "--icon") else { return nil }
+    guard words.indices.contains(flag + 1) else { throw UsageError("--icon needs a symbol name: --icon <symbol>") }
+    let icon = try validProjectIcon(words[flag + 1])
+    words.removeSubrange(flag...(flag + 1))
+    return icon
   }
 
   private static func validProjectIcon(_ symbol: String) throws(UsageError) -> String {

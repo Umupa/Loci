@@ -60,8 +60,8 @@ public struct StartOver: RemoteCommand {
 public struct OneConversation: Subscription {
   public static let name = "conversation"
   public let conversation: ConversationRef
-  /// The messages this Mac can show: `nil` from a Mac older than what the companion says on its own, which is
-  /// sent those as ordinary replies so it can still read the conversation.
+  /// The messages this Mac can show: `nil` from a Mac older than what the companion says on its own. An older
+  /// Mac is sent what it cannot show as what it can, so it can still read the conversation.
   public let shape: Int?
 
   public init(_ conversation: ConversationRef) {
@@ -77,7 +77,7 @@ public struct OneConversation: Subscription {
 
   public func value(from handler: any CommandHandler) async throws(HostError) -> Conversation {
     let whole = try await handler.conversation(conversation)
-    return shape == nil ? whole.forOlderMacs : whole
+    return whole.shown(to: shape)
   }
 
   public func isAffected(by changes: Set<ContentChange>) -> Bool {

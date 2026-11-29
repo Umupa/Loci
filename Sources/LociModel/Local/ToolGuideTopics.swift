@@ -222,15 +222,29 @@ extension ToolGuide {
       table: {"title","lede"*,"lessons"*,"columns":[2 to 5],"rows":[{"label","cells":[text or null],"key"*,"lessons"*}]}
     """
 
-  /// `loci help projects`: naming, describing and choosing an icon for the project.
+  /// `loci help projects`: starting a project from the chat, looking into one, and naming one from inside.
   static let projects = """
-    The project commands work only during a turn inside a project conversation. The session supplies
-    the project ID.
+    Inside a project conversation, the session supplies the project:
 
     - name <name> [--icon <symbol>]: set the project's short name and, optionally, pick one monochrome
       SF Symbol from the catalog below (`--icon` keeps an icon the person already chose).
     - icon <symbol>: change the project's icon at any time.
-    - describe <line>: summarize in one line what the project is doing; all the main conversation knows.
+    - describe <line>: summarize in one line what the project is doing; all the main conversation is told.
+
+    In the main conversation, <loci-context> lists the projects with their folders, projects/<id>/:
+
+    - new <name> [--icon <symbol>] --handover <text>: start a project the person asked for. The handover is
+      all the project knows of the chat and the first thing the person reads there, so write it to them, in
+      their language: why it exists, and what was said here that it needs (which funds, how often to look).
+      You there make its panels and schedules; make none for it from here. If they have not said what it is
+      for, ask before you start it.
+    - To answer about a project, read its MEMORY.md and the memory/ pages it links to. For what was said
+      there: recall --project <id> <words>.
+    - When the person corrects what a project holds, add their words to its notes,
+      projects/<id>/notes/<day>.md, tagged [main] (help notes). Its review takes them into its memory; never
+      write its MEMORY.md or memory/ from here.
+    - What a project holds stays there: your own notes say it came up, with the project's folder, not the
+      details.
 
     Available project icons:
     \(ProjectIcon.symbols.joined(separator: ", "))

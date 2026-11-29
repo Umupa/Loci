@@ -50,6 +50,30 @@ extension LocalHost {
     return project
   }
 
+  /// The main conversation starts the project named, and what it hands over is said in the project's
+  /// conversation as the companion's first message there, with what it is to do to set the project up. The person
+  /// has not opened it, so what the companion says there marks it new.
+  public func handOverProject(_ command: HandOverProject) async throws(HostError) -> Project {
+    let name = command.projectName.trimmingCharacters(in: .whitespacesAndNewlines)
+    let handover = command.handover.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !name.isEmpty else { throw .invalidRequest("a project needs a name") }
+    guard !handover.isEmpty else { throw .invalidRequest("say what the project is to know of the chat") }
+    if let icon = command.icon, !ProjectIcon.isValid(icon) {
+      throw .invalidRequest("unknown project icon: \(icon)")
+    }
+    let now = environment.now()
+    let project = Project(id: environment.newID(), name: name, icon: command.icon, createdAt: now)
+    try attempt {
+      try store.saveProject(project)
+      try store.home(.project(project.id)).setMemoryWritable(false)
+    }
+    let run = try await loci.run(of: .project(project.id))
+    try await run.send(
+      Prompt(text: handover, purpose: .handover), saying: loci.context.prompts.projectHandover + handover)
+    await follow([.projects])
+    return project
+  }
+
   /// What the companion is told the person said: in a project still without a name, after what it is to do to
   /// set the project up.
   func saying(_ text: String, in conversation: ConversationRef) -> String {

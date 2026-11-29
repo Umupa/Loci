@@ -6,11 +6,18 @@ extension LocalHost {
     try await recall(command, from: .chat)
   }
 
-  /// What a session in `home` may find: only what was said in its own home. The chat knows a project only by
-  /// its line, and a project reads the chat's index but never its words. Paths are given as the session sees
-  /// them from its folder.
+  /// What a session in `home` may find: what was said in its own home, or, from the chat, in a remembered
+  /// project it names. A project reads the chat's index but never its words. Paths are given as the session
+  /// sees them from its folder.
   func recall(_ command: Recall, from home: Home) async throws(HostError) -> [RecallHit] {
-    let hits = try attempt { try database.recall(command.text, limit: min(max(1, command.limit), 50), in: home) }
+    let limit = min(max(1, command.limit), 50)
+    if let project = command.project {
+      guard home == .chat, loci.context.rememberedProjects().contains(where: { $0.id == project }) else {
+        throw .invalidRequest("no project \(project) the main conversation knows of")
+      }
+      return try attempt { try database.recall(command.text, limit: limit, in: .project(project)) }
+    }
+    let hits = try attempt { try database.recall(command.text, limit: limit, in: home) }
     guard home != .chat else { return hits }
     return hits.map { hit in
       let path = hit.path.hasPrefix(home.folder) ? String(hit.path.dropFirst(home.folder.count)) : "../../" + hit.path

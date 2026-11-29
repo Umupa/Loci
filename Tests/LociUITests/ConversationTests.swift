@@ -53,6 +53,23 @@ struct ConversationTests {
     #expect(ConversationEntry.answers(entries)[answer.id] == "好的。")
   }
 
+  /// PJ-S20: a project started from the chat opens with the handover as the companion's message, not the
+  /// person's, and the companion's reply after it is an answer of its own.
+  @Test func aHandoverOpensTheProjectAsWhatTheCompanionSays() {
+    let handover = Self.message(0, .prompt(Prompt(text: "你说过每周看一次纳指和那三只基金。", purpose: .handover)))
+    let answer = Self.message(1, .reply("搭好了一张基金面板，每周一早上刷新。"))
+
+    let entries = Self.layout([handover, answer], live: false)
+
+    let replies = entries.compactMap { if case .reply(_, let text, _) = $0 { text } else { nil } }
+    #expect(replies == ["你说过每周看一次纳指和那三只基金。", "搭好了一张基金面板，每周一早上刷新。"])
+    #expect(!entries.contains { if case .asked = $0 { true } else { false } })
+    #expect(ConversationEntry.answers(entries)[answer.id] == "搭好了一张基金面板，每周一早上刷新。")
+    let rows = TalkRow.rows(entries)
+    #expect(rows.filter(\.leads).count == 2)
+    #expect(rows.allSatisfy { $0.speaker != .person })
+  }
+
   @Test func whatArrivedOfAStreamingReplyIsShownASentenceAtATime() {
     #expect(ReplyText.settled("第一句。第二句还没", streaming: true) == "第一句。")
     #expect(ReplyText.settled("One. Two", streaming: true) == "One.")

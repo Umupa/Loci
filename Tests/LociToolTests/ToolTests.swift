@@ -225,6 +225,19 @@ struct ToolTests {
       ])
   }
 
+  @Test func startingAProjectFromTheChatSaysWhereItIs() async {
+    let project = Project(id: Self.id, name: "投资", createdAt: Timestamp(millisecondsSince1970: 0))
+    let line = ScriptedLine { _ in [.success(Self.json(project))] }
+
+    let started = await tool(line).run(.handOverProject("投资", icon: nil, handover: "盯纳指"), json: false)
+
+    #expect(started == .worked("Started the project 投资 (projects/\(Self.id)); it is being set up there."))
+    #expect(
+      line.requests == [
+        .command(name: HandOverProject.name, body: Self.json(HandOverProject("投资", handover: "盯纳指")))
+      ])
+  }
+
   @Test func anErrorFromTheAppSaysWhatToDo() async {
     let line = ScriptedLine { _ in [.failure(.host(.notFound("x")))] }
 

@@ -15,6 +15,7 @@ struct Prompts: Sendable {
   let followUp: String
   let projectReview: String
   let projectStart: String
+  let projectHandover: String
   let repair: String
   let feed: String
   let watch: String
@@ -26,7 +27,8 @@ struct Prompts: Sendable {
       rules: try resource("rules"), review: try resource("review"),
       panel: try resource("panel"), course: try resource("course"), schedule: try resource("schedule"),
       followUp: try resource("followup"), projectReview: try resource("project-review"),
-      projectStart: try resource("project-start"), repair: try resource("source-repair"),
+      projectStart: try resource("project-start"), projectHandover: try resource("project-handover"),
+      repair: try resource("source-repair"),
       feed: try resource("panel-feed"), watch: try resource("watch"),
       watchTriage: try resource("watch-triage"))
   }
@@ -50,8 +52,17 @@ struct Prompts: Sendable {
       "# Your name\n\n" + (name.isEmpty ? "You have no name yet." : "Your current name is \(name).")
         + " This is the current choice even if an older entry uses another name.",
     ]
-    return (sections + (project.map { [Self.section(of: $0)] } ?? [])).joined(separator: "\n\n") + "\n"
+    return (sections + [project.map(Self.section(of:)) ?? Self.projects]).joined(separator: "\n\n") + "\n"
   }
+
+  /// What the chat's sessions are told of the projects.
+  static let projects = """
+    # Projects
+
+    A project is something long-running with its own conversation, panels, timers and memory, in \
+    `projects/<id>/`. In the main conversation, start one when the person asks for it, look into one when they ask about it, and pass it \
+    what they correct, as `"$LOCI" help projects` says.
+    """
 
   /// What a project's sessions are told of where they are and what is theirs.
   static func section(of project: Project) -> String {

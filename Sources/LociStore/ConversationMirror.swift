@@ -62,6 +62,7 @@ enum ConversationMirror {
       case .chat: return ("You", quoted + prompt.text)
       case .course(.started), .course(.answered), .course(.confirmedGoal), .course(.askedToReviseGoal):
         return ("You", prompt.text)
+      case .handover: return ("Companion", prompt.text)
       case .review, .panel, .run, .course: return ("App", prompt.text)
       }
     case .reply(let text), .told(let text):

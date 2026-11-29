@@ -44,6 +44,10 @@ enum ConversationEntry: Identifiable {
       switch message.body {
       case .thinking, .tool, .notice:
         continue
+      case .prompt(let prompt) where prompt.purpose == .handover:
+        close()
+        reply = nil
+        entries.append(.reply(message, prompt.text, streaming: false))
       case .prompt(let prompt):
         close()
         reply = nil
@@ -76,6 +80,14 @@ enum ConversationEntry: Identifiable {
   }
 }
 
+extension Message {
+  /// Whether it is part of an answer, rather than something the companion says on its own, which is an answer
+  /// by itself.
+  fileprivate var isReply: Bool {
+    if case .reply = body { true } else { false }
+  }
+}
+
 /// When a reply being written may show: once it has gone on for `wait` with no tool after it. What Loci says
 /// between tools is followed by a tool sooner, so it never shows.
 struct ReplyHold {
@@ -95,7 +107,7 @@ struct ReplyHold {
 
 extension ConversationEntry {
   /// The whole text of each finished answer, under the last reply in it, which is where it is copied from.
-  /// An answer is every reply between one prompt and the next.
+  /// An answer is every reply between one prompt and the next; what the companion says on its own is one by itself.
   static func answers(_ entries: [ConversationEntry]) -> [EntityID: String] {
     var answers: [EntityID: String] = [:]
     var texts: [String] = []
@@ -117,7 +129,11 @@ extension ConversationEntry {
         default: break
         }
       case .reply(let message, let text, let going):
-        if case .told = message.body { close() }
+        if !message.isReply {
+          close()
+          answers[message.id] = AnswerButtons.removed(from: text)
+          continue
+        }
         texts.append(AnswerButtons.removed(from: text))
         last = message.id
         streaming = going

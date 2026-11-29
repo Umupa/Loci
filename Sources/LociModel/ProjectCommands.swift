@@ -251,3 +251,25 @@ public struct DescribeProject: LocalToolCommand {
     try await handler.describeProject(self)
   }
 }
+
+/// `loci project new`: the main conversation starts a project with a name, and hands it what the project is to
+/// know of the chat. The handover is the project conversation's first message, in the companion's words, and
+/// the companion in the project sets it up from there.
+public struct HandOverProject: LocalToolCommand {
+  public static let name = "projects.handOver"
+  public let projectName: String
+  public let icon: String?
+  public let handover: String
+
+  public init(_ name: String, icon: String? = nil, handover: String) {
+    projectName = name
+    self.icon = icon
+    self.handover = handover
+  }
+
+  public func run(on handler: any CommandHandler) async throws(HostError) -> Project {
+    try await handler.handOverProject(self)
+  }
+
+  public static let outside = "only the main conversation starts a project with `loci project new`"
+}

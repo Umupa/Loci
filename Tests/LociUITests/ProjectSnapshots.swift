@@ -153,6 +153,34 @@ struct ProjectSnapshots {
       settle: .seconds(1))
   }
 
+  /// PJ-S20: a project the chat started opens with the handover, said by the companion, and the companion
+  /// setting the project up after it.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func aProjectHandedOverFromTheChat(appearance: Snapshot.Appearance) async throws {
+    let handover = Message(
+      id: Self.id(7), at: Timestamp(millisecondsSince1970: 7),
+      body: .prompt(
+        Prompt(
+          text: "从聊天里接过来：你想每周看一次纳指，和那三只基金——易方达蓝筹、广发纳指、招商白酒。", purpose: .handover)))
+    let working = Message(
+      id: Self.id(8), at: Timestamp(millisecondsSince1970: 8),
+      body: .tool(
+        ToolActivity(
+          id: "p", name: "bash", kind: .execute, subject: "loci panel save holdings", output: "", state: .running)))
+    let chat = Conversation(
+      ref: .project(Self.investing.id), entries: [],
+      turn: LiveTurn(startedAt: handover.at, messages: [handover, working]))
+    let host = FakeHost(try Sample(problems: false), projects: Self.bar, chat: chat)
+    let memory = WindowMemory(
+      recall: { WindowState() }, remember: { _ in }, recallProject: { Self.investing.id }, rememberProject: { _ in })
+    let view = MachineWindow(memory: memory)
+      .lociHost(host)
+      .defaultAppStorage(PanelSnapshots.defaults(columnShown: true, sidebarShown: true, layout: nil))
+    try await Snapshot.render(
+      view, named: "projects-handover", size: CGSize(width: 1280, height: 760), appearance: appearance,
+      settle: .seconds(1))
+  }
+
   /// PJ-S8: a very long name stays on one line, cut short, and the corner buttons stay clear of the bar in the
   /// narrowest window; the field's prompt is one line too.
   @Test(arguments: Snapshot.Appearance.allCases)

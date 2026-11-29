@@ -61,12 +61,17 @@ public enum ToolGuide {
                                        your mood overall; valence and energy 0 to 10
       loci sleep                       go to sleep
       loci wake                        wake up
-      loci recall <words>              search every conversation and every run for what was said; prints the file
-                                       and the words around it
+      loci recall [--project <id>] <words>
+                                       search every conversation and every run for what was said; prints the file
+                                       and the words around it; from the main conversation, --project searches
+                                       that project's instead
       loci project name <name> [--icon <symbol>]
                                        name the project this session is in, and optionally set its icon
       loci project icon <symbol>       set the project's SF Symbol icon (help projects)
       loci project describe <line>     say in one line what the project is doing; all the main conversation knows
+      loci project new <name> [--icon <symbol>] --handover <text>
+                                       from the main conversation: start a project and hand it what it needs to
+                                       know of the chat (help projects)
       loci next add <what> --ask <question> [--deadline <ISO-8601>]
                                        put a card on the person's deck (help next)
       loci next propose event|reminder <title> --at <when>

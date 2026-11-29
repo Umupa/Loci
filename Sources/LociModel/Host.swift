@@ -185,6 +185,7 @@ public protocol CommandHandler: Sendable {
   func markPanelLine(_ command: MarkPanelLine) async throws(HostError) -> Done
   func projectBar() async throws(HostError) -> ProjectBar
   func startProject(_ command: StartProject) async throws(HostError) -> Project
+  func handOverProject(_ command: HandOverProject) async throws(HostError) -> Project
   func renameProject(_ command: RenameProject) async throws(HostError) -> Project
   func setProjectIcon(_ command: SetProjectIcon) async throws(HostError) -> Project
   func describeProject(_ command: DescribeProject) async throws(HostError) -> Project

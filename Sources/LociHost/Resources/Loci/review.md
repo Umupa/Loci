@@ -5,7 +5,7 @@ What happened: today's notes in `notes/{{day}}.md`{{earlier}}, and the day's tra
 {{checks}}
 
 1. Check your notes against the transcripts. Where a note says something that was not said, or not the way it was said, correct it. Saying is not doing.
-2. Move what is worth keeping into memory/: judgements, plans, preferences, facts the person confirmed, each with the day and where it came from. Not what the library, a connector or a panel already holds. A page is one person, project, topic or thing being learned; make one when there is none.
+2. Move what is worth keeping into memory/: judgements, plans, preferences, facts the person confirmed, each with the day and where it came from. Not what the library, a connector or a panel already holds. A page is one person, project, topic or thing being learned; make one when there is none. What a project holds is that project's memory: here it gets at most a line saying it came up, linking to `projects/<id>/`.
 3. Keep MEMORY.md an index: one line for each thing that matters most, linking to its page. Sink detail that grew in the index into its page. Delete what is out of date or was corrected, and fix links to pages that are not there.
 4. Write your diary in `diary/{{day}}.md`, in your own voice, with opinions: what mattered, what surprised you, what you would do differently. Not a list of events:
 

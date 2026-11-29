@@ -96,6 +96,7 @@ enum ToolGateway {
 
   static let stopped = "This run's project was archived, deleted or kept out of memory; loci does nothing more for it."
   static let over = "This run is over; loci does nothing more for it."
+  static let chatOnly = "Only the main conversation looks into a project with --project."
 
   /// What a run's session may run: what reads, setting follow-ups, saving the panels it is for, and putting a
   /// card on the deck (not in the daily review). Following someone is the person's to ask for, so not here.
@@ -171,7 +172,14 @@ enum ToolGateway {
         try await host.addSchedule(AddSchedule(command.scheduleName, command.draft, in: home)))
     }
     if name == Recall.name {
-      return try WireCodec.encode(try await host.recall(try WireCodec.decode(Recall.self, from: body), from: home))
+      let command = try WireCodec.decode(Recall.self, from: body)
+      if command.project != nil, call.session != .conversation(.main) { throw .invalidRequest(Self.chatOnly) }
+      return try WireCodec.encode(try await host.recall(command, from: home))
+    }
+    if name == HandOverProject.name {
+      guard call.session == .conversation(.main) else { throw .invalidRequest(HandOverProject.outside) }
+      return try WireCodec.encode(
+        try await host.handOverProject(try WireCodec.decode(HandOverProject.self, from: body)))
     }
     if name == ListPanels.name {
       return try WireCodec.encode(try await host.panels(of: home))

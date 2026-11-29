@@ -3,7 +3,7 @@
 public enum Wire {
   public static let toolCommands: [any LocalToolCommand.Type] = [
     ReadSource.self, FetchSourceRepository.self, AddSchedule.self, AddFollowUp.self, ListConnectors.self,
-    CallConnector.self, Recall.self, NameProject.self, IconProject.self, DescribeProject.self,
+    CallConnector.self, Recall.self, NameProject.self, HandOverProject.self, IconProject.self, DescribeProject.self,
     SaveDataSource.self, TestDataSource.self, ListDataSources.self, PickPanelEntries.self,
     AddNextUp.self, ProposeApproval.self, AddFollow.self, ListFollows.self,
   ]

@@ -37,8 +37,8 @@ struct Tool: Sendable {
   private func carryOut(_ request: Request, json: Bool) async throws(Failure) -> Outcome {
     switch request {
     case .help(let topic): return Self.help(topic)
-    case .recall(let text):
-      let reply = try await line.run(Recall(text))
+    case .recall(let text, let project):
+      let reply = try await line.run(Recall(text, in: project))
       if json { return .worked(Self.text(reply)) }
       let hits = try Failure.decoding([RecallHit].self, from: reply)
       guard !hits.isEmpty else { return .worked("Nothing said in a conversation or a run matches \"\(text)\".") }
@@ -48,6 +48,11 @@ struct Tool: Sendable {
       if json { return .worked(Self.text(reply)) }
       let project = try Failure.decoding(Project.self, from: reply)
       return .worked("The project is named \(project.name ?? name).")
+    case .handOverProject(let name, let icon, let handover):
+      let reply = try await line.run(HandOverProject(name, icon: icon, handover: handover))
+      if json { return .worked(Self.text(reply)) }
+      let project = try Failure.decoding(Project.self, from: reply)
+      return .worked("Started the project \(project.name ?? name) (projects/\(project.id)); it is being set up there.")
     case .iconProject(let icon):
       let reply = try await line.run(IconProject(icon))
       if json { return .worked(Self.text(reply)) }

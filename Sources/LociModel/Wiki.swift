@@ -54,15 +54,18 @@ public struct RecallHit: Hashable, Codable, Sendable {
   }
 }
 
-/// Searches every conversation and every run record for words, as the companion recalls what was said.
+/// Searches every conversation and every run record for words, as the companion recalls what was said: of the
+/// session's own home, or, from the main conversation, of the remembered project named.
 public struct Recall: LocalToolCommand {
   public static let name = "loci.recall"
   public let text: String
   public let limit: Int
+  public let project: Project.ID?
 
-  public init(_ text: String, limit: Int = 20) {
+  public init(_ text: String, limit: Int = 20, in project: Project.ID? = nil) {
     self.text = text
     self.limit = limit
+    self.project = project
   }
 
   public func run(on handler: any CommandHandler) async throws(HostError) -> [RecallHit] {
