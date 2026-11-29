@@ -26,6 +26,7 @@ struct EpisodePage: View {
   @Environment(\.showFailure) private var showFailure
   @Environment(\.nowPlaying) private var nowPlaying
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.changesAllowed) private var changesAllowed
   let model: EpisodeModel
   @Binding var follow: TranscriptFollow
   @Binding var chosen: ClosedRange<Int>?
@@ -115,7 +116,9 @@ struct EpisodePage: View {
     }
   }
 
+  /// Sends nothing while the Mac behind the window cannot take changes, whichever control asked.
   private func run<C: Command>(_ command: C) {
+    guard changesAllowed else { return }
     Task {
       do throws(HostError) {
         _ = try await host.run(command)

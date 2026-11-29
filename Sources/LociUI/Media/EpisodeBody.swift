@@ -129,10 +129,10 @@ struct RecognitionOffer: View {
       .fixedSize()
     }
     .background(
-      Capsule().fill(Palette.floating)
+      Capsule(style: .circular).fill(Palette.floating)
         .shadow(color: Palette.warmShadow.opacity(0.16), radius: 15, y: 10)
     )
-    .overlay(Capsule().strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
+    .overlay(Capsule(style: .circular).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
   }
 }
 
