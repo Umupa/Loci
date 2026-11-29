@@ -54,6 +54,18 @@ import Testing
     now.left(episode.id)
     #expect(now.item == episode)
     #expect(now.presentation(front: nil) == .bar)
+    #expect(now.presentation(front: other.id) == .bar)
+  }
+
+  @Test func anEpisodesOwnPageHidesTheBarUntilItsHeadScrollsAway() {
+    let now = NowPlaying()
+    now.play(episode, on: Player(start: .zero, length: .seconds(600)))
+
+    now.head(of: episode.id, shown: true)
+    #expect(now.presentation(front: episode.id) == .none)
+    now.head(of: other.id, shown: false)
+    #expect(now.presentation(front: episode.id) == .none)
+    now.head(of: episode.id, shown: false)
     #expect(now.presentation(front: episode.id) == .bar)
   }
 

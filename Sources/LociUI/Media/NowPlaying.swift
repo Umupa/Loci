@@ -19,6 +19,8 @@ final class NowPlaying {
   private(set) var item: Item?
   private(set) var player: Player?
   private var inSystem = false
+  /// The episode whose page has its head, with its own play button, in view.
+  private(set) var headInView: EntityID?
 
   /// Plays `item` on the player its page made, stopping whatever played before where it was.
   func play(_ item: Item, on player: Player) {
@@ -53,11 +55,20 @@ final class NowPlaying {
     inSystem = toSystem
   }
 
+  /// The head of `episode`'s page came into view or left it.
+  func head(of episode: EntityID, shown: Bool) {
+    if shown {
+      if headInView != episode { headInView = episode }
+    } else if headInView == episode {
+      headInView = nil
+    }
+  }
+
   /// How what plays shows while `front` is the item whose page is on top, if any.
   func presentation(front: EntityID?) -> Presentation {
     guard let item else { return .none }
     switch item.kind {
-    case .audio: return .bar
+    case .audio: return front == item.id && headInView == item.id ? .none : .bar
     case .video: return inSystem ? .system : front == item.id ? .none : .corner
     case .article, .paper, .repository, .book: return .none
     }

@@ -2,9 +2,8 @@ import LociModel
 import SwiftUI
 
 extension View {
-  /// Shows what plays in the window over the pages: an episode in the play bar along the foot, on a strip of
-  /// its own that the pages scroll out of sight behind, a video left
-  /// while playing in a corner; and tells the system about it. `open` brings an item's page to the front.
+  /// Shows what plays in the window over the pages: an episode in the play bar in the bottom corner, a video
+  /// left while playing in a corner; and tells the system about it. `open` brings an item's page to the front.
   func nowPlaying(
     _ nowPlaying: NowPlaying, items: [Item], front: EntityID?, open: @escaping (EntityID) -> Void
   ) -> some View {
@@ -24,15 +23,14 @@ private struct NowPlayingLayer: ViewModifier {
   func body(content: Content) -> some View {
     let presentation = nowPlaying.presentation(front: front)
     content
-      .safeAreaInset(edge: .bottom, spacing: 0) {
+      .overlay(alignment: .bottomTrailing) {
         if presentation == .bar, let item = nowPlaying.item, let player = nowPlaying.player {
-          PlayBar(episode: item, player: player, open: { open(item.id) }, close: nowPlaying.stop)
-            .padding(.horizontal, Spacing.m)
-            .padding(.top, Spacing.xs)
-            .padding(.bottom, Spacing.s)
-            .frame(maxWidth: .infinity)
-            .background(Palette.canvas)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+          PlayBar(
+            episode: item, player: player, open: { open(item.id) }, close: nowPlaying.stop,
+            opened: standIns?.playBarOpen ?? false
+          )
+          .padding(Spacing.m)
+          .transition(.scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity))
         }
       }
       .overlay {
