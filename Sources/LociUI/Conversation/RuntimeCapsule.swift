@@ -1,7 +1,8 @@
 import LociModel
 import SwiftUI
 
-/// Beside the send button: the agent, model and thinking this conversation runs on, which opens the runtime island.
+/// Beside the send button: the agent and model this conversation runs on, with its thinking in the help, which
+/// opens the runtime island.
 /// Folds to the agent's mark alone in a companion pane.
 struct RuntimeCapsule: View {
   let conversation: ConversationRef
@@ -60,7 +61,7 @@ struct RuntimeCapsule: View {
         )
         .contentShape(Circle())
     } else {
-      RuntimeLabel(runtime: use.runtime, showsEffort: true, accented: use.isOwn)
+      RuntimeLabel(runtime: use.runtime, accented: use.isOwn)
         .padding(.horizontal, use.isOwn ? 9 : 8)
         .frame(height: 28)
         .frame(maxWidth: Self.longestLabel)
