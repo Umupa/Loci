@@ -1,7 +1,7 @@
 import Foundation
 import LociModel
 
-/// A YouTube channel as its own page tells it, and its videos as yt-dlp lists them.
+/// A YouTube channel as its own page's `channelMetadataRenderer` tells it, and its videos as yt-dlp lists them.
 struct YouTubeChannel: Hashable, Sendable {
   let id: String
   let name: String
@@ -13,12 +13,18 @@ struct YouTubeChannel: Hashable, Sendable {
     guard let id = html.firstMatch(of: /"externalId":"(UC[A-Za-z0-9_-]+)"/).map({ String($0.1) }) else {
       throw FollowFailure(.gone, "\(url): no channel on this page")
     }
-    let preview = PageMeta.preview(html: html, at: url)
+    let metadata = html.firstRange(of: "\"channelMetadataRenderer\":{").map { html[$0.upperBound...] } ?? ""
     self.id = id
-    name = preview.title ?? id
-    picture = preview.image
+    name = metadata.prefixMatch(of: /"title":"((?:[^"\\]|\\.)*)"/).flatMap { Self.unescaped($0.1) } ?? id
+    picture = metadata.firstMatch(of: /"avatar":\{"thumbnails":\[\{"url":"([^"]+)"/).flatMap {
+      URL(string: String($0.1))
+    }
     handle = html.firstMatch(of: /"vanityChannelUrl":"https?:\/\/www\.youtube\.com\/(@[^"]+)"/).map { String($0.1) }
     page = URL(string: "https://www.youtube.com/\(handle ?? "channel/\(id)")") ?? url
+  }
+
+  private static func unescaped(_ json: Substring) -> String? {
+    try? JSONDecoder().decode(String.self, from: Data("\"\(json)\"".utf8))
   }
 
   static func thumbnail(of video: String) -> URL? {
