@@ -59,6 +59,7 @@ private struct Window<Content: View>: View {
             .frame(width: size.width, height: size.height)
             .clipShape(.rect(cornerRadius: 24, style: .continuous))
             .scaleEffect(scale)
+            .frame(width: size.width * scale, height: size.height * scale)
         }
         .frame(width: proxy.size.width, height: proxy.size.height)
       }

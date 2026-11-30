@@ -18,13 +18,14 @@ struct GalleryApp: App {
     }
   }
 
-  /// How long a scene takes to load its made-up data and let its springs come to rest.
-  static let settling = Duration.seconds(2)
+  /// How long a scene takes to load its made-up data and let its springs come to rest; a book waits for its web
+  /// view to start and lay out its first page.
+  private var settling: Duration { scene.hasSuffix("book") ? .seconds(8) : .seconds(2) }
 
   /// Says on standard output that the scene is on screen and at rest, as `ready <scene>`: what
   /// `script/ios-snapshots` waits for before it takes the screen.
   private func announce() async {
-    try? await Task.sleep(for: Self.settling)
+    try? await Task.sleep(for: settling)
     FileHandle.standardOutput.write(Data("ready \(scene)\n".utf8))
   }
 

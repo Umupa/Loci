@@ -10,7 +10,8 @@ struct PushOpenerTests {
 
   static func message(expires minutes: Int64 = 60) -> PushMessage {
     PushMessage(
-      id: EntityID(), kind: .card(EntityID(), version: 1, home: .chat), title: "Loci", body: "E2B 回信", sentAt: now,
+      id: EntityID(), kind: .card(EntityID(), version: 1, home: .chat, deadline: nil), title: "Loci", body: "E2B 回信",
+      sentAt: now,
       expires: Timestamp(millisecondsSince1970: now.millisecondsSince1970 + minutes * 60_000))
   }
 

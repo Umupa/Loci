@@ -7,8 +7,8 @@ import SwiftUI
   import AVKit
 #endif
 
-/// The episode playing, over everything: its cover, its title, where it is, and the controls; AirPlay at the
-/// foot. Pulling it down, or the chevron, leaves the play bar over the composer and the sound playing.
+/// The episode playing, over everything: its cover, its title, where it is, and the controls. Pulling it down, or
+/// the chevron, leaves the play bar over the composer and the sound playing.
 struct ListenPage: View {
   @Environment(MobileShell.self) private var shell
   @Environment(\.listening) private var listening
@@ -39,13 +39,12 @@ struct ListenPage: View {
           Scrubber(player: player, length: player.length ?? item.length)
           Controls(player: player)
           Spacer(minLength: 0)
-          Route()
-            .frame(width: 44, height: 44)
         }
         .frame(maxWidth: 520)
         .padding(.horizontal, 28)
         .padding(.top, insets.top + 4)
         .padding(.bottom, insets.bottom + 12)
+        .ignoresSafeArea()
       }
     }
     .gesture(DragGesture(minimumDistance: 30).onEnded { if $0.translation.height > 120 { shell.listenOpen = false } })
@@ -90,7 +89,7 @@ private struct Scrubber: View {
   }
 }
 
-/// Back fifteen seconds, play or pause, on fifteen seconds, and how fast.
+/// How fast, back fifteen seconds, play or pause, on fifteen seconds, and where the sound goes.
 private struct Controls: View {
   let player: Player
 
@@ -122,7 +121,8 @@ private struct Controls: View {
       Spacer(minLength: 8)
       round("goforward.15", .mobile("listen.forward")) { player.skip(by: .seconds(15)) }
       Spacer(minLength: 8)
-      Color.clear.frame(width: 52, height: 1)
+      Route()
+        .frame(width: 52, height: 52)
     }
     .disabled(!player.canPlay)
   }

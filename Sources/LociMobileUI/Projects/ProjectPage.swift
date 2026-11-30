@@ -34,7 +34,6 @@ struct ProjectPage: View {
         halves
       }
     }
-    .shadow(color: .black.opacity(0.25), radius: 20, x: -10)
     .subscribing(OneConversation(.project(project.id)), into: $conversation)
     .task(id: project.id) { _ = try? await host.run(SeeProject(project.id)) }
   }
@@ -44,6 +43,8 @@ struct ProjectPage: View {
   private var beside: some View {
     ZStack {
       Backdrop()
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.25), radius: 20, x: -10)
       HStack(spacing: 0) {
         PanelsPage(home: .project(project.id), projects: projects)
           .frame(width: layout.panels)
@@ -84,6 +85,8 @@ struct ProjectPage: View {
     @Bindable var shell = shell
     return ZStack {
       Backdrop()
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.25), radius: 20, x: -10)
       TabPager(tabs: ProjectSegment.allCases, selection: $shell.projectSegment) { segment in
         switch segment {
         case .panels:

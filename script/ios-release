@@ -1,0 +1,166 @@
+#!/bin/sh
+# Archives the iPhone app (iOS/Loci.xcodeproj: the app, its notification, share and widget extensions) for
+# devices, checks what went into the archive, and exports it for App Store Connect.
+#   (no option)   archive signed, export output/ios/release/export/Loci.ipa
+#   --upload      archive signed and send it to App Store Connect, where TestFlight picks it up
+#   --unsigned    archive without signing, with the default identifiers, and stop after the checks
+# Prints the .ipa's path (the archive's with --unsigned, nothing with --upload); progress goes to stderr.
+#
+# What belongs to the Apple Developer account comes from files, one value per file, in LOCI_IOS_SECRETS
+# (default: secrets/ios, which git ignores). See docs/releasing.md.
+#   team-id         the Team ID
+#   bundle-prefix   the app's bundle id; the extensions add .notify, .share and .widgets
+#   app-group       the App Group the app and its extensions share
+#   relay-url       the relay the app reaches its Macs through
+#   asc-key-id, asc-issuer-id, asc-key.p8   an App Store Connect API key, with which Xcode makes the
+#                   provisioning profiles and uploads
+# Environment:
+#   LOCI_VERSION   CFBundleShortVersionString (default: the latest v* tag before HEAD)
+#   LOCI_BUILD     CFBundleVersion (default: the commit count)
+set -eu
+cd "$(dirname "$0")/.."
+. script/toolchain
+
+mode=export
+case "${1:-}" in
+  "") ;;
+  --upload) mode=upload ;;
+  --unsigned) mode=unsigned ;;
+  *) echo "usage: script/ios-release [--upload | --unsigned]" >&2; exit 2 ;;
+esac
+
+secrets="${LOCI_IOS_SECRETS:-secrets/ios}"
+missing() {
+  echo "script/ios-release: missing $secrets/$1 ($2). See docs/releasing.md, \"iPhone 与 TestFlight\"." >&2
+  exit 1
+}
+secret() {
+  [ -s "$secrets/$1" ] || missing "$1" "$2"
+  tr -d '[:space:]' <"$secrets/$1"
+}
+
+if [ "$mode" != unsigned ]; then
+  team="$(secret team-id "your Apple Developer Team ID")"
+  prefix="$(secret bundle-prefix "the app's bundle id, e.g. com.example.loci")"
+  group="$(secret app-group "the App Group id, e.g. group.com.example.loci")"
+  relay="$(secret relay-url "the relay's https address")"
+  key_id="$(secret asc-key-id "the App Store Connect API key's Key ID")"
+  issuer="$(secret asc-issuer-id "the App Store Connect API key's Issuer ID")"
+  [ -s "$secrets/asc-key.p8" ] || missing asc-key.p8 "the App Store Connect API key, AuthKey_<Key ID>.p8, renamed"
+  key="$(cd "$secrets" && pwd)/asc-key.p8"
+fi
+
+tag="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.0.0)"
+version="${LOCI_VERSION:-${tag#v}}"
+build="${LOCI_BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 0)}"
+
+out=output/ios/release
+rm -rf "$out"
+mkdir -p "$out"
+archive="$out/Loci.xcarchive"
+log="$out/archive.log"
+
+set -- -project iOS/Loci.xcodeproj -scheme Loci -configuration Release -destination generic/platform=iOS \
+  -archivePath "$archive" -derivedDataPath output/ios/ReleaseData \
+  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" \
+  LOCI_PUSH_ENVIRONMENT=production LOCI_APS_ENVIRONMENT=production
+if [ "$mode" = unsigned ]; then
+  set -- "$@" CODE_SIGNING_ALLOWED=NO LOCI_RELAY_URL="${LOCI_RELAY_URL:-}"
+else
+  set -- "$@" DEVELOPMENT_TEAM="$team" LOCI_BUNDLE_PREFIX="$prefix" LOCI_APP_GROUP="$group" LOCI_RELAY_URL="$relay" \
+    -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$key_id" \
+    -authenticationKeyIssuerID "$issuer"
+  options="$out/ExportOptions.plist"
+  destination=export
+  [ "$mode" = upload ] && destination=upload
+  cat >"$options" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>method</key>
+	<string>app-store-connect</string>
+	<key>destination</key>
+	<string>$destination</string>
+	<key>teamID</key>
+	<string>$team</string>
+	<key>signingStyle</key>
+	<string>automatic</string>
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
+	<key>uploadSymbols</key>
+	<true/>
+</dict>
+</plist>
+EOF
+fi
+
+echo "ios-release: archiving $version ($build)" >&2
+if ! xcodebuild archive "$@" >"$log" 2>&1; then
+  grep -E '^/[^ ]+:[0-9]+:[0-9]+: error:|^error:|error: ' "$log" | sort -u | head -40 >&2 || tail -40 "$log" >&2
+  echo "full log: $log" >&2
+  exit 1
+fi
+
+apps="$archive/Products/Applications"
+expected_prefix="${prefix:-com.loci.mobile.dev}"
+expected_group="${group:-group.com.loci.mobile.dev}"
+failed=""
+check() {
+  bundle="$1" id="$2"
+  plist="$bundle/Info.plist"
+  if [ ! -f "$plist" ]; then
+    echo "ios-release: the archive has no ${bundle#"$apps"/}" >&2
+    failed=yes
+    return
+  fi
+  for pair in "CFBundleIdentifier=$id" "CFBundleShortVersionString=$version" "CFBundleVersion=$build" \
+    "LociAppGroup=$expected_group"; do
+    name="${pair%%=*}" want="${pair#*=}"
+    got="$(/usr/libexec/PlistBuddy -c "Print :$name" "$plist" 2>/dev/null || true)"
+    if [ "$got" != "$want" ]; then
+      echo "ios-release: ${bundle#"$apps"/} has $name \"$got\", not \"$want\"" >&2
+      failed=yes
+    fi
+  done
+  [ "$mode" = unsigned ] && return
+  entitlements="$(codesign -d --entitlements - --xml "$bundle" 2>/dev/null | plutil -convert json -o - - 2>/dev/null || true)"
+  if ! printf '%s' "$entitlements" | grep -q "\"$expected_group\""; then
+    echo "ios-release: ${bundle#"$apps"/} is not signed into the App Group $expected_group" >&2
+    failed=yes
+  fi
+}
+app="$apps/Loci.app"
+check "$app" "$expected_prefix"
+check "$app/PlugIns/LociNotify.appex" "$expected_prefix.notify"
+check "$app/PlugIns/LociShare.appex" "$expected_prefix.share"
+check "$app/PlugIns/LociWidgets.appex" "$expected_prefix.widgets"
+if [ -f "$app/Info.plist" ]; then
+  push="$(/usr/libexec/PlistBuddy -c 'Print :LociPushEnvironment' "$app/Info.plist" 2>/dev/null || true)"
+  [ "$push" = production ] || { echo "ios-release: Loci.app pushes to \"$push\", not production" >&2; failed=yes; }
+  if [ "$mode" != unsigned ]; then
+    aps="$(codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -extract aps-environment raw -o - - 2>/dev/null || true)"
+    [ "$aps" = production ] || { echo "ios-release: Loci.app has aps-environment \"$aps\", not production" >&2; failed=yes; }
+  fi
+fi
+[ -z "$failed" ] || exit 1
+echo "ios-release: the archive holds the app and its three extensions, $version ($build), pushing to production" >&2
+
+if [ "$mode" = unsigned ]; then
+  echo "$archive"
+  exit 0
+fi
+
+echo "ios-release: exporting ($destination)" >&2
+if ! xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" -exportPath "$out/export" \
+  -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$key_id" \
+  -authenticationKeyIssuerID "$issuer" >"$out/export.log" 2>&1; then
+  grep -E 'error' "$out/export.log" | sort -u | head -40 >&2 || tail -40 "$out/export.log" >&2
+  echo "full log: $out/export.log" >&2
+  exit 1
+fi
+if [ "$mode" = upload ]; then
+  echo "ios-release: sent $version ($build) to App Store Connect; TestFlight shows it once Apple has processed it" >&2
+else
+  echo "$out/export/Loci.ipa"
+fi

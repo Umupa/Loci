@@ -15,7 +15,7 @@ struct LociWidgets: WidgetBundle {
 
 /// What the app last wrote for the widgets, with the ticks still waiting shown as made.
 enum SharedGlance {
-  static var folder: MachineFolder? { MachineFolder.shared(group: SharedGroup.id) }
+  static var folder: MachineFolder? { MachineFolder.shared(in: .main) }
 
   static func current() -> Glance? {
     guard let folder, let data = folder.glance(), let glance = try? Glance.decoded(from: data) else { return nil }

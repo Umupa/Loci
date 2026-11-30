@@ -22,6 +22,7 @@ enum ReadingFonts {
   static let listIndent: CGFloat = 22
   static let quoteIndent: CGFloat = 16
   static let codePadding: CGFloat = 12
+  static let columnGap: CGFloat = 20
 
   static func body(serif: Bool) -> PlatformFont {
     serif ? serifFont(bodySize, bold: false) : .systemFont(ofSize: bodySize)
@@ -42,7 +43,7 @@ enum ReadingFonts {
     level <= 2 ? (28, 12) : (20, 8)
   }
 
-  static var code: PlatformFont { .monospacedSystemFont(ofSize: 14, weight: .regular) }
+  static var code: PlatformFont { .monospacedSystemFont(ofSize: 13, weight: .regular) }
 
   static func inlineCode(beside font: PlatformFont) -> PlatformFont {
     .monospacedSystemFont(ofSize: font.pointSize - 2, weight: .regular)

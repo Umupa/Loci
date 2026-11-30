@@ -37,7 +37,7 @@ enum Access {
       address.scheme != nil
     else { return .missing(.missingRelay) }
     let folder =
-      MachineFolder.shared(group: SharedGroup.id)
+      MachineFolder.shared(in: .main)
       ?? MachineFolder(root: URL.applicationSupportDirectory.appending(path: "Loci"))
     guard let paired = PairedMacs.onThisPhone(named: UIDevice.current.name, relay: address, folder: folder)
     else { return .missing(.unavailable) }

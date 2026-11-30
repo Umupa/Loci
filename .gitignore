@@ -18,3 +18,5 @@ xcuserdata/
 *.zip
 *.log
 .DS_Store
+
+/secrets/

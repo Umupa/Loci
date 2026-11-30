@@ -135,7 +135,8 @@ private struct PhoneMarkdown {
     line.append(NSAttributedString(string: "\n", attributes: attributes(font: body)))
     line.addAttribute(.paragraphStyle, value: paragraphStyle, range: NSRange(location: 0, length: line.length))
     if setting.quoted {
-      line.addAttribute(.foregroundColor, value: Ink.inkMuted.platform, range: NSRange(location: 0, length: line.length))
+      line.addAttribute(
+        .foregroundColor, value: Ink.inkMuted.platform, range: NSRange(location: 0, length: line.length))
     }
     output.append(line)
   }
@@ -186,16 +187,16 @@ private struct PhoneMarkdown {
     var lines = code.split(separator: "\n", omittingEmptySubsequences: false)
     if lines.last?.isEmpty == true { lines.removeLast() }
     for (index, line) in lines.enumerated() {
+      let place = CodeLine(line: index, of: lines.count)
       let paragraphStyle = style(in: setting, spacing: 0, lineSpacing: 3)
       paragraphStyle.firstLineHeadIndent = setting.indent + ReadingFonts.codePadding
       paragraphStyle.headIndent = setting.indent + ReadingFonts.codePadding
+      paragraphStyle.tailIndent = -ReadingFonts.codePadding
       paragraphStyle.lineBreakMode = .byCharWrapping
-      if index == 0 { paragraphStyle.paragraphSpacingBefore = ReadingFonts.codePadding }
-      if index == lines.count - 1 {
-        paragraphStyle.paragraphSpacing = ReadingFonts.paragraphSpacing + ReadingFonts.codePadding
-      }
+      if place.opens { paragraphStyle.paragraphSpacingBefore = ReadingFonts.codePadding }
+      if place.closes { paragraphStyle.paragraphSpacing = ReadingFonts.paragraphSpacing + ReadingFonts.codePadding }
       var lineAttributes = attributes(font: ReadingFonts.code, style: paragraphStyle)
-      lineAttributes[.backgroundColor] = Ink.nest.platform
+      lineAttributes[CodeLine.key] = place.rawValue
       output.append(NSAttributedString(string: line + "\n", attributes: lineAttributes))
     }
     for (range, word) in CodeWord.words(in: code, language: language) {
@@ -223,8 +224,10 @@ private struct PhoneMarkdown {
     guard !header.isEmpty else { return }
     let rows: [[NSAttributedString]] =
       [header] + table.body.rows.map { row in Array(row.cells.map { inline($0.children, font: font) }) }
+    let stops = Self.columnStops(of: rows, from: setting.indent)
     for (index, row) in rows.enumerated() {
       let paragraphStyle = style(in: setting, spacing: index == rows.count - 1 ? ReadingFonts.paragraphSpacing : 6)
+      paragraphStyle.tabStops = stops
       let line = NSMutableAttributedString()
       for (column, cell) in row.enumerated() {
         if column > 0 { line.append(NSAttributedString(string: "\t", attributes: attributes(font: font))) }
@@ -233,6 +236,17 @@ private struct PhoneMarkdown {
       line.append(NSAttributedString(string: "\n", attributes: attributes(font: font)))
       line.addAttribute(.paragraphStyle, value: paragraphStyle, range: NSRange(location: 0, length: line.length))
       output.append(line)
+    }
+  }
+
+  /// A tab stop at the start of each column after the first, past the widest cell before it.
+  private static func columnStops(of rows: [[NSAttributedString]], from indent: CGFloat) -> [NSTextTab] {
+    let columns = rows.map(\.count).max() ?? 0
+    var location = indent
+    return (0..<max(columns - 1, 0)).map { column in
+      let widest = rows.compactMap { column < $0.count ? $0[column].size().width : nil }.max() ?? 0
+      location += ceil(widest) + ReadingFonts.columnGap
+      return NSTextTab(textAlignment: .left, location: location)
     }
   }
 
@@ -251,7 +265,8 @@ private struct PhoneMarkdown {
           run.append(formula)
         } else {
           run.append(
-            NSAttributedString(string: piece.isFormula ? "$\(piece.text)$" : piece.text, attributes: attributes(font: font)))
+            NSAttributedString(
+              string: piece.isFormula ? "$\(piece.text)$" : piece.text, attributes: attributes(font: font)))
         }
       }
       return run
@@ -290,7 +305,8 @@ private struct PhoneMarkdown {
   }
 
   private func style(
-    in setting: Setting, spacing: CGFloat = ReadingFonts.paragraphSpacing, lineSpacing: CGFloat = ReadingFonts.lineSpacing
+    in setting: Setting, spacing: CGFloat = ReadingFonts.paragraphSpacing,
+    lineSpacing: CGFloat = ReadingFonts.lineSpacing
   ) -> NSMutableParagraphStyle {
     let style = NSMutableParagraphStyle()
     style.lineSpacing = lineSpacing

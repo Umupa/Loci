@@ -62,6 +62,7 @@ struct ReaderTextView: View {
       view.textContainer.lineFragmentPadding = 0
       view.showsVerticalScrollIndicator = false
       view.delegate = context.coordinator
+      view.textLayoutManager?.delegate = context.coordinator.layout
       view.pendingStart = start
       let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:)))
       tap.delegate = context.coordinator
@@ -81,6 +82,7 @@ struct ReaderTextView: View {
     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
       var actions = ReaderActions()
       var highlights: [(note: EntityID, range: NSRange)] = []
+      let layout = CodeLayout()
       private var finished = false
 
       func textView(

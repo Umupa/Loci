@@ -2,11 +2,6 @@ import ActivityKit
 import Foundation
 import LociModel
 
-/// The App Group the app and its widgets share their folder through.
-enum SharedGroup {
-  static let id = "group.com.loci.mobile.dev"
-}
-
 /// The countdown to a next-up card's deadline. Everything it shows is fixed when it starts; the countdown and
 /// its bar move by themselves.
 struct DeadlineActivity: ActivityAttributes {

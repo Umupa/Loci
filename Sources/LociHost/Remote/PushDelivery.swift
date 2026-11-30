@@ -111,7 +111,8 @@ actor PushDelivery {
   }
 
   private func send(card: NextUp, to phone: PairedPhone, _ registration: PushRegistration) async -> Bool {
-    let message = message(.card(card.id, version: card.version, home: card.home), body: card.what)
+    let message = message(
+      .card(card.id, version: card.version, home: card.home, deadline: card.deadline), body: card.what)
     guard let sealed = seal(message, for: phone) else { return false }
     let envelope = PushEnvelope.alert(sealed, category: "loci.card", thread: mac, collapse: card.id.description)
     return await deliver(envelope, to: registration.target(registration.token), of: phone)

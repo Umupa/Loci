@@ -80,7 +80,7 @@ struct BookPages: View {
   private func style(width: CGFloat) -> BookPageStyle {
     let dark = scheme == .dark
     let paint = BookPageStyle.Paint(
-      paper: Ink.paper.css(dark: dark) ?? "#F3F1EC", ink: Ink.ink.css(dark: dark) ?? "#1D1B18",
+      paper: "transparent", ink: Ink.ink.css(dark: dark) ?? "#1D1B18",
       muted: Ink.inkMuted.css(dark: dark) ?? "#6E6B66", well: Ink.nest.css(dark: dark) ?? "#F5F3EE", dark: dark)
     return BookPageStyle(
       paint: paint, face: #"ui-serif, "Songti SC", serif"#, size: 18, lineHeight: 1.75, width: width, margin: 24)

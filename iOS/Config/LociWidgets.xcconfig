@@ -1,7 +1,7 @@
 #include "Base.xcconfig"
 
 PRODUCT_NAME = LociWidgets
-PRODUCT_BUNDLE_IDENTIFIER = com.loci.mobile.dev.widgets
+PRODUCT_BUNDLE_IDENTIFIER = $(LOCI_BUNDLE_PREFIX).widgets
 SKIP_INSTALL = YES
 APPLICATION_EXTENSION_API_ONLY = YES
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks

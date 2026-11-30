@@ -68,4 +68,10 @@ struct MachineFolderTests {
     for try await piece in try MachineFolder.pieces(of: file, size: 4) { pieces.append(piece) }
     #expect(pieces == [Data("abcd".utf8), Data("ef".utf8)])
   }
+
+  @Test func aProcessThatNamesNoAppGroupHasNoSharedFolder() {
+    #expect(MachineFolder.shared(in: Bundle(for: BundleMarker.self)) == nil)
+  }
 }
+
+private final class BundleMarker {}

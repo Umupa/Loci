@@ -172,6 +172,53 @@ LOCI_NOTARY_PROFILE=loci-notary script/release
 
 签名的两个沿用 Tauri 版：「Loci Signing」由 Tauri 版的 `scripts/setup-release.sh` 生成（`git show tauri:scripts/setup-release.sh`），本机钥匙串里也有一份。换成 Developer ID 时，从钥匙串访问把证书连同私钥导出成 `.p12`（`openssl pkcs12` 生成的要用 `-legacy`），`base64 -i id.p12 | gh secret set MACOS_SIGNING_IDENTITY`，再设密码和三个公证 secret。
 
+## iPhone 与 TestFlight
+
+iPhone 版（`iOS/Loci.xcodeproj`：应用 `Loci`，通知服务扩展 `LociNotify`、分享扩展 `LociShare`、小组件扩展 `LociWidgets`）经 TestFlight 发，不上 App Store。属于开发者账号的东西都不进仓库：bundle id、App Group、推送环境在 `iOS/Config/Base.xcconfig` 里是构建设置（`LOCI_BUNDLE_PREFIX`、`LOCI_APP_GROUP`、`LOCI_PUSH_ENVIRONMENT`、`LOCI_APS_ENVIRONMENT`），默认值给模拟器和本机调试用；发布时由 `script/ios-release` 从文件里读出来覆盖。扩展的 bundle id 是应用的加 `.notify`、`.share`、`.widgets`；四个包的 Info.plist 都带 `LociAppGroup`，代码用 `MachineFolder.shared(in: .main)` 按它找共享文件夹。
+
+### 在开发者网站上建
+
+| 在哪 | 建什么 |
+|---|---|
+| Certificates, Identifiers & Profiles › Identifiers | App Group 一个，例如 `group.<前缀>` |
+| 同上 | App ID 四个：`<前缀>` 开 Push Notifications 和 App Groups；`<前缀>.notify`、`<前缀>.share`、`<前缀>.widgets` 开 App Groups。四个都勾上面那个 App Group |
+| App Store Connect › 我的 App | 一个 iOS App，bundle id 选 `<前缀>` |
+| App Store Connect › 用户和访问 › 集成 › App Store Connect API | 一个团队 API key，角色 Admin（或勾了「证书、标识符和描述文件」访问的 App 管理），下载 `AuthKey_<Key ID>.p8`，记下 Key ID 和 Issuer ID |
+
+证书和描述文件不用手建：`script/ios-release` 带着 API key 调 `xcodebuild -allowProvisioningUpdates`，由 Xcode 自动签名时建好。
+
+### `secrets/ios/`
+
+一份一个文件，内容是一行值；目录可以用 `LOCI_IOS_SECRETS` 换。`/secrets/` 在 `.gitignore` 里。
+
+| 文件 | 是什么 |
+|---|---|
+| `team-id` | Team ID |
+| `bundle-prefix` | 应用的 bundle id |
+| `app-group` | App Group id |
+| `relay-url` | 中继地址，写进应用和分享扩展；没有它 iPhone 连不上 Mac |
+| `asc-key-id`、`asc-issuer-id` | API key 的 Key ID 和 Issuer ID |
+| `asc-key.p8` | 下载的 `AuthKey_<Key ID>.p8`，改成这个名字 |
+
+少一个，脚本就停下，说出缺的是哪个文件、该放什么。
+
+### `script/ios-release`
+
+```sh
+script/ios-release              # 归档、签名，导出 output/ios/release/export/Loci.ipa
+script/ios-release --upload     # 归档、签名，直接传到 App Store Connect，处理完出现在 TestFlight
+script/ios-release --unsigned   # 不签名、用默认 bundle id 归档，只做下面的核对；不要 secrets
+```
+
+1. 版本号取 HEAD 之前最近的 `v*` tag，构建号是提交数，和 Mac 版一样；`LOCI_VERSION`、`LOCI_BUILD` 可以覆盖。同一个版本号下 TestFlight 要求构建号一次比一次大，提交数正好只增不减。
+2. `xcodebuild archive` 为真机归档四个 target，推送切到正式环境：`LOCI_PUSH_ENVIRONMENT=production`（应用告诉 Mac 推到 Apple 的正式环境）和 `LOCI_APS_ENVIRONMENT=production`（应用的 `aps-environment` 权限）。归档在 `output/ios/release/Loci.xcarchive`，日志 `archive.log`。
+3. 核对归档：应用和三个扩展都在，各自的 bundle id、版本号、构建号、`LociAppGroup` 对得上，应用的 `LociPushEnvironment` 是 `production`；签名时再用 `codesign` 核对四个包都签进了那个 App Group、应用的 `aps-environment` 是 `production`。哪条不对就失败。
+4. 写 `output/ios/release/ExportOptions.plist`（`method` 是 `app-store-connect`，`destination` 是 `export` 或 `upload`，自动签名，构建号不让 Xcode 改，上传符号），`xcodebuild -exportArchive` 导出或上传。
+
+stdout 只有 `.ipa`（`--unsigned` 时是 `.xcarchive`）的路径，进度在 stderr。
+
+推送还要中继那边有同一个 Team 的 APNs 密钥，才能把 Mac 的推送转给 Apple；那在中继上配，不在这里。
+
 ## 冷启动
 
 冷启动的预算是 0.5 秒内（[design.md](design.md) 的流畅度预算）。应用自己把「可以打字了」的耗时写进日志（`Sources/Loci/Launch.swift`，subsystem `com.loci.native.dev`，category `launch`），`script/measure-launch` 用 `open` 启动几次、把日志里的数字读出来，并在最后给最差的一次。

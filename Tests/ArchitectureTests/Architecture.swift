@@ -76,7 +76,7 @@ enum Architecture {
       ],
       isExecutable: true),
     "LociNotify": Module(
-      uses: ["LociModel", "LociClient", "LociGlance"], frameworks: ["Foundation", "UserNotifications"],
+      uses: ["LociModel", "LociClient", "LociGlance"], frameworks: ["Foundation", "UserNotifications", "WidgetKit"],
       isExecutable: true),
     "LociWidgets": Module(
       uses: ["LociModel", "LociClient", "LociGlance"],

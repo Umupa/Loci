@@ -22,6 +22,12 @@ public struct MachineFolder: Sendable {
     }
   }
 
+  /// The shared folder of the App Group that `bundle` names under `LociAppGroup` in its Info.plist; `nil` when
+  /// it names none or the process has no such group.
+  public static func shared(in bundle: Bundle) -> MachineFolder? {
+    (bundle.object(forInfoDictionaryKey: "LociAppGroup") as? String).flatMap(shared(group:))
+  }
+
   var rosterFile: URL { root.appending(path: "machines.json") }
 
   var deviceKeyFile: URL { root.appending(path: "device.key") }

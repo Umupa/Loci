@@ -10,7 +10,8 @@ struct SealedPushTests {
 
   static func message(_ body: String = "E2B 回信想约周四下午聊") -> PushMessage {
     PushMessage(
-      id: EntityID(), kind: .card(EntityID(), version: 3, home: .chat), title: "求职", body: body, sentAt: now,
+      id: EntityID(), kind: .card(EntityID(), version: 3, home: .chat, deadline: nil), title: "求职", body: body,
+      sentAt: now,
       expires: Timestamp(millisecondsSince1970: now.millisecondsSince1970 + 3_600_000))
   }
 
@@ -32,6 +33,40 @@ struct SealedPushTests {
     let message = Self.message()
 
     #expect(try pair.phoneSide.open(pair.macSide.seal(message)) == message)
+  }
+
+  @Test func aCardsDeadlineTravelsSealed() throws {
+    let pair = try Pair()
+    let deadline = Timestamp(millisecondsSince1970: Self.now.millisecondsSince1970 + 7_200_000)
+    let message = PushMessage(
+      id: EntityID(), kind: .card(EntityID(), version: 3, home: .chat, deadline: deadline), title: "求职", body: "回信",
+      sentAt: Self.now, expires: Timestamp(millisecondsSince1970: Self.now.millisecondsSince1970 + 3_600_000))
+
+    #expect(try pair.phoneSide.open(pair.macSide.seal(message)).kind == message.kind)
+  }
+
+  /// A card from a Mac that does not send deadlines, and a phone that does not read them.
+  enum EarlierKind: Codable, Equatable {
+    case card(EntityID, version: Int, home: Home)
+    case reply(ConversationRef)
+    case withdraw(EntityID)
+  }
+
+  @Test func aCardWithoutADeadlineFromAnEarlierMacIsRead() throws {
+    let id = EntityID()
+    let earlier = try JSONEncoder().encode(EarlierKind.card(id, version: 3, home: .chat))
+
+    #expect(
+      try JSONDecoder().decode(PushMessage.Kind.self, from: earlier)
+        == .card(id, version: 3, home: .chat, deadline: nil))
+  }
+
+  @Test func anEarlierPhoneReadsACardWithADeadline() throws {
+    let id = EntityID()
+    let later = try JSONEncoder().encode(
+      PushMessage.Kind.card(id, version: 3, home: .chat, deadline: Timestamp(millisecondsSince1970: 1)))
+
+    #expect(try JSONDecoder().decode(EarlierKind.self, from: later) == .card(id, version: 3, home: .chat))
   }
 
   @Test func theSealedPushShowsNoneOfItsWords() throws {

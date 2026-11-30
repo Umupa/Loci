@@ -42,8 +42,9 @@ public struct ActivityToken: Hashable, Codable, Sendable {
 /// What a phone is told in a push, sealed so that only it can read it.
 public struct PushMessage: Hashable, Codable, Sendable {
   public enum Kind: Hashable, Codable, Sendable {
-    /// A card to deal with; its actions name the version shown.
-    case card(EntityID, version: Int, home: Home)
+    /// A card to deal with; its actions name the version shown. `deadline` is the card's, so the phone can count
+    /// down to it; a Mac that does not send it leaves it `nil`.
+    case card(EntityID, version: Int, home: Home, deadline: Timestamp?)
     /// The companion answered what the phone asked in `conversation`.
     case reply(ConversationRef)
     /// The card's notification is no longer wanted.

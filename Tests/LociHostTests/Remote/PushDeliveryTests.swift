@@ -74,6 +74,22 @@ struct PushDeliveryTests {
     }
   }
 
+  @Test func aCardsDeadlineGoesToThePhone() async throws {
+    try await TwoMacs.with { macs in
+      let (phone, session) = try await Self.registered(macs)
+      let deadline = Timestamp(millisecondsSince1970: Timestamp(.now).millisecondsSince1970 + 7_200_000)
+
+      _ = try await macs.studio.local.run(AddNextUp("E2B 回信想约周四下午聊", asking: "怎么回", deadline: deadline))
+      #expect(await until { await Self.pushes(macs, of: .alert).count == 1 })
+
+      let message = try Self.opened(
+        try #require(await Self.pushes(macs, of: .alert).first), by: phone, from: macs.studio)
+      guard case .card(_, _, _, let sent) = message.kind else { throw Unexpected() }
+      #expect(sent == deadline)
+      await session.close()
+    }
+  }
+
   @Test func aCardDeclinedOnTheMacIsTakenBackFromThePhone() async throws {
     try await TwoMacs.with { macs in
       let (phone, session) = try await Self.registered(macs)

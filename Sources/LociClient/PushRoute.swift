@@ -35,7 +35,7 @@ public struct PushRoute: Hashable, Sendable {
   public func action(_ choice: NextUpAction.Choice, in folder: MachineFolder, id: EntityID, at time: Timestamp)
     -> NextUpAction?
   {
-    guard case .card(let card, let version, _) = message,
+    guard case .card(let card, let version, _, _) = message,
       let machine = folder.roster().first(where: { $0.machine.id.fingerprint == mac })?.machine.id
     else { return nil }
     return NextUpAction(id: id, machine: machine, card: card, version: version, choice: choice, at: time)

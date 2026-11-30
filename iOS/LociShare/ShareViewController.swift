@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// The share sheet's Loci: takes the link from what was shared, keeps it in the shared folder's queue, closes,
 /// and then tries to hand it to the Mac.
 final class ShareViewController: UIViewController {
-  private let folder = MachineFolder.shared(group: SharedGroup.id)
+  private let folder = MachineFolder.shared(in: .main)
 
   override func viewDidLoad() {
     super.viewDidLoad()

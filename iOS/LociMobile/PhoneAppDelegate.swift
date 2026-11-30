@@ -1,7 +1,9 @@
 import LociClient
+import LociGlance
 import LociModel
 import UIKit
 import UserNotifications
+import WidgetKit
 
 /// The phone's side of notifications: the token Apple gives, the actions on a card, a card's notification taken
 /// back, and what shows while Loci is in front.
@@ -10,7 +12,7 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
   nonisolated static let card = "loci.card"
   nonisolated static let reply = "loci.reply"
 
-  nonisolated private var folder: MachineFolder? { MachineFolder.shared(group: SharedGroup.id) }
+  nonisolated private var folder: MachineFolder? { MachineFolder.shared(in: .main) }
 
   func application(
     _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
@@ -43,17 +45,24 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
       PushRegistration(token: token, environment: environment, topic: Bundle.main.bundleIdentifier ?? ""))
   }
 
-  /// A card's notification taken back by the Mac: it goes from the phone too.
+  /// A card's notification taken back by the Mac: it goes from the phone too, and from the widgets' glance.
   func application(
     _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
   ) async -> UIBackgroundFetchResult {
     guard let folder, let thread = userInfo["t"] as? String,
       let sealed = (userInfo["l"] as? String).flatMap({ Data(base64Encoded: $0) }),
-      case .withdraw(let card) = PushOpener.open(sealed, thread: thread, in: folder, at: Timestamp(.now))?.kind
+      let message = PushOpener.open(sealed, thread: thread, in: folder, at: Timestamp(.now)),
+      case .withdraw(let card) = message.kind
     else { return .noData }
+    if let glance = folder.glance().flatMap({ try? Glance.decoded(from: $0) }),
+      let opened = glance.opening(message, from: thread), let data = try? opened.encoded(),
+      (try? folder.keepGlance(data)) != nil
+    {
+      WidgetCenter.shared.reloadAllTimelines()
+    }
     let center = UNUserNotificationCenter.current()
     let gone = await center.deliveredNotifications().filter { notification in
-      guard case .card(card, _, _) = PushRoute(userInfo: notification.request.content.userInfo)?.message else {
+      guard case .card(card, _, _, _) = PushRoute(userInfo: notification.request.content.userInfo)?.message else {
         return false
       }
       return true
