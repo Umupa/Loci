@@ -58,10 +58,11 @@ struct ResumeTests {
 
   @Test func anOpenSubscriptionReceivesTheValueThatChangedWhileDisconnected() async throws {
     let name = Mutex("Loci")
-    try await Self.withPhone(feed: { subscription in
+    let feed: @Sendable (String) -> Data? = { subscription in
       guard subscription == CompanionName.name else { return nil }
       return try? WireCodec.encode(Feed.value(name.withLock { $0 }))
-    }) { phone, studio, relay, clock in
+    }
+    try await Self.withPhone(feed: feed) { phone, studio, relay, clock in
       let host = phone.paired.open(studio.machine.id)
       var values = host.subscribe(CompanionName()).makeAsyncIterator()
       #expect(await values.next() == .value("Loci"))
@@ -86,10 +87,11 @@ struct ResumeTests {
     let finished = Conversation(ref: .main, entries: [.message(prompt), .message(reply)], turn: nil)
     let conversation = Mutex(streaming)
 
-    try await Self.withPhone(feed: { subscription in
+    let feed: @Sendable (String) -> Data? = { subscription in
       guard subscription == OneConversation.name else { return nil }
       return try? WireCodec.encode(Feed.value(conversation.withLock { $0 }))
-    }) { phone, studio, relay, clock in
+    }
+    try await Self.withPhone(feed: feed) { phone, studio, relay, clock in
       let host = phone.paired.open(studio.machine.id)
       var values = host.subscribe(OneConversation(.main)).makeAsyncIterator()
       #expect(await values.next() == .value(streaming))
