@@ -10,13 +10,16 @@ final class FakeMachines: Machines {
   static let studio = Machine(id: id(2), name: "Mac Studio", model: .studio)
   static let mini = Machine(id: id(3), name: "Mac mini", model: .mini)
   static let iMac = Machine(id: id(4), name: "iMac", model: .iMac)
+  static let iPhone = Phone(id: PhoneID(publicKey: Data(repeating: 9, count: 32)), name: "iPhone")
 
   let availability: RemoteAvailability
   let paired: [PairedMachine]
+  let phones: [Phone]
   let hosts: [MachineID: any LociModel.Host]
   let nearbyMacs: [NearbyMac]
   let waiting: [PairingRequest]
   let removed = Mutex<[MachineID]>([])
+  let removedPhones = Mutex<[PhoneID]>([])
   /// `accept` waits for the other Mac until it is cancelled, then says so here.
   let acceptWaits: Bool
   let acceptFailure: PairingFailure?
@@ -30,7 +33,8 @@ final class FakeMachines: Machines {
 
   /// `hosts` serve each Mac's data, this one's included.
   init(
-    availability: RemoteAvailability = .available, paired: [PairedMachine] = [], hosts: [MachineID: any LociModel.Host],
+    availability: RemoteAvailability = .available, paired: [PairedMachine] = [], phones: [Phone] = [],
+    hosts: [MachineID: any LociModel.Host],
     nearby: [NearbyMac] = [], requests: [PairingRequest] = [], acceptWaits: Bool = false,
     acceptFailure: PairingFailure? = nil, activity: Activity = Activity(),
     now: @escaping @Sendable () -> Date = { .now }
@@ -41,6 +45,7 @@ final class FakeMachines: Machines {
     self.acceptWaits = acceptWaits
     self.acceptFailure = acceptFailure
     self.paired = paired
+    self.phones = phones
     self.hosts = hosts
     self.nearbyMacs = nearby
     self.waiting = requests
@@ -67,7 +72,7 @@ final class FakeMachines: Machines {
   static let code = PairingCode(4827)
 
   func roster() -> AsyncStream<Roster> {
-    let roster = Roster(this: Self.thisMac, paired: paired)
+    let roster = Roster(this: Self.thisMac, paired: paired, phones: phones)
     return AsyncStream { $0.yield(roster) }
   }
 
@@ -114,5 +119,9 @@ final class FakeMachines: Machines {
 
   func remove(_ machine: MachineID) async {
     removed.withLock { $0.append(machine) }
+  }
+
+  func remove(_ phone: PhoneID) async {
+    removedPhones.withLock { $0.append(phone) }
   }
 }

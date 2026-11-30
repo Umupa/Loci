@@ -1,4 +1,5 @@
 import Foundation
+import LociClient
 import LociModel
 import LociRemote
 import LociStore
@@ -19,7 +20,8 @@ struct RelayLiveTests {
     let awake = RecordedSleep()
     let service = MachinesService(
       this: Machine(id: key.machineID, name: name, model: model), key: key, local: local,
-      access: RelayAccess(relay: relay, dialer: NetworkDialer()), folder: folder, discovery: FakeLocalNetwork(),
+      access: RelayAccess(relay: relay, dialer: NetworkDialer()), folder: folder,
+      phones: PairedPhones(root: folder.root), discovery: FakeLocalNetwork(),
       sleepGuard: awake, now: { Timestamp(.now) }, newID: { EntityID() })
     await service.start()
     return TwoMacs.OneMac(service: service, local: local, place: place, machineFolder: folder, key: key, awake: awake)

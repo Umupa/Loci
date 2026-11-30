@@ -7,7 +7,11 @@ public struct MachineID: Hashable, Sendable, TextCodable {
   public let fingerprint: String
 
   public init(publicKey: Data) {
-    fingerprint = SHA256.hash(data: publicKey).prefix(16).map { String(format: "%02x", $0) }.joined()
+    fingerprint = Self.fingerprint(of: publicKey)
+  }
+
+  static func fingerprint(of publicKey: Data) -> String {
+    SHA256.hash(data: publicKey).prefix(16).map { String(format: "%02x", $0) }.joined()
   }
 
   /// Parses a fingerprint as `description` writes it: exactly 32 lowercase hex digits.
@@ -59,14 +63,17 @@ public struct PairedMachine: Hashable, Sendable, Identifiable {
   public var id: MachineID { machine.id }
 }
 
-/// This Mac and the Macs paired with it, in menu order.
+/// This Mac, the Macs paired with it in menu order, and the phones that may open it.
 public struct Roster: Hashable, Sendable {
   public let this: Machine
   public let paired: [PairedMachine]
+  /// In the order they were paired. A phone only opens this Mac; it is never opened.
+  public let phones: [Phone]
 
-  public init(this: Machine, paired: [PairedMachine]) {
+  public init(this: Machine, paired: [PairedMachine], phones: [Phone] = []) {
     self.this = this
     self.paired = paired
+    self.phones = phones
   }
 }
 

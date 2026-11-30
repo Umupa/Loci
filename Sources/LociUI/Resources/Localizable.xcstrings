@@ -7283,6 +7283,40 @@
         }
       }
     },
+    "remote.addPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add iPhone…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加 iPhone…"
+          }
+        }
+      }
+    },
+    "remote.addPhoneTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add iPhone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加 iPhone"
+          }
+        }
+      }
+    },
     "remote.allow": {
       "extractionState": "manual",
       "localizations": {
@@ -7415,6 +7449,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "邀请链接"
+          }
+        }
+      }
+    },
+    "remote.inviteCode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invite code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邀请二维码"
           }
         }
       }

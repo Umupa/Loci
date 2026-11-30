@@ -14,7 +14,8 @@ struct RemoteSnapshots {
 
   static func machines(
     availability: RemoteAvailability = .available, studio: LociModel.Link = .connected, alone: Bool = false,
-    nearby: [NearbyMac] = [], requests: [PairingRequest] = [], studioLibrary: Bool = false, acceptWaits: Bool = false
+    nearby: [NearbyMac] = [], requests: [PairingRequest] = [], studioLibrary: Bool = false, acceptWaits: Bool = false,
+    phones: [Phone] = []
   ) throws -> FakeMachines {
     let paired =
       alone
@@ -25,7 +26,7 @@ struct RemoteSnapshots {
       ]
     let activity = Activity()
     return FakeMachines(
-      availability: availability, paired: paired,
+      availability: availability, paired: paired, phones: phones,
       hosts: [
         FakeMachines.thisMac.id: FakeHost(
           try Sample(problems: false), library: try SampleLibrary(), activity: activity),
@@ -147,6 +148,14 @@ struct RemoteSnapshots {
       standIns: StandIns(pointerOnFirstPairedMac: true), appearance: appearance)
   }
 
+  /// R-S13: a paired iPhone sits under the Macs with its own symbol, to remove.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func settingsWithAPhone(appearance: Snapshot.Appearance) async throws {
+    try await Self.shoot(
+      "settings-phone", try Self.machines(phones: [FakeMachines.iPhone]), at: WindowState(place: .settings(.remote)),
+      appearance: appearance)
+  }
+
   @Test(arguments: Snapshot.Appearance.allCases)
   func settingsWithNonePaired(appearance: Snapshot.Appearance) async throws {
     try await Self.shoot(
@@ -199,5 +208,13 @@ struct RemoteSnapshots {
   @Test(arguments: Snapshot.Appearance.allCases)
   func invite(appearance: Snapshot.Appearance) async throws {
     try await Self.shoot("invite", try Self.machines(alone: true), sheet: .inviting, appearance: appearance)
+  }
+
+  /// R-S13, R-S14: the invite as a code for an iPhone to scan.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func phoneInvite(appearance: Snapshot.Appearance) async throws {
+    try await Self.shoot(
+      "phone-invite", try Self.machines(alone: true), at: WindowState(place: .settings(.remote)),
+      sheet: .invitingPhone, appearance: appearance)
   }
 }

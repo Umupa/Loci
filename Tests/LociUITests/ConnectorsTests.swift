@@ -88,6 +88,7 @@ struct ConnectorsTests {
     let there = Machine(id: MachineID(publicKey: Data([2])), name: name, model: .mini)
     return MachineChoice(
       roster: Roster(this: here, paired: []), shown: there, link: .connected, menuOpen: false, openMenu: {},
-      addMac: {}, remove: { _ in }, acceptInvite: { _ in })
+      addMac: {}, addPhone: {}, remove: { _ in }, removePhone: { _ in },
+      acceptInvite: { _ in })
   }
 }

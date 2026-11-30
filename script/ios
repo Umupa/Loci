@@ -1,0 +1,55 @@
+#!/bin/sh
+# Builds the iPhone app (iOS/Loci.xcodeproj) for the simulator into output/ios and opens it there.
+#   --no-open          only build
+#   --device <name>    the simulator to open it in (default: the first available iPhone)
+# Environment:
+#   LOCI_RELAY_URL     the relay the app reaches its Macs through. Without it the app has no remote
+#                      access. Never commit its value.
+set -eu
+cd "$(dirname "$0")/.."
+. script/toolchain
+
+open_app=yes
+device=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --no-open) open_app=no ;;
+    --device) device="$2"; shift ;;
+    *) echo "usage: script/ios [--no-open] [--device <name>]" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+version="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.0.0)"
+mkdir -p output/ios
+log=output/ios/build.log
+if ! xcodebuild -project iOS/Loci.xcodeproj -scheme Loci -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath output/ios/DerivedData \
+  MARKETING_VERSION="${version#v}" CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD 2>/dev/null || echo 0)" \
+  LOCI_RELAY_URL="${LOCI_RELAY_URL:-}" build >"$log" 2>&1; then
+  grep -E '^/[^ ]+:[0-9]+:[0-9]+: error:|^error:' "$log" | sort -u | head -40 || tail -40 "$log"
+  echo "full log: $log"
+  exit 1
+fi
+app=output/ios/DerivedData/Build/Products/Debug-iphonesimulator/Loci.app
+echo "$app"
+[ "$open_app" = yes ] || exit 0
+
+devices="$(xcrun simctl list devices available -j)"
+if [ -n "$device" ]; then
+  udid="$(printf '%s' "$devices" | jq -r --arg name "$device" '[.devices[][] | select(.name == $name)][0].udid // empty')"
+else
+  udid="$(printf '%s' "$devices" | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid // empty')"
+fi
+if [ -z "$udid" ]; then
+  echo "script/ios: no available simulator${device:+ named $device}" >&2
+  exit 1
+fi
+xcrun simctl boot "$udid" 2>/dev/null || true
+xcrun simctl bootstatus "$udid" >/dev/null
+# Xcode 27 may come without Simulator.app; the app still runs on the booted device and `simctl io` can see it.
+open -b com.apple.iphonesimulator --args -CurrentDeviceUDID "$udid" 2>/dev/null || true
+xcrun simctl install "$udid" "$app"
+xcrun simctl launch --terminate-running-process "$udid" \
+  "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" >/dev/null
+echo "$udid"

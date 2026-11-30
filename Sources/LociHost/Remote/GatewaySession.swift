@@ -1,31 +1,32 @@
 import Foundation
+import LociClient
 import LociModel
 import LociRemote
 import LociStore
 
-/// One paired Mac's connection to this one, as served: each call runs on its own, each subscription sends
+/// One paired Mac's or phone's connection to this one, as served: each call runs on its own, each subscription sends
 /// its whole value once and then only what changed.
 actor GatewaySession {
-  let peer: MachineID
+  let peer: CallerID
   private let channel: SecureChannel
   private let host: any LociModel.Host
-  private let folder: MachineFolder
+  private let incoming: UploadFolder
   private let newID: @Sendable () -> EntityID
-  private let unpaired: @Sendable (MachineID) async -> Void
+  private let unpaired: @Sendable (CallerID) async -> Void
   private var calls: [UInt32: Task<Void, Never>] = [:]
   private var subscriptions: [UInt32: Task<Void, Never>] = [:]
   private var lastSent: [UInt32: JSONValue] = [:]
   private var uploads: [UInt32: IncomingUpload] = [:]
 
   init(
-    peer: MachineID, channel: SecureChannel, host: any LociModel.Host, folder: MachineFolder,
-    newID: @escaping @Sendable () -> EntityID, unpaired: @escaping @Sendable (MachineID) async -> Void
+    peer: CallerID, channel: SecureChannel, host: any LociModel.Host, uploads: UploadFolder,
+    newID: @escaping @Sendable () -> EntityID, unpaired: @escaping @Sendable (CallerID) async -> Void
   ) {
     self.peer = peer
     self.unpaired = unpaired
     self.channel = channel
     self.host = host
-    self.folder = folder
+    self.incoming = uploads
     self.newID = newID
   }
 
@@ -43,7 +44,7 @@ actor GatewaySession {
     uploads = [:]
   }
 
-  /// Tells the Mac it was removed, and hangs up.
+  /// Tells the caller it was removed, and hangs up.
   func unpair() async {
     try? await channel.send(Frame.unpaired.encoded)
     await channel.close()
@@ -108,7 +109,7 @@ actor GatewaySession {
 
   private func receive(_ bytes: Data, on id: UInt32) async {
     do {
-      if uploads[id] == nil { uploads[id] = try folder.receiveUpload(named: "upload", id: newID()) }
+      if uploads[id] == nil { uploads[id] = try incoming.receiveUpload(named: "upload", id: newID()) }
       try uploads[id]?.append(bytes)
     } catch {
       uploads.removeValue(forKey: id)?.abandon()
@@ -122,12 +123,12 @@ actor GatewaySession {
       if let pending = uploads.removeValue(forKey: id) {
         received = pending
       } else {
-        let folder = folder
+        let incoming = incoming
         let newID = newID
-        received = try attempt { try folder.receiveUpload(named: name, id: newID()) }
+        received = try attempt { try incoming.receiveUpload(named: name, id: newID()) }
       }
       let file = try attempt { try received.finish() }
-      let named = try attempt { try folder.rename(file, to: name) }
+      let named = try attempt { try incoming.rename(file, to: name) }
       let upload = try await host.upload(LocalFile(named))
       await send(.reply(id: id, body: try WireCodec.encode(upload)))
     } catch {

@@ -1,4 +1,5 @@
 import Foundation
+import LociClient
 import LociModel
 import Testing
 
@@ -42,7 +43,7 @@ struct DataIdleTests {
       let remote = macs.laptop.service.open(macs.studio.machine.id)
       let item = try await remote.run(AddTextItem(fileName: "cfs.md", text: "# CFS"))
       let token = macs.studio.key.routeToken
-      let link = try #require(await macs.laptop.service.link(to: macs.studio.machine.id))
+      let link = try #require(await macs.laptop.service.paired.link(to: macs.studio.machine.id))
       let data = try #require(await link.session(for: .data))
       let (_, frames) = await data.subscribe(AllItems.name, body: Data("{}".utf8))
       var updates = frames.makeAsyncIterator()

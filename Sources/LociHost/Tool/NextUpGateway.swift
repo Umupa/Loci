@@ -1,4 +1,5 @@
 import Foundation
+import LociClient
 import LociModel
 
 /// `loci next`: the cards land in the home of the session the command came from. A card a run puts up keeps

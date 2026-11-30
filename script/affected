@@ -3,7 +3,9 @@
 # those built on a changed module or test target, and ArchitectureTests, which
 # reads every source and document. A change only to the documents prints
 # ArchitectureTests alone; a change anywhere else, such as Package.swift, a
-# script or a workflow, prints them all.
+# script or a workflow, prints them all. LociMobile, the iPhone app built by
+# iOS/Loci.xcodeproj, is printed for a change under iOS/ or to a module it is
+# built from.
 #   script/affected            what differs from the upstream, committed or not
 #   script/affected <range>    what a range of commits changes, such as main...HEAD
 set -eu
@@ -20,9 +22,11 @@ fi
 
 modules=""
 everything=false
+phone=false
 while IFS= read -r path; do
   case "$path" in
   Sources/*/* | Tests/*/*) modules="$modules $(printf '%s' "$path" | cut -d/ -f2)" ;;
+  iOS/*) phone=true ;;
   '') ;;
   docs/* | *.md | LICENSE | .gitignore) ;;
   *) everything=true ;;
@@ -30,6 +34,13 @@ while IFS= read -r path; do
 done <<EOF
 $changed
 EOF
+
+for module in $modules; do
+  case "$module" in LociModel | LociRemote | LociClient | LociMobileUI) phone=true ;; esac
+done
+if [ "$everything" = true ] || [ "$phone" = true ]; then
+  echo LociMobile
+fi
 
 if [ "$everything" = false ] && [ -z "$modules" ]; then
   echo ArchitectureTests

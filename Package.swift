@@ -6,7 +6,11 @@ let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 let package = Package(
   name: "Loci",
   defaultLocalization: "en",
-  platforms: [.macOS(.v26)],
+  platforms: [.macOS(.v26), .iOS(.v26)],
+  products: [
+    .library(name: "LociClient", targets: ["LociClient"]),
+    .library(name: "LociMobileUI", targets: ["LociMobileUI"]),
+  ],
   dependencies: [
     .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.17.7", traits: []),
     .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.11.1"),
@@ -38,10 +42,13 @@ let package = Package(
       resources: [.copy("Resources")],
       swiftSettings: strict),
     .target(name: "LociRemote", dependencies: ["LociModel"], swiftSettings: strict),
+    .target(name: "LociClient", dependencies: ["LociModel", "LociRemote"], swiftSettings: strict),
     .target(name: "LociConnect", dependencies: ["LociModel"], resources: [.copy("Resources")], swiftSettings: strict),
     .target(
       name: "LociHost",
-      dependencies: ["LociModel", "LociStore", "LociAgents", "LociMedia", "LociRemote", "LociConnect"],
+      dependencies: [
+        "LociModel", "LociStore", "LociAgents", "LociMedia", "LociRemote", "LociClient", "LociConnect",
+      ],
       resources: [.copy("Resources")],
       swiftSettings: strict),
     .target(
@@ -53,6 +60,11 @@ let package = Package(
         .product(name: "SwiftMath", package: "SwiftMath"),
       ],
       resources: [.process("Resources"), .copy("Vendor/Mermaid")], swiftSettings: strict),
+    .target(
+      name: "LociMobileUI",
+      dependencies: ["LociModel", .product(name: "Textual", package: "textual")],
+      resources: [.process("Resources")], swiftSettings: strict),
+    .executableTarget(name: "LociMobileGallery", dependencies: ["LociModel", "LociMobileUI"], swiftSettings: strict),
     .executableTarget(name: "Loci", dependencies: ["LociModel", "LociUI", "LociHost"], swiftSettings: strict),
     .executableTarget(name: "LociTool", dependencies: ["LociModel", "LociRemote"], swiftSettings: strict),
     .testTarget(name: "LociModelTests", dependencies: ["LociModel"], swiftSettings: strict),
@@ -63,13 +75,17 @@ let package = Package(
       name: "LociMediaTests", dependencies: ["LociMedia"], resources: [.copy("Fixtures")], swiftSettings: strict),
     .testTarget(
       name: "LociRemoteTests", dependencies: ["LociRemote"], resources: [.copy("Fixtures")], swiftSettings: strict),
+    .testTarget(name: "LociClientTests", dependencies: ["LociClient", "LociRemote"], swiftSettings: strict),
     .testTarget(name: "LociConnectTests", dependencies: ["LociConnect"], swiftSettings: strict),
     .testTarget(
       name: "LociHostTests",
-      dependencies: ["LociHost", "LociStore", "LociAgents", "LociMedia", "LociRemote", "LociConnect"],
+      dependencies: [
+        "LociHost", "LociStore", "LociAgents", "LociMedia", "LociRemote", "LociClient", "LociConnect",
+      ],
       exclude: ["Evals/judge.md"], swiftSettings: strict),
     .testTarget(
       name: "LociUITests", dependencies: ["LociUI"], resources: [.copy("Fixtures")], swiftSettings: strict),
+    .testTarget(name: "LociMobileUITests", dependencies: ["LociMobileUI"], swiftSettings: strict),
     .testTarget(name: "LociToolTests", dependencies: ["LociTool"], swiftSettings: strict),
     .testTarget(name: "ArchitectureTests", swiftSettings: strict),
   ]

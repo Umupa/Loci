@@ -1,4 +1,5 @@
 import Foundation
+import LociClient
 import LociModel
 import LociRemote
 import Testing
@@ -111,7 +112,7 @@ struct PairingScenarioTests {
       let studio = macs.studio.machine.id
       await macs.laptop.service.remove(studio)
 
-      await macs.laptop.service.keep(Data("[]".utf8), as: ListItems.name, request: Data("{}".utf8), on: studio)
+      await macs.laptop.service.paired.keep(Data("[]".utf8), as: ListItems.name, request: Data("{}".utf8), on: studio)
 
       #expect(macs.laptop.machineFolder.cached(ListItems.name, request: Data("{}".utf8), on: studio) == nil)
       await #expect(throws: HostError.offline) {

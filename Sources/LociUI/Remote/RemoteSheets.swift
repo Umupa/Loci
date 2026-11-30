@@ -7,6 +7,8 @@ enum RemoteSheetState: Hashable {
   case adding
   case pairing(NearbyMac)
   case inviting
+  /// The invite as a code for an iPhone to scan.
+  case invitingPhone
   /// A pasted invite link being used to pair with the Mac that made it.
   case joining(Invite)
   case failed(PairingFailure)
@@ -28,6 +30,7 @@ struct RemoteSheets: View {
     case .adding: AddMacSheet(machines: machines, go: go)
     case .pairing(let mac): WaitSheet(mac: mac, machines: machines, go: go)
     case .inviting: InviteSheet(machines: machines, go: go)
+    case .invitingPhone: PhoneInviteSheet(machines: machines, go: go)
     case .joining(let invite): JoiningSheet(invite: invite, machines: machines, go: go)
     case .failed(let failure): FailedSheet(failure: failure) { go(nil) }
     }

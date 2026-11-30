@@ -1,0 +1,38 @@
+import LociMobileUI
+import LociModel
+import SwiftUI
+
+/// The phone's interface on made-up data, opened on the scene named after `--scene`: `home`, `chat`, `projects`,
+/// `project`, `trends`, `board`, `desk`, `tokyo` or `offline`. Only for looking at it; `script/ios-snapshots` photographs each scene.
+@main
+struct GalleryApp: App {
+  private let samples = Samples()
+
+  var body: some Scene {
+    WindowGroup {
+      root
+    }
+  }
+
+  private var scene: String {
+    let arguments = ProcessInfo.processInfo.arguments
+    guard let flag = arguments.firstIndex(of: "--scene"), arguments.indices.contains(flag + 1) else { return "home" }
+    return arguments[flag + 1]
+  }
+
+  @ViewBuilder private var root: some View {
+    let host = SampleHost(samples: samples)
+    let mac = Machine(id: MachineID(publicKey: Data("gallery".utf8)), name: "MacBook Pro", model: .laptop)
+    switch scene {
+    case "chat": MobileRoot(host: host, mac: mac, link: .connected, tab: .chat)
+    case "projects": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects)
+    case "project": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.invest)
+    case "trends": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.trends)
+    case "board": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.board)
+    case "desk": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.desk)
+    case "tokyo": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.tokyo)
+    case "offline": MobileRoot(host: host, mac: mac, link: .offline, tab: .home)
+    default: MobileRoot(host: host, mac: mac, link: .connected, tab: .home)
+    }
+  }
+}

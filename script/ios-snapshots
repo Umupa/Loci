@@ -1,0 +1,108 @@
+#!/bin/sh
+# Photographs the iPhone interface on made-up data: builds LociMobileGallery
+# for the iOS simulator, installs it on a simulated iPhone and takes each scene
+# in light and dark to output/snapshots/ios/<scene>-<light|dark>.png. Real
+# rendering, Liquid Glass included. A simulator it booted is shut down again.
+#   script/ios-snapshots [scene]...   every scene by default: home chat projects project
+#                                     trends board desk tokyo offline
+# IOS_DEVICE names the simulator, "iPhone 18 Pro" by default.
+set -eu
+cd "$(dirname "$0")/.."
+. script/toolchain
+. script/steps
+
+device_name="${IOS_DEVICE:-iPhone 18 Pro}"
+scenes="${*:-home chat projects project trends board desk tokyo offline}"
+bundle_id=app.loci.gallery
+derived=.build/ios-gallery
+products="$derived/Build/Products/Debug-iphonesimulator"
+app="$derived/LociMobileGallery.app"
+shots=output/snapshots/ios
+
+build() {
+  xcodebuild -scheme LociMobileGallery -destination 'generic/platform=iOS Simulator' -derivedDataPath "$derived" \
+    build
+}
+
+package() {
+  rm -rf "$app"
+  mkdir -p "$app"
+  cp "$products/LociMobileGallery" "$app/"
+  for resources in "$products"/*.bundle; do
+    [ -e "$resources" ] && cp -R "$resources" "$app/"
+  done
+  cat >"$app/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>LociMobileGallery</string>
+<key>CFBundleIdentifier</key><string>$bundle_id</string>
+<key>CFBundleName</key><string>Loci Gallery</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
+<key>MinimumOSVersion</key><string>26.0</string>
+<key>UIDeviceFamily</key><array><integer>1</integer></array>
+<key>UILaunchScreen</key><dict/>
+<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+</dict></plist>
+PLIST
+  codesign --force --sign - "$app"
+}
+
+step build build
+step package package
+
+udid="$(xcrun simctl list devices available -j |
+  jq -r --arg name "$device_name" '[.devices[][] | select(.name == $name)][0].udid // empty')"
+if [ -z "$udid" ]; then
+  echo "script/ios-snapshots: no simulator named \"$device_name\"; set IOS_DEVICE" >&2
+  exit 1
+fi
+booted_here=no
+if ! xcrun simctl list devices booted | grep -q "$udid"; then
+  xcrun simctl boot "$udid"
+  booted_here=yes
+fi
+finish() {
+  xcrun simctl uninstall "$udid" "$bundle_id" >/dev/null 2>&1 || true
+  xcrun simctl status_bar "$udid" clear >/dev/null 2>&1 || true
+  if [ "$booted_here" = yes ]; then xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; fi
+}
+trap finish EXIT
+xcrun simctl bootstatus "$udid" -b >/dev/null
+xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 \
+  --wifiBars 3
+xcrun simctl install "$udid" "$app"
+
+# Takes the screen to $1 once the scene is drawn: when a shot is larger than the
+# plain fill of the launch screen, two seconds later for the springs to come to
+# rest. Gives up after 30 s.
+settle() {
+  for _ in $(seq 30); do
+    sleep 1
+    xcrun simctl io "$udid" screenshot "$1" >/dev/null 2>&1
+    if [ "$(wc -c <"$1")" -gt 150000 ]; then
+      sleep 2
+      xcrun simctl io "$udid" screenshot "$1" >/dev/null 2>&1
+      return
+    fi
+  done
+  echo "script/ios-snapshots: $1 was still the launch screen after 30 s" >&2
+  exit 1
+}
+
+mkdir -p "$shots"
+xcrun simctl launch "$udid" "$bundle_id" >/dev/null
+sleep 8
+for appearance in light dark; do
+  xcrun simctl ui "$udid" appearance "$appearance"
+  for scene in $scenes; do
+    xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
+    xcrun simctl launch "$udid" "$bundle_id" --scene "$scene" -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN \
+      >/dev/null
+    settle "$shots/$scene-$appearance.png"
+    echo "$shots/$scene-$appearance.png"
+  done
+done

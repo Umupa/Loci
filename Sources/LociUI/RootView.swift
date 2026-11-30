@@ -102,8 +102,9 @@ public struct RootView: View {
   private func choice(_ roster: Roster, shown: Machine) -> MachineChoice {
     MachineChoice(
       roster: roster, shown: shown, link: roster.link(of: shown.id), menuOpen: menuOpen, openMenu: { menuOpen = true },
-      addMac: { sheet = .adding },
+      addMac: { sheet = .adding }, addPhone: { sheet = .invitingPhone },
       remove: { machine in Task { await machines.remove(machine) } },
+      removePhone: { phone in Task { await machines.remove(phone) } },
       acceptInvite: accept)
   }
 

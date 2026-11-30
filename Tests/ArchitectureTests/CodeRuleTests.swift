@@ -5,27 +5,27 @@ import Testing
 struct CodeRuleTests {
   @Test func noForbiddenConstructs() throws {
     report(
-      try Repository.files(in: "Sources").flatMap { file in
+      try Repository.sources().flatMap { file in
         BoundaryTests.violations(of: Architecture.forbidden, in: file)
       })
   }
 
   @Test func noForbiddenSymbols() throws {
-    report(try Repository.files(in: "Sources").flatMap(Self.symbolViolations))
+    report(try Repository.sources().flatMap(Self.symbolViolations))
   }
 
   @Test func sourcesCarryNoComments() throws {
-    report(try Repository.files(in: "Sources").flatMap(Self.commentViolations))
+    report(try Repository.sources().flatMap(Self.commentViolations))
   }
 
   @Test func nothingIsLeftForLater() throws {
-    let files = try Repository.files(in: "Sources") + Repository.files(in: "Tests")
+    let files = try Repository.sources() + Repository.files(in: "Tests")
     report(files.filter { !$0.path.hasSuffix("CodeRuleTests.swift") }.flatMap(Self.markerViolations))
   }
 
   @Test func sourceFilesStaySmall() throws {
     report(
-      try Repository.files(in: "Sources").filter { $0.lines.count > Architecture.longestSourceFile }.map {
+      try Repository.sources().filter { $0.lines.count > Architecture.longestSourceFile }.map {
         Violation(
           file: $0.path, line: Architecture.longestSourceFile + 1,
           found: "\($0.lines.count) lines (limit \(Architecture.longestSourceFile))",

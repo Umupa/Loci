@@ -1,7 +1,6 @@
 import Foundation
 import LociModel
 import LociRemote
-import LociStore
 
 /// Another Mac's host, over its link. Commands run concurrently on the connection of their lane.
 /// Subscriptions get the whole value and then what changed, and follow the Mac across reconnections.
@@ -14,9 +13,9 @@ public struct RemoteHost: LociModel.Host {
   private let keep: Keep
 
   /// Keeps a reply or a value under its name and request, if the Mac is still in the roster.
-  typealias Keep = @Sendable (_ body: Data, _ name: String, _ request: Data) async -> Void
+  package typealias Keep = @Sendable (_ body: Data, _ name: String, _ request: Data) async -> Void
 
-  init(
+  package init(
     machine: MachineID, folder: MachineFolder, link: @escaping @Sendable () async -> PeerLink?,
     keep: @escaping Keep
   ) {
@@ -189,7 +188,7 @@ struct RemoteFollower<S: Subscription>: Sendable {
         }
         current = next
       case .refused(let error):
-        deliver(.unavailable(error))
+        deliver(.unavailable(WireCodec.answered(error, to: S.name)))
         return true
       }
       guard let current, let body = try? current.data(), let feed = Self.decode(body) else { continue }

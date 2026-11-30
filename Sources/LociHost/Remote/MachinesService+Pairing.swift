@@ -1,4 +1,5 @@
 import Foundation
+import LociClient
 import LociModel
 import LociRemote
 import LociStore
@@ -33,7 +34,7 @@ extension MachinesService {
   }
 
   private var knownIDs: Set<MachineID> {
-    Set(peers.map(\.machine.id) + [this.id])
+    get async { await paired.ids.union([this.id]) }
   }
 
   public nonisolated func pair(with mac: NearbyMac) -> AsyncStream<PairingStep> {
@@ -128,96 +129,47 @@ extension MachinesService {
     return invite
   }
 
-  /// Pairs with the Mac that made the invite. The other Mac adds this one only when it confirms, after the
-  /// handshake; a cancelled accept never confirms, so neither Mac is left half paired, and the other Mac
-  /// opens the invite again.
-  public func accept(_ invite: Invite) async throws(PairingFailure) -> Machine {
-    guard !Task.isCancelled else { throw .cancelled }
-    guard !invite.hasExpired(at: now()) else { throw .expired }
-    guard invite.from.id != this.id else { throw .selfInvite }
-    let greeted: Greeted
-    switch await dialInvite(invite) {
-    case .success(let done): greeted = done
-    case .failure(let error): throw Task.isCancelled ? .cancelled : Self.failure(error)
-    }
-    guard !Task.isCancelled else {
-      await greeted.channel.close()
-      throw .cancelled
-    }
-    do {
-      try await greeted.channel.send(PairingVerdict.allowed.encoded)
-    } catch {
-      await greeted.channel.close()
-      throw .unreachable
-    }
-    await add(greeted.peer, at: invite.address)
-    await greeted.channel.close()
-    return greeted.peer
-  }
-
-  private func dialInvite(_ invite: Invite) async -> Result<Greeted, GreetingError> {
-    let socket: any MessageSocket
-    do {
-      socket = try await access.open(invite.address)
-    } catch {
-      return .failure(.channel(.socket(error)))
-    }
-    return await withTaskCancellationHandler {
-      do throws(GreetingError) {
-        return .success(
-          try await Greeting.dial(
-            socket, as: key, me: this, to: invite.address, purpose: .invite(invite.id),
-            preSharedKey: invite.secret))
-      } catch {
-        return .failure(error)
-      }
-    } onCancel: {
-      Task { await socket.close(code: 1000) }
-    }
-  }
-
-  private static func failure(_ error: GreetingError) -> PairingFailure {
-    switch error {
-    case .refused(.inviteExpired): .expired
-    case .refused(.inviteUsed): .used
-    default: .unreachable
-    }
-  }
-
-  /// Answers a Mac that opened this one through the relay.
+  /// Answers a Mac or a phone that opened this one through the relay.
   func answer(_ socket: any MessageSocket) async {
-    let greeted: Greeted?
+    let answered: Answered?
     do {
-      greeted = try await Greeting.answer(socket, as: key) { hello in await self.decide(hello) }
+      answered = try await Greeting.answer(socket, as: key) { hello in await self.decide(hello) }
     } catch {
       Self.log.notice("a handshake failed: \(String(describing: error), privacy: .public)")
       return
     }
-    guard let greeted else { return }
-    switch greeted.purpose {
-    case .open:
-      await gateway?.serve(greeted)
-    case .pair:
-      await hold(greeted)
-    case .invite(let id):
-      let confirmed = await Self.verdict(on: greeted.channel, within: Self.patience, clock: access.clock) == .allowed
-      await greeted.channel.close()
+    guard let answered else { return }
+    switch (answered.purpose, answered.caller) {
+    case (.open, _):
+      await gateway?.serve(answered)
+    case (.pair, .mac(let machine, let address)):
+      await hold(answered, from: machine, at: address)
+    case (.pair, .phone):
+      await answered.channel.close()
+    case (.invite(let id), let caller):
+      let confirmed = await Self.verdict(on: answered.channel, within: Self.patience, clock: access.clock) == .allowed
+      await answered.channel.close()
       guard let issued = redeemed.removeValue(forKey: id) else { return }
       if confirmed {
-        await add(greeted.peer, at: greeted.peerAddress)
+        switch caller {
+        case .mac(let machine, let address): await add(machine, at: address)
+        case .phone(let phone, let key): await add(phone, key: key)
+        }
       } else if issued.expires > now() {
         invites.reopen(issued)
       }
     }
   }
 
-  private func decide(_ hello: Hello) -> Decision {
-    switch hello.purpose {
-    case .open:
-      return isPaired(hello) ? .welcome(this, preSharedKey: nil) : .refuse(.unknown)
-    case .pair:
-      return mayAsk(hello.address.publicKey) ? .welcome(this, preSharedKey: nil) : .drop
-    case .invite(let id):
+  private func decide(_ hello: Hello) async -> Decision {
+    switch (hello.purpose, hello.caller) {
+    case (.open, let caller):
+      return await isPaired(caller) ? .welcome(this, preSharedKey: nil) : .refuse(.unknown)
+    case (.pair, .phone):
+      return .drop
+    case (.pair, .mac(_, let address)):
+      return mayAsk(address.publicKey) ? .welcome(this, preSharedKey: nil) : .drop
+    case (.invite(let id), _):
       switch invites.redeem(id, at: now()) {
       case .success(let issued):
         redeemed[id] = issued
@@ -235,16 +187,16 @@ extension MachinesService {
 
   /// Shows the request until the person answers, the asking Mac hangs up, or the wait runs out. Checked
   /// again here, after the handshake, because two handshakes may have passed `decide` together.
-  private func hold(_ greeted: Greeted) async {
-    let key = greeted.peerAddress.publicKey
-    guard mayAsk(key) else { return await greeted.channel.close() }
+  private func hold(_ answered: Answered, from machine: Machine, at address: PeerAddress) async {
+    let key = address.publicKey
+    guard mayAsk(key) else { return await answered.channel.close() }
     asking.insert(key)
-    let request = PairingRequest(id: newID(), from: greeted.peer, code: greeted.code)
+    let request = PairingRequest(id: newID(), from: machine, code: answered.code)
     let clock = access.clock
     let verdict: PairingVerdict? = await withTaskGroup(of: PairingVerdict?.self) { group in
       group.addTask { await self.awaitAnswer(to: request) }
       group.addTask {
-        _ = try? await greeted.channel.receive()
+        _ = try? await answered.channel.receive()
         return nil
       }
       group.addTask {
@@ -262,9 +214,9 @@ extension MachinesService {
       declined = declined.filter { time.millisecondsSince1970 - $0.value.millisecondsSince1970 < Self.declinedQuiet }
       declined[key] = time
     }
-    if let verdict { try? await greeted.channel.send(verdict.encoded) }
-    if verdict == .allowed { await add(greeted.peer, at: greeted.peerAddress) }
-    await greeted.channel.close()
+    if let verdict { try? await answered.channel.send(verdict.encoded) }
+    if verdict == .allowed { await add(machine, at: address) }
+    await answered.channel.close()
   }
 
   private func awaitAnswer(to request: PairingRequest) async -> PairingVerdict? {

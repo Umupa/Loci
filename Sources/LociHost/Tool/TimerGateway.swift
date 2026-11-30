@@ -1,4 +1,5 @@
 import Foundation
+import LociClient
 import LociModel
 
 /// `loci schedule` and `loci followup` from a session see and change only the timers of its own home: the main

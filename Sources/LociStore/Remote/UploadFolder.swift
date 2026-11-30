@@ -31,7 +31,17 @@ public struct IncomingUpload: Sendable {
   }
 }
 
-extension MachineFolder {
+/// Files on their way in from another Mac, kept until the command that uses them moves or copies them.
+public struct UploadFolder: Sendable {
+  public let root: URL
+
+  /// `root` is the folder that also holds the roster, so uploads sit beside it.
+  public init(root: URL) {
+    self.root = root
+  }
+
+  var uploadsFolder: URL { root.appending(path: "Uploads", directoryHint: .isDirectory) }
+
   /// A new file named as the sender named it, in a folder of its own so two uploads never collide.
   public func receiveUpload(named name: String, id: EntityID) throws -> IncomingUpload {
     try IncomingUpload(file: uploadsFolder.appending(path: id.description).appending(path: Self.safeName(name)))
@@ -54,17 +64,5 @@ extension MachineFolder {
   static func safeName(_ name: String) -> String {
     let last = name.split(separator: "/").last.map(String.init) ?? ""
     return last.isEmpty || last == ".." || last == "." ? "upload" : last
-  }
-
-  /// A file on this Mac in pieces of at most `size` bytes, read as they are sent.
-  public static func pieces(of file: URL, size: Int) throws -> AsyncThrowingStream<Data, any Error> {
-    let handle = try FileHandle(forReadingFrom: file)
-    return AsyncThrowingStream {
-      guard let piece = try handle.read(upToCount: size), !piece.isEmpty else {
-        try handle.close()
-        return nil
-      }
-      return piece
-    }
   }
 }

@@ -1,16 +1,15 @@
 import Foundation
 import LociModel
 import LociRemote
-import LociStore
 
 /// Reaching the relay: where it is, how to dial it, and how patient to be.
 public struct RelayAccess: Sendable {
   public let relay: Relay
-  let dialer: any SocketDialer
-  let heartbeat: Heartbeat
-  let backoff: Backoff
-  let clock: any Clock<Duration>
-  let random: @Sendable () -> Double
+  package let dialer: any SocketDialer
+  package let heartbeat: Heartbeat
+  package let backoff: Backoff
+  package let clock: any Clock<Duration>
+  package let random: @Sendable () -> Double
   /// How long the data connection stays open with no request started and none in flight.
   let dataIdle: Duration
 
@@ -28,7 +27,7 @@ public struct RelayAccess: Sendable {
     self.random = random
   }
 
-  func open(_ address: PeerAddress) async throws(SocketError) -> any MessageSocket {
+  package func open(_ address: PeerAddress) async throws(SocketError) -> any MessageSocket {
     try await RelayClient.open(relay, token: address.routeToken, dialer: dialer, heartbeat: heartbeat, clock: clock)
   }
 
@@ -49,9 +48,9 @@ enum PeerEvent: Sendable {
 /// The connections to one paired Mac. The control connection is kept up for as long as the Mac is in the
 /// roster, dialed again after each loss; the data connection is opened when bytes are needed and closed
 /// once no request has started on it for `dataIdle` and none is in flight.
-actor PeerLink {
+package actor PeerLink {
   private let peer: PairedPeer
-  private let me: Machine
+  private let identity: Identity
   private let key: DeviceKey
   private let access: RelayAccess
   private let report: @Sendable (PeerEvent) async -> Void
@@ -66,11 +65,11 @@ actor PeerLink {
   private var isStopped = false
 
   init(
-    peer: PairedPeer, me: Machine, key: DeviceKey, access: RelayAccess,
+    peer: PairedPeer, identity: Identity, key: DeviceKey, access: RelayAccess,
     report: @escaping @Sendable (PeerEvent) async -> Void
   ) {
     self.peer = peer
-    self.me = me
+    self.identity = identity
     self.key = key
     self.access = access
     self.report = report
@@ -99,7 +98,7 @@ actor PeerLink {
   }
 
   /// The control connection if there is one now.
-  var currentControl: CallerSession? { control }
+  package var currentControl: CallerSession? { control }
 
   /// Waits for the control connection; `nil` once the link is stopped or the waiting task is cancelled.
   func nextControl() async -> CallerSession? {
@@ -123,7 +122,7 @@ actor PeerLink {
 
   /// The connection for a lane, opening the data connection if needed. While the control connection is
   /// being dialed, waits for it as long as one dial may take; `nil` once the Mac is known to be offline.
-  func session(for lane: Lane) async -> CallerSession? {
+  package func session(for lane: Lane) async -> CallerSession? {
     guard let control = await controlSoon() else { return nil }
     guard lane == .data else { return control }
     if let data {
@@ -217,9 +216,11 @@ actor PeerLink {
     } catch {
       throw .channel(.socket(error))
     }
-    let greeted = try await Greeting.dial(socket, as: key, me: me, to: peer.address, purpose: .open(lane))
+    let greeted = try await Greeting.dial(socket, as: key, identity, to: peer.address, purpose: .open(lane))
     let report = report
-    let session = CallerSession(channel: greeted.channel) { await report(.unpaired) }
+    let session = CallerSession(channel: greeted.channel, capabilities: greeted.peerCapabilities) {
+      await report(.unpaired)
+    }
     await session.start()
     return session
   }

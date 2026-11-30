@@ -1,19 +1,21 @@
 import Foundation
 import LociModel
 import LociRemote
-import LociStore
 
 /// What a subscription receives on the wire.
-enum FeedFrame: Sendable {
+package enum FeedFrame: Sendable {
   case whole(JSONValue)
   case delta(JSONDelta)
   case refused(HostError)
 }
 
-/// This Mac's end of one connection to another Mac: calls wait for their replies by id, subscriptions get
-/// their frames, and everything still waiting fails with `offline` when the connection ends.
-actor CallerSession {
+/// This device's end of one connection to a Mac: calls wait for their replies by id, subscriptions get
+/// their frames, and everything still waiting fails with `offline` when the connection ends. What the Mac
+/// said it does not understand is not sent: it fails with `olderMac` at once.
+package actor CallerSession {
   private let channel: SecureChannel
+  /// What the Mac said it understands; `nil` from a Mac older than the exchange, which is asked everything.
+  private let capabilities: WireCapabilities?
   private let unpaired: @Sendable () async -> Void
   private var nextID: UInt32 = 0
   private var pending: [UInt32: CheckedContinuation<Result<Data, HostError>, Never>] = [:]
@@ -23,17 +25,20 @@ actor CallerSession {
   private var waiterSerial: UInt64 = 0
 
   /// `unpaired` runs when the other Mac says it removed this one.
-  init(channel: SecureChannel, unpaired: @escaping @Sendable () async -> Void) {
+  package init(
+    channel: SecureChannel, capabilities: WireCapabilities?, unpaired: @escaping @Sendable () async -> Void
+  ) {
     self.channel = channel
+    self.capabilities = capabilities
     self.unpaired = unpaired
   }
 
-  func start() {
+  package func start() {
     Task { await self.read() }
   }
 
   /// Returns once the connection has ended, or the task waiting for it is cancelled.
-  func ended() async {
+  package func ended() async {
     guard !isEnded, !Task.isCancelled else { return }
     waiterSerial += 1
     let waiter = waiterSerial
@@ -49,12 +54,12 @@ actor CallerSession {
   }
 
   /// How many are waiting for the connection to end.
-  var waitingForEnd: Int { endWaiters.count }
+  package var waitingForEnd: Int { endWaiters.count }
 
   /// A call, an upload or a subscription is still waiting on this connection.
-  var isBusy: Bool { !pending.isEmpty || !feeds.isEmpty }
+  package var isBusy: Bool { !pending.isEmpty || !feeds.isEmpty }
 
-  func close() async {
+  package func close() async {
     await channel.close()
   }
 
@@ -62,8 +67,9 @@ actor CallerSession {
     try? await channel.send(frame.encoded)
   }
 
-  func call(_ name: String, body: Data) async -> Result<Data, HostError> {
+  package func call(_ name: String, body: Data) async -> Result<Data, HostError> {
     guard !isEnded else { return .failure(.offline) }
+    guard capabilities?.knows(command: name) != false else { return .failure(.olderMac) }
     let id = allocate()
     return await withTaskCancellationHandler {
       await withCheckedContinuation { continuation in
@@ -85,10 +91,13 @@ actor CallerSession {
     }
   }
 
-  func subscribe(_ name: String, body: Data) -> (UInt32, AsyncStream<FeedFrame>) {
+  package func subscribe(_ name: String, body: Data) -> (UInt32, AsyncStream<FeedFrame>) {
     let id = allocate()
     let (frames, continuation) = AsyncStream.makeStream(of: FeedFrame.self)
     if isEnded {
+      continuation.finish()
+    } else if capabilities?.knows(subscription: name) == false {
+      continuation.yield(.refused(.olderMac))
       continuation.finish()
     } else {
       feeds[id] = continuation

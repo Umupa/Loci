@@ -1,10 +1,11 @@
 import CryptoKit
 import Foundation
 import LociModel
+import LociRemote
 
-/// What this Mac keeps about other Macs, outside the Loci folder because none of it is this Mac's
-/// material: the roster, what was last seen of each Mac for reading while it is offline, and files on
-/// their way in from another Mac.
+/// What a device keeps about the Macs it is paired with, outside the Loci folder because none of it is its
+/// own material: the roster and what was last seen of each Mac for reading while it is offline. This is the
+/// only file outside LociStore that touches the disk: the iPhone has no LociStore.
 public struct MachineFolder: Sendable {
   public let root: URL
 
@@ -14,15 +15,15 @@ public struct MachineFolder: Sendable {
 
   var rosterFile: URL { root.appending(path: "machines.json") }
 
+  var deviceKeyFile: URL { root.appending(path: "device.key") }
+
   func cacheFolder(of machine: MachineID) -> URL {
     root.appending(path: "Machines", directoryHint: .isDirectory).appending(path: machine.fingerprint)
   }
 
-  var uploadsFolder: URL { root.appending(path: "Uploads", directoryHint: .isDirectory) }
-
-  func write(_ data: Data, to url: URL) throws {
+  func write(_ data: Data, to url: URL, options: Data.WritingOptions = .atomic) throws {
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try data.write(to: url, options: .atomic)
+    try data.write(to: url, options: options)
   }
 
   func read(_ url: URL) -> Data? {
@@ -69,6 +70,28 @@ extension MachineFolder {
     let folder = cacheFolder(of: machine)
     guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return }
     try FileManager.default.removeItem(at: folder)
+  }
+
+  /// The device's key, made and kept here the first time. A device that keeps its keys elsewhere, as a Mac
+  /// does in its secrets folder, does not use this.
+  public func deviceKey() throws -> DeviceKey {
+    if let stored = read(deviceKeyFile) { return try DeviceKey(rawRepresentation: stored) }
+    let key = try DeviceKey()
+    try write(
+      key.rawRepresentation, to: deviceKeyFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    return key
+  }
+
+  /// A file on this device in pieces of at most `size` bytes, read as they are sent.
+  public static func pieces(of file: URL, size: Int) throws -> AsyncThrowingStream<Data, any Error> {
+    let handle = try FileHandle(forReadingFrom: file)
+    return AsyncThrowingStream {
+      guard let piece = try handle.read(upToCount: size), !piece.isEmpty else {
+        try handle.close()
+        return nil
+      }
+      return piece
+    }
   }
 
   private func cacheFile(_ name: String, request: Data, on machine: MachineID) -> URL {

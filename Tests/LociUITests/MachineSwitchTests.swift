@@ -76,7 +76,8 @@ struct MachineSwitchTests {
   func onlyAMacThatCannotBeReachedRefusesChanges(link: LociModel.Link?, refuses: Bool) {
     let choice = MachineChoice(
       roster: Roster(this: FakeMachines.thisMac, paired: []), shown: FakeMachines.studio, link: link,
-      menuOpen: false, openMenu: {}, addMac: {}, remove: { _ in }, acceptInvite: { _ in })
+      menuOpen: false, openMenu: {}, addMac: {}, addPhone: {}, remove: { _ in }, removePhone: { _ in },
+      acceptInvite: { _ in })
 
     #expect((choice.offline != nil) == refuses)
   }

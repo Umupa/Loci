@@ -36,7 +36,7 @@ struct GreetingTests {
     defer { withExtendedLifetime(agent) {} }
 
     async let answered = Greeting.answer(served, as: studio.key) { hello in
-      #expect(hello.from == laptop.machine)
+      #expect(hello.caller == .mac(laptop.machine, laptop.key.address))
       return .welcome(studio.machine, preSharedKey: nil)
     }
     let dialed = try await Greeting.dial(
@@ -44,7 +44,7 @@ struct GreetingTests {
     let greeted = try #require(try await answered)
 
     #expect(dialed.peer == studio.machine)
-    #expect(greeted.peer == laptop.machine)
+    #expect(greeted.caller == .mac(laptop.machine, laptop.key.address))
     #expect(greeted.purpose == .open(.control))
     #expect(dialed.code == greeted.code)
     let large = Data((0..<200_000).map { UInt8($0 % 251) })

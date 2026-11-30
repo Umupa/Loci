@@ -1,4 +1,5 @@
 import Foundation
+import LociClient
 import LociModel
 import LociRemote
 import LociStore
@@ -20,7 +21,8 @@ extension MachinesService {
     return MachinesService(
       this: Machine(id: key.machineID, name: ThisMac.name, model: ThisMac.model), key: key, local: local,
       access: RelayAccess(relay: Relay(address: address, registrationKey: registrationKey), dialer: NetworkDialer()),
-      folder: MachineFolder(root: support), discovery: BonjourDiscovery(), sleepGuard: PowerAssertion(),
+      folder: MachineFolder(root: support), phones: PairedPhones(root: support), discovery: BonjourDiscovery(),
+      sleepGuard: PowerAssertion(),
       now: { Timestamp(.now) }, newID: { EntityID() })
   }
 

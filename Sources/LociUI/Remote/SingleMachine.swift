@@ -52,6 +52,7 @@ public struct SingleMachine: Machines {
   }
 
   public func remove(_ machine: MachineID) async {}
+  public func remove(_ phone: PhoneID) async {}
 }
 
 /// The host of a Mac that cannot be reached: nothing to read, nothing to change.

@@ -1,6 +1,7 @@
 import Foundation
+import LociClient
 import LociModel
-import LociStore
+import LociRemote
 import Testing
 
 struct MachineFolderTests {
@@ -48,17 +49,21 @@ struct MachineFolderTests {
     }
   }
 
-  @Test func anUploadArrivesInPiecesUnderItsOwnName() async throws {
-    let root = FileManager.default.temporaryDirectory.appending(path: "loci-machines-\(UUID().uuidString)")
-    defer { try? FileManager.default.removeItem(at: root) }
-    let folder = MachineFolder(root: root)
-    let upload = try folder.receiveUpload(named: "../talk.mov", id: EntityID())
-    try upload.append(Data("abc".utf8))
-    try upload.append(Data("def".utf8))
-    let file = try upload.finish()
+  @Test func theDeviceKeyIsMadeOnceAndReadBack() throws {
+    try Self.withFolder { folder in
+      let made = try folder.deviceKey()
 
-    #expect(file.lastPathComponent == "talk.mov")
-    #expect(try Data(contentsOf: file) == Data("abcdef".utf8))
+      #expect(try MachineFolder(root: folder.root).deviceKey().machineID == made.machineID)
+    }
+  }
+
+  @Test func aFileIsSentInPiecesOfTheAskedSize() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "loci-pieces-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appending(path: "talk.mov")
+    try Data("abcdef".utf8).write(to: file)
+
     var pieces: [Data] = []
     for try await piece in try MachineFolder.pieces(of: file, size: 4) { pieces.append(piece) }
     #expect(pieces == [Data("abcd".utf8), Data("ef".utf8)])

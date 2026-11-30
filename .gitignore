@@ -2,7 +2,7 @@
 .swiftpm/
 output/
 DerivedData/
-*.xcodeproj/
+/*.xcodeproj/
 xcuserdata/
 
 .env

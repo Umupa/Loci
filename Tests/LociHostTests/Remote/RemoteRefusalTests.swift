@@ -1,11 +1,12 @@
 import Foundation
+import LociClient
 import LociModel
 import Synchronization
 import Testing
 
 @testable import LociHost
 
-/// NX-S9, PJ-S2: a subscription an older Mac does not know is refused once on a connection and not asked
+/// NX-S9, PJ-S2, R-S15: a subscription an older Mac does not know is refused once on a connection and not asked
 /// again until the next one.
 @Suite(.timeLimit(.minutes(1)))
 struct RemoteRefusalTests {
@@ -36,12 +37,25 @@ struct RemoteRefusalTests {
     }
   }
 
+  /// R-S15: an older Mac's refusal of a subscription reads as that Mac being older, as for a command.
+  @Test func aSubscriptionAnOlderMacDoesNotKnowSaysTheMacIsOlder() async throws {
+    try await TwoMacs.with { macs in
+      try await macs.pair()
+      let remote = macs.laptop.service.open(macs.studio.machine.id)
+
+      var feeds = remote.subscribe(FutureWatch()).makeAsyncIterator()
+      guard case .unavailable(let error) = await feeds.next() else { throw Unexpected() }
+
+      #expect(error == .olderMac)
+    }
+  }
+
   @Test func closingAPageAfterARefusalLeavesNothingWaitingOnTheConnection() async throws {
     try await TwoMacs.with { macs in
       try await macs.pair()
       let studio = macs.studio.machine.id
       let remote = macs.laptop.service.open(studio)
-      let session = try #require(await macs.laptop.service.link(to: studio)?.currentControl)
+      let session = try #require(await macs.laptop.service.paired.link(to: studio)?.currentControl)
       let before = await session.waitingForEnd
 
       for _ in 0..<3 {
@@ -60,7 +74,7 @@ struct RemoteRefusalTests {
       let waiting = await session.waitingForEnd
 
       #expect(waiting == before)
-      #expect(await macs.laptop.service.link(to: studio)?.currentControl != nil)
+      #expect(await macs.laptop.service.paired.link(to: studio)?.currentControl != nil)
     }
   }
 }

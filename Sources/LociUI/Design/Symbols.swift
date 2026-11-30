@@ -86,6 +86,8 @@ enum Symbols {
   static let star = "star"
   static let starFilled = "star.fill"
 
+  static let phone = "iphone"
+
   static func machine(_ model: MachineModel) -> String {
     switch model {
     case .laptop: "laptopcomputer"

@@ -2,27 +2,14 @@ import CryptoKit
 import Foundation
 import LociModel
 
-/// Why one Mac dials another.
+/// Why a Mac or a phone dials a Mac.
 public enum Purpose: Hashable, Codable, Sendable {
-  /// A paired Mac opens one of the two connections.
+  /// A paired Mac or phone opens one of the two connections.
   case open(Lane)
-  /// A nearby Mac asks to pair; both show the code derived from the handshake.
+  /// A nearby Mac asks to pair; both show the code derived from the handshake. Only Macs ask this way.
   case pair
-  /// A Mac pastes an invite link; the link's secret is the handshake's pre-shared key.
+  /// A pasted or scanned invite link; the link's secret is the handshake's pre-shared key.
   case invite(EntityID)
-}
-
-/// The first message, inside the handshake: who is calling, how to reach it back, and why.
-public struct Hello: Hashable, Codable, Sendable {
-  public let from: Machine
-  public let address: PeerAddress
-  public let purpose: Purpose
-
-  public init(from: Machine, address: PeerAddress, purpose: Purpose) {
-    self.from = from
-    self.address = address
-    self.purpose = purpose
-  }
 }
 
 public enum Refusal: String, Error, Hashable, Codable, Sendable {
@@ -32,9 +19,10 @@ public enum Refusal: String, Error, Hashable, Codable, Sendable {
   case inviteUsed
 }
 
-/// The responder's answer in the second message.
+/// The responder's answer in the second message. The capabilities are `nil` from a Loci older than their
+/// exchange, which also ignores them.
 enum Answer: Hashable, Codable, Sendable {
-  case welcome(Machine)
+  case welcome(Machine, WireCapabilities?)
   case refused(Refusal)
 }
 
@@ -54,23 +42,56 @@ public enum GreetingError: Error, Hashable, Sendable {
   case impostor
 }
 
-/// A finished handshake, on either side.
+/// A finished handshake, on the side that dialed a Mac.
 public struct Greeted: Sendable {
   public let channel: SecureChannel
   /// The Mac on the other end, as it named itself.
   public let peer: Machine
   public let peerAddress: PeerAddress
   public let purpose: Purpose
-  /// The same on both Macs only if nobody sits in between.
+  /// The same on both ends only if nobody sits in between.
   public let code: PairingCode
+  /// What the Mac answering understands; `nil` when its Loci is older than the exchange.
+  public let peerCapabilities: WireCapabilities?
 }
 
-/// The Noise handshake between two Macs, with the hello and answer as its payloads. The first byte of the
+/// A finished handshake, on the Mac that answered.
+public struct Answered: Sendable {
+  public let channel: SecureChannel
+  public let caller: Caller
+  public let purpose: Purpose
+  /// The same on both ends only if nobody sits in between.
+  public let code: PairingCode
+  /// What the caller understands; `nil` when its Loci is older than the exchange.
+  public let callerCapabilities: WireCapabilities?
+}
+
+/// The Noise handshake between a caller and a Mac, with the hello and answer as its payloads. The first byte of the
 /// first message names the pattern, which the responder must know before it can read anything.
 public enum Greeting {
+  /// A Mac dials another Mac.
   public static func dial(
     _ socket: any MessageSocket, as key: DeviceKey, me: Machine, to remote: PeerAddress, purpose: Purpose,
-    preSharedKey: Data? = nil
+    preSharedKey: Data? = nil, capabilities: WireCapabilities? = Wire.capabilities
+  ) async throws(GreetingError) -> Greeted {
+    try await dial(
+      socket, as: key, hello: Hello(caller: .mac(me, key.address), purpose: purpose, capabilities: capabilities),
+      to: remote, preSharedKey: preSharedKey)
+  }
+
+  /// A phone dials a Mac. A phone has no address of its own: it is never dialed back.
+  public static func dial(
+    _ socket: any MessageSocket, as key: DeviceKey, phone: Phone, to remote: PeerAddress, purpose: Purpose,
+    preSharedKey: Data? = nil, capabilities: WireCapabilities? = Wire.capabilities
+  ) async throws(GreetingError) -> Greeted {
+    try await dial(
+      socket, as: key,
+      hello: Hello(caller: .phone(phone, publicKey: key.publicKey), purpose: purpose, capabilities: capabilities),
+      to: remote, preSharedKey: preSharedKey)
+  }
+
+  private static func dial(
+    _ socket: any MessageSocket, as key: DeviceKey, hello: Hello, to remote: PeerAddress, preSharedKey: Data?
   ) async throws(GreetingError) -> Greeted {
     let pattern: HandshakePattern = preSharedKey == nil ? .ik : .ikpsk2
     guard let remoteKey = try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: remote.publicKey) else {
@@ -80,8 +101,7 @@ public enum Greeting {
       pattern, role: .initiator, prologue: prologue, localStatic: key.privateKey, remoteStatic: remoteKey,
       preSharedKey: preSharedKey)
     do {
-      let hello = try JSONEncoder().encode(Hello(from: me, address: key.address, purpose: purpose))
-      try await socket.send(.binary(Data([pattern.marker]) + handshake.write(payload: hello)))
+      try await socket.send(.binary(Data([pattern.marker]) + handshake.write(payload: JSONEncoder().encode(hello))))
       let reply = try await socket.receive()
       guard case .binary(let message) = reply else {
         if case .text(let text) = reply, let refusal = Refusal(rawValue: text) { throw GreetingError.refused(refusal) }
@@ -91,12 +111,12 @@ public enum Greeting {
       case .refused(let refusal):
         await socket.close(code: 1000)
         throw GreetingError.refused(refusal)
-      case .welcome(let peer):
+      case .welcome(let peer, let capabilities):
         guard peer.id == MachineID(publicKey: remote.publicKey) else { throw GreetingError.impostor }
         let channel = SecureChannel(socket: socket, keys: try handshake.transport())
         return Greeted(
-          channel: channel, peer: peer, peerAddress: remote, purpose: purpose,
-          code: PairingCode(handshakeHash: handshake.hash))
+          channel: channel, peer: peer, peerAddress: remote, purpose: hello.purpose,
+          code: PairingCode(handshakeHash: handshake.hash), peerCapabilities: capabilities)
       }
     } catch {
       await socket.close(code: 1002)
@@ -106,16 +126,17 @@ public enum Greeting {
 
   /// `nil` when the caller was refused; the socket is closed then.
   public static func answer(
-    _ socket: any MessageSocket, as key: DeviceKey, decide: @Sendable (Hello) async -> Decision
-  ) async throws(GreetingError) -> Greeted? {
+    _ socket: any MessageSocket, as key: DeviceKey, capabilities: WireCapabilities? = Wire.capabilities,
+    decide: @Sendable (Hello) async -> Decision
+  ) async throws(GreetingError) -> Answered? {
     do {
       guard case .binary(let first) = try await socket.receive(), let marker = first.first,
         let pattern = HandshakePattern(marker: marker)
       else { throw GreetingError.channel(.malformed) }
       var handshake = Handshake(pattern, role: .responder, prologue: prologue, localStatic: key.privateKey)
       let hello = try JSONDecoder().decode(Hello.self, from: handshake.read(first.dropFirst()))
-      guard let caller = handshake.remoteStatic?.rawRepresentation, hello.address.publicKey == caller,
-        hello.from.id == MachineID(publicKey: caller)
+      guard let caller = handshake.remoteStatic?.rawRepresentation, hello.caller.publicKey == caller,
+        hello.caller.isConsistent
       else { throw GreetingError.impostor }
       switch await decide(hello) {
       case .drop:
@@ -131,11 +152,12 @@ public enum Greeting {
         return nil
       case .welcome(let me, let preSharedKey):
         if let preSharedKey { handshake.providePreSharedKey(preSharedKey) }
-        try await socket.send(.binary(handshake.write(payload: JSONEncoder().encode(Answer.welcome(me)))))
+        let answer = Answer.welcome(me, capabilities)
+        try await socket.send(.binary(handshake.write(payload: JSONEncoder().encode(answer))))
         let channel = SecureChannel(socket: socket, keys: try handshake.transport())
-        return Greeted(
-          channel: channel, peer: hello.from, peerAddress: hello.address, purpose: hello.purpose,
-          code: PairingCode(handshakeHash: handshake.hash))
+        return Answered(
+          channel: channel, caller: hello.caller, purpose: hello.purpose,
+          code: PairingCode(handshakeHash: handshake.hash), callerCapabilities: hello.capabilities)
       }
     } catch {
       await socket.close(code: 1002)

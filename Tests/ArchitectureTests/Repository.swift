@@ -16,17 +16,25 @@ enum Repository {
   }
 
   static func files(in folder: String) throws -> [SourceFile] {
-    try directories(in: folder).flatMap { module -> [SourceFile] in
-      let base = root.appending(path: folder).appending(path: module)
-      guard let walker = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil) else { return [] }
-      return try walker.compactMap { $0 as? URL }
-        .filter { $0.pathExtension == "swift" }
-        .sorted { $0.path < $1.path }
-        .map { url in
-          let path = String(url.path.dropFirst(root.path.count + 1))
-          return SourceFile(path: path, module: module, text: try String(contentsOf: url, encoding: .utf8))
-        }
-    }
+    try directories(in: folder).flatMap { module in try files(of: module, at: "\(folder)/\(module)") }
+  }
+
+  /// Every module's sources: those in `Sources` and the apps built outside SwiftPM.
+  static func sources() throws -> [SourceFile] {
+    try files(in: "Sources")
+      + Architecture.appFolders.sorted { $0.key < $1.key }.flatMap { try files(of: $0.value, at: $0.key) }
+  }
+
+  private static func files(of module: String, at folder: String) throws -> [SourceFile] {
+    let base = root.appending(path: folder)
+    guard let walker = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil) else { return [] }
+    return try walker.compactMap { $0 as? URL }
+      .filter { $0.pathExtension == "swift" }
+      .sorted { $0.path < $1.path }
+      .map { url in
+        let path = String(url.path.dropFirst(root.path.count + 1))
+        return SourceFile(path: path, module: module, text: try String(contentsOf: url, encoding: .utf8))
+      }
   }
 }
 

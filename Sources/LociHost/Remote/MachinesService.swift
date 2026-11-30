@@ -1,17 +1,21 @@
 import Foundation
+import LociClient
 import LociModel
 import LociRemote
 import LociStore
 import os
 
-/// The Macs this one is paired with, served and opened through the relay. This Mac registers with the
-/// relay so paired Macs can open it, keeps a connection to each paired Mac so the roster shows who is
-/// reachable, and announces itself on the local network so a Mac nearby can ask to pair.
+/// The Macs this one is paired with, served and opened through the relay, and the phones that open it.
+/// Opening Macs is `PairedMacs`; this Mac also registers with the relay so paired Macs and phones can open
+/// it, answers pairing requests and invites, and announces itself on the local network so a Mac nearby can
+/// ask to pair. Phones are only served: this Mac never dials one.
 public actor MachinesService: Machines {
   public nonisolated let this: Machine
   public nonisolated var availability: RemoteAvailability { .available }
   nonisolated let local: any LociModel.Host
-  nonisolated let folder: MachineFolder
+  nonisolated let paired: PairedMacs
+  nonisolated let uploads: UploadFolder
+  nonisolated let phoneList: PairedPhones
   let key: DeviceKey
   let access: RelayAccess
   let discovery: any NearbyDiscovery
@@ -20,10 +24,9 @@ public actor MachinesService: Machines {
   let newID: @Sendable () -> EntityID
   let makeSecret: @Sendable () -> Data
   private(set) var gateway: Gateway?
-
-  private(set) var peers: [PairedPeer]
-  private var links: [MachineID: PeerLink] = [:]
-  private var linkStates: [MachineID: Link] = [:]
+  var phones: [PairedPhone]
+  /// The paired Macs as `paired` last reported them.
+  private var macs: [PairedMachine]
   private var rosterWatchers: [Int: AsyncStream<Roster>.Continuation] = [:]
   private var nextWatcher = 0
   var pending: [EntityID: PendingRequest] = [:]
@@ -39,9 +42,11 @@ public actor MachinesService: Machines {
 
   static let log = Logger(subsystem: "com.loci.native.dev", category: "machines")
 
+  /// `folder` holds the roster, what was seen of each Mac, and the files arriving from them.
   public init(
     this: Machine, key: DeviceKey, local: any LociModel.Host, access: RelayAccess, folder: MachineFolder,
-    discovery: any NearbyDiscovery, sleepGuard: any SleepGuard, now: @escaping @Sendable () -> Timestamp,
+    phones: PairedPhones, discovery: any NearbyDiscovery, sleepGuard: any SleepGuard,
+    now: @escaping @Sendable () -> Timestamp,
     newID: @escaping @Sendable () -> EntityID,
     makeSecret: @escaping @Sendable () -> Data = { Data((0..<32).map { _ in UInt8.random(in: 0...255) }) }
   ) {
@@ -49,23 +54,35 @@ public actor MachinesService: Machines {
     self.key = key
     self.local = local
     self.access = access
-    self.folder = folder
+    paired = PairedMacs(as: .mac(this), key: key, access: access, folder: folder, now: now)
+    uploads = UploadFolder(root: folder.root)
+    phoneList = phones
     self.discovery = discovery
     self.sleepGuard = sleepGuard
     self.now = now
     self.newID = newID
     self.makeSecret = makeSecret
-    peers = folder.roster()
+    self.phones = phones.load()
+    macs = folder.roster().map { PairedMachine(machine: $0.machine, link: .reconnecting) }
   }
 
   /// Registers with the relay, connects to every paired Mac and announces this one nearby.
   public func start() async {
-    try? folder.clearUploads()
-    gateway = Gateway(host: local, folder: folder, newID: newID) { [weak self] peer in
-      await self?.forget(peer, telling: false)
+    try? uploads.clearUploads()
+    let paired = paired
+    gateway = Gateway(host: local, uploads: uploads, newID: newID) { [weak self] caller in
+      switch caller {
+      case .mac(let machine): await paired.forget(machine, telling: false)
+      case .phone(let phone): await self?.forget(phone)
+      }
     }
-    for peer in peers { await connect(peer) }
-    await sleepGuard.keepAwake(!peers.isEmpty)
+    let pairedMacs = paired.macs()
+    running.append(
+      Task { [weak self] in
+        for await macs in pairedMacs { await self?.show(macs) }
+      })
+    await paired.start { [weak self] machine in await self?.forgot(machine) }
+    await sleepGuard.keepAwake(await isServing)
     let agent = RelayAgent(
       relay: access.relay, token: key.routeToken, dialer: access.dialer, heartbeat: access.heartbeat,
       backoff: access.backoff, clock: access.clock, random: access.random)
@@ -82,8 +99,7 @@ public actor MachinesService: Machines {
   public func stop() async {
     for task in running { task.cancel() }
     running = []
-    for link in links.values { await link.stop() }
-    links = [:]
+    await paired.stop()
   }
 
   public nonisolated func roster() -> AsyncStream<Roster> {
@@ -93,41 +109,29 @@ public actor MachinesService: Machines {
   }
 
   public nonisolated func open(_ machine: MachineID) -> any LociModel.Host {
-    guard machine != this.id else { return local }
-    return RemoteHost(
-      machine: machine, folder: folder, link: { [weak self] in await self?.links[machine] },
-      keep: { [weak self] body, name, request in await self?.keep(body, as: name, request: request, on: machine) })
-  }
-
-  func link(to machine: MachineID) -> PeerLink? {
-    links[machine]
+    machine == this.id ? local : paired.open(machine)
   }
 
   public func remove(_ machine: MachineID) async {
-    await forget(machine, telling: true)
+    await paired.remove(machine)
   }
 
-  private func watchRoster(_ continuation: AsyncStream<Roster>.Continuation) {
-    nextWatcher += 1
-    let id = nextWatcher
-    rosterWatchers[id] = continuation
-    continuation.yield(currentRoster)
-    continuation.onTermination = { _ in Task { await self.dropRosterWatcher(id) } }
+  public func accept(_ invite: Invite) async throws(PairingFailure) -> Machine {
+    let machine = try await paired.accept(invite)
+    await sleepGuard.keepAwake(true)
+    return machine
   }
 
-  private func dropRosterWatcher(_ id: Int) {
-    rosterWatchers[id] = nil
+  /// Something is paired that may open this Mac, so it stays awake for it.
+  var isServing: Bool {
+    get async { await !paired.isEmpty || !phones.isEmpty }
   }
 
-  private var currentRoster: Roster {
-    Roster(
-      this: this,
-      paired: peers.map { PairedMachine(machine: $0.machine, link: linkStates[$0.machine.id] ?? .reconnecting) })
-  }
-
-  func publishRoster() {
-    let roster = currentRoster
-    for watcher in rosterWatchers.values { watcher.yield(roster) }
+  func isPaired(_ caller: Caller) async -> Bool {
+    switch caller {
+    case .mac(let machine, let address): await paired.isPaired(machine.id, key: address.publicKey)
+    case .phone(let phone, let key): phones.contains { $0.phone.id == phone.id && $0.publicKey == key }
+    }
   }
 
   func allocateWatcher() -> Int {
@@ -137,41 +141,38 @@ public actor MachinesService: Machines {
 
   /// Adds a Mac that was just paired, or updates its name and address if it was already there.
   func add(_ machine: Machine, at address: PeerAddress) async {
-    let peer = PairedPeer(machine: machine, address: address, pairedAt: now())
-    if let index = peers.firstIndex(where: { $0.machine.id == machine.id }) {
-      peers[index] = peer
-      await links.removeValue(forKey: machine.id)?.stop()
-    } else {
-      peers.append(peer)
-    }
-    save()
-    await connect(peer)
+    await paired.add(machine, at: address)
     await sleepGuard.keepAwake(true)
+  }
+
+  func publishRoster() {
+    let roster = currentRoster
+    for watcher in rosterWatchers.values { watcher.yield(roster) }
+  }
+
+  private var currentRoster: Roster {
+    Roster(this: this, paired: macs, phones: phones.map(\.phone))
+  }
+
+  private func show(_ macs: [PairedMachine]) {
+    self.macs = macs
     publishRoster()
   }
 
-  func isPaired(_ hello: Hello) -> Bool {
-    peers.contains { $0.machine.id == hello.from.id && $0.address.publicKey == hello.address.publicKey }
+  private func watchRoster(_ continuation: AsyncStream<Roster>.Continuation) {
+    let id = allocateWatcher()
+    rosterWatchers[id] = continuation
+    continuation.yield(currentRoster)
+    continuation.onTermination = { _ in Task { await self.dropRosterWatcher(id) } }
   }
 
-  private func connect(_ peer: PairedPeer) async {
-    let id = peer.machine.id
-    let link = PeerLink(peer: peer, me: this, key: key, access: access) { [weak self] event in
-      await self?.handle(event, from: id)
-    }
-    links[id] = link
-    await link.start()
+  private func dropRosterWatcher(_ id: Int) {
+    rosterWatchers[id] = nil
   }
 
-  private func handle(_ event: PeerEvent, from machine: MachineID) async {
-    switch event {
-    case .link(let link):
-      guard links[machine] != nil else { return }
-      linkStates[machine] = link
-      publishRoster()
-    case .refused, .unpaired:
-      await forget(machine, telling: false)
-    }
+  private func forgot(_ machine: MachineID) async {
+    await gateway?.disconnect(.mac(machine))
+    await sleepGuard.keepAwake(await isServing)
   }
 
   private func handle(_ event: AgentEvent) async {
@@ -184,39 +185,6 @@ public actor MachinesService: Machines {
       Self.log.notice("lost the relay: \(String(describing: reason), privacy: .public)")
     case .stopped(let reason):
       Self.log.error("stopped serving through the relay: \(String(describing: reason), privacy: .public)")
-    }
-  }
-
-  /// Removes a Mac: its connections close at once, and it is told when `telling`.
-  ///
-  /// Everything that says the Mac is gone changes before the first suspension, so nobody who sees the
-  /// roster without it can still read what was kept of it.
-  private func forget(_ machine: MachineID, telling: Bool) async {
-    guard let index = peers.firstIndex(where: { $0.machine.id == machine }) else { return }
-    peers.remove(at: index)
-    save()
-    let link = links.removeValue(forKey: machine)
-    linkStates[machine] = nil
-    try? folder.forget(machine)
-    publishRoster()
-    if telling { await link?.sayUnpaired() }
-    await link?.stop()
-    await gateway?.disconnect(machine)
-    await sleepGuard.keepAwake(!peers.isEmpty)
-  }
-
-  /// Keeps what was seen of a Mac for reading while it is offline, unless it has left the roster: a reply
-  /// that arrives after the Mac was removed must not bring its cache back.
-  func keep(_ body: Data, as name: String, request: Data, on machine: MachineID) {
-    guard peers.contains(where: { $0.machine.id == machine }) else { return }
-    try? folder.cache(body, as: name, request: request, on: machine)
-  }
-
-  private func save() {
-    do {
-      try folder.saveRoster(peers)
-    } catch {
-      Self.log.error("could not save the roster: \(error.localizedDescription, privacy: .public)")
     }
   }
 }

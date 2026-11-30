@@ -1,4 +1,5 @@
 import Foundation
+import LociClient
 import LociModel
 import LociRemote
 import LociStore
@@ -57,7 +58,8 @@ struct TwoMacs {
       access: RelayAccess(
         relay: relay.relay, dialer: relay, heartbeat: quick, backoff: soon, clock: setting.clock,
         dataIdle: setting.dataIdle),
-      folder: folder, discovery: network, sleepGuard: awake, now: { [time = setting.time] in time.now },
+      folder: folder, phones: PairedPhones(root: folder.root), discovery: network, sleepGuard: awake,
+      now: { [time = setting.time] in time.now },
       newID: { EntityID() })
     await service.start()
     await relay.registration(of: key.routeToken)

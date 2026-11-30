@@ -71,7 +71,11 @@ run_tests() {
 
 build_apps() {
   for app in $apps; do
-    swift build --product "$app" || return
+    if [ "$app" = LociMobile ]; then
+      script/ios --no-open || return
+    else
+      swift build --product "$app" || return
+    fi
   done
 }
 

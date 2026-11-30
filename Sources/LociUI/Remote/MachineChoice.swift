@@ -11,7 +11,9 @@ struct MachineChoice {
   let menuOpen: Bool
   let openMenu: () -> Void
   let addMac: () -> Void
+  let addPhone: () -> Void
   let remove: (MachineID) -> Void
+  let removePhone: (PhoneID) -> Void
   let acceptInvite: (Invite) -> Void
 
   /// Whether the shown Mac is another one that cannot take changes now: it is offline or being dialed again.

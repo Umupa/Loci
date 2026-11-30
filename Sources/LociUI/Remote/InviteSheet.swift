@@ -17,7 +17,7 @@ struct InviteSheet: View {
       SheetTitle(text: Text(.loci("remote.invite")))
       HStack(spacing: 10) {
         TimelineView(.periodic(from: .now, by: standIns == nil ? 1 : 3600)) { context in
-          TimeLeftRing(left: left(at: context.date))
+          TimeLeftRing(left: invite?.left(at: context.date, issued: issued) ?? 1)
         }
         Text(verbatim: invite?.link ?? "")
           .font(.system(size: 12.5).monospaced())
@@ -56,27 +56,16 @@ struct InviteSheet: View {
     }
     .remoteSheet(close: { go(nil) })
     .task {
-      while !Task.isCancelled {
-        do throws(PairingFailure) {
-          let next = try await machines.invite()
+      do throws(PairingFailure) {
+        try await renewInvites(from: machines) { next in
           invite = next
           issued = .now
           copied = false
-          try? await Task.sleep(for: .seconds(next.expires.date.timeIntervalSinceNow))
-        } catch {
-          go(.ended(error))
-          return
         }
+      } catch {
+        go(.ended(error))
       }
     }
-  }
-
-  /// How much of the link's time is left, from 1 when it was made to 0 when it expires.
-  private func left(at now: Date) -> Double {
-    guard let invite else { return 1 }
-    let whole = invite.expires.date.timeIntervalSince(issued)
-    guard whole > 0 else { return 0 }
-    return min(max(invite.expires.date.timeIntervalSince(now) / whole, 0), 1)
   }
 
   private func copy() {
@@ -87,8 +76,27 @@ struct InviteSheet: View {
   }
 }
 
+/// Makes an invite, and a fresh one each time the last expires, until the task is cancelled or making one fails.
+@MainActor
+func renewInvites(from machines: any Machines, each: (Invite) -> Void) async throws(PairingFailure) {
+  while !Task.isCancelled {
+    let next = try await machines.invite()
+    each(next)
+    try? await Task.sleep(for: .seconds(next.expires.date.timeIntervalSinceNow))
+  }
+}
+
+extension Invite {
+  /// How much of the link's time is left, from 1 when it was made to 0 when it expires.
+  func left(at now: Date, issued: Date) -> Double {
+    let whole = expires.date.timeIntervalSince(issued)
+    guard whole > 0 else { return 0 }
+    return min(max(expires.date.timeIntervalSince(now) / whole, 0), 1)
+  }
+}
+
 /// A thin ring, full when there is all the time in the world and empty when there is none.
-private struct TimeLeftRing: View {
+struct TimeLeftRing: View {
   let left: Double
 
   var body: some View {

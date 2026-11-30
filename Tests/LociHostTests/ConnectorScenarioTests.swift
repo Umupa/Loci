@@ -1,4 +1,5 @@
 import Foundation
+import LociClient
 import LociConnect
 import LociModel
 import LociStore

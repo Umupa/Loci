@@ -3,4 +3,4 @@
 set -eu
 cd "$(dirname "$0")/.."
 . script/toolchain
-swift format --in-place --recursive --parallel Package.swift Sources Tests
+swift format --in-place --recursive --parallel Package.swift Sources Tests iOS

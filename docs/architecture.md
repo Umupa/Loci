@@ -5,36 +5,40 @@
 ## 模块
 
 ```
-                 Loci（应用）
-           ╱           ╲
-       LociUI          LociHost
-           ╲       ╱   │   │   │   │   ╲
-            ╲  Store Agents Media Code Remote Connect
-             ╲    ╲    │    │    │    │    ╱
-                    LociModel
+            Loci（Mac 应用）                      LociMobile（iPhone 应用）
+           ╱            ╲                             ╱            ╲
+       LociUI          LociHost ────────────▶ LociClient      LociMobileUI ◀── LociMobileGallery（截图）
+          │     ╱   │    │    │    │   ╲          │                │
+          │  Store Agents Media Code Connect   LociRemote           │
+          │     ╲   │    │    │    │   ╱          │                │
+          └──────────────── LociModel ◀───────────┴────────────────┘
 ```
 
 | 模块 | 职责 | 可以引用 |
 |---|---|---|
 | `LociModel` | 值类型、定位符、Host 协议与命令的请求和响应、线路注册表；系统框架可用 CryptoKit（`MachineID` 是公钥的指纹，邀请链接带校验和） | 无 |
-| `LociStore` | 文件读写与监听、SQLite、全文索引、伙伴的 `agent/` 文件夹；配对名单与别的 Mac 的缓存；系统框架可用 Security（设备私钥、读其他浏览器 cookie 的密钥）、CryptoKit（缓存文件名）、Darwin（按目录描述符访问取材缓存）、CommonCrypto（解密 Chromium 浏览器的 cookie：AES-CBC 与 PBKDF2，CryptoKit 没有） | `LociModel`；第三方：GRDB |
+| `LociStore` | 文件读写与监听、SQLite、全文索引、伙伴的 `agent/` 文件夹；别的 Mac 传来的文件（`UploadFolder`）；系统框架可用 Security（设备私钥、读其他浏览器 cookie 的密钥）、CryptoKit（缓存文件名）、Darwin（按目录描述符访问取材缓存）、CommonCrypto（解密 Chromium 浏览器的 cookie：AES-CBC 与 PBKDF2，CryptoKit 没有） | `LociModel`；第三方：GRDB |
 | `LociAgents` | 各家 agent CLI 的协议驱动、会话、权限 | `LociModel` |
 | `LociMedia` | 取回链接（yt-dlp、网页正文、PDF）、组件、Loci 自己的新版本（GitHub release、挂载 dmg、核对签名）、转录、断句、区分说话人；系统框架可用 AVFoundation、CoreMedia、CoreGraphics（PDF 元数据）、PDFKit（PDF 正文）、NaturalLanguage、WebKit（在不显示的网页里取正文；内置浏览器里哪些网站已登录，带着登录只发 GET 地读；在隔离的网页里跑数据源的解析）、Synchronization | `LociModel`；第三方：swift-markdown、FluidAudio |
 | `LociCode` | 符号大纲、跳转定义、查找引用 | `LociModel` |
 | `LociRemote` | 配对、加密通道（Noise）、中继（alma-relay 协议）、局域网发现（Bonjour）、`loci` 命令连进来的本机 unix socket；系统框架可用 CryptoKit、Network | `LociModel` |
+| `LociClient` | 作为客户端连配对过的 Mac：`PairedMacs`（名单、每台 Mac 的连接、用邀请配对、移除）、`RemoteHost`（经加密会话调那台 Mac 的 `Host`，看过的值落盘供离线读）、两端共用的 `WireCodec`、名单和缓存的文件 `MachineFolder`。Mac 和 iPhone 共用，能为 macOS 和 iOS 编译；系统框架可用 CryptoKit（缓存文件名） | `LociModel` `LociRemote` |
 | `LociConnect` | 连接器：MCP 客户端（Streamable HTTP）、OAuth 2.1（发现、动态注册、PKCE、换 token 与刷新）、在 `127.0.0.1` 上接浏览器回调；本机的日历和提醒事项：伙伴只读，你批准一张批准卡后建一个事件或提醒、撤回时删掉（只在 `PersonalWrites`）；系统框架可用 CryptoKit（PKCE）、Network（回环监听）、EventKit（日历和提醒事项，经系统授权） | `LociModel` |
-| `LociHost` | 命令层的实现：本机和远程；伙伴的会话、上下文拼装与每日回顾；连接器的 credential proxy；系统框架可用 IOKit（有已配对的 Mac 时阻止空闲睡眠，读机型） | 以上全部 |
+| `LociHost` | 命令层的实现；被别的 Mac 打开时的 `Gateway`、配对请求与邀请（`MachinesService`，打开别的 Mac 交给 `LociClient`）；伙伴的会话、上下文拼装与每日回顾；连接器的 credential proxy；系统框架可用 IOKit（有已配对的 Mac 时阻止空闲睡眠，读机型） | 以上全部 |
 | `LociUI` | 界面与设计系统、菜单栏；系统框架可用 AVKit、AVFoundation（播放）、PDFKit（论文）、WebKit（内置浏览器）、ServiceManagement（登录时打开）、Charts（面板的图表行） | `LociModel`；第三方：swift-markdown、Textual、HighlightSwift、SwiftMath |
+| `LociMobileUI` | iPhone 的界面与设计系统：只认 Host，入口是 `MobileRoot`；纯 SwiftUI，在 macOS 上也编译；系统框架可用 Charts（图表行）、ImageIO（把封面和头像的字节变成图） | `LociModel`；第三方：Textual |
+| `LociMobileGallery` | 只用来截图的小应用：`LociMobileUI` 接在假的 Host 上，`script/ios-snapshots` 在 iOS 模拟器里打开每个场景截亮暗两张 | `LociModel` `LociMobileUI` |
 | `Loci` | 应用入口，把界面接到 Host 上 | `LociModel` `LociUI` `LociHost` |
 | `LociTool` | `loci` 命令：读参数，把动词翻成 Host 命令，经本机 socket 发给应用，打印回复。打包成 `Contents/Helpers/loci` | `LociModel` `LociRemote` |
+| `LociMobile` | iPhone 应用入口（`iOS/LociMobile`，由 `iOS/Loci.xcodeproj` 构建）：从 `Info.plist` 读中继地址，建 `PairedMacs`，把打开的 `Host` 和连接状态交给 `MobileRoot` | `LociModel` `LociClient` `LociMobileUI` |
 
-现在已经存在的模块：`LociModel`、`LociStore`、`LociAgents`、`LociMedia`、`LociRemote`、`LociConnect`、`LociHost`、`LociUI`、`Loci`、`LociTool`。其余在用到时创建，创建时照这张表。
+现在已经存在的模块：`LociModel`、`LociStore`、`LociAgents`、`LociMedia`、`LociRemote`、`LociClient`、`LociConnect`、`LociHost`、`LociUI`、`LociMobileUI`、`LociMobileGallery`、`Loci`、`LociTool`、`LociMobile`。其余在用到时创建，创建时照这张表。
 
 ## 三条不变量
 
-1. **界面只认 Host 协议。** `LociUI` 引用不到 `LociStore`、`LociAgents`，它只能发命令、订阅数据。本机和远程因此是同一套界面。
-2. **每条出口只有一个主人。** 磁盘归 `LociStore`，外部程序归 `LociAgents` 和 `LociMedia`（`gh` 的登录也由 `LociAgents` 去问），网络归 `LociMedia`、`LociRemote` 和 `LociConnect`。本机的 unix socket 也算网络：Network 框架只在 `LociRemote`，应用这头（`LociHost`）和 `loci` 命令那头（`LociTool`）都经它收发。
-3. **核心不依赖界面。** 除了 `LociUI` 和 `Loci`，没有模块引用 SwiftUI 或 AppKit。关掉窗口，会话照样跑。
+1. **界面只认 Host 协议。** `LociUI` 和 `LociMobileUI` 引用不到 `LociStore`、`LociAgents`，只能发命令、订阅数据。本机和远程因此是同一套界面，iPhone 看到的也是同一套命令。
+2. **每条出口只有一个主人。** 磁盘归 `LociStore`；唯一的例外是 `Sources/LociClient/MachineFolder.swift`，客户端对配对过的 Mac 的名单和缓存，因为 iPhone 上没有 `LociStore`。外部程序归 `LociAgents` 和 `LociMedia`（`gh` 的登录也由 `LociAgents` 去问），网络归 `LociMedia`、`LociRemote` 和 `LociConnect`。本机的 unix socket 也算网络：Network 框架只在 `LociRemote`，应用这头（`LociHost`）和 `loci` 命令那头（`LociTool`）都经它收发。
+3. **核心不依赖界面。** 除了 `LociUI`、`Loci`、`LociMobileUI`、`LociMobileGallery`、`LociMobile`，没有模块引用 SwiftUI、AppKit 或 UIKit。关掉窗口，会话照样跑。
 
 第三方依赖也记在这张表里，模块只能引用它那一行列出的包；新增一个之前先问。Swift 包版本钉在 `Package.swift`，其他随包资源的来源和版本记在这里。
 
@@ -42,7 +46,7 @@
 |---|---|---|---|
 | GRDB | 7.11.1 | `LociStore` | SQLite 与全文索引 |
 | swift-markdown | 0.9.0 | `LociUI` `LociMedia` | 阅读器把文章的 Markdown 解析成 TextKit 2 的文字；文章按段切开去翻译，界面按同样的段找译文 |
-| Textual | 0.5.0 | `LociUI` | 对话里伙伴的回复、划线里的回答（流式 Markdown） |
+| Textual | 0.5.0 | `LociUI` `LociMobileUI` | 对话里伙伴的回复、划线里的回答（流式 Markdown） |
 | HighlightSwift（swift-highlight） | 0.1.1 | `LociUI` | 代码块的语法高亮，纯 Swift，不跑 JavaScript |
 | SwiftMath | 1.7.3 | `LociUI` | 公式排版 |
 | whisper.cpp（`whisper.xcframework`） | b5454（与 v1.9.5 同一次构建，校验和钉在 `Package.swift`） | `LociMedia` | 本机语音识别（Metal），逐词时间 |
@@ -59,10 +63,11 @@ Textual 自带 swiftui-math、swift-concurrency-extras 两个传递依赖。GCD 
 ```
 Package.swift                 目标和依赖
 Sources/<模块>/                一个文件一个类型或一件事
+iOS/                          iPhone 应用：Loci.xcodeproj、LociMobile/ 的源码与资源、Config/ 的 xcconfig 和 Info.plist
 Tests/<模块>Tests/             模块的行为
 Tests/ArchitectureTests/      架构规则和它自己的测试
 Tests/LociUITests/Snapshot    把界面渲染成图
-script/                       check · test · affected · format · bundle · run · release · measure-launch
+script/                       check · test · affected · format · bundle · run · ios · ios-snapshots · release · measure-launch
 docs/                         路线、设计、架构、功能地图、agent、发布
 docs/agents/                  派活、审阅、黑盒测试的说明
 docs/spikes/                  验证的结论
@@ -71,7 +76,8 @@ output/                       构建产物、截图、日志（不提交）
 
 ## 工程选择
 
-- **只用 SwiftPM，没有 Xcode 工程。** 工程文件在多个 worktree 并行时总是冲突，也没法审阅。应用包由 `script/run` 组装。
+- **Mac 版只用 SwiftPM，没有 Xcode 工程。** 工程文件在多个 worktree 并行时总是冲突，也没法审阅。应用包由 `script/run` 组装。
+- **iPhone 应用是一个引用这个包的薄 Xcode 工程（`iOS/Loci.xcodeproj`），由 `script/ios` 构建。** 通知、小组件、分享扩展要嵌进应用，TestFlight 要带 provisioning profile 签名、archive、导出，这些 xcodebuild 都做好了，手拼要每加一个扩展重写一遍。为了不冲突：源码在同步文件夹里，加删文件不改 `project.pbxproj`；构建设置都在 `iOS/Config/Loci.xcconfig`；`project.pbxproj` 只在加 target 时改。它也不能是包里的可执行目标：`swift build` 会在 macOS 上编它。
 - **Swift 6 语言模式，警告即错误。** 并发问题在编译期解决。
 - **测试用 Swift Testing。**
 - **格式用工具链自带的 `swift format`**，配置在 `.swift-format`。
@@ -83,7 +89,7 @@ output/                       构建产物、截图、日志（不提交）
 |---|---|---|
 | 行为 | 一个模块对外承诺的事，不碰真实磁盘、网络、外部程序 | `Tests/<模块>Tests` |
 | 架构 | 边界与禁用写法 | `Tests/ArchitectureTests` |
-| 界面 | 渲染成图，亮暗两套 | `Tests/LociUITests` |
+| 界面 | 渲染成图，亮暗两套 | `Tests/LociUITests`；iPhone 的在模拟器里截（`script/ios-snapshots`） |
 | 场景 | `features.md` 里的场景，经 Host 走完整条路 | `Tests/LociHostTests`（模块出现后） |
 | 黑盒 | 不读源码，只按场景操作真实应用 | 按 [agents/blackbox.md](agents/blackbox.md) 派出去做 |
 

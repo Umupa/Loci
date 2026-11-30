@@ -37,21 +37,36 @@ enum Architecture {
       packages: ["whisper", "Markdown", "FluidAudio"]),
     "LociCode": Module(uses: ["LociModel"], frameworks: ["Foundation", "os"]),
     "LociRemote": Module(uses: ["LociModel"], frameworks: ["Foundation", "CryptoKit", "Network", "os"]),
+    "LociClient": Module(uses: ["LociModel", "LociRemote"], frameworks: ["Foundation", "CryptoKit", "os"]),
     "LociConnect": Module(uses: ["LociModel"], frameworks: ["Foundation", "CryptoKit", "EventKit", "Network", "os"]),
     "LociHost": Module(
-      uses: ["LociModel", "LociStore", "LociAgents", "LociMedia", "LociCode", "LociRemote", "LociConnect"],
+      uses: [
+        "LociModel", "LociStore", "LociAgents", "LociMedia", "LociCode", "LociRemote", "LociClient", "LociConnect",
+      ],
       frameworks: ["Foundation", "IOKit", "os"]),
     "LociUI": Module(
       uses: ["LociModel"],
       frameworks: [
         "Foundation", "Observation", "SwiftUI", "AppKit", "PDFKit", "AVKit", "AVFoundation", "MediaPlayer",
-        "WebKit", "UserNotifications", "UniformTypeIdentifiers", "ImageIO", "ServiceManagement", "Charts", "os",
+        "WebKit", "UserNotifications", "UniformTypeIdentifiers", "ImageIO", "ServiceManagement", "Charts", "CoreImage",
+        "os",
       ],
       packages: ["Markdown", "Textual", "HighlightSwift", "SwiftMath"]),
+    "LociMobileUI": Module(
+      uses: ["LociModel"], frameworks: ["Foundation", "SwiftUI", "Charts", "ImageIO"], packages: ["Textual"]),
+    "LociMobileGallery": Module(
+      uses: ["LociModel", "LociMobileUI"], frameworks: ["Foundation", "SwiftUI"], isExecutable: true),
     "Loci": Module(
       uses: ["LociModel", "LociUI", "LociHost"], frameworks: ["Foundation", "SwiftUI", "os"], isExecutable: true),
     "LociTool": Module(uses: ["LociModel", "LociRemote"], frameworks: ["Foundation"], isExecutable: true),
+    "LociMobile": Module(
+      uses: ["LociModel", "LociClient", "LociMobileUI"], frameworks: ["Foundation", "SwiftUI", "UIKit", "os"],
+      isExecutable: true),
   ]
+
+  /// Modules whose sources live outside `Sources`, by folder: the iPhone app is built by its Xcode project,
+  /// not by SwiftPM, and the same rules apply to it.
+  static let appFolders = ["iOS/LociMobile": "LociMobile"]
 
   /// Constructs that only some modules may use, because each one is a way out
   /// of the process or onto the disk that should have a single owner.
@@ -61,7 +76,10 @@ enum Architecture {
       fix: "Only LociAgents and LociMedia start other programs. Ask for the result through the Host instead."),
     Restriction(
       pattern: #"\bFileManager\b"#, allowedIn: ["LociStore"],
-      fix: "Only LociStore touches the disk. Add what you need to the store and call that."),
+      allowedFiles: ["Sources/LociClient/MachineFolder.swift"],
+      fix: "Only LociStore touches the disk. Add what you need to the store and call that. The one exception is "
+        + "what a client keeps about its paired Macs (Sources/LociClient/MachineFolder.swift), because the iPhone "
+        + "has no LociStore."),
     Restriction(
       pattern: #"\bURLSession\b"#, allowedIn: ["LociMedia", "LociRemote", "LociConnect"],
       fix: "Only LociMedia (fetching), LociRemote (the channel) and LociConnect (connectors) use the network."),

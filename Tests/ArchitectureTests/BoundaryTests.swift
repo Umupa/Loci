@@ -15,13 +15,21 @@ struct BoundaryTests {
       })
   }
 
+  @Test func everyAppFolderHoldsItsModule() throws {
+    for (folder, module) in Architecture.appFolders.sorted(by: { $0.key < $1.key }) {
+      let files = try Repository.sources().filter { $0.module == module }
+      #expect(!files.isEmpty, "\(folder) has no Swift sources for \(module); fix Architecture.appFolders")
+      #expect(Architecture.modules[module] != nil, "\(module) in Architecture.appFolders is not in the map")
+    }
+  }
+
   @Test func modulesImportOnlyWhatTheMapAllows() throws {
-    report(try Repository.files(in: "Sources").flatMap(Self.importViolations))
+    report(try Repository.sources().flatMap(Self.importViolations))
   }
 
   @Test func eachWayOutHasOneOwner() throws {
     report(
-      try Repository.files(in: "Sources").flatMap { file in
+      try Repository.sources().flatMap { file in
         Self.violations(of: Architecture.restricted, in: file)
       })
   }
