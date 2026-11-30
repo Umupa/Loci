@@ -55,18 +55,27 @@ enum Architecture {
     "LociMobileUI": Module(
       uses: ["LociModel"], frameworks: ["Foundation", "SwiftUI", "Charts", "ImageIO", "UIKit"], packages: ["Textual"]),
     "LociMobileGallery": Module(
-      uses: ["LociModel", "LociMobileUI"], frameworks: ["Foundation", "SwiftUI"], isExecutable: true),
+      uses: ["LociModel", "LociMobileUI", "LociGlance"], frameworks: ["Foundation", "SwiftUI"], isExecutable: true),
+    "LociGlance": Module(uses: ["LociModel"], frameworks: ["Foundation", "SwiftUI", "ImageIO"]),
     "Loci": Module(
       uses: ["LociModel", "LociUI", "LociHost"], frameworks: ["Foundation", "SwiftUI", "os"], isExecutable: true),
     "LociTool": Module(uses: ["LociModel", "LociRemote"], frameworks: ["Foundation"], isExecutable: true),
     "LociMobile": Module(
-      uses: ["LociModel", "LociClient", "LociMobileUI"],
-      frameworks: ["Foundation", "SwiftUI", "UIKit", "VisionKit", "AVFoundation", "os"], isExecutable: true),
+      uses: ["LociModel", "LociClient", "LociMobileUI", "LociGlance"],
+      frameworks: ["Foundation", "SwiftUI", "UIKit", "VisionKit", "AVFoundation", "ActivityKit", "WidgetKit", "os"],
+      isExecutable: true),
+    "LociWidgets": Module(
+      uses: ["LociModel", "LociClient", "LociGlance"],
+      frameworks: ["Foundation", "SwiftUI", "WidgetKit", "AppIntents", "ActivityKit"], isExecutable: true),
+    "LociActivities": Module(uses: ["LociModel"], frameworks: ["Foundation", "ActivityKit"]),
   ]
 
-  /// Modules whose sources live outside `Sources`, by folder: the iPhone app is built by its Xcode project,
-  /// not by SwiftPM, and the same rules apply to it.
-  static let appFolders = ["iOS/LociMobile": "LociMobile"]
+  /// Modules whose sources live outside `Sources`, by folder: the iPhone app, its widget extension and the
+  /// live activities both of them compile are built by the Xcode project, not by SwiftPM, and the same rules
+  /// apply to them.
+  static let appFolders = [
+    "iOS/LociMobile": "LociMobile", "iOS/LociWidgets": "LociWidgets", "iOS/LociActivities": "LociActivities",
+  ]
 
   /// Constructs that only some modules may use, because each one is a way out
   /// of the process or onto the disk that should have a single owner.

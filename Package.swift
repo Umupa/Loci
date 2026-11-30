@@ -10,6 +10,7 @@ let package = Package(
   products: [
     .library(name: "LociClient", targets: ["LociClient"]),
     .library(name: "LociMobileUI", targets: ["LociMobileUI"]),
+    .library(name: "LociGlance", targets: ["LociGlance"]),
   ],
   dependencies: [
     .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.17.7", traits: []),
@@ -64,7 +65,9 @@ let package = Package(
       name: "LociMobileUI",
       dependencies: ["LociModel", .product(name: "Textual", package: "textual")],
       resources: [.process("Resources")], swiftSettings: strict),
-    .executableTarget(name: "LociMobileGallery", dependencies: ["LociModel", "LociMobileUI"], swiftSettings: strict),
+    .target(name: "LociGlance", dependencies: ["LociModel"], resources: [.process("Resources")], swiftSettings: strict),
+    .executableTarget(
+      name: "LociMobileGallery", dependencies: ["LociModel", "LociMobileUI", "LociGlance"], swiftSettings: strict),
     .executableTarget(name: "Loci", dependencies: ["LociModel", "LociUI", "LociHost"], swiftSettings: strict),
     .executableTarget(name: "LociTool", dependencies: ["LociModel", "LociRemote"], swiftSettings: strict),
     .testTarget(name: "LociModelTests", dependencies: ["LociModel"], swiftSettings: strict),
@@ -89,6 +92,7 @@ let package = Package(
     .testTarget(
       name: "LociUITests", dependencies: ["LociUI"], resources: [.copy("Fixtures")], swiftSettings: strict),
     .testTarget(name: "LociMobileUITests", dependencies: ["LociMobileUI"], swiftSettings: strict),
+    .testTarget(name: "LociGlanceTests", dependencies: ["LociGlance"], swiftSettings: strict),
     .testTarget(name: "LociToolTests", dependencies: ["LociTool"], swiftSettings: strict),
     .testTarget(name: "ArchitectureTests", swiftSettings: strict),
   ]

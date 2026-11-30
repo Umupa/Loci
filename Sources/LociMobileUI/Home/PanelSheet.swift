@@ -11,6 +11,8 @@ struct PanelSheet: View {
   @State private var column: Feed<PanelColumn>?
   @State private var grown = false
   @State private var settled = false
+  @State private var chartHeight = SheetFill.least
+  @State private var room: CGFloat = 0
 
   private var panel: Panel { column?.value.flatMap { find(in: $0) } ?? expanded.panel }
 
@@ -19,10 +21,17 @@ struct PanelSheet: View {
       Backdrop()
       ScrollView {
         PanelBodyView(content: panel.body)
+          .environment(\.chartHeight, chartHeight)
           .padding(.horizontal, 16)
           .padding(.vertical, 18)
-          .frame(maxWidth: .infinity, alignment: .leading)
+          .onGeometryChange(for: CGFloat.self, of: \.size.height) { fill(measured: $0) }
+          .frame(maxWidth: .infinity, minHeight: room, alignment: .topLeading)
           .background(Ink.card, in: .rect(cornerRadius: Metrics.panelCorner, style: .continuous))
+      }
+      .onScrollGeometryChange(for: CGFloat.self) { geometry in
+        geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
+      } action: { _, height in
+        room = height
       }
       .contentMargins(.top, insets.top + Metrics.chrome + 26, for: .scrollContent)
       .contentMargins(.bottom, insets.bottom + 40, for: .scrollContent)
@@ -31,7 +40,10 @@ struct PanelSheet: View {
       .opacity(settled ? 1 : 0)
       .offset(y: settled ? 0 : 16)
       TopVeil(height: insets.top + Metrics.chrome + 26)
-      PanelHeader(panel: panel, refreshing: column?.value?.refreshing.contains(expanded.key) == true, titleFont: .system(size: 20, weight: .semibold)) {
+      PanelHeader(
+        panel: panel, refreshing: column?.value?.refreshing.contains(expanded.key) == true,
+        titleFont: .system(size: 20, weight: .semibold)
+      ) {
         GlassCircleButton(symbol: "chevron.down", label: .mobile("panel.fold"), action: close)
       }
       .padding(.leading, 20)
@@ -42,7 +54,6 @@ struct PanelSheet: View {
     .ignoresSafeArea()
     .environment(\.panelRef, expanded.ref)
     .environment(\.panelKey, expanded.key)
-    .environment(\.chartHeight, 240)
     .environment(
       \.panelContext,
       PanelContext(
@@ -64,6 +75,13 @@ struct PanelSheet: View {
     }.first
   }
 
+  /// Gives the panel's charts what room the screen has left under its rows.
+  private func fill(measured: CGFloat) {
+    let next = SheetFill.chartHeight(
+      now: chartHeight, measured: measured, room: room, charts: SheetFill.charts(in: panel.body))
+    if abs(next - chartHeight) >= 1 { chartHeight = next }
+  }
+
   private func open() {
     withAnimation(Motion.glide(reduced: reduceMotion)) { grown = true }
     withAnimation(Motion.glide(reduced: reduceMotion).delay(reduceMotion ? 0 : 0.12)) { settled = true }
@@ -75,6 +93,36 @@ struct PanelSheet: View {
       grown = false
     } completion: {
       shell.expanded = nil
+    }
+  }
+}
+
+/// How a panel opened full screen uses the screen: its card reaches the foot of the screen, and its charts
+/// share whatever room the rows leave, never shorter than `least`.
+enum SheetFill {
+  static let least: CGFloat = 240
+
+  /// How many rows of the body are charts that can grow; for pages, the most on any page.
+  static func charts(in body: PanelBody) -> Int {
+    switch body {
+    case .rows(let rows): charts(in: rows)
+    case .pages(let pages): pages.map { charts(in: $0.rows) }.max() ?? 0
+    }
+  }
+
+  /// The next chart height: what it is `now`, grown or shrunk by the gap between the rows' `measured` height and
+  /// the `room` on screen, shared among the charts. Repeating it settles where the rows fill the room.
+  static func chartHeight(now: CGFloat, measured: CGFloat, room: CGFloat, charts: Int) -> CGFloat {
+    guard charts > 0, room > 0 else { return least }
+    return max(least, now + (room - measured) / CGFloat(charts))
+  }
+
+  private static func charts(in rows: [PanelRow]) -> Int {
+    rows.count { row in
+      switch row {
+      case .line, .candles, .heat: true
+      default: false
+      }
     }
   }
 }

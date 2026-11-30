@@ -23,7 +23,8 @@ struct ItemSwipeTests {
     var done = Self.todo
     done.done = true
     #expect(ItemSwipe.tick.edit(on: Self.todo, in: Self.section) == .put(done, section: "today", at: 0))
-    #expect(ItemSwipe.tick.edit(on: Self.suggested, in: Self.section) == .put(Self.suggested.taken, section: "today", at: 1))
+    #expect(
+      ItemSwipe.tick.edit(on: Self.suggested, in: Self.section) == .put(Self.suggested.taken, section: "today", at: 1))
   }
 
   @Test func pinningTogglesPinnedInPlace() {
@@ -59,5 +60,27 @@ struct PanelDragTests {
       #expect(PanelDrag(text: PanelDrag(place).text) == PanelDrag(place))
     }
     #expect(PanelDrag(text: "hold") == nil)
+  }
+}
+
+struct SheetFillTests {
+  static let chart = PanelRow.heat([])
+
+  @Test func chartsShareTheRoomTheRowsLeave() {
+    #expect(SheetFill.chartHeight(now: 240, measured: 400, room: 700, charts: 2) == 390)
+    #expect(SheetFill.chartHeight(now: 390, measured: 700, room: 700, charts: 2) == 390)
+  }
+
+  @Test func chartsNeverGetShorterThanTheLeastAndAPanelWithoutChartsKeepsIt() {
+    #expect(SheetFill.chartHeight(now: 300, measured: 1200, room: 700, charts: 1) == SheetFill.least)
+    #expect(SheetFill.chartHeight(now: 240, measured: 300, room: 700, charts: 0) == SheetFill.least)
+  }
+
+  @Test func onlyChartRowsGrowAndPagesCountTheirBusiestPage() {
+    #expect(SheetFill.charts(in: .rows([.sentence("一句"), Self.chart, .label("小标题"), Self.chart])) == 2)
+    #expect(
+      SheetFill.charts(
+        in: .pages([PanelPage(name: "一", rows: [Self.chart]), PanelPage(name: "二", rows: [Self.chart, Self.chart])]))
+        == 2)
   }
 }

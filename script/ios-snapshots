@@ -2,7 +2,9 @@
 # Photographs the iPhone interface on made-up data: builds LociMobileGallery
 # for the iOS simulator, installs it on a simulated iPhone and takes each scene
 # in light and dark to output/snapshots/ios/<scene>-<light|dark>.png. Real
-# rendering, Liquid Glass included. A simulator it booted is shut down again.
+# rendering, Liquid Glass included. Each shot waits for the gallery to say its
+# scene is ready and fails the run if it repeats an earlier one. A simulator it
+# booted is shut down again.
 #   script/ios-snapshots [scene]...   every scene by default: home chat projects project
 #                                     trends board desk tokyo offline scan scan-failed
 #                                     no-camera sheet swipe declined
@@ -66,44 +68,68 @@ if ! xcrun simctl list devices booted | grep -q "$udid"; then
   xcrun simctl boot "$udid"
   booted_here=yes
 fi
+log_dir=""
 finish() {
+  xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
   xcrun simctl uninstall "$udid" "$bundle_id" >/dev/null 2>&1 || true
+  [ -z "$log_dir" ] || rm -rf "$log_dir"
   xcrun simctl status_bar "$udid" clear >/dev/null 2>&1 || true
   if [ "$booted_here" = yes ]; then xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; fi
 }
 trap finish EXIT
 xcrun simctl bootstatus "$udid" -b >/dev/null
-xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 \
-  --wifiBars 3
+override_status_bar() {
+  xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 \
+    --wifiBars 3
+}
 xcrun simctl install "$udid" "$app"
 
-# Takes the screen to $1 once the scene is drawn: when a shot is larger than the
-# plain fill of the launch screen, two seconds later for the springs to come to
-# rest. Gives up after 30 s.
-settle() {
-  for _ in $(seq 30); do
-    sleep 1
-    xcrun simctl io "$udid" screenshot "$1" >/dev/null 2>&1
-    if [ "$(wc -c <"$1")" -gt 150000 ]; then
-      sleep 2
-      xcrun simctl io "$udid" screenshot "$1" >/dev/null 2>&1
-      return
-    fi
+# Whether the gallery said scene $1 is ready, in the output of its launch.
+ready() {
+  tr -d '\r' <"$said" 2>/dev/null | grep -q "^ready $1\$"
+}
+
+# Shoots $1 in appearance $2 to $shots/$1-$2.png. The launch replaces any copy
+# still running and stays attached to the new one in the background until the
+# next launch ends it; the gallery writes "ready <scene>" to its standard output
+# once the scene is on screen and at rest; only then is the status bar set again
+# and the screen taken. A shot that is byte for byte the one taken just before it
+# means the screen did not change, and stops the run. A scene may look the same
+# in light and dark, as the scanner's dark viewfinder does.
+shoot() {
+  out="$shots/$1-$2.png"
+  said="$log_dir/$1-$2.out"
+  rm -f "$out" "$said"
+  xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" --scene "$1" \
+    -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN >"$said" 2>&1 &
+  for _ in $(seq 60); do
+    ready "$1" && break
+    sleep 0.5
   done
-  echo "script/ios-snapshots: $1 was still the launch screen after 30 s" >&2
-  exit 1
+  if ! ready "$1"; then
+    echo "script/ios-snapshots: the gallery never said scene $1 was ready" >&2
+    exit 1
+  fi
+  override_status_bar
+  sleep 0.5
+  xcrun simctl io "$udid" screenshot "$out" >/dev/null 2>&1
+  sum="$(md5 -q "$out")"
+  if [ "$sum" = "$last_sum" ]; then
+    echo "script/ios-snapshots: $out is the same picture as $last_shot, the shot before it" >&2
+    exit 1
+  fi
+  last_sum="$sum"
+  last_shot="$out"
+  echo "$out"
 }
 
 mkdir -p "$shots"
-xcrun simctl launch "$udid" "$bundle_id" >/dev/null
-sleep 8
+log_dir="$(mktemp -d)"
+last_sum=""
+last_shot=""
 for appearance in light dark; do
   xcrun simctl ui "$udid" appearance "$appearance"
   for scene in $scenes; do
-    xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
-    xcrun simctl launch "$udid" "$bundle_id" --scene "$scene" -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN \
-      >/dev/null
-    settle "$shots/$scene-$appearance.png"
-    echo "$shots/$scene-$appearance.png"
+    shoot "$scene" "$appearance"
   done
 done

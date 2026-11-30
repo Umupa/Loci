@@ -4,13 +4,22 @@ import LociModel
 import LociRemote
 
 /// What a device keeps about the Macs it is paired with, outside the Loci folder because none of it is its
-/// own material: the roster and what was last seen of each Mac for reading while it is offline. This is the
-/// only file outside LociStore that touches the disk: the iPhone has no LociStore.
+/// own material: the roster, what was last seen of each Mac for reading while it is offline, and on a phone
+/// what its widgets show and the ticks they made. This is the only file outside LociStore that touches the
+/// disk: the iPhone has no LociStore.
 public struct MachineFolder: Sendable {
   public let root: URL
 
   public init(root: URL) {
     self.root = root
+  }
+
+  /// The folder in the App Group container that the app and its widgets share; `nil` when the process has no
+  /// such group.
+  public static func shared(group: String) -> MachineFolder? {
+    FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group).map {
+      MachineFolder(root: $0.appending(path: "Loci", directoryHint: .isDirectory))
+    }
   }
 
   var rosterFile: URL { root.appending(path: "machines.json") }

@@ -27,18 +27,21 @@
 | `LociHost` | 命令层的实现；被别的 Mac 打开时的 `Gateway`、配对请求与邀请（`MachinesService`，打开别的 Mac 交给 `LociClient`）；伙伴的会话、上下文拼装与每日回顾；连接器的 credential proxy；系统框架可用 IOKit（有已配对的 Mac 时阻止空闲睡眠，读机型） | 以上全部 |
 | `LociUI` | 界面与设计系统、菜单栏；系统框架可用 AVKit、AVFoundation（播放）、PDFKit（论文）、WebKit（内置浏览器）、ServiceManagement（登录时打开）、Charts（面板的图表行） | `LociModel`；第三方：swift-markdown、Textual、HighlightSwift、SwiftMath |
 | `LociMobileUI` | iPhone 的界面与设计系统：只认 Host，入口是 `MobileRoot`，没配对时是 `PairingScreen`（相机由应用传进来）；在 macOS 上也编译；系统框架可用 Charts（图表行）、ImageIO（把封面和头像的字节变成图）、UIKit（只在 iOS 上：条目横滑的手势，让外面的滚动等它）；本机面板顺序只经 LociModel 的 `PanelOrdering` 拿到 | `LociModel`；第三方：Textual |
-| `LociMobileGallery` | 只用来截图的小应用：`LociMobileUI` 接在假的 Host 上，`script/ios-snapshots` 在 iOS 模拟器里打开每个场景截亮暗两张 | `LociModel` `LociMobileUI` |
+| `LociGlance` | 小组件和实时活动能看到的东西：`Glance`（首页最多 6 个面板缩成小组件画得出的行、有截止时间的下一步卡片、伙伴的名字和小头像）、何时倒计时（`DeadlinePick`）和何时显示伙伴在想（`ReplyActivityRule`），以及小组件和实时活动的视图（纯 SwiftUI，在 macOS 上也编译）；系统框架可用 ImageIO（把头像缩小） | `LociModel` |
+| `LociMobileGallery` | 只用来截图的小应用：`LociMobileUI` 和 `LociGlance` 的视图接在假的数据上，`script/ios-snapshots` 在 iOS 模拟器里打开每个场景截亮暗两张 | `LociModel` `LociMobileUI` `LociGlance` |
 | `Loci` | 应用入口，把界面接到 Host 上 | `LociModel` `LociUI` `LociHost` |
 | `LociTool` | `loci` 命令：读参数，把动词翻成 Host 命令，经本机 socket 发给应用，打印回复。打包成 `Contents/Helpers/loci` | `LociModel` `LociRemote` |
-| `LociMobile` | iPhone 应用入口（`iOS/LociMobile`，由 `iOS/Loci.xcodeproj` 构建）：从 `Info.plist` 读中继地址，建 `PairedMacs`，把打开的 `Host`、连接状态和本机面板顺序交给 `MobileRoot`，回到前台时让 `PairedMacs` 立刻续接；没配对时把相机（VisionKit 的取景、AVFoundation 的授权）交给 `PairingScreen` | `LociModel` `LociClient` `LociMobileUI` |
+| `LociMobile` | iPhone 应用入口（`iOS/LociMobile`，由 `iOS/Loci.xcodeproj` 构建）：从 `Info.plist` 读中继地址，建 `PairedMacs`，把打开的 `Host`、连接状态和本机面板顺序交给 `MobileRoot`，回到前台时让 `PairedMacs` 立刻续接；没配对时把相机（VisionKit 的取景、AVFoundation 的授权）交给 `PairingScreen`；`GlanceKeeper` 把 `Glance` 写进共享容器、刷新小组件（WidgetKit）、发出小组件里攒下的勾选，并开始和结束实时活动（ActivityKit） | `LociModel` `LociClient` `LociMobileUI` `LociGlance` |
+| `LociWidgets` | 小组件扩展（`iOS/LociWidgets`，同一个 Xcode 工程的第二个 target）：面板小组件（AppIntent 选面板，`Button(intent:)` 勾条目只写进待发队列，不联网）和两个实时活动的样子；系统框架可用 WidgetKit、AppIntents、ActivityKit | `LociModel` `LociClient` `LociGlance` |
+| `LociActivities` | `iOS/LociActivities`，同时编进应用和扩展：两个实时活动的 `ActivityAttributes`（ActivityKit 只在 iOS 上，所以不放进 `LociGlance`）和共享容器的 App Group 名 | `LociModel` |
 
-现在已经存在的模块：`LociModel`、`LociStore`、`LociAgents`、`LociMedia`、`LociRemote`、`LociClient`、`LociConnect`、`LociHost`、`LociUI`、`LociMobileUI`、`LociMobileGallery`、`Loci`、`LociTool`、`LociMobile`。其余在用到时创建，创建时照这张表。
+现在已经存在的模块：`LociModel`、`LociStore`、`LociAgents`、`LociMedia`、`LociRemote`、`LociClient`、`LociConnect`、`LociHost`、`LociUI`、`LociMobileUI`、`LociGlance`、`LociMobileGallery`、`Loci`、`LociTool`、`LociMobile`、`LociWidgets`、`LociActivities`。其余在用到时创建，创建时照这张表。
 
 ## 三条不变量
 
 1. **界面只认 Host 协议。** `LociUI` 和 `LociMobileUI` 引用不到 `LociStore`、`LociAgents`，只能发命令、订阅数据。本机和远程因此是同一套界面，iPhone 看到的也是同一套命令。
-2. **每条出口只有一个主人。** 磁盘归 `LociStore`；唯一的例外是 `Sources/LociClient/MachineFolder.swift`，客户端对配对过的 Mac 的名单、缓存和本机面板顺序，因为 iPhone 上没有 `LociStore`。外部程序归 `LociAgents` 和 `LociMedia`（`gh` 的登录也由 `LociAgents` 去问），网络归 `LociMedia`、`LociRemote` 和 `LociConnect`。本机的 unix socket 也算网络：Network 框架只在 `LociRemote`，应用这头（`LociHost`）和 `loci` 命令那头（`LociTool`）都经它收发。
-3. **核心不依赖界面。** 除了 `LociUI`、`Loci`、`LociMobileUI`、`LociMobileGallery`、`LociMobile`，没有模块引用 SwiftUI、AppKit 或 UIKit。关掉窗口，会话照样跑。
+2. **每条出口只有一个主人。** 磁盘归 `LociStore`；唯一的例外是 `Sources/LociClient/MachineFolder.swift`，客户端对配对过的 Mac 的名单、缓存和本机面板顺序，以及手机上小组件看的 `glance.json` 和待发的勾选 `ticks.json`，因为 iPhone 上没有 `LociStore`；手机上这个文件夹在 App Group 的共享容器里，应用和小组件扩展都经它读写。外部程序归 `LociAgents` 和 `LociMedia`（`gh` 的登录也由 `LociAgents` 去问），网络归 `LociMedia`、`LociRemote` 和 `LociConnect`。本机的 unix socket 也算网络：Network 框架只在 `LociRemote`，应用这头（`LociHost`）和 `loci` 命令那头（`LociTool`）都经它收发。
+3. **核心不依赖界面。** 除了 `LociUI`、`Loci`、`LociMobileUI`、`LociGlance`、`LociMobileGallery`、`LociMobile`、`LociWidgets`，没有模块引用 SwiftUI、AppKit 或 UIKit。关掉窗口，会话照样跑。
 
 第三方依赖也记在这张表里，模块只能引用它那一行列出的包；新增一个之前先问。Swift 包版本钉在 `Package.swift`，其他随包资源的来源和版本记在这里。
 

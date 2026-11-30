@@ -33,7 +33,7 @@ struct DocumentTests {
 
   @Test func glossaryNamesAreTypesInTheCode() throws {
     let declared = Set(
-      try Repository.files(in: "Sources").flatMap(\.lines).flatMap { line in
+      try Repository.sources().flatMap(\.lines).flatMap { line in
         line.code.matches(of: /\b(?:struct|enum|class|actor|protocol|typealias)\s+(\w+)/).map { String($0.1) }
       })
     let glossary = try Documents.read(Documents.glossary)
@@ -44,7 +44,7 @@ struct DocumentTests {
           let type = String(name.prefix { $0 != "." })
           guard type.first?.isUppercase == true, !declared.contains(type) else { return nil }
           return Violation(
-            file: glossary.path, line: row.number, found: "`\(type)` is not declared in Sources",
+            file: glossary.path, line: row.number, found: "`\(type)` is not declared in Sources or the iOS app folders",
             fix: "The word and the type are one name. Rename the type to match, or update the row; "
               + "if the thing is gone, delete the row and add the word to 「\(Documents.retiredHeading)」.")
         }

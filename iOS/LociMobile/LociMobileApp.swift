@@ -27,12 +27,15 @@ enum Access {
   case ready(PairedMacs, MachineFolder)
   case missing(RemoteAvailability)
 
-  /// The relay's address is written into the app's Info.plist when it is built.
+  /// The relay's address is written into the app's Info.plist when it is built. The folder is the one shared with
+  /// the widgets; a build without the App Group keeps it to itself, and its widgets stay empty.
   @MainActor static func onThisPhone() -> Access {
     guard let address = (Bundle.main.object(forInfoDictionaryKey: "LociRelayURL") as? String).flatMap(URL.init),
       address.scheme != nil
     else { return .missing(.missingRelay) }
-    let folder = MachineFolder(root: URL.applicationSupportDirectory.appending(path: "Loci"))
+    let folder =
+      MachineFolder.shared(group: SharedGroup.id)
+      ?? MachineFolder(root: URL.applicationSupportDirectory.appending(path: "Loci"))
     guard let paired = PairedMacs.onThisPhone(named: UIDevice.current.name, relay: address, folder: folder)
     else { return .missing(.unavailable) }
     return .ready(paired, folder)
