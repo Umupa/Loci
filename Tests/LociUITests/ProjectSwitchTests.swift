@@ -58,6 +58,39 @@ struct ProjectSwitchTests {
     #expect(remembered.projects.last == ProjectSnapshots.investing.id)
   }
 
+  @Test func aClickCanTurnBackWhileASwipeToAKeptProjectIsFinishing() async throws {
+    @MainActor final class Remembered { var projects: [Project.ID?] = [] }
+    let remembered = Remembered()
+    let activity = Activity()
+    let (window, host) = try Self.show(activity) { remembered.projects.append($0) }
+    defer { window.orderOut(nil) }
+    try await eventually("the chat to appear", within: .seconds(5)) {
+      (Self.conversations(in: host).first?.documentView?.bounds.height ?? 0) > 2000
+    }
+
+    try Self.click(Self.investingSeal, in: window)
+    try await eventually("the project to open", within: .seconds(5)) {
+      Self.conversations(in: host).count == 2
+    }
+    try await Task.sleep(for: .milliseconds(650))
+    try Self.click(Self.chatTab, in: window)
+    try await Task.sleep(for: .milliseconds(650))
+
+    try await Self.swipe(toward: .left, in: window)
+    try await eventually("the swipe to choose the project", within: .seconds(3)) {
+      remembered.projects.last == ProjectSnapshots.investing.id
+    }
+    try Self.click(Self.chatTab, in: window)
+    try await eventually("the click to choose the chat", within: .seconds(3)) {
+      remembered.projects.last == .some(nil)
+    }
+
+    try await Task.sleep(for: .milliseconds(650))
+    #expect(remembered.projects.last == .some(nil))
+    #expect(activity.watches(of: OneConversation(.main)) == 1)
+    #expect(activity.watches(of: OneConversation(Home.project(ProjectSnapshots.investing.id).conversation)) == 1)
+  }
+
   /// PJ-S16: Esc on a new project's page slides it away.
   @Test func escapeOnANewProjectsPageOpenedFromThePlusGoesBackToTheChat() async throws {
     let (window, host) = try Self.show(Activity())
