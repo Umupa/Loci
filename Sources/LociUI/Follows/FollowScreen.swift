@@ -82,13 +82,14 @@ struct FollowScreen: View {
     }
     kept = keptNow
     let category: LibraryCategory = page.follow.source.isChannel ? .video : .audio
+    let rounding: (CGFloat, CGFloat) = page.follow.source.isChannel ? (0.06, 0.2) : (0.2, 0.2)
     for entry in page.entries where keys.contains(entry.episode.key) {
       let picture =
         page.follow.source.isChannel
         ? EpisodeThumbnail.image(of: entry.episode, fallback: page.follow.picture, in: pictures)
         : page.follow.picture.flatMap { pictures?.image(of: $0) }
       flights?.launch(
-        picture, from: .episode(entry.episode.key), to: .category(category), rounding: (0.06, 0.2), arc: 120)
+        picture, from: .episode(entry.episode.key), to: .category(category), rounding: rounding, arc: 120)
     }
   }
 

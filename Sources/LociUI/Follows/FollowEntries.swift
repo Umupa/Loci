@@ -95,6 +95,9 @@ private struct FollowEntryRow: View {
         .font(Typography.clock)
         .foregroundStyle(Palette.inkFaint)
         .frame(width: 44, alignment: .leading)
+        .background {
+          Color.clear.frame(width: 36, height: 36).flightMark(.episode(entry.episode.key))
+        }
       Text(serif: entry.episode.title, Typography.cardTitle)
         .foregroundStyle(Palette.ink)
         .lineLimit(1)
@@ -103,7 +106,6 @@ private struct FollowEntryRow: View {
         .font(Typography.clock)
         .foregroundStyle(Palette.inkFaint)
     }
-    .flightMark(.episode(entry.episode.key))
   }
 
   @ViewBuilder private var action: some View {

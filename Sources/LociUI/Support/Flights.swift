@@ -16,6 +16,12 @@ enum FlightMark: Hashable {
   case category(LibraryCategory)
   /// The link field at the top of a library page, which the follow card hangs under.
   case linkField
+
+  /// Whether the target icon remains underneath and absorbs the picture as it lands.
+  var fadesOnLanding: Bool {
+    if case .category = self { return true }
+    return false
+  }
 }
 
 /// Pictures on their way from one place in the window to another, across pages: a follow's picture growing
@@ -85,6 +91,7 @@ final class Flights {
   }
 
   func landed(_ flight: Flight) {
+    guard flights.contains(flight) else { return }
     flights.removeAll { $0 == flight }
     if case .category(let category) = flight.to { glowing = category }
   }
@@ -151,6 +158,7 @@ private struct FlightView: View {
   @State private var landing: CGRect?
   @State private var arrived = false
   @State private var midway = false
+  @State private var fading = false
 
   var body: some View {
     let frame = arrived ? (landing ?? flight.from) : flight.from
@@ -164,7 +172,7 @@ private struct FlightView: View {
       .shadow(color: Palette.warmShadow.opacity(0.22), radius: 14, y: 8)
       .offset(y: midway ? -flight.arc : 0)
       .position(x: frame.midX - origin.x, y: frame.midY - origin.y)
-      .opacity(landing == nil ? 0 : 1)
+      .opacity(landing == nil || fading ? 0 : 1)
       .task { await fly() }
   }
 
@@ -178,7 +186,7 @@ private struct FlightView: View {
 
   private func fly() async {
     landing = await flights?.resting(flight.to) { try? await Task.sleep(for: .milliseconds(15)) }
-    guard landing != nil else {
+    guard !Task.isCancelled, landing != nil else {
       flights?.landed(flight)
       return
     }
@@ -187,13 +195,21 @@ private struct FlightView: View {
       withAnimation(.easeOut(duration: duration / 2)) {
         midway = true
       } completion: {
-        withAnimation(.easeIn(duration: duration / 2)) { midway = false }
+        withAnimation(.easeIn(duration: duration / 2)) {
+          midway = false
+          if flight.to.fadesOnLanding { fading = true }
+        }
       }
+    } else if flight.to.fadesOnLanding {
+      withAnimation(.easeIn(duration: duration)) { fading = true }
     }
-    withAnimation(.timingCurve(0.2, 0.9, 0.25, 1.04, duration: duration)) {
+    withAnimation(.timingCurve(0.2, 0.9, 0.25, 1, duration: duration)) {
       arrived = true
     } completion: {
       flights?.landed(flight)
     }
+    try? await Task.sleep(for: .seconds(duration + 0.15))
+    guard !Task.isCancelled else { return }
+    flights?.landed(flight)
   }
 }

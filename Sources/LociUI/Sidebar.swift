@@ -31,18 +31,20 @@ struct Sidebar: View {
       SidebarLabel(text: Text(.loci("sidebar.library")))
       row(.library(nil), Text(.loci("sidebar.allItems")), symbol: Symbols.library)
       ForEach(LibraryCategory.allCases, id: \.self) { category in
-        row(.library(category), Text(Messages.name(of: category)), symbol: Symbols.category(category))
-          .flightMark(.category(category))
-          .overlay {
-            RoundedRectangle(cornerRadius: Radius.sidebarRow, style: .continuous)
-              .fill(Palette.accent.opacity(flights?.glowing == category ? 0.32 : 0))
-              .allowsHitTesting(false)
-          }
-          .task(id: flights?.glowing == category) {
-            guard flights?.glowing == category else { return }
-            try? await Task.sleep(for: .milliseconds(420))
-            withAnimation(.easeOut(duration: 0.7)) { flights?.settled(category) }
-          }
+        row(
+          .library(category), Text(Messages.name(of: category)), symbol: Symbols.category(category),
+          mark: .category(category)
+        )
+        .overlay {
+          RoundedRectangle(cornerRadius: Radius.sidebarRow, style: .continuous)
+            .fill(Palette.accent.opacity(flights?.glowing == category ? 0.32 : 0))
+            .allowsHitTesting(false)
+        }
+        .task(id: flights?.glowing == category) {
+          guard flights?.glowing == category else { return }
+          try? await Task.sleep(for: .milliseconds(420))
+          withAnimation(.easeOut(duration: 0.7)) { flights?.settled(category) }
+        }
       }
       row(.courses(nil), Text(.loci("sidebar.courses")), symbol: Symbols.course)
       row(.browser, Text(.loci("sidebar.browser")), symbol: Symbols.browser)
@@ -59,8 +61,8 @@ struct Sidebar: View {
     .padding(.horizontal, 10)
   }
 
-  private func row(_ target: Place, _ title: Text, symbol: String) -> some View {
-    SidebarRow(selected: place == target, title: title, symbol: symbol) { place = target }
+  private func row(_ target: Place, _ title: Text, symbol: String, mark: FlightMark? = nil) -> some View {
+    SidebarRow(selected: place == target, title: title, symbol: symbol, mark: mark) { place = target }
   }
 }
 
@@ -69,16 +71,18 @@ private struct SidebarRow: View {
   let selected: Bool
   let title: Text
   let symbol: String
+  var mark: FlightMark?
   let choose: () -> Void
   @State private var hovering = false
 
   var body: some View {
     Button(action: choose) {
       HStack(spacing: 10) {
-        Image(systemName: symbol)
-          .font(.system(size: 14))
-          .foregroundStyle(selected ? Palette.sidebarSelectedInk : Palette.sidebarInkMuted)
-          .frame(width: 17, height: 17)
+        if let mark {
+          icon.flightMark(mark)
+        } else {
+          icon
+        }
         title.lineLimit(1).fontWeight(selected ? .medium : .regular)
         Spacer(minLength: 0)
       }
@@ -95,6 +99,13 @@ private struct SidebarRow: View {
     .buttonStyle(.plain)
     .onHover { hovering = $0 }
     .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  private var icon: some View {
+    Image(systemName: symbol)
+      .font(.system(size: 14))
+      .foregroundStyle(selected ? Palette.sidebarSelectedInk : Palette.sidebarInkMuted)
+      .frame(width: 17, height: 17)
   }
 }
 
