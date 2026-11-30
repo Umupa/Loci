@@ -9,6 +9,7 @@ public struct ShareCard: View {
   let paired: Bool
   let keep: (String?) -> Void
   @State private var why = ""
+  @State private var height: CGFloat = 0
   @FocusState private var writing: Bool
 
   public init(input: SharedInput?, paired: Bool, keep: @escaping (String?) -> Void) {
@@ -17,44 +18,52 @@ public struct ShareCard: View {
     self.keep = keep
   }
 
+  /// The card is as tall as what it shows: the sheet it is in fits it, and the share extension reports the same
+  /// height as its preferred size.
   public var body: some View {
-    ZStack {
-      Backdrop()
-      VStack(spacing: Metrics.gap) {
-        if let input {
-          header(input)
-          if paired {
-            TextField(text: $why, axis: .vertical) { Text(.share("share.why")) }
-              .font(Typeface.body)
-              .foregroundStyle(Ink.ink)
-              .lineLimit(1...3)
-              .focused($writing)
-              .padding(.horizontal, 18)
-              .padding(.vertical, 14)
-              .lociGlass(in: .rect(cornerRadius: Metrics.composer / 2, style: .continuous))
-              .submitLabel(.done)
-              .onSubmit(save)
-            Button(action: save) {
-              Text(.share("share.keep"))
-                .font(Typeface.label)
-                .foregroundStyle(Ink.onAccent)
-                .frame(maxWidth: .infinity)
-                .frame(height: Metrics.composer)
-                .background(Ink.accent, in: .capsule)
-                .contentShape(.capsule)
-            }
-            .buttonStyle(.plain)
-          } else {
-            quiet(.share("share.pairFirst"))
+    VStack(spacing: Metrics.gap) {
+      if let input {
+        header(input)
+        if paired {
+          TextField(text: $why, axis: .vertical) { Text(.share("share.why")) }
+            .font(Typeface.body)
+            .foregroundStyle(Ink.ink)
+            .lineLimit(1...3)
+            .focused($writing)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .lociGlass(in: .rect(cornerRadius: Metrics.composer / 2, style: .continuous))
+            .submitLabel(.done)
+            .onSubmit(save)
+          Button(action: save) {
+            Text(.share("share.keep"))
+              .font(Typeface.label)
+              .foregroundStyle(Ink.onAccent)
+              .frame(maxWidth: .infinity)
+              .frame(height: Metrics.composer)
+              .background(Ink.accent, in: .capsule)
+              .contentShape(.capsule)
           }
+          .buttonStyle(.plain)
         } else {
-          quiet(.share("share.noLink"))
+          quiet(.share("share.pairFirst"))
         }
+      } else {
+        quiet(.share("share.noLink"))
       }
-      .padding(Metrics.gutter)
-      .frame(maxHeight: .infinity, alignment: .top)
     }
+    .padding(.horizontal, Metrics.gutter)
+    .padding(.top, Self.grabber)
+    .padding(.bottom, Metrics.gutter)
+    .fixedSize(horizontal: false, vertical: true)
+    .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+    .frame(maxHeight: .infinity, alignment: .top)
+    .background { Backdrop() }
+    .presentationDetents(height > 0 ? [.height(height)] : [.medium])
   }
+
+  /// Room at the top for the sheet's grabber.
+  static let grabber: CGFloat = 28
 
   private func header(_ input: SharedInput) -> some View {
     HStack(alignment: .top, spacing: 12) {

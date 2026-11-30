@@ -2,8 +2,8 @@ import LociGlance
 import LociModel
 import SwiftUI
 
-/// The line above the composer while shared links wait for a Mac: how many, or how many it would not take.
-/// Tapping it lists them.
+/// The line above the composer while shared links wait for a Mac: how many, on the paper so the panels behind do
+/// not show through, or in amber how many it would not take. Tapping it lists them.
 struct WaitingLinksBar: View {
   @Environment(\.waitingLinks) private var links
   @State private var listing = false
@@ -18,9 +18,10 @@ struct WaitingLinksBar: View {
           Text(summary.words).lineLimit(1)
         }
         .font(.system(size: 15, weight: .medium))
-        .foregroundStyle(summary.isRefusal ? AnyShapeStyle(Ink.accentInk) : AnyShapeStyle(Ink.inkMuted))
+        .foregroundStyle(summary.isRefusal ? AnyShapeStyle(Ink.onAccent) : AnyShapeStyle(Ink.inkMuted))
         .padding(.horizontal, 18)
         .frame(height: 40)
+        .background(summary.isRefusal ? AnyShapeStyle(Ink.accent) : AnyShapeStyle(Ink.paperVeil), in: .capsule)
         .contentShape(.capsule)
       }
       .buttonStyle(.plain)

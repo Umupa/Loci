@@ -26,6 +26,7 @@ final class ShareViewController: UIViewController {
       self?.keep(input, why: why, on: mac.id)
     }
     let hosting = UIHostingController(rootView: card)
+    hosting.sizingOptions = .preferredContentSize
     addChild(hosting)
     hosting.view.frame = view.bounds
     hosting.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]

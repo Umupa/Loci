@@ -20,7 +20,6 @@ enum SampleShare {
 
   static func card(paired: Bool) -> some View {
     ShareCard(input: input, paired: paired) { _ in }
-      .presentationDetents([.height(paired ? 300 : 220)])
       .presentationDragIndicator(.visible)
   }
 
