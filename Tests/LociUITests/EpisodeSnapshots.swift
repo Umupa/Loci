@@ -40,13 +40,34 @@ struct EpisodeSnapshots {
     }
   }
 
-  /// E-S1: the episode goes on playing in the bar over the main conversation.
+  /// E-S1: the episode goes on playing in the bar at the foot of the sidebar beside the main conversation.
   @Test(arguments: Snapshot.Appearance.allCases)
   func playBar(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
     try await LibrarySnapshots.shoot(
       "play-bar", library, at: WindowState(), appearance: appearance,
       standIns: StandIns(listening: library.podcast.id))
+  }
+
+  /// E-S16: the bar opened out in the sidebar to its progress, key points and controls, over an article.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func openedPlayBar(appearance: Snapshot.Appearance) async throws {
+    let library = try SampleLibrary()
+    try await LibrarySnapshots.shoot(
+      "play-bar-opened", library, at: LibrarySnapshots.reading(library.article.id), appearance: appearance,
+      standIns: StandIns(listening: library.podcast.id, playBarOpened: true))
+  }
+
+  /// E-S17: with the sidebar folded, the bar waits in the window's lower corner, and opens out there.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func playBarInTheCorner(appearance: Snapshot.Appearance) async throws {
+    for opened in [false, true] {
+      let library = try SampleLibrary()
+      try await LibrarySnapshots.shoot(
+        opened ? "play-bar-corner-opened" : "play-bar-corner", library, at: WindowState(), appearance: appearance,
+        standIns: StandIns(listening: library.podcast.id, playBarOpened: opened),
+        defaults: PanelSnapshots.defaults(columnShown: true, sidebarShown: false, layout: nil))
+    }
   }
 
   /// E-S8: a video left while playing goes on in the corner over the main conversation, its subtitles with it.

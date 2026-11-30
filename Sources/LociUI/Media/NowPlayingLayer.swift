@@ -2,13 +2,15 @@ import LociModel
 import SwiftUI
 
 extension View {
-  /// Shows what plays in the window over the pages: an episode in the play bar along the foot, on a strip of
-  /// its own that the pages scroll out of sight behind, a video left
-  /// while playing in a corner; and tells the system about it. `open` brings an item's page to the front.
+  /// Shows what plays in the window over the pages: the play bar in the lower leading corner when
+  /// `barInCorner`, the sidebar keeping it otherwise; a video left while playing in a corner; and tells the
+  /// system about it. `open` brings an item's page to the front.
   func nowPlaying(
-    _ nowPlaying: NowPlaying, items: [Item], front: EntityID?, open: @escaping (EntityID) -> Void
+    _ nowPlaying: NowPlaying, items: [Item], front: EntityID?, barInCorner: Bool,
+    open: @escaping (EntityID) -> Void
   ) -> some View {
-    modifier(NowPlayingLayer(nowPlaying: nowPlaying, items: items, front: front, open: open))
+    modifier(
+      NowPlayingLayer(nowPlaying: nowPlaying, items: items, front: front, barInCorner: barInCorner, open: open))
   }
 }
 
@@ -18,21 +20,16 @@ private struct NowPlayingLayer: ViewModifier {
   let nowPlaying: NowPlaying
   let items: [Item]
   let front: EntityID?
+  let barInCorner: Bool
   let open: (EntityID) -> Void
   @State private var system: SystemNowPlaying?
 
   func body(content: Content) -> some View {
     let presentation = nowPlaying.presentation(front: front)
     content
-      .safeAreaInset(edge: .bottom, spacing: 0) {
-        if presentation == .bar, let item = nowPlaying.item, let player = nowPlaying.player {
-          PlayBar(episode: item, player: player, open: { open(item.id) }, close: nowPlaying.stop)
-            .padding(.horizontal, Spacing.m)
-            .padding(.top, Spacing.xs)
-            .padding(.bottom, Spacing.s)
-            .frame(maxWidth: .infinity)
-            .background(Palette.canvas)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+      .overlay(alignment: .bottomLeading) {
+        if barInCorner {
+          PlayingBar(nowPlaying: nowPlaying, front: front, place: .corner, open: open).padding(Spacing.m)
         }
       }
       .overlay {
@@ -66,5 +63,28 @@ private struct NowPlayingLayer: ViewModifier {
     let player = Player(start: (item.length ?? .zero) * 0.33, length: item.length)
     nowPlaying.play(item, on: player)
     player.showPlaying()
+  }
+}
+
+/// The play bar while an episode plays, opening `open` with the episode's page.
+struct PlayingBar: View {
+  let nowPlaying: NowPlaying
+  let front: EntityID?
+  let place: PlayBar.Place
+  let open: (EntityID) -> Void
+
+  var body: some View {
+    let presentation = nowPlaying.presentation(front: front)
+    Group {
+      if presentation == .bar, let item = nowPlaying.item, let player = nowPlaying.player {
+        PlayBar(episode: item, player: player, place: place, open: { open(item.id) }, stop: nowPlaying.stop)
+          .id(item.id)
+          .transition(
+            place == .corner
+              ? .scale(scale: 0.8, anchor: .bottomLeading).combined(with: .opacity)
+              : .opacity.combined(with: .offset(y: 8)))
+      }
+    }
+    .animation(Motion.standard, value: presentation)
   }
 }

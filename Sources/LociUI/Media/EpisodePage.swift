@@ -24,7 +24,6 @@ struct EpisodeModel {
 struct EpisodePage: View {
   @Environment(\.host) private var host
   @Environment(\.showFailure) private var showFailure
-  @Environment(\.nowPlaying) private var nowPlaying
   @Environment(\.reducesMotion) private var reduceMotion
   @Environment(\.changesAllowed) private var changesAllowed
   let model: EpisodeModel
@@ -72,10 +71,7 @@ struct EpisodePage: View {
     }
     .onScrollGeometryChange(for: CGRect.self, of: { $0.visibleRect.integral }) { _, rect in
       visible = rect
-      showHead(rect.minY < Self.headDepth)
     }
-    .onAppear { showHead(true) }
-    .onDisappear { showHead(false) }
     .onPreferenceChange(SentenceLines.self) { found in
       lines = found
       keepInView(paragraphs)
@@ -211,15 +207,7 @@ struct EpisodePage: View {
     }
   }
 
-  /// How far down the page the head's play button ends; scrolled past it, the play bar takes over.
-  private static var headDepth: CGFloat { 60 + Size.episodeCover }
-
-  /// Tells the window whether this episode's head is in view.
-  private func showHead(_ shown: Bool) {
-    nowPlaying?.head(of: model.item.id, shown: shown)
-  }
-
-  /// The foot of the page under the play bar and «back to playing».
+  /// The foot of the page under «back to playing».
   private static var coveredBelow: CGFloat { 90 }
 
   private static func union(_ rects: [CGRect]?) -> CGRect? {

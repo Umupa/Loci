@@ -119,9 +119,9 @@ struct MachineWindow: View {
       } destination: { page in
         PageScreen(page: page).environment(\.openPlace, openPlace)
       }
-      .nowPlaying(nowPlaying, items: items?.value ?? [], front: window.pages.last?.itemID) {
-        window = window.opening($0)
-      }
+      .nowPlaying(
+        nowPlaying, items: items?.value ?? [], front: window.pages.last?.itemID, barInCorner: !sidebarShown
+      ) { window = window.opening($0) }
       .showingDocuments(coversPanels: true)
     }
     .onGeometryChange(for: CGFloat.self) {
@@ -185,13 +185,9 @@ struct MachineWindow: View {
         .padding(.trailing, Spacing.xs)
     }
     .safeAreaInset(edge: .bottom, alignment: .leading) {
-      HStack {
-        HealthIndicator(health: health?.value)
-        Spacer(minLength: 0)
-        UpdateButton()
+      SidebarCorner(health: health?.value, nowPlaying: nowPlaying, front: window.pages.last?.itemID) {
+        window = window.opening($0)
       }
-      .padding(.horizontal, Spacing.s)
-      .padding(.bottom, Spacing.xs)
     }
   }
 
