@@ -6,6 +6,7 @@ import SwiftUI
 /// only its code when smaller, and nothing when too small for that.
 struct HeatRow: View {
   @Environment(\.panelContext) private var context
+  @Environment(\.chartHeight) private var chartHeight
   let tiles: [PanelHeatTile]
 
   private static let gap: CGFloat = 3
@@ -38,7 +39,7 @@ struct HeatRow: View {
         }
       }
     }
-    .frame(height: 170)
+    .frame(height: chartHeight)
     .padding(-Self.gap / 2)
   }
 

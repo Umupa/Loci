@@ -8,6 +8,13 @@ extension Prompt {
     return true
   }
 
+  /// The line of a panel the person asked about, and their question, when the bubble's words are one; a
+  /// question about a passage shows its passage instead.
+  func lineQuestion(_ words: String) -> QuotedQuestion? {
+    guard passage == nil, purpose == .chat else { return nil }
+    return QuotedQuestion(message: words)
+  }
+
   func bubbleText(in locale: Locale, courseLessons: [Lesson] = []) -> String {
     guard case .course(let event) = purpose else { return text }
     var label: LocalizedStringResource

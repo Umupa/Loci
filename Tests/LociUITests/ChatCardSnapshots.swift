@@ -114,9 +114,25 @@ struct ChatCardSnapshots {
     try await Self.shoot("chat-card-pieces", pieces, library, appearance, size: CGSize(width: 600, height: 440))
   }
 
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func aQuestionAboutAPanelLine(appearance: Snapshot.Appearance) async throws {
+    let (library, _) = try Self.library()
+    let at = Timestamp(millisecondsSince1970: 1_763_337_604_000)
+    let question = QuotedQuestion(quote: "红利低波 1.284 +1.12%", question: "为什么今天跑赢沪深300？")
+    let messages = [
+      Message(id: EntityID(), at: at, body: .prompt(Prompt(text: question.message, purpose: .chat))),
+      Message(id: EntityID(), at: at, body: .reply("红利板块今天整体走强，银行和煤炭贡献了大半。")),
+    ]
+    let view = ConversationView(
+      conversation: Conversation(ref: .main, entries: messages.map { .message($0) }, turn: nil), draft: .constant(nil),
+      revealPassage: { _ in }, send: { (_: String, _: Passage?) async throws(HostError) -> Done in Done() }, stop: {})
+    try await Self.shoot(
+      "chat-line-question", view, library, appearance, size: CGSize(width: 760, height: 420), waitsForPreviews: false)
+  }
+
   private static func shoot(
     _ name: String, _ view: some View, _ library: SampleLibrary, _ appearance: Snapshot.Appearance,
-    size: CGSize = CGSize(width: 760, height: 1400)
+    size: CGSize = CGSize(width: 760, height: 1400), waitsForPreviews: Bool = true
   ) async throws {
     let activity = Activity()
     let covers = Covers()
@@ -130,7 +146,7 @@ struct ChatCardSnapshots {
     let quiet = Quiet(activity)
     let file = try await Snapshot.render(
       shown, named: name, size: size, appearance: appearance,
-      until: { _ in quiet.settled() && previews.image(of: SampleLinks.firecracker) != nil }, steady: true)
+      until: { _ in quiet.settled() && (!waitsForPreviews || previews.image(of: SampleLinks.firecracker) != nil) }, steady: true)
     #expect(try Data(contentsOf: file).count > 10_000)
   }
 }

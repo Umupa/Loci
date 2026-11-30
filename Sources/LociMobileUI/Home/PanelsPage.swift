@@ -2,15 +2,19 @@ import LociModel
 import SwiftUI
 
 /// A home's deck of next-up cards on top, then its panels: 「首页」 for the chat, the 「面板」 half of a project.
+/// The panels follow this device's own order; holding one lifts it, to be dropped in front of another.
 struct PanelsPage<Header: View>: View {
   @Environment(\.chromeInsets) private var insets
   @Environment(\.host) private var host
+  @Environment(\.panelOrder) private var store
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let home: Home
   let projects: ProjectBar?
   var top: CGFloat?
   @ViewBuilder var header: Header
   @State private var deck: Feed<[NextUp]>?
   @State private var column: Feed<PanelColumn>?
+  @State private var kept: [PanelPlace]?
 
   var body: some View {
     ScrollView {
@@ -20,8 +24,17 @@ struct PanelsPage<Header: View>: View {
           NextUpDeck(cards: cards, projects: projects)
         }
         if let column = column?.value {
-          ForEach(column.slots, id: \.place) { slot in
+          let slots = PanelOrder.arranged(column.slots, by: kept ?? [])
+          ForEach(slots, id: \.place) { slot in
             PanelSlotView(slot: slot, home: home, refreshing: column.refreshing)
+              .draggable(PanelDrag(slot.place).text) {
+                PanelDragPreview(slot: slot)
+              }
+              .dropDestination(for: String.self) { dropped, _ in
+                guard let moved = dropped.first.flatMap(PanelDrag.init(text:)) else { return false }
+                move(moved.place, before: slot.place, in: slots.map(\.place))
+                return true
+              }
           }
           .environment(\.panelContext, PanelContext(home: home, readings: column.readings, marks: column.marks))
         }
@@ -30,8 +43,17 @@ struct PanelsPage<Header: View>: View {
     .pageMargins(insets)
     .contentMargins(.top, top ?? insets.contentTop, for: .scrollContent)
     .refreshable { await refresh() }
+    .onAppear { if kept == nil { kept = store?.order(of: home) } }
     .subscribing(WatchNextUps(of: home), into: $deck)
     .subscribing(WatchPanelColumn(of: home), into: $column)
+  }
+
+  /// Keeps the new order on this device; the Mac's order stays as it was.
+  private func move(_ place: PanelPlace, before target: PanelPlace, in places: [PanelPlace]) {
+    let order = PanelOrder.moving(place, before: target, in: places)
+    guard order != places else { return }
+    try? store?.keep(order, of: home)
+    withAnimation(Motion.spring(reduced: reduceMotion)) { kept = order }
   }
 
   /// Asks for every panel of the page to be refreshed in the background.
@@ -56,6 +78,7 @@ extension PanelsPage where Header == EmptyView {
 
 /// One place on a page of panels: the app's own 「接着读」, or a panel Loci keeps.
 struct PanelSlotView: View {
+  @Environment(MobileShell.self) private var shell
   let slot: PanelSlot
   let home: Home
   let refreshing: Set<String>
@@ -74,9 +97,58 @@ struct PanelSlotView: View {
 
   /// `key` is how the column names the panel in what is refreshing and in the person's marks.
   private func card(_ panel: Panel, ref: PanelRef, key: String) -> some View {
-    PanelCard(panel: panel, refreshing: refreshing.contains(key))
-      .environment(\.panelRef, ref)
-      .environment(\.panelKey, key)
-      .transformEnvironment(\.panelContext) { $0.home = ref.home }
+    PanelCard(panel: panel, refreshing: refreshing.contains(key)) { frame in
+      shell.expanded = ExpandedPanel(ref: ref, key: key, page: home, panel: panel, card: frame)
+    }
+    .environment(\.panelRef, ref)
+    .environment(\.panelKey, key)
+    .transformEnvironment(\.panelContext) { $0.home = ref.home }
+  }
+}
+
+/// A panel being carried to a new place, as the words the drag carries.
+struct PanelDrag: Equatable {
+  let place: PanelPlace
+
+  init(_ place: PanelPlace) {
+    self.place = place
+  }
+
+  init?(text: String) {
+    guard let place = try? JSONDecoder().decode(PanelPlace.self, from: Data(text.utf8)) else { return nil }
+    self.place = place
+  }
+
+  var text: String {
+    (try? JSONEncoder().encode(place)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+  }
+}
+
+/// What the finger carries while a panel is moved: its title on a small card.
+private struct PanelDragPreview: View {
+  let slot: PanelSlot
+
+  var body: some View {
+    HStack(spacing: 10) {
+      if case .reading = slot {
+        Text(.mobile("panel.reading")).font(Typeface.panelTitle)
+      } else if let panel = slot.panel {
+        if let site = panel.sources.first { SiteBadge(site: site) }
+        Text(verbatim: panel.title).font(Typeface.panelTitle)
+      }
+    }
+    .foregroundStyle(Ink.ink)
+    .padding(.horizontal, 18)
+    .frame(height: 56)
+    .cardFace(corner: Metrics.cardCorner)
+  }
+}
+
+extension PanelSlot {
+  fileprivate var panel: Panel? {
+    switch self {
+    case .reading: nil
+    case .panel(let panel), .pinned(_, let panel): panel
+    }
   }
 }

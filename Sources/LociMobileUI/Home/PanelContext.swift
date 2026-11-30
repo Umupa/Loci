@@ -26,4 +26,8 @@ extension EnvironmentValues {
   @Entry var panelRef: PanelRef?
   /// How the column names that panel: by name for its own, by `PanelRef.key` for a pinned one.
   @Entry var panelKey = ""
+  /// How tall charts are drawn: taller in a panel opened full screen.
+  @Entry var chartHeight: CGFloat = 170
+  /// Where this device keeps its own order of the panels; `nil` keeps the Mac's order.
+  @Entry var panelOrder: (any PanelOrdering)?
 }

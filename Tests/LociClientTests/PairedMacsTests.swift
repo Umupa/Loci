@@ -48,6 +48,20 @@ struct PairedMacsTests {
     }
   }
 
+  @Test func aMacTooOldToReadAPhoneIsReportedAsOlder() async throws {
+    try await Client.withFolder { folder in
+      let relay = LoopbackRelay()
+      let studio = try await FakeMac("Mac Studio", on: relay, answer: .closeAsAnOlderMac)
+      let phone = try Client(on: relay, folder: folder)
+      let invite = try #require(
+        studio.invite(
+          id: EntityID(), expires: Timestamp(millisecondsSince1970: Client.now.millisecondsSince1970 + 60_000)))
+
+      await #expect(throws: PairingFailure.olderMac) { _ = try await phone.paired.accept(invite) }
+      #expect(await phone.paired.isEmpty)
+    }
+  }
+
   @Test func anExpiredInviteIsNotDialed() async throws {
     try await Client.withFolder { folder in
       let relay = LoopbackRelay()

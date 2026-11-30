@@ -55,6 +55,7 @@ extension PairedMacs {
     switch error {
     case .refused(.inviteExpired): .expired
     case .refused(.inviteUsed): .used
+    case .notUnderstood: .olderMac
     default: .unreachable
     }
   }

@@ -15,7 +15,7 @@ public struct Heartbeat: Sendable {
 
 /// A WebSocket that notices when the far end goes silent. It pings every interval; when nothing has been
 /// heard for `missesAllowed` intervals it closes the socket, and `receive` throws `timedOut`.
-actor KeptAlive: MessageSocket {
+actor KeptAlive: WebSocket {
   private let socket: any WebSocket
   private let heartbeat: Heartbeat
   private let clock: any Clock<Duration>
@@ -47,6 +47,15 @@ actor KeptAlive: MessageSocket {
     } catch {
       throw isDead ? .timedOut : error
     }
+  }
+
+  func ping() async throws(SocketError) {
+    guard !isDead else { throw .timedOut }
+    let socket = socket
+    try await within(heartbeat.interval, on: clock) { () async throws(SocketError) in
+      try await socket.ping()
+    }
+    heard = true
   }
 
   func close(code: Int) async {

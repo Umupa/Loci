@@ -53,15 +53,15 @@ enum Architecture {
       ],
       packages: ["Markdown", "Textual", "HighlightSwift", "SwiftMath"]),
     "LociMobileUI": Module(
-      uses: ["LociModel"], frameworks: ["Foundation", "SwiftUI", "Charts", "ImageIO"], packages: ["Textual"]),
+      uses: ["LociModel"], frameworks: ["Foundation", "SwiftUI", "Charts", "ImageIO", "UIKit"], packages: ["Textual"]),
     "LociMobileGallery": Module(
       uses: ["LociModel", "LociMobileUI"], frameworks: ["Foundation", "SwiftUI"], isExecutable: true),
     "Loci": Module(
       uses: ["LociModel", "LociUI", "LociHost"], frameworks: ["Foundation", "SwiftUI", "os"], isExecutable: true),
     "LociTool": Module(uses: ["LociModel", "LociRemote"], frameworks: ["Foundation"], isExecutable: true),
     "LociMobile": Module(
-      uses: ["LociModel", "LociClient", "LociMobileUI"], frameworks: ["Foundation", "SwiftUI", "UIKit", "os"],
-      isExecutable: true),
+      uses: ["LociModel", "LociClient", "LociMobileUI"],
+      frameworks: ["Foundation", "SwiftUI", "UIKit", "VisionKit", "AVFoundation", "os"], isExecutable: true),
   ]
 
   /// Modules whose sources live outside `Sources`, by folder: the iPhone app is built by its Xcode project,

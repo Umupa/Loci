@@ -75,12 +75,15 @@ let package = Package(
       name: "LociMediaTests", dependencies: ["LociMedia"], resources: [.copy("Fixtures")], swiftSettings: strict),
     .testTarget(
       name: "LociRemoteTests", dependencies: ["LociRemote"], resources: [.copy("Fixtures")], swiftSettings: strict),
-    .testTarget(name: "LociClientTests", dependencies: ["LociClient", "LociRemote"], swiftSettings: strict),
+    .target(name: "LociTestSupport", path: "Tests/LociTestSupport", swiftSettings: strict),
+    .testTarget(
+      name: "LociClientTests", dependencies: ["LociClient", "LociRemote", "LociTestSupport"], swiftSettings: strict),
     .testTarget(name: "LociConnectTests", dependencies: ["LociConnect"], swiftSettings: strict),
     .testTarget(
       name: "LociHostTests",
       dependencies: [
         "LociHost", "LociStore", "LociAgents", "LociMedia", "LociRemote", "LociClient", "LociConnect",
+        "LociTestSupport",
       ],
       exclude: ["Evals/judge.md"], swiftSettings: strict),
     .testTarget(

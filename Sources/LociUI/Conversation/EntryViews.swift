@@ -9,7 +9,12 @@ struct AskedMessage: View {
   let revealPassage: @MainActor (Locator) -> Void
 
   var body: some View {
+    let words = prompt.bubbleText(in: locale, courseLessons: courseLessons)
+    let quoted = prompt.lineQuestion(words)
     VStack(alignment: .leading, spacing: 6) {
+      if let quoted {
+        QuotedLine(text: quoted.quote).padding(.top, 2)
+      }
       if let passage = prompt.passage {
         Button {
           revealPassage(passage.locator)
@@ -19,7 +24,7 @@ struct AskedMessage: View {
         .buttonStyle(.plain)
         .padding(.top, 2)
       }
-      Text(verbatim: prompt.bubbleText(in: locale, courseLessons: courseLessons)).textSelection(.enabled)
+      Text(verbatim: quoted?.question ?? words).textSelection(.enabled)
     }
   }
 }

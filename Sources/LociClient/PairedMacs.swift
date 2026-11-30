@@ -49,6 +49,13 @@ public actor PairedMacs: PairedMachines {
     for peer in peers { await connect(peer) }
   }
 
+  /// Checks existing connections and retries disconnected Macs when the app comes to the foreground.
+  public func resume() async {
+    await withTaskGroup(of: Void.self) { group in
+      for link in links.values { group.addTask { await link.resume() } }
+    }
+  }
+
   /// Closes every connection.
   public func stop() async {
     for link in links.values { await link.stop() }

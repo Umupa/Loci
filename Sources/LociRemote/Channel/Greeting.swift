@@ -40,6 +40,9 @@ public enum GreetingError: Error, Hashable, Sendable {
   case channel(ChannelError)
   /// The key that answered is not the key of the Mac that was dialed, or the hello's key and Mac disagree.
   case impostor
+  /// The Mac ended the handshake as a protocol error before answering: it could not read the hello. A Loci
+  /// from before phones does this to a phone's hello.
+  case notUnderstood
 }
 
 /// A finished handshake, on the side that dialed a Mac.
@@ -102,7 +105,12 @@ public enum Greeting {
       preSharedKey: preSharedKey)
     do {
       try await socket.send(.binary(Data([pattern.marker]) + handshake.write(payload: JSONEncoder().encode(hello))))
-      let reply = try await socket.receive()
+      let reply: SocketMessage
+      do {
+        reply = try await socket.receive()
+      } catch .closed(code: Self.protocolError) {
+        throw GreetingError.notUnderstood
+      }
       guard case .binary(let message) = reply else {
         if case .text(let text) = reply, let refusal = Refusal(rawValue: text) { throw GreetingError.refused(refusal) }
         throw GreetingError.channel(.malformed)
@@ -119,7 +127,7 @@ public enum Greeting {
           code: PairingCode(handshakeHash: handshake.hash), peerCapabilities: capabilities)
       }
     } catch {
-      await socket.close(code: 1002)
+      await socket.close(code: Self.protocolError)
       throw GreetingError(error)
     }
   }
@@ -160,12 +168,15 @@ public enum Greeting {
           code: PairingCode(handshakeHash: handshake.hash), callerCapabilities: hello.capabilities)
       }
     } catch {
-      await socket.close(code: 1002)
+      await socket.close(code: Self.protocolError)
       throw GreetingError(error)
     }
   }
 
   static let prologue = Data("loci/1".utf8)
+  /// The WebSocket close code for a message that breaks the protocol, which every Loci sends when it cannot
+  /// read a hello.
+  static let protocolError = 1002
 }
 
 extension GreetingError {

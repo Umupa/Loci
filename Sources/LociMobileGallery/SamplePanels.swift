@@ -121,6 +121,9 @@ extension Samples {
     ].compactMap { $0 }
   }
 
+  /// The trend panel of the investing project, as the gallery opens it full screen.
+  var trendPanel: Panel { trend }
+
   private var trend: Panel {
     Panel(
       name: "trend", title: "红利低波", follow: "",

@@ -2,6 +2,7 @@ import Foundation
 import LociClient
 import LociModel
 import LociRemote
+import LociTestSupport
 import Testing
 
 @testable import LociHost

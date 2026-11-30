@@ -60,7 +60,7 @@ public enum RelayClient {
   public static func open(
     _ relay: Relay, token: String, dialer: any SocketDialer, heartbeat: Heartbeat = Heartbeat(),
     clock: any Clock<Duration> = ContinuousClock()
-  ) async throws(SocketError) -> any MessageSocket {
+  ) async throws(SocketError) -> any WebSocket {
     let url = relay.clientURL(token: token)
     let socket = try await within(heartbeat.dialTimeout, on: clock) { () async throws(SocketError) in
       try await dialer.dial(url)

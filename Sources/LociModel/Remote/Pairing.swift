@@ -54,6 +54,9 @@ public enum PairingFailure: Error, Hashable, Sendable {
   case declined
   /// The other Mac or the relay could not be reached.
   case unreachable
+  /// The other Mac answered but could not read this device's hello: its Loci predates phones and needs
+  /// updating.
+  case olderMac
   /// The task waiting for it was cancelled; neither Mac paired.
   case cancelled
 }

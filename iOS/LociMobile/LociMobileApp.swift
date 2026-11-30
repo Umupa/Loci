@@ -5,12 +5,17 @@ import UIKit
 
 @main
 struct LociMobileApp: App {
+  @Environment(\.scenePhase) private var scenePhase
   @State private var access = Access.onThisPhone()
 
   var body: some Scene {
     WindowGroup {
       switch access {
-      case .ready(let paired): PhoneRoot(paired: paired)
+      case .ready(let paired, let folder):
+        PhoneRoot(paired: paired, folder: folder)
+          .task(id: scenePhase) {
+            if scenePhase == .active { await paired.resume() }
+          }
       case .missing(let availability): MissingRelayView(availability: availability)
       }
     }
@@ -19,7 +24,7 @@ struct LociMobileApp: App {
 
 /// What the phone can reach: its paired Macs, or why it cannot reach any.
 enum Access {
-  case ready(PairedMacs)
+  case ready(PairedMacs, MachineFolder)
   case missing(RemoteAvailability)
 
   /// The relay's address is written into the app's Info.plist when it is built.
@@ -30,6 +35,6 @@ enum Access {
     let folder = MachineFolder(root: URL.applicationSupportDirectory.appending(path: "Loci"))
     guard let paired = PairedMacs.onThisPhone(named: UIDevice.current.name, relay: address, folder: folder)
     else { return .missing(.unavailable) }
-    return .ready(paired)
+    return .ready(paired, folder)
   }
 }

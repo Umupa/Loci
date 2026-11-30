@@ -4,7 +4,8 @@
 # in light and dark to output/snapshots/ios/<scene>-<light|dark>.png. Real
 # rendering, Liquid Glass included. A simulator it booted is shut down again.
 #   script/ios-snapshots [scene]...   every scene by default: home chat projects project
-#                                     trends board desk tokyo offline
+#                                     trends board desk tokyo offline scan scan-failed
+#                                     no-camera sheet swipe declined
 # IOS_DEVICE names the simulator, "iPhone 18 Pro" by default.
 set -eu
 cd "$(dirname "$0")/.."
@@ -12,7 +13,7 @@ cd "$(dirname "$0")/.."
 . script/steps
 
 device_name="${IOS_DEVICE:-iPhone 18 Pro}"
-scenes="${*:-home chat projects project trends board desk tokyo offline}"
+scenes="${*:-home chat projects project trends board desk tokyo offline scan scan-failed no-camera sheet swipe declined}"
 bundle_id=app.loci.gallery
 derived=.build/ios-gallery
 products="$derived/Build/Products/Debug-iphonesimulator"

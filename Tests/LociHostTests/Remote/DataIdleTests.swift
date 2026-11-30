@@ -1,6 +1,7 @@
 import Foundation
 import LociClient
 import LociModel
+import LociTestSupport
 import Testing
 
 @testable import LociHost

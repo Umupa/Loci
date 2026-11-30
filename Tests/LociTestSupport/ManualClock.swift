@@ -1,13 +1,13 @@
 import Synchronization
 
 /// A clock that moves only when told. Sleepers wake when `advance` passes their deadline.
-final class ManualClock: Clock, Sendable {
-  struct Instant: InstantProtocol {
+package final class ManualClock: Clock, Sendable {
+  package struct Instant: InstantProtocol {
     let offset: Duration
 
-    func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
-    func duration(to other: Instant) -> Duration { other.offset - offset }
-    static func < (lhs: Instant, rhs: Instant) -> Bool { lhs.offset < rhs.offset }
+    package func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
+    package func duration(to other: Instant) -> Duration { other.offset - offset }
+    package static func < (lhs: Instant, rhs: Instant) -> Bool { lhs.offset < rhs.offset }
   }
 
   private struct Sleeper {
@@ -23,10 +23,15 @@ final class ManualClock: Clock, Sendable {
 
   private let state = Mutex(State())
 
-  var now: Instant { state.withLock { $0.now } }
-  var minimumResolution: Duration { .zero }
+  package init() {}
 
-  func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+  package var now: Instant { state.withLock { $0.now } }
+  package var minimumResolution: Duration { .zero }
+  package var remainingSleeps: [Duration] {
+    state.withLock { state in state.sleepers.values.map { state.now.duration(to: $0.deadline) } }
+  }
+
+  package func sleep(until deadline: Instant, tolerance: Duration?) async throws {
     let id = state.withLock { state in
       state.next += 1
       return state.next
@@ -48,7 +53,7 @@ final class ManualClock: Clock, Sendable {
   }
 
   /// Moves time forward and wakes everyone whose deadline has come.
-  func advance(by duration: Duration) {
+  package func advance(by duration: Duration) {
     let woken = state.withLock { state in
       state.now = state.now.advanced(by: duration)
       let now = state.now
@@ -60,9 +65,8 @@ final class ManualClock: Clock, Sendable {
   }
 
   /// Returns once someone sleeps until at least `duration` from now.
-  func sleeperArrives(sleepingAtLeast duration: Duration) async {
-    while !state.withLock({ state in state.sleepers.values.contains { state.now.duration(to: $0.deadline) >= duration }
-    }) {
+  package func sleeperArrives(sleepingAtLeast duration: Duration) async {
+    while !remainingSleeps.contains(where: { $0 >= duration }) {
       await Task.yield()
     }
   }

@@ -1,27 +1,41 @@
 import LociModel
 import SwiftUI
 
-/// A panel as a full-width card: the sites it reads and its title, then its rows. A tall panel stays folded at
-/// `Metrics.foldedPanel`, fading out at its foot, until it is opened out.
+/// A panel as a full-width card: the sites it reads and its title, then its rows. A tall panel is folded at
+/// `Metrics.foldedPanel`, fading out at its foot. The button at its top right opens it full screen, growing out
+/// of the card.
 struct PanelCard: View {
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let panel: Panel
   let refreshing: Bool
-  @State private var open = false
+  /// Opens the panel full screen from the card's frame on the screen.
+  let expand: (CGRect) -> Void
   @State private var height: CGFloat = 0
+  @State private var frame = CGRect.zero
 
   private var folds: Bool { height > Metrics.foldedPanel + 1 }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      header
+      PanelHeader(panel: panel, refreshing: refreshing) {
+        Button {
+          expand(frame)
+        } label: {
+          Image(systemName: "arrow.up.left.and.arrow.down.right")
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(Ink.inkFaint)
+            .frame(width: 32, height: 32)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(.mobile("panel.open")))
+      }
       PanelBodyView(content: panel.body)
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
-        .frame(height: folds && !open ? Metrics.foldedPanel : nil, alignment: .top)
+        .frame(height: folds ? Metrics.foldedPanel : nil, alignment: .top)
         .clipped()
         .mask {
           LinearGradient(
-            stops: [.init(color: .black, location: folds && !open ? 0.78 : 1), .init(color: .clear, location: 1)],
+            stops: [.init(color: .black, location: folds ? 0.78 : 1), .init(color: .clear, location: 1)],
             startPoint: .top, endPoint: .bottom)
         }
     }
@@ -30,33 +44,30 @@ struct PanelCard: View {
     .padding(.bottom, 18)
     .frame(maxWidth: .infinity, alignment: .leading)
     .cardFace()
+    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame = $0 }
   }
+}
 
-  private var header: some View {
+/// A panel's sites and title, with what sits at the end of the line.
+struct PanelHeader<Trailing: View>: View {
+  let panel: Panel
+  let refreshing: Bool
+  var titleFont = Typeface.panelTitle
+  @ViewBuilder var trailing: Trailing
+
+  var body: some View {
     HStack(spacing: 10) {
       if !panel.sources.isEmpty {
         HStack(spacing: -8) {
           ForEach(panel.sources.prefix(3), id: \.self) { SiteBadge(site: $0) }
         }
       }
-      Text(verbatim: panel.title).font(Typeface.panelTitle).foregroundStyle(Ink.ink).lineLimit(1)
+      Text(verbatim: panel.title).font(titleFont).foregroundStyle(Ink.ink).lineLimit(1)
       if refreshing {
         ProgressView().controlSize(.small).tint(Ink.inkFaint)
       }
       Spacer(minLength: 0)
-      if folds {
-        Button {
-          withAnimation(Motion.glide(reduced: reduceMotion)) { open.toggle() }
-        } label: {
-          Image(systemName: open ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-            .font(.system(size: 15, weight: .medium))
-            .foregroundStyle(Ink.inkFaint)
-            .frame(width: 32, height: 32)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(open ? .mobile("panel.fold") : .mobile("panel.open")))
-      }
+      trailing
     }
     .frame(minHeight: 32)
   }

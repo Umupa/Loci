@@ -103,6 +103,22 @@ struct NextUpCard: View {
         .accessibilityLabel(Text(.mobile("nextUp.start")))
       }
     }
+    .contentShape(.rect(cornerRadius: Metrics.cardCorner, style: .continuous))
+    .contextMenu {
+      if mac?.isOffline != true { DeckMenu(card: card, choose: choose) }
+    }
+  }
+
+  private func choose(_ choice: DeckChoice) {
+    guard let sent = choice.choice(for: card) else { return }
+    Task {
+      guard let after = try? await host.run(SetNextUp(card.id, sent, version: card.version)) else { return }
+      switch sent {
+      case .later: shell.deckNotice = DeckNotice(card: after, later: true)
+      case .decline: shell.deckNotice = DeckNotice(card: after, later: false)
+      case .keep, .restore: break
+      }
+    }
   }
 
   /// A card that asks a question can be started from the phone; an approval waits for the Mac.

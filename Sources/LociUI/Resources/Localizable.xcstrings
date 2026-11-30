@@ -7572,6 +7572,23 @@
         }
       }
     },
+    "remote.olderMac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That Mac Needs a Newer Loci"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "那台 Mac 上的 Loci 需要更新"
+          }
+        }
+      }
+    },
     "remote.offline %@": {
       "extractionState": "manual",
       "localizations": {

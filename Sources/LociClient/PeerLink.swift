@@ -27,12 +27,12 @@ public struct RelayAccess: Sendable {
     self.random = random
   }
 
-  package func open(_ address: PeerAddress) async throws(SocketError) -> any MessageSocket {
+  package func open(_ address: PeerAddress) async throws(SocketError) -> any WebSocket {
     try await RelayClient.open(relay, token: address.routeToken, dialer: dialer, heartbeat: heartbeat, clock: clock)
   }
 
-  func pause(attempt: Int) async -> Bool {
-    (try? await clock.sleep(for: backoff.delay(attempt: attempt, random: random()))) != nil
+  func pause(attempt: Int) async {
+    try? await clock.sleep(for: backoff.delay(attempt: attempt, random: random()))
   }
 }
 
@@ -49,19 +49,31 @@ enum PeerEvent: Sendable {
 /// roster, dialed again after each loss; the data connection is opened when bytes are needed and closed
 /// once no request has started on it for `dataIdle` and none is in flight.
 package actor PeerLink {
+  private struct Connection {
+    let session: CallerSession
+    let socket: any WebSocket
+  }
+
+  private enum Retry {
+    case backoff
+    case waiting(Task<Void, Never>)
+    case immediate
+  }
+
   private let peer: PairedPeer
   private let identity: Identity
   private let key: DeviceKey
   private let access: RelayAccess
   private let report: @Sendable (PeerEvent) async -> Void
   private(set) var link = Link.reconnecting
-  private var control: CallerSession?
+  private var control: Connection?
   private var data: CallerSession?
   private var dialingData: Task<CallerSession?, Never>?
   private var idleTimer: Task<Void, Never>?
   private var waiting: [Int: CheckedContinuation<CallerSession?, Never>] = [:]
   private var nextWaiter = 0
   private var running: Task<Void, Never>?
+  private var retry = Retry.backoff
   private var isStopped = false
 
   init(
@@ -79,14 +91,27 @@ package actor PeerLink {
     running = Task { await self.keepConnected() }
   }
 
+  func resume() async {
+    guard !isStopped else { return }
+    guard let control else {
+      retryNow()
+      return
+    }
+    guard (try? await control.socket.ping()) == nil, !isStopped, !Task.isCancelled else { return }
+    if let currentControl, currentControl !== control.session { return }
+    retryNow()
+    await control.session.close()
+  }
+
   func stop() async {
     isStopped = true
     running?.cancel()
+    if case .waiting(let delay) = retry { delay.cancel() }
     dialingData?.cancel()
     idleTimer?.cancel()
     for waiter in waiting.values { waiter.resume(returning: nil) }
     waiting = [:]
-    await control?.close()
+    await currentControl?.close()
     await data?.close()
     control = nil
     data = nil
@@ -94,15 +119,15 @@ package actor PeerLink {
 
   /// Tells the Mac it was removed, if it can be reached now.
   func sayUnpaired() async {
-    await control?.send(.unpaired)
+    await currentControl?.send(.unpaired)
   }
 
   /// The control connection if there is one now.
-  package var currentControl: CallerSession? { control }
+  package var currentControl: CallerSession? { control?.session }
 
   /// Waits for the control connection; `nil` once the link is stopped or the waiting task is cancelled.
   func nextControl() async -> CallerSession? {
-    if let control { return control }
+    if let currentControl { return currentControl }
     if isStopped { return nil }
     nextWaiter += 1
     let id = nextWaiter
@@ -130,7 +155,7 @@ package actor PeerLink {
       return data
     }
     if let dialingData { return await dialingData.value }
-    let dialing = Task { try? await self.dial(.data) }
+    let dialing = Task { try? await self.dial(.data).session }
     dialingData = dialing
     let opened = await dialing.value
     dialingData = nil
@@ -166,7 +191,7 @@ package actor PeerLink {
   }
 
   private func controlSoon() async -> CallerSession? {
-    if let control { return control }
+    if let currentControl { return currentControl }
     guard link == .reconnecting, !isStopped else { return nil }
     let limit = access.heartbeat.dialTimeout * 2
     let clock = access.clock
@@ -189,28 +214,40 @@ package actor PeerLink {
     idleTimer = nil
   }
 
+  private func retryNow() {
+    if case .waiting(let delay) = retry { delay.cancel() }
+    retry = .immediate
+  }
+
   private func keepConnected() async {
     var attempt = 0
     while !Task.isCancelled, !isStopped {
       do throws(GreetingError) {
-        let session = try await dial(.control)
+        let connection = try await dial(.control)
         attempt = 0
-        await connected(session)
-        await session.ended()
-        await lost(session)
+        retry = .backoff
+        await connected(connection)
+        await connection.session.ended()
+        await lost(connection.session)
       } catch .refused(.unknown) {
         await report(.refused)
         return
       } catch {
         await set(.offline)
       }
-      guard await access.pause(attempt: attempt) else { return }
-      attempt += 1
+      guard !isStopped, !Task.isCancelled else { return }
+      if case .backoff = retry {
+        let delay = Task { [access, attempt] in await access.pause(attempt: attempt) }
+        retry = .waiting(delay)
+        await delay.value
+      }
+      if case .immediate = retry { attempt = 0 } else { attempt += 1 }
+      retry = .backoff
     }
   }
 
-  private func dial(_ lane: Lane) async throws(GreetingError) -> CallerSession {
-    let socket: any MessageSocket
+  private func dial(_ lane: Lane) async throws(GreetingError) -> Connection {
+    let socket: any WebSocket
     do {
       socket = try await access.open(peer.address)
     } catch {
@@ -222,22 +259,22 @@ package actor PeerLink {
       await report(.unpaired)
     }
     await session.start()
-    return session
+    return Connection(session: session, socket: socket)
   }
 
-  private func connected(_ session: CallerSession) async {
+  private func connected(_ connection: Connection) async {
     guard !isStopped else {
-      await session.close()
+      await connection.session.close()
       return
     }
-    control = session
-    for waiter in waiting.values { waiter.resume(returning: session) }
+    control = connection
+    for waiter in waiting.values { waiter.resume(returning: connection.session) }
     waiting = [:]
     await set(.connected)
   }
 
   private func lost(_ session: CallerSession) async {
-    guard control === session else { return }
+    guard currentControl === session else { return }
     control = nil
     await data?.close()
     data = nil

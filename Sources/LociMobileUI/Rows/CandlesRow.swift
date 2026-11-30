@@ -5,6 +5,7 @@ import SwiftUI
 /// Candles, the newest on the right, with dashed lines at the prices set to take profit or stop a loss.
 struct CandlesRow: View {
   @Environment(\.panelContext) private var context
+  @Environment(\.chartHeight) private var chartHeight
   @Environment(\.colorScheme) private var scheme
   let candles: PanelCandles
   @State private var width: CGFloat = 340
@@ -53,7 +54,7 @@ struct CandlesRow: View {
     .chartYAxis(.hidden)
     .chartXScale(domain: -0.5...(Double(max(shown.count, 1)) - 0.5))
     .chartYScale(domain: (low - pad)...(high + pad))
-    .frame(height: 170)
+    .frame(height: chartHeight)
     .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
   }
 

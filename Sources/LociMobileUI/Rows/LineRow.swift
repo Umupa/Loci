@@ -6,6 +6,7 @@ import SwiftUI
 /// nearest point and the large number follows the finger.
 struct LineRow: View {
   @Environment(\.panelContext) private var context
+  @Environment(\.chartHeight) private var chartHeight
   @Environment(\.colorScheme) private var scheme
   let chart: PanelLineChart
   @State private var chosen = 0
@@ -36,7 +37,7 @@ struct LineRow: View {
       }
       .lineLimit(1)
       chartView(points)
-        .frame(height: 170)
+        .frame(height: chartHeight)
       if fields.count > 1 {
         Segments(names: fields.map(\.span.rawValue.localizedUppercase), chosen: $chosen)
       }

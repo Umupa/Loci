@@ -343,6 +343,7 @@ extension PairingFailure {
     case .selfInvite: .loci("remote.inviteSelf")
     case .declined: .loci("remote.declined")
     case .unreachable, .cancelled: .loci("remote.unreachable")
+    case .olderMac: .loci("remote.olderMac")
     }
   }
 }
