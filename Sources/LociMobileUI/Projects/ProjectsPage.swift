@@ -1,16 +1,21 @@
+import LociGlance
 import LociModel
 import SwiftUI
 
 /// 「项目」: each open project as a card with its seal, its name and what it is doing now. Tapping one pushes its
 /// page over the three.
 struct ProjectsPage: View {
+  @Environment(\.mobileLayout) private var layout
   @Environment(\.chromeInsets) private var insets
   @Environment(MobileShell.self) private var shell
   let bar: ProjectBar?
 
   var body: some View {
     ScrollView {
-      LazyVStack(spacing: 12) {
+      LazyVGrid(
+        columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: layout.columns),
+        spacing: 12
+      ) {
         ForEach(bar?.projects ?? []) { project in
           Button {
             shell.projectSegment = .panels
@@ -19,6 +24,7 @@ struct ProjectsPage: View {
             ProjectCard(project: project, unseen: bar?.unseen.contains(project.id) == true)
           }
           .buttonStyle(PressStyle())
+          .pointerLift()
         }
       }
     }

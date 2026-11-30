@@ -1,3 +1,4 @@
+import LociGlance
 import SwiftUI
 
 /// The paper with a warm light in its top left and bottom right corners.

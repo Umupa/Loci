@@ -1,3 +1,4 @@
+import LociGlance
 import LociModel
 import SwiftUI
 
@@ -35,6 +36,11 @@ struct ComposerBar: View {
           .padding(.vertical, 12)
           .submitLabel(.send)
           .onSubmit(send)
+          .onKeyPress(.return, phases: .down) { press in
+            guard !press.modifiers.contains(.shift) else { return .ignored }
+            send()
+            return .handled
+          }
         button
       }
     }
@@ -68,6 +74,7 @@ struct ComposerBar: View {
         .background(amber ? AnyShapeStyle(Ink.accent) : AnyShapeStyle(Ink.fillStrong), in: .circle)
     }
     .buttonStyle(.plain)
+    .pointerLift()
     .accessibilityLabel(Text(label))
   }
 
@@ -120,6 +127,7 @@ struct QuoteChip: View {
           .frame(width: 28, height: 28)
       }
       .buttonStyle(.plain)
+      .keyboardShortcut(.cancelAction)
       .accessibilityLabel(Text(.mobile("composer.dropQuote")))
     }
     .padding(.leading, 12)

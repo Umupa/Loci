@@ -1,9 +1,13 @@
+import LociGlance
 import LociModel
 import SwiftUI
 
 /// A home's deck of next-up cards on top, then its panels: 「首页」 for the chat, the 「面板」 half of a project.
-/// The panels follow this device's own order; holding one lifts it, to be dropped in front of another.
+/// The panels follow this device's own order; holding one lifts it, to be dropped in front of another. In a wide
+/// window they take two columns, each panel going into the shorter one.
 struct PanelsPage<Header: View>: View {
+  @Environment(MobileShell.self) private var shell
+  @Environment(\.mobileLayout) private var layout
   @Environment(\.chromeInsets) private var insets
   @Environment(\.host) private var host
   @Environment(\.panelOrder) private var store
@@ -15,6 +19,7 @@ struct PanelsPage<Header: View>: View {
   @State private var deck: Feed<[NextUp]>?
   @State private var column: Feed<PanelColumn>?
   @State private var kept: [PanelPlace]?
+  @State private var heights: [PanelPlace: CGFloat] = [:]
 
   var body: some View {
     ScrollView {
@@ -22,19 +27,18 @@ struct PanelsPage<Header: View>: View {
         header
         if let cards = deck?.value, !cards.isEmpty {
           NextUpDeck(cards: cards, projects: projects)
+            .frame(maxWidth: layout.columns > 1 ? 720 : nil)
         }
         if let column = column?.value {
           let slots = PanelOrder.arranged(column.slots, by: kept ?? [])
-          ForEach(slots, id: \.place) { slot in
-            PanelSlotView(slot: slot, home: home, refreshing: column.refreshing)
-              .draggable(PanelDrag(slot.place).text) {
-                PanelDragPreview(slot: slot)
+          Group {
+            if layout.columns > 1 {
+              columns(of: slots, refreshing: column.refreshing)
+            } else {
+              ForEach(slots, id: \.place) { slot in
+                card(slot, in: slots, refreshing: column.refreshing)
               }
-              .dropDestination(for: String.self) { dropped, _ in
-                guard let moved = dropped.first.flatMap(PanelDrag.init(text:)) else { return false }
-                move(moved.place, before: slot.place, in: slots.map(\.place))
-                return true
-              }
+            }
           }
           .environment(\.panelContext, PanelContext(home: home, readings: column.readings, marks: column.marks))
         }
@@ -43,9 +47,38 @@ struct PanelsPage<Header: View>: View {
     .pageMargins(insets)
     .contentMargins(.top, top ?? insets.contentTop, for: .scrollContent)
     .refreshable { await refresh() }
+    .onChange(of: shell.refreshRequest) { Task { await refresh() } }
     .onAppear { if kept == nil { kept = store?.order(of: home) } }
     .subscribing(WatchNextUps(of: home), into: $deck)
     .subscribing(WatchPanelColumn(of: home), into: $column)
+  }
+
+  /// The panels side by side in `layout.columns` columns, each in the one shortest so far.
+  private func columns(of slots: [PanelSlot], refreshing: Set<String>) -> some View {
+    let placed = PanelColumns.assign(slots.map { heights[$0.place] }, columns: layout.columns)
+    return HStack(alignment: .top, spacing: Metrics.gap) {
+      ForEach(0..<layout.columns, id: \.self) { column in
+        VStack(spacing: Metrics.gap) {
+          ForEach(slots.indices.filter { placed[$0] == column }, id: \.self) { index in
+            card(slots[index], in: slots, refreshing: refreshing)
+              .onGeometryChange(for: CGFloat.self, of: \.size.height) { heights[slots[index].place] = $0 }
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+      }
+    }
+  }
+
+  private func card(_ slot: PanelSlot, in slots: [PanelSlot], refreshing: Set<String>) -> some View {
+    PanelSlotView(slot: slot, home: home, refreshing: refreshing)
+      .draggable(PanelDrag(slot.place).text) {
+        PanelDragPreview(slot: slot)
+      }
+      .dropDestination(for: String.self) { dropped, _ in
+        guard let moved = dropped.first.flatMap(PanelDrag.init(text:)) else { return false }
+        move(moved.place, before: slot.place, in: slots.map(\.place))
+        return true
+      }
   }
 
   /// Keeps the new order on this device; the Mac's order stays as it was.

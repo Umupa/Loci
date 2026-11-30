@@ -1,3 +1,4 @@
+import LociGlance
 import LociModel
 import SwiftUI
 
@@ -27,6 +28,7 @@ struct PanelCard: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .pointerHighlight()
         .accessibilityLabel(Text(.mobile("panel.open")))
       }
       PanelBodyView(content: panel.body)
@@ -142,6 +144,7 @@ struct Segments: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .pointerHighlight()
         .accessibilityAddTraits(index == chosen ? .isSelected : [])
       }
     }

@@ -1,3 +1,4 @@
+import LociGlance
 import SwiftUI
 
 #if os(iOS)
@@ -106,6 +107,7 @@ private struct Sideways: ViewModifier {
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
       let pan = UIPanGestureRecognizer()
+      pan.allowedScrollTypesMask = .continuous
       pan.delegate = context.coordinator
       return pan
     }

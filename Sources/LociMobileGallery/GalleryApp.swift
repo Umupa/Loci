@@ -4,7 +4,8 @@ import SwiftUI
 
 /// The phone's interface on made-up data, opened on the scene named after `--scene`: `home`, `chat`, `projects`,
 /// `project`, `trends`, `board`, `desk`, `tokyo`, `offline`, `sheet`, `swipe`, `declined`, `scan`, `scan-failed`,
-/// `no-camera`, `widgets-home`, `widgets-lock` or `island`. Only for looking at it; `script/ios-snapshots` photographs each scene.
+/// `no-camera`, `widgets-home`, `widgets-lock`, `island`, `share`, `share-unpaired`, `waiting`, `waiting-list`,
+/// or one of the iPad's in `SampleTablet`. Only for looking at it; `script/ios-snapshots` photographs each scene.
 @main
 struct GalleryApp: App {
   private let samples = Samples()
@@ -46,6 +47,9 @@ struct GalleryApp: App {
     case "offline": MobileRoot(host: host, mac: mac, link: .offline, tab: .home)
     case "scan", "scan-failed", "no-camera": SamplePairing.screen(scene)
     case "widgets-home", "widgets-lock", "island": SampleGlance.screen(scene, samples: samples)
+    case "share", "share-unpaired", "waiting", "waiting-list":
+      SampleShare.screen(scene, root: MobileRoot(host: host, mac: mac, link: .connected, tab: .home))
+    case let tablet where tablet.hasPrefix("ipad-"): SampleTablet.screen(tablet, samples: samples, host: host, mac: mac)
     case "sheet":
       MobileRoot(
         host: host, mac: mac, link: .connected, tab: .projects, project: samples.invest,

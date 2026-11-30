@@ -1,3 +1,4 @@
+import LociGlance
 import LociModel
 import SwiftUI
 
@@ -63,6 +64,7 @@ struct ItemsRow: View {
             .scaleEffect(item.done ? 1.04 : 1)
         }
         .buttonStyle(.plain)
+        .pointerHighlight()
         .disabled(!editable)
         .accessibilityLabel(Text(item.done ? .mobile("item.untick") : .mobile("item.tick")))
         .sensoryFeedback(.success, trigger: item.done) { _, now in now }

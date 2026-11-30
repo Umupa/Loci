@@ -1,4 +1,5 @@
 import LociClient
+import LociMobileUI
 import LociModel
 import SwiftUI
 import UIKit
@@ -19,6 +20,7 @@ struct LociMobileApp: App {
       case .missing(let availability): MissingRelayView(availability: availability)
       }
     }
+    .commands { MobileCommands() }
   }
 }
 

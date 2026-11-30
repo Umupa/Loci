@@ -1,3 +1,4 @@
+import LociGlance
 import LociModel
 import SwiftUI
 
@@ -100,6 +101,7 @@ struct NextUpCard: View {
         .buttonStyle(.plain)
         .padding(14)
         .disabled(mac?.isOffline == true)
+        .pointerLift()
         .accessibilityLabel(Text(.mobile("nextUp.start")))
       }
     }

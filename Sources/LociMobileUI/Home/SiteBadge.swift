@@ -1,3 +1,4 @@
+import LociGlance
 import SwiftUI
 
 /// A site a panel reads, as a small circle before its title: Hacker News's own mark, or the first letter of the

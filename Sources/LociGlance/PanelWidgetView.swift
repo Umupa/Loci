@@ -9,14 +9,20 @@ public enum GlanceFamily: Hashable, Sendable, CaseIterable {
 }
 
 /// A panel as a widget: the home-screen sizes on the phone's card colour, the lock-screen ones in whatever the
-/// system tints them. `check` makes the circle that ticks an item; the widget passes its intent's button.
+/// system tints them. `check` makes the circle that ticks an item; the widget passes its intent's button. The large
+/// size fills what the panel leaves with the home panels `following` it.
 public struct PanelWidgetView<Check: View>: View {
   let panel: GlancePanel?
+  let following: [GlancePanel]
   let family: GlanceFamily
   let check: (String, PanelItem) -> Check
 
-  public init(panel: GlancePanel?, family: GlanceFamily, check: @escaping (String, PanelItem) -> Check) {
+  public init(
+    panel: GlancePanel?, following: [GlancePanel] = [], family: GlanceFamily,
+    check: @escaping (String, PanelItem) -> Check
+  ) {
     self.panel = panel
+    self.following = following
     self.family = family
     self.check = check
   }
@@ -24,13 +30,20 @@ public struct PanelWidgetView<Check: View>: View {
   public var body: some View {
     if let panel {
       switch family {
-      case .small, .medium, .large: HomeFace(panel: panel, family: family, check: check)
+      case .small, .medium: HomeFace(panel: panel, family: family, check: check)
+      case .large:
+        VStack(alignment: .leading, spacing: 10) {
+          Header(panel: panel)
+          LargeFace(blocks: PanelFace.large(panel, then: following), check: check)
+          Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       case .rectangular: RectangularFace(panel: panel)
       case .inline: Text("\(panel.title) · \(PanelFace.summary(panel))")
       case .circular: CircularFace(face: PanelFace.circular(panel))
       }
     } else {
-      Image(systemName: "rectangle.stack").font(.title2).foregroundStyle(GlanceInk.inkFaint)
+      Image(systemName: "rectangle.stack").font(.title2).foregroundStyle(Ink.inkFaint)
     }
   }
 }
@@ -46,8 +59,8 @@ private struct HomeFace<Check: View>: View {
       if family == .small {
         small
       } else {
-        sentence.lineLimit(family == .large ? 4 : 2)
-        lines(room: family == .large ? 7 : 3)
+        if !PanelFace.sentence(panel).isEmpty { sentence.lineLimit(2) }
+        lines(room: PanelFace.sentence(panel).isEmpty ? 4 : 3)
       }
       Spacer(minLength: 0)
     }
@@ -57,7 +70,7 @@ private struct HomeFace<Check: View>: View {
   private var sentence: some View {
     Text(LocalizedStringKey(PanelFace.sentenceMarkdown(panel)))
       .font(.system(size: 15, weight: .medium))
-      .foregroundStyle(GlanceInk.ink)
+      .foregroundStyle(Ink.ink)
   }
 
   @ViewBuilder private var small: some View {
@@ -65,11 +78,11 @@ private struct HomeFace<Check: View>: View {
     case .items(let section, let items):
       ForEach(items) { item in ItemLine(item: item, check: check(section, item)) }
     case .prominent(let title, let subtitle):
-      Text(title).font(.system(size: 22, weight: .semibold)).foregroundStyle(GlanceInk.ink).lineLimit(3)
-      if let subtitle { Text(subtitle).font(.system(size: 13)).foregroundStyle(GlanceInk.inkMuted).lineLimit(2) }
+      Text(title).font(.system(size: 22, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(3)
+      if let subtitle { Text(subtitle).font(.system(size: 13)).foregroundStyle(Ink.inkMuted).lineLimit(2) }
     case .cell(let cell):
-      Text(cell.value).font(.system(size: 30, weight: .semibold).monospacedDigit()).foregroundStyle(GlanceInk.ink)
-      Text(cell.label).font(.system(size: 13)).foregroundStyle(GlanceInk.inkMuted)
+      Text(cell.value).font(.system(size: 30, weight: .semibold).monospacedDigit()).foregroundStyle(Ink.ink)
+      Text(cell.label).font(.system(size: 13)).foregroundStyle(Ink.inkMuted)
     default:
       sentence.lineLimit(5)
     }
@@ -80,8 +93,8 @@ private struct HomeFace<Check: View>: View {
       ForEach(items.prefix(room)) { item in ItemLine(item: item, check: check(section, item)) }
     } else {
       ForEach(Array(PanelFace.lines(panel, room: room).enumerated()), id: \.offset) { _, line in
-        Text(line).font(.system(size: 14)).foregroundStyle(GlanceInk.ink).lineLimit(1)
-        Rectangle().fill(GlanceInk.line).frame(height: 0.5)
+        Text(line).font(.system(size: 14)).foregroundStyle(Ink.ink).lineLimit(1)
+        Rectangle().fill(Ink.line).frame(height: 0.5)
       }
     }
   }
@@ -95,11 +108,11 @@ private struct Header: View {
       if let source = panel.source {
         Text(source.prefix(1).uppercased())
           .font(.system(size: 10, weight: .bold))
-          .foregroundStyle(GlanceInk.inkMuted)
+          .foregroundStyle(Ink.inkMuted)
           .frame(width: 16, height: 16)
-          .background(GlanceInk.line, in: .rect(cornerRadius: 4, style: .continuous))
+          .background(Ink.line, in: .rect(cornerRadius: 4, style: .continuous))
       }
-      Text(panel.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(GlanceInk.inkMuted).lineLimit(1)
+      Text(panel.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.inkMuted).lineLimit(1)
     }
   }
 }
@@ -114,7 +127,7 @@ private struct ItemLine<Check: View>: View {
       Text(item.text)
         .font(.system(size: 14))
         .strikethrough(item.done)
-        .foregroundStyle(item.done ? AnyShapeStyle(GlanceInk.inkFaint) : AnyShapeStyle(GlanceInk.ink))
+        .foregroundStyle(item.done ? AnyShapeStyle(Ink.inkFaint) : AnyShapeStyle(Ink.ink))
         .lineLimit(1)
     }
   }
@@ -130,10 +143,10 @@ public struct CheckCircle: View {
 
   public var body: some View {
     ZStack {
-      Circle().strokeBorder(done ? AnyShapeStyle(GlanceInk.accent) : AnyShapeStyle(GlanceInk.inkFaint), lineWidth: 1.5)
+      Circle().strokeBorder(done ? AnyShapeStyle(Ink.accent) : AnyShapeStyle(Ink.inkFaint), lineWidth: 1.5)
       if done {
-        Circle().fill(GlanceInk.accent)
-        Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(GlanceInk.onAccent)
+        Circle().fill(Ink.accent)
+        Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Ink.onAccent)
       }
     }
     .frame(width: 18, height: 18)

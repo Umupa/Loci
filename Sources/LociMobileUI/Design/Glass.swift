@@ -1,3 +1,4 @@
+import LociGlance
 import SwiftUI
 
 extension View {
@@ -23,6 +24,7 @@ struct GlassCircleButton: View {
     }
     .buttonStyle(.plain)
     .lociGlass(in: .circle, interactive: true)
+    .pointerLift()
     .accessibilityLabel(Text(label))
   }
 }

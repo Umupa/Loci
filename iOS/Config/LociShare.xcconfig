@@ -1,0 +1,13 @@
+#include "Base.xcconfig"
+
+PRODUCT_NAME = LociShare
+PRODUCT_BUNDLE_IDENTIFIER = com.loci.mobile.dev.share
+SKIP_INSTALL = YES
+APPLICATION_EXTENSION_API_ONLY = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks
+
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_FILE = Config/LociShare-Info.plist
+INFOPLIST_KEY_CFBundleDisplayName = Loci
+CODE_SIGN_ENTITLEMENTS = Config/LociShare.entitlements
+LOCI_RELAY_URL =

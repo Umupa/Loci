@@ -1,11 +1,15 @@
+import LociGlance
 import LociModel
 import SwiftUI
 
 /// A panel opened full screen. It grows out of its card, its rows following a beat later, and shrinks back
 /// into the card when closed. Its charts are taller here; holding one reads it, and its spans switch below it.
+/// In a window wide enough for the conversation it grows into a large sheet in the middle instead, over the page
+/// veiled in paper; a tap beside it closes it.
 struct PanelSheet: View {
   @Environment(MobileShell.self) private var shell
-  @Environment(\.chromeInsets) private var insets
+  @Environment(\.mobileLayout) private var layout
+  @Environment(\.chromeInsets) private var screenInsets
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let expanded: ExpandedPanel
   @State private var column: Feed<PanelColumn>?
@@ -16,7 +20,47 @@ struct PanelSheet: View {
 
   private var panel: Panel { column?.value.flatMap { find(in: $0) } ?? expanded.panel }
 
+  private var insets: ChromeInsets {
+    layout.showsTalk ? ChromeInsets(top: 8, bottom: 0) : screenInsets
+  }
+
   var body: some View {
+    GeometryReader { proxy in
+      let window = proxy.frame(in: .global)
+      let place = layout.showsTalk ? SheetClip.centered(in: proxy.size) : CGRect(origin: .zero, size: proxy.size)
+      ZStack(alignment: .topLeading) {
+        if layout.showsTalk {
+          Rectangle().fill(.ultraThinMaterial)
+            .overlay(Ink.paperVeil.opacity(0.55))
+            .opacity(grown ? 1 : 0)
+            .onTapGesture(perform: close)
+        }
+        sheet
+          .frame(width: place.width, height: place.height)
+          .clipShape(
+            SheetClip(
+              card: expanded.card.offsetBy(dx: -window.minX - place.minX, dy: -window.minY - place.minY),
+              progress: grown ? 1 : 0, corner: layout.showsTalk ? Metrics.panelCorner : SheetClip.screenCorner)
+          )
+          .shadow(color: .black.opacity(layout.showsTalk && grown ? 0.28 : 0), radius: 30, y: 12)
+          .offset(x: place.minX, y: place.minY)
+      }
+    }
+    .ignoresSafeArea()
+    .environment(\.panelRef, expanded.ref)
+    .environment(\.panelKey, expanded.key)
+    .environment(
+      \.panelContext,
+      PanelContext(
+        home: expanded.ref.home, readings: column?.value?.readings ?? PanelReadings(),
+        marks: column?.value?.marks ?? [:])
+    )
+    .subscribing(WatchPanelColumn(of: expanded.page), into: $column)
+    .onAppear(perform: open)
+    .onChange(of: shell.closeRequest) { close() }
+  }
+
+  private var sheet: some View {
     ZStack(alignment: .top) {
       Backdrop()
       ScrollView {
@@ -45,23 +89,12 @@ struct PanelSheet: View {
         titleFont: .system(size: 20, weight: .semibold)
       ) {
         GlassCircleButton(symbol: "chevron.down", label: .mobile("panel.fold"), action: close)
+          .keyboardShortcut(.cancelAction)
       }
       .padding(.leading, 20)
       .padding(.trailing, 16)
       .padding(.top, insets.top + 4)
     }
-    .clipShape(SheetClip(card: expanded.card, progress: grown ? 1 : 0))
-    .ignoresSafeArea()
-    .environment(\.panelRef, expanded.ref)
-    .environment(\.panelKey, expanded.key)
-    .environment(
-      \.panelContext,
-      PanelContext(
-        home: expanded.ref.home, readings: column?.value?.readings ?? PanelReadings(),
-        marks: column?.value?.marks ?? [:])
-    )
-    .subscribing(WatchPanelColumn(of: expanded.page), into: $column)
-    .onAppear(perform: open)
   }
 
   private func find(in column: PanelColumn) -> Panel? {
@@ -132,9 +165,18 @@ enum SheetFill {
 struct SheetClip: Shape {
   let card: CGRect
   var progress: CGFloat
+  /// The corners once grown: the screen's own, or a sheet's in a wide window.
+  var corner: CGFloat = screenCorner
 
   /// Close to the corners of the iPhone's screen.
   static let screenCorner: CGFloat = 56
+
+  /// Where the sheet sits in a wide window of `size`: in the middle, at most 880 wide, 28 short of the top and
+  /// the foot.
+  static func centered(in size: CGSize) -> CGRect {
+    let width = min(size.width - 80, 880)
+    return CGRect(x: ((size.width - width) / 2).rounded(), y: 28, width: width, height: max(size.height - 56, 0))
+  }
 
   var animatableData: CGFloat {
     get { progress }
@@ -147,8 +189,7 @@ struct SheetClip: Shape {
     let shown = CGRect(
       x: mix(from.minX, rect.minX), y: mix(from.minY, rect.minY), width: mix(from.width, rect.width),
       height: mix(from.height, rect.height))
-    let corner = mix(Metrics.panelCorner, Self.screenCorner)
-    return Path(roundedRect: shown, cornerRadius: corner, style: .continuous)
+    return Path(roundedRect: shown, cornerRadius: mix(Metrics.panelCorner, corner), style: .continuous)
   }
 }
 

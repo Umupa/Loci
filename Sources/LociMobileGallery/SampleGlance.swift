@@ -69,7 +69,9 @@ private struct HomeScreen: View {
           Tile(panel: glance.panels.first { PanelFace.small($0).isCell }, family: .small, width: 170, height: 170)
         }
         Tile(panel: glance.panels.dropFirst().first, family: .medium, width: 362, height: 170)
-        Tile(panel: glance.panels.first, family: .large, width: 362, height: 380)
+        Tile(
+          panel: glance.panels.first, following: Array(glance.panels.dropFirst()), family: .large, width: 362,
+          height: 380)
       }
       .padding(.top, 40)
     }
@@ -78,15 +80,16 @@ private struct HomeScreen: View {
 
 private struct Tile: View {
   let panel: GlancePanel?
+  var following: [GlancePanel] = []
   let family: GlanceFamily
   let width: CGFloat
   let height: CGFloat
 
   var body: some View {
-    PanelWidgetView(panel: panel, family: family) { _, item in CheckCircle(done: item.done) }
+    PanelWidgetView(panel: panel, following: following, family: family) { _, item in CheckCircle(done: item.done) }
       .padding(16)
       .frame(width: width, height: height)
-      .background(GlanceInk.card, in: .rect(cornerRadius: 24, style: .continuous))
+      .background(Ink.card, in: .rect(cornerRadius: 24, style: .continuous))
   }
 }
 

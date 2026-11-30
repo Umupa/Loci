@@ -63,7 +63,7 @@ let package = Package(
       resources: [.process("Resources"), .copy("Vendor/Mermaid")], swiftSettings: strict),
     .target(
       name: "LociMobileUI",
-      dependencies: ["LociModel", .product(name: "Textual", package: "textual")],
+      dependencies: ["LociModel", "LociGlance", .product(name: "Textual", package: "textual")],
       resources: [.process("Resources")], swiftSettings: strict),
     .target(name: "LociGlance", dependencies: ["LociModel"], resources: [.process("Resources")], swiftSettings: strict),
     .executableTarget(

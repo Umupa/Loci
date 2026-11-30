@@ -1,3 +1,4 @@
+import LociGlance
 import LociModel
 import SwiftUI
 
@@ -73,6 +74,7 @@ private struct ListLine: View {
     .nestFace()
     .contentShape(.rect(cornerRadius: Metrics.nestCorner))
     .onTapGesture { if let link = line.link, link.isWebLink { openURL(link) } }
+    .pointerHighlight()
     .contextMenu {
       if mac?.isOffline != true {
         Button {

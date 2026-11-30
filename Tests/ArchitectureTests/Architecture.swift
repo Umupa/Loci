@@ -53,7 +53,8 @@ enum Architecture {
       ],
       packages: ["Markdown", "Textual", "HighlightSwift", "SwiftMath"]),
     "LociMobileUI": Module(
-      uses: ["LociModel"], frameworks: ["Foundation", "SwiftUI", "Charts", "ImageIO", "UIKit"], packages: ["Textual"]),
+      uses: ["LociModel", "LociGlance"], frameworks: ["Foundation", "SwiftUI", "Charts", "ImageIO", "UIKit"],
+      packages: ["Textual"]),
     "LociMobileGallery": Module(
       uses: ["LociModel", "LociMobileUI", "LociGlance"], frameworks: ["Foundation", "SwiftUI"], isExecutable: true),
     "LociGlance": Module(uses: ["LociModel"], frameworks: ["Foundation", "SwiftUI", "ImageIO"]),
@@ -68,6 +69,9 @@ enum Architecture {
       uses: ["LociModel", "LociClient", "LociGlance"],
       frameworks: ["Foundation", "SwiftUI", "WidgetKit", "AppIntents", "ActivityKit"], isExecutable: true),
     "LociActivities": Module(uses: ["LociModel"], frameworks: ["Foundation", "ActivityKit"]),
+    "LociShare": Module(
+      uses: ["LociModel", "LociClient", "LociMobileUI"],
+      frameworks: ["Foundation", "SwiftUI", "UIKit", "UniformTypeIdentifiers"], isExecutable: true),
   ]
 
   /// Modules whose sources live outside `Sources`, by folder: the iPhone app, its widget extension and the
@@ -75,6 +79,7 @@ enum Architecture {
   /// apply to them.
   static let appFolders = [
     "iOS/LociMobile": "LociMobile", "iOS/LociWidgets": "LociWidgets", "iOS/LociActivities": "LociActivities",
+    "iOS/LociShare": "LociShare",
   ]
 
   /// Constructs that only some modules may use, because each one is a way out
@@ -116,7 +121,10 @@ enum Architecture {
       fix: "Fix the isolation: make it an actor, a value type, or keep it on one actor. Do not silence the checker."),
     Restriction(
       pattern: #"\b(DispatchSemaphore|DispatchGroup|NSLock|OperationQueue)\b|Thread\.sleep|Task\.detached"#,
-      fix: "Use structured concurrency: async functions, task groups, actors, `Mutex`, `Task.sleep`."),
+      allowedFiles: ["iOS/LociShare/ExpiringDelivery.swift"],
+      fix: "Use structured concurrency: async functions, task groups, actors, `Mutex`, `Task.sleep`. The one thread "
+        + "held is in iOS/LociShare/ExpiringDelivery.swift: `performExpiringActivity` keeps a share extension running "
+        + "only while its block's thread is held."),
     Restriction(
       pattern: #"WKWebsiteDataStore\.default\(\)|(WKWebsiteDataStore|websiteDataStore)\s*=\s*\.default\(\)"#,
       allowedFiles: [

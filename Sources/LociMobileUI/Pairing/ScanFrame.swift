@@ -1,3 +1,4 @@
+import LociGlance
 import SwiftUI
 
 /// The darkened camera around a clear rounded square, with amber corners; while pairing, a spinner in it.

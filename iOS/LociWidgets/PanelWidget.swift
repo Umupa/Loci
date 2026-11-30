@@ -20,6 +20,8 @@ struct PanelWidget: Widget {
 struct PanelEntry: TimelineEntry {
   let date: Date
   let panel: GlancePanel?
+  /// The home panels after it, for the large size to fill its room with.
+  var following: [GlancePanel] = []
 }
 
 struct PanelTimeline: AppIntentTimelineProvider {
@@ -38,7 +40,9 @@ struct PanelTimeline: AppIntentTimelineProvider {
 
   private func entry(for choice: PanelChoice) -> PanelEntry {
     let panels = SharedGlance.current()?.panels ?? []
-    return PanelEntry(date: .now, panel: panels.first { $0.id == choice.panel?.id } ?? panels.first)
+    let index = panels.firstIndex { $0.id == choice.panel?.id } ?? panels.startIndex
+    guard panels.indices.contains(index) else { return PanelEntry(date: .now, panel: nil) }
+    return PanelEntry(date: .now, panel: panels[index], following: Array(panels[(index + 1)...]))
   }
 }
 
@@ -47,14 +51,14 @@ struct PanelWidgetEntryView: View {
   let entry: PanelEntry
 
   var body: some View {
-    PanelWidgetView(panel: entry.panel, family: Self.family(family)) { section, item in
+    PanelWidgetView(panel: entry.panel, following: entry.following, family: Self.family(family)) { section, item in
       Button(intent: CheckItem(panel: entry.panel?.id ?? "", section: section, item: item.id)) {
         CheckCircle(done: item.done)
       }
       .buttonStyle(.plain)
       .disabled(item.proposed)
     }
-    .containerBackground(GlanceInk.card, for: .widget)
+    .containerBackground(Ink.card, for: .widget)
   }
 
   static func family(_ family: WidgetFamily) -> GlanceFamily {

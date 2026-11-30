@@ -1,3 +1,4 @@
+import LociGlance
 import SwiftUI
 
 /// A glass capsule of tabs with a thumb that springs to the one chosen.
@@ -30,6 +31,7 @@ struct TabPill<Tab: Hashable>: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .pointerHighlight()
         .accessibilityAddTraits(chosen ? .isSelected : [])
       }
     }

@@ -36,33 +36,17 @@ extension MachineFolder {
 
   /// The ticks waiting, oldest first. An unreadable file waits for nothing.
   public func ticks() -> [PanelTick] {
-    read(ticksFile).flatMap { try? JSONDecoder().decode([PanelTick].self, from: $0) } ?? []
+    list(ticksFile)
   }
 
   /// Adds a tick, replacing one waiting for the same item: only how it was left matters.
   public func queue(_ tick: PanelTick) throws {
-    try changeTicks { ticks in ticks.filter { !$0.isSameItem(as: tick) } + [tick] }
+    try change(ticksFile) { (ticks: [PanelTick]) in ticks.filter { !$0.isSameItem(as: tick) } + [tick] }
   }
 
   /// Takes away ticks that were sent or cannot be.
   public func clear(_ sent: [PanelTick]) throws {
-    try changeTicks { ticks in ticks.filter { !sent.contains($0) } }
-  }
-
-  /// The app and its widgets each change the queue, so a change holds the file against the other while it reads
-  /// and writes.
-  private func changeTicks(_ change: ([PanelTick]) -> [PanelTick]) throws {
-    var failure: (any Error)?
-    var coordination: NSError?
-    NSFileCoordinator().coordinate(writingItemAt: ticksFile, options: .forMerging, error: &coordination) { file in
-      do {
-        let current = read(file).flatMap { try? JSONDecoder().decode([PanelTick].self, from: $0) } ?? []
-        try write(JSONEncoder().encode(change(current)), to: file)
-      } catch {
-        failure = error
-      }
-    }
-    if let error = coordination ?? failure { throw error }
+    try change(ticksFile) { (ticks: [PanelTick]) in ticks.filter { !sent.contains($0) } }
   }
 }
 

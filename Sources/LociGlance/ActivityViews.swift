@@ -21,7 +21,7 @@ public struct DeadlineLockView: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(deadline.what).font(.system(size: 17, weight: .semibold)).lineLimit(1)
           Text(deadline.deadline.date, format: .dateTime.weekday(.abbreviated).hour().minute())
-            .font(.system(size: 14)).foregroundStyle(GlanceInk.inkMuted)
+            .font(.system(size: 14)).foregroundStyle(Ink.inkMuted)
         }
         Spacer(minLength: 0)
         Countdown(to: deadline.deadline).font(.system(size: 28, weight: .semibold, design: .monospaced))
@@ -31,7 +31,7 @@ public struct DeadlineLockView: View {
       } currentValueLabel: {
         EmptyView()
       }
-      .tint(GlanceInk.accent)
+      .tint(Ink.accent)
     }
     .padding(.horizontal, 18)
     .padding(.vertical, 16)
@@ -56,7 +56,7 @@ public struct ReplyLockView: View {
       Text(.glance("activity.thinking \(companion)")).font(.system(size: 17, weight: .semibold)).lineLimit(1)
       Spacer(minLength: 0)
       Elapsed(since: startedAt).font(.system(size: 17, weight: .medium, design: .monospaced))
-        .foregroundStyle(GlanceInk.inkMuted)
+        .foregroundStyle(Ink.inkMuted)
     }
     .padding(.horizontal, 18)
     .padding(.vertical, 16)
@@ -74,7 +74,7 @@ public struct Countdown: View {
   public var body: some View {
     Text(timerInterval: Date.now...max(end.date, .now), countsDown: true)
       .monospacedDigit()
-      .foregroundStyle(GlanceInk.accent)
+      .foregroundStyle(Ink.accent)
       .multilineTextAlignment(.trailing)
   }
 }
@@ -111,7 +111,7 @@ public enum IslandParts {
   }
 
   public static func thinking() -> some View {
-    Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).foregroundStyle(GlanceInk.accent)
+    Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).foregroundStyle(Ink.accent)
       .symbolEffect(.pulse)
   }
 }

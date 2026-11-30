@@ -12,7 +12,10 @@
 		A10000000000000000000103 /* LociGlance in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000204 /* LociGlance */; };
 		A10000000000000000000104 /* LociClient in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000205 /* LociClient */; };
 		A10000000000000000000105 /* LociGlance in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000206 /* LociGlance */; };
+		A10000000000000000000107 /* LociClient in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000207 /* LociClient */; };
+		A10000000000000000000108 /* LociMobileUI in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000208 /* LociMobileUI */; };
 		A10000000000000000000106 /* LociWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000304 /* LociWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000109 /* LociShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000310 /* LociShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -22,6 +25,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = A10000000000000000000702;
 			remoteInfo = LociWidgets;
+		};
+		A10000000000000000001102 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000703;
+			remoteInfo = LociShare;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -33,6 +43,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				A10000000000000000000106 /* LociWidgets.appex in Embed Foundation Extensions */,
+				A10000000000000000000109 /* LociShare.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -41,20 +52,25 @@
 
 /* Begin PBXFileReference section */
 		A10000000000000000000301 /* Loci.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Loci.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000304 /* LociWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LociWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000310 /* LociShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LociShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000309 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000302 /* Loci.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Loci.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000303 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A10000000000000000000307 /* Loci.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Loci.entitlements; sourceTree = "<group>"; };
 		A10000000000000000000305 /* LociWidgets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = LociWidgets.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000306 /* LociWidgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "LociWidgets-Info.plist"; sourceTree = "<group>"; };
-		A10000000000000000000307 /* Loci.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Loci.entitlements; sourceTree = "<group>"; };
 		A10000000000000000000308 /* LociWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LociWidgets.entitlements; sourceTree = "<group>"; };
-		A10000000000000000000309 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
-		A10000000000000000000304 /* LociWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LociWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000311 /* LociShare.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = LociShare.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000312 /* LociShare-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "LociShare-Info.plist"; sourceTree = "<group>"; };
+		A10000000000000000000313 /* LociShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LociShare.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000000000000000000401 /* LociMobile */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LociMobile; sourceTree = "<group>"; };
 		A10000000000000000000402 /* LociWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LociWidgets; sourceTree = "<group>"; };
 		A10000000000000000000403 /* LociActivities */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LociActivities; sourceTree = "<group>"; };
+		A10000000000000000000404 /* LociShare */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LociShare; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -77,6 +93,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000503 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000107 /* LociClient in Frameworks */,
+				A10000000000000000000108 /* LociMobileUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -86,6 +111,7 @@
 				A10000000000000000000401 /* LociMobile */,
 				A10000000000000000000402 /* LociWidgets */,
 				A10000000000000000000403 /* LociActivities */,
+				A10000000000000000000404 /* LociShare */,
 				A10000000000000000000602 /* Config */,
 				A10000000000000000000603 /* Products */,
 			);
@@ -101,6 +127,9 @@
 				A10000000000000000000305 /* LociWidgets.xcconfig */,
 				A10000000000000000000306 /* LociWidgets-Info.plist */,
 				A10000000000000000000308 /* LociWidgets.entitlements */,
+				A10000000000000000000311 /* LociShare.xcconfig */,
+				A10000000000000000000312 /* LociShare-Info.plist */,
+				A10000000000000000000313 /* LociShare.entitlements */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -110,6 +139,7 @@
 			children = (
 				A10000000000000000000301 /* Loci.app */,
 				A10000000000000000000304 /* LociWidgets.appex */,
+				A10000000000000000000310 /* LociShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -130,6 +160,7 @@
 			);
 			dependencies = (
 				A10000000000000000001001 /* PBXTargetDependency */,
+				A10000000000000000001002 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000401 /* LociMobile */,
@@ -170,6 +201,31 @@
 			productReference = A10000000000000000000304 /* LociWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A10000000000000000000703 /* LociShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000904 /* Build configuration list for PBXNativeTarget "LociShare" */;
+			buildPhases = (
+				A10000000000000000000806 /* Sources */,
+				A10000000000000000000503 /* Frameworks */,
+				A10000000000000000000807 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000404 /* LociShare */,
+				A10000000000000000000403 /* LociActivities */,
+			);
+			name = LociShare;
+			packageProductDependencies = (
+				A10000000000000000000207 /* LociClient */,
+				A10000000000000000000208 /* LociMobileUI */,
+			);
+			productName = LociShare;
+			productReference = A10000000000000000000310 /* LociShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -200,6 +256,7 @@
 			targets = (
 				A10000000000000000000701 /* Loci */,
 				A10000000000000000000702 /* LociWidgets */,
+				A10000000000000000000703 /* LociShare */,
 			);
 		};
 /* End PBXProject section */
@@ -213,6 +270,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A10000000000000000000804 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000807 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -236,6 +300,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000806 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -243,6 +314,11 @@
 			isa = PBXTargetDependency;
 			target = A10000000000000000000702 /* LociWidgets */;
 			targetProxy = A10000000000000000001101 /* PBXContainerItemProxy */;
+		};
+		A10000000000000000001002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000703 /* LociShare */;
+			targetProxy = A10000000000000000001102 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -295,6 +371,20 @@
 			};
 			name = Release;
 		};
+		A10000000000000000000941 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000311 /* LociShare.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		A10000000000000000000942 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000311 /* LociShare.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -321,6 +411,15 @@
 			buildConfigurations = (
 				A10000000000000000000931 /* Debug */,
 				A10000000000000000000932 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000904 /* Build configuration list for PBXNativeTarget "LociShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000941 /* Debug */,
+				A10000000000000000000942 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -354,6 +453,14 @@
 		A10000000000000000000206 /* LociGlance */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LociGlance;
+		};
+		A10000000000000000000207 /* LociClient */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LociClient;
+		};
+		A10000000000000000000208 /* LociMobileUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LociMobileUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

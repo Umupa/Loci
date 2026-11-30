@@ -37,16 +37,30 @@ public struct MobileRoot: View {
     self.look = look
     let page = project.map { Home.project($0.id) } ?? .chat
     let expanded = look.expanded.map { panel in
-      ExpandedPanel(ref: PanelRef(panel.name, in: page), key: panel.name, page: page, panel: panel, card: MobileLook.card)
+      ExpandedPanel(
+        ref: PanelRef(panel.name, in: page), key: panel.name, page: page, panel: panel, card: MobileLook.card)
     }
     let notice = look.declined.map { DeckNotice(card: $0, later: false) }
-    _shell = State(initialValue: MobileShell(tab: tab, project: project, expanded: expanded, deckNotice: notice))
+    let shell = MobileShell(tab: tab, project: project, expanded: expanded, deckNotice: notice)
+    shell.quote = look.quote
+    _shell = State(initialValue: shell)
   }
 
   public var body: some View {
     GeometryReader { proxy in
-      MobileFrame(insets: ChromeInsets(top: proxy.safeAreaInsets.top, bottom: proxy.safeAreaInsets.bottom))
+      let insets = ChromeInsets(top: proxy.safeAreaInsets.top, bottom: proxy.safeAreaInsets.bottom)
+      let layout = MobileLayout(width: proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing)
+      Group {
+        if layout.showsTalk {
+          BesideFrame(insets: insets, layout: layout)
+        } else {
+          MobileFrame(insets: insets)
+        }
+      }
+      .environment(\.mobileLayout, layout)
+      .onChange(of: layout.showsTalk, initial: true) { _, wide in shell.showsTalk = wide }
     }
+    .focusedSceneValue(\.mobileTarget, MobileTarget(shell: shell, host: host, offline: link != .connected))
     .environment(shell)
     .environment(\.host, host)
     .environment(\.panelOrder, panelOrder)
@@ -105,6 +119,7 @@ private struct MobileFrame: View {
   }
 
   @ViewBuilder private var foot: some View {
+    WaitingLinksBar()
     if let notice = shell.deckNotice {
       DeckNoticeBar(notice: notice)
         .padding(.bottom, 10)
@@ -123,7 +138,7 @@ private struct MobileFrame: View {
 }
 
 /// How the interface starts in a gallery of its screens: a panel of the page shown open full screen, items
-/// slid partway, words typed at the foot of sections, a card just declined.
+/// slid partway, words typed at the foot of sections, a card just declined, a line asked about.
 public struct MobileLook {
   /// One of the page's own panels: the project's when a project is pushed, the chat's otherwise.
   public var expanded: Panel?
@@ -132,14 +147,18 @@ public struct MobileLook {
   /// Words in the new-item row of sections, by the section's id.
   public var typed: [String: String]
   public var declined: NextUp?
+  /// A line of a panel already asked about, above the composer.
+  public var quote: String?
 
   public init(
-    expanded: Panel? = nil, slid: [String: CGFloat] = [:], typed: [String: String] = [:], declined: NextUp? = nil
+    expanded: Panel? = nil, slid: [String: CGFloat] = [:], typed: [String: String] = [:], declined: NextUp? = nil,
+    quote: String? = nil
   ) {
     self.expanded = expanded
     self.slid = slid
     self.typed = typed
     self.declined = declined
+    self.quote = quote
   }
 
   /// Where the card of a panel opened in a gallery would have been.

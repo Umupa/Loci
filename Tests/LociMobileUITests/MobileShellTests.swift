@@ -30,3 +30,50 @@ struct MobileShellTests {
     #expect(shell.tab == .chat)
   }
 }
+
+@MainActor
+struct WideShellTests {
+  static let project = Project(id: EntityID(), name: "投资", createdAt: Timestamp(Date()))
+
+  @Test func besideThePanelsAskingKeepsThePageAndFocusesTheConversation() {
+    let shell = MobileShell(tab: .home)
+    shell.showsTalk = true
+    shell.ask(about: "红利低波")
+    #expect(shell.tab == .home)
+    #expect(shell.quote == "红利低波")
+    #expect(shell.focusRequest == 1)
+  }
+
+  @Test func theChatIsAPageOnlyOnThePhone() {
+    let phone = MobileShell(tab: .home)
+    phone.show(.chat)
+    #expect(phone.tab == .chat)
+
+    let wide = MobileShell(tab: .projects, project: Self.project)
+    wide.showsTalk = true
+    wide.show(.chat)
+    #expect(wide.tab == .home)
+    #expect(wide.project == nil)
+    #expect(wide.focusRequest == 1)
+  }
+
+  @Test func goingBackClosesTheFullScreenPanelBeforeTheProject() {
+    let shell = MobileShell(tab: .projects, project: Self.project)
+    shell.expanded = ExpandedPanel(
+      ref: PanelRef("hold", in: .project(Self.project.id)), key: "hold", page: .project(Self.project.id),
+      panel: Panel(name: "hold", title: "持仓", follow: "", body: .rows([])), card: .zero)
+    shell.back()
+    #expect(shell.closeRequest == 1)
+    #expect(shell.project != nil)
+    shell.expanded = nil
+    shell.back()
+    #expect(shell.project == nil)
+  }
+
+  @Test func theKeyboardSpeaksToTheOpenProjectsConversationOtherwiseTheChat() {
+    let shell = MobileShell(tab: .home)
+    #expect(shell.conversation == .main)
+    shell.project = Self.project
+    #expect(shell.conversation == .project(Self.project.id))
+  }
+}

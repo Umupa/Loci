@@ -1,4 +1,5 @@
 import Charts
+import LociGlance
 import LociModel
 import SwiftUI
 
@@ -85,7 +86,16 @@ struct LineRow: View {
               guard let date: Date = proxy.value(atX: value.location.x) else { return }
               touched = points.min { abs($0.at.date.timeIntervalSince(date)) < abs($1.at.date.timeIntervalSince(date)) }
             }
-            .onEnded { _ in touched = nil })
+            .onEnded { _ in touched = nil }
+        )
+        .onContinuousHover { phase in
+          switch phase {
+          case .active(let location):
+            guard let date: Date = proxy.value(atX: location.x) else { return }
+            touched = points.min { abs($0.at.date.timeIntervalSince(date)) < abs($1.at.date.timeIntervalSince(date)) }
+          case .ended: touched = nil
+          }
+        }
     }
     .id(chosen)
   }

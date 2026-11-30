@@ -20,9 +20,9 @@ public struct CompanionAvatar: View {
       } else {
         Text(name.prefix(1).uppercased())
           .font(.system(size: size * 0.46, weight: .semibold))
-          .foregroundStyle(GlanceInk.onAccent)
+          .foregroundStyle(Ink.onAccent)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .background(GlanceInk.accent)
+          .background(Ink.accent)
       }
     }
     .frame(width: size, height: size)

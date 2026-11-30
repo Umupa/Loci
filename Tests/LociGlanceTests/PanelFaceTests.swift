@@ -46,4 +46,33 @@ struct PanelFaceTests {
         Self.panel([.list([PanelListItem(title: "a"), PanelListItem(title: "b"), PanelListItem(title: "c")])]))
         == "a · b")
   }
+
+  @Test func theLargeWidgetShowsEverythingThePanelHasInItsOrder() {
+    let items = PanelItems(
+      id: "today", checks: true,
+      items: [
+        PanelItem(id: "a", text: "a", by: .you, done: true), PanelItem(id: "b", text: "b", by: .loci, why: "why"),
+      ])
+    let panel = Self.panel([.sentence("**s**"), .cells([PanelCell(label: "PE", value: "38")]), .items(items)])
+    #expect(
+      PanelFace.large(panel, then: [])
+        == [
+          .sentence("**s**"), .cells([PanelCell(label: "PE", value: "38")]),
+          .item(section: "today", items.items[1], detail: "why"), .item(section: "today", items.items[0], detail: nil),
+        ])
+  }
+
+  @Test func aShortPanelLeavesTheLargeWidgetsRoomToTheHomePanelsAfterIt() {
+    let short = Self.panel([.items(Samples.items([false, false]))])
+    let next = Self.panel([.sentence("**Two** left")])
+    let blocks = PanelFace.large(short, then: [next, next], room: 6)
+    #expect(blocks.count == 4)
+    #expect(blocks[2] == .next(next, summary: "Two left"))
+  }
+
+  @Test func theLargeWidgetStopsWhereItsRoomEnds() {
+    let panel = Self.panel([.list((1...8).map { PanelListItem(title: "l\($0)") })])
+    let blocks = PanelFace.large(panel, then: [Self.panel([.sentence("s")])], room: 5)
+    #expect(blocks == (1...5).map { .line("l\($0)") })
+  }
 }

@@ -8,14 +8,20 @@
 #   script/ios-snapshots [scene]...   every scene by default: home chat projects project
 #                                     trends board desk tokyo offline scan scan-failed
 #                                     no-camera sheet swipe declined
-# IOS_DEVICE names the simulator, "iPhone 18 Pro" by default.
+# IOS_DEVICE names the simulator, "iPhone 18 Pro" by default. On an iPad the
+# default scenes are the iPad's: ipad-home ipad-wide ipad-projects ipad-project
+# ipad-sheet ipad-narrow ipad-quote.
 set -eu
 cd "$(dirname "$0")/.."
 . script/toolchain
 . script/steps
 
 device_name="${IOS_DEVICE:-iPhone 18 Pro}"
-scenes="${*:-home chat projects project trends board desk tokyo offline scan scan-failed no-camera sheet swipe declined}"
+case "$device_name" in
+  iPad*) default_scenes="ipad-home ipad-wide ipad-projects ipad-project ipad-sheet ipad-narrow ipad-quote" ;;
+  *) default_scenes="home chat projects project trends board desk tokyo offline scan scan-failed no-camera sheet swipe declined" ;;
+esac
+scenes="${*:-$default_scenes}"
 bundle_id=app.loci.gallery
 derived=.build/ios-gallery
 products="$derived/Build/Products/Debug-iphonesimulator"
@@ -46,7 +52,9 @@ package() {
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
 <key>MinimumOSVersion</key><string>26.0</string>
-<key>UIDeviceFamily</key><array><integer>1</integer></array>
+<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string></array>
 <key>UILaunchScreen</key><dict/>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 </dict></plist>
