@@ -42,9 +42,3 @@ struct Timeline: Equatable {
     return min(max(Double(time.roundedMilliseconds) / Double(total), 0), 1)
   }
 }
-
-extension Duration {
-  var roundedMilliseconds: Int {
-    Int((Double(components.seconds) * 1000 + Double(components.attoseconds) / 1e15).rounded())
-  }
-}

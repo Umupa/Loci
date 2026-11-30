@@ -1,3 +1,4 @@
+import LociModel
 import SwiftUI
 
 /// The faint line where Loci's reply will be, saying what it is doing, with a light passing over it. A new

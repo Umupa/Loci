@@ -1,4 +1,5 @@
 import LociModel
+import LociReaderKit
 import SwiftUI
 
 /// What floats over a book's pages: going back from a followed link, the table of contents and the reading
@@ -41,11 +42,11 @@ struct BookChrome: View {
         }
       }
       .padding(.horizontal, Spacing.m)
-      .frame(height: BookLayout.top)
+      .frame(height: BookPageStyle.top)
       Spacer()
       BookProgressBar(reader: reader)
-        .padding(.horizontal, reader.layout.margin)
-        .frame(height: BookLayout.top)
+        .padding(.horizontal, reader.style.margin)
+        .frame(height: BookPageStyle.top)
     }
     .animation(Motion.quick, value: reader.back)
   }

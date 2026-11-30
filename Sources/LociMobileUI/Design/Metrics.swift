@@ -6,7 +6,7 @@ enum Metrics {
   static let gutter: CGFloat = 16
   static let gap: CGFloat = 14
   static let chrome: CGFloat = 48
-  static let tabWidth: CGFloat = 76
+  static let tabWidth: CGFloat = 64
   static let tabHeight: CGFloat = 44
   static let pillInset: CGFloat = 4
   static let panelCorner: CGFloat = 30

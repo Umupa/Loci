@@ -1,5 +1,6 @@
 import AppKit
 import LociModel
+import LociReaderKit
 import MediaPlayer
 
 /// What the system shows of what plays, in Control Center and on the media keys' overlay.

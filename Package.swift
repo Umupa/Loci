@@ -53,17 +53,23 @@ let package = Package(
       resources: [.copy("Resources")],
       swiftSettings: strict),
     .target(
+      name: "LociReaderKit",
+      dependencies: ["LociModel", .product(name: "HighlightSwift", package: "swift-highlight")],
+      resources: [.process("Resources")], swiftSettings: strict),
+    .target(
       name: "LociUI",
       dependencies: [
-        "LociModel", .product(name: "Markdown", package: "swift-markdown"),
-        .product(name: "Textual", package: "textual"),
-        .product(name: "HighlightSwift", package: "swift-highlight"),
-        .product(name: "SwiftMath", package: "SwiftMath"),
+        "LociModel", "LociReaderKit", .product(name: "Markdown", package: "swift-markdown"),
+        .product(name: "Textual", package: "textual"), .product(name: "SwiftMath", package: "SwiftMath"),
       ],
       resources: [.process("Resources"), .copy("Vendor/Mermaid")], swiftSettings: strict),
     .target(
       name: "LociMobileUI",
-      dependencies: ["LociModel", "LociGlance", .product(name: "Textual", package: "textual")],
+      dependencies: [
+        "LociModel", "LociGlance", "LociReaderKit", .product(name: "Textual", package: "textual"),
+        .product(name: "Markdown", package: "swift-markdown"),
+        .product(name: "SwiftMath", package: "SwiftMath"),
+      ],
       resources: [.process("Resources")], swiftSettings: strict),
     .target(name: "LociGlance", dependencies: ["LociModel"], resources: [.process("Resources")], swiftSettings: strict),
     .executableTarget(
@@ -72,6 +78,7 @@ let package = Package(
     .executableTarget(name: "LociTool", dependencies: ["LociModel", "LociRemote"], swiftSettings: strict),
     .testTarget(name: "LociModelTests", dependencies: ["LociModel"], swiftSettings: strict),
     .testTarget(name: "LociStoreTests", dependencies: ["LociStore"], swiftSettings: strict),
+    .testTarget(name: "LociReaderKitTests", dependencies: ["LociReaderKit"], swiftSettings: strict),
     .testTarget(
       name: "LociAgentsTests", dependencies: ["LociAgents"], resources: [.copy("Fixtures")], swiftSettings: strict),
     .testTarget(
@@ -90,7 +97,7 @@ let package = Package(
       ],
       exclude: ["Evals/judge.md"], swiftSettings: strict),
     .testTarget(
-      name: "LociUITests", dependencies: ["LociUI"], resources: [.copy("Fixtures")], swiftSettings: strict),
+      name: "LociUITests", dependencies: ["LociUI", "LociMobileUI"], resources: [.copy("Fixtures")], swiftSettings: strict),
     .testTarget(name: "LociMobileUITests", dependencies: ["LociMobileUI"], swiftSettings: strict),
     .testTarget(name: "LociGlanceTests", dependencies: ["LociGlance"], swiftSettings: strict),
     .testTarget(name: "LociToolTests", dependencies: ["LociTool"], swiftSettings: strict),

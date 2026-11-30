@@ -15,6 +15,7 @@ public enum Wire {
 
   public static let commands: [CommandRoute] = [
     .writes(SendMessage.self), .writes(StopTurn.self), .writes(StartOver.self),
+    .writes(RegisterPush.self),
     .reads(ReadConversationRuntime.self), .writes(SetConversationRuntime.self), .writes(SetDefaultRuntime.self),
     .reads(DetectAgents.self),
     .writes(RenameCompanion.self),

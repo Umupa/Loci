@@ -34,13 +34,13 @@ struct ReplyActivityWidget: Widget {
     ActivityConfiguration(for: ReplyActivity.self) { context in
       ReplyLockView(
         companion: context.attributes.companion, picture: DeadlineActivityWidget.picture,
-        startedAt: context.state.startedAt)
+        startedAt: context.state.startedAt, doing: context.state.doing)
     } dynamicIsland: { context in
       DynamicIsland {
         DynamicIslandExpandedRegion(.bottom) {
           ReplyLockView(
             companion: context.attributes.companion, picture: DeadlineActivityWidget.picture,
-            startedAt: context.state.startedAt)
+            startedAt: context.state.startedAt, doing: context.state.doing)
         }
       } compactLeading: {
         IslandParts.avatar(DeadlineActivityWidget.picture, companion: context.attributes.companion)

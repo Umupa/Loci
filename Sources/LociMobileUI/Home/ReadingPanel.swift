@@ -3,7 +3,9 @@ import LociModel
 import SwiftUI
 
 /// The app's own 「接着读」: what was read partway, with its cover, how much is left and how far along it is.
+/// Tapping one picks it up where it was left.
 struct ReadingPanel: View {
+  @Environment(MobileShell.self) private var shell
   let items: [ReadingNow]
 
   var body: some View {
@@ -11,7 +13,13 @@ struct ReadingPanel: View {
       Text(.mobile("panel.reading")).font(Typeface.panelTitle).foregroundStyle(Ink.ink)
         .frame(minHeight: 32)
       ForEach(items, id: \.item.id) { reading in
-        ReadingLine(reading: reading)
+        Button {
+          Opening(reading.item).map(shell.open)
+        } label: {
+          ReadingLine(reading: reading).contentShape(.rect)
+        }
+        .buttonStyle(PressStyle())
+        .pointerHighlight()
       }
     }
     .padding(.horizontal, 16)
@@ -25,11 +33,10 @@ struct ReadingPanel: View {
 private struct ReadingLine: View {
   @Environment(\.locale) private var locale
   let reading: ReadingNow
-  @State private var cover: Feed<Data?>?
 
   var body: some View {
     HStack(spacing: 14) {
-      face
+      ItemFace(item: reading.item)
       VStack(alignment: .leading, spacing: 4) {
         Text(verbatim: reading.item.title).font(.system(size: 15, weight: .medium)).foregroundStyle(Ink.ink)
           .lineLimit(2)
@@ -41,32 +48,12 @@ private struct ReadingLine: View {
       }
     }
     .accessibilityElement(children: .combine)
-    .subscribing(ItemCover(item: reading.item.id), into: $cover)
   }
 
   /// `21 分钟`, `1 小时 5 分钟`, as the locale writes them.
   static func duration(minutes: Int, locale: Locale) -> String {
     Duration.seconds(minutes * 60).formatted(
       .units(allowed: [.hours, .minutes], width: .abbreviated).locale(locale))
-  }
-
-  /// Every cover takes the same room, so the titles and bars beside them line up.
-  @ViewBuilder private var face: some View {
-    let size = CGSize(width: 52, height: 62)
-    let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-    Group {
-      if let data = cover?.value ?? nil, let image = Picture.image(data) {
-        image.resizable().scaledToFill()
-      } else {
-        Rectangle().fill(Ink.nest).overlay {
-          Text(verbatim: reading.item.title.first.map(String.init) ?? "")
-            .font(.system(size: 20, weight: .semibold, design: .serif)).foregroundStyle(Ink.inkMuted)
-        }
-      }
-    }
-    .frame(width: size.width, height: size.height)
-    .clipShape(shape)
-    .overlay(shape.strokeBorder(Ink.line, lineWidth: Metrics.hairline))
   }
 }
 

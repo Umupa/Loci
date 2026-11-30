@@ -40,4 +40,11 @@ public enum Ink {
   public static let glowBottom = Tone(dark: 0x786046, light: 0xAA9678, alpha: (0.12, 0.14))
   /// The brown a card's shadow is tinted.
   public static let shadow = Tone(dark: 0x000000, light: 0x3C2A0E, alpha: (0.7, 0.35))
+  /// The words of code, by what they are; the Mac's code tones.
+  public static let codeKeyword = Tone(dark: 0xE09A6A, light: 0x9C4524)
+  public static let codeString = Tone(dark: 0xA9C27C, light: 0x4F6A22)
+  public static let codeNumber = Tone(dark: 0xDDB86E, light: 0x7E5600)
+  public static let codeName = Tone(dark: 0x93B9CC, light: 0x2C5F78)
+  /// Behind words the person highlighted.
+  public static let highlight = Tone(dark: 0xEBA53A, light: 0xF0B54A, alpha: (0.32, 0.38))
 }

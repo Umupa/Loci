@@ -48,6 +48,9 @@ final class GlanceKeeper {
     self.mac = mac
     guard mac.link == .connected else { return }
     await TickSender.send(from: folder, on: mac.machine.id, to: host)
+    await ActionSender.send(from: folder, on: mac.machine.id, to: host)
+    await PushSetup.ask()
+    await register()
     await write()
   }
 
@@ -97,9 +100,10 @@ final class GlanceKeeper {
     }
     guard active, let deadline, !shown.contains(where: { $0.attributes.card == deadline.id }) else { return }
     let state = DeadlineActivity.ContentState(what: deadline.what, deadline: deadline.deadline, since: deadline.since)
-    _ = try? Activity.request(
-      attributes: DeadlineActivity(card: deadline.id, companion: companion),
+    let activity = PushSetup.request(
+      DeadlineActivity(card: deadline.id, companion: companion),
       content: ActivityContent(state: state, staleDate: deadline.deadline.date))
+    follow(activity, as: .countdown(deadline.id))
   }
 
   private func stepReply() async {
@@ -112,11 +116,32 @@ final class GlanceKeeper {
       for activity in shown { await activity.end(nil, dismissalPolicy: .immediate) }
     case .start(let startedAt):
       for activity in shown { await activity.end(nil, dismissalPolicy: .immediate) }
-      _ = try? Activity.request(
-        attributes: ReplyActivity(companion: companion),
+      let activity = PushSetup.request(
+        ReplyActivity(companion: companion),
         content: ActivityContent(
           state: ReplyActivity.ContentState(startedAt: startedAt),
           staleDate: ReplyActivityRule.ends(startedAt: startedAt).date))
+      follow(activity, as: .reply)
+    }
+  }
+
+  /// Tells the Mac how to push to this phone, with the tokens of its live activities, once it is connected. A Mac
+  /// too old for pushes is not asked.
+  private func register() async {
+    guard mac.link == .connected, let registration = folder.pushRegistration() else { return }
+    _ = try? await host.run(RegisterPush(registration))
+  }
+
+  /// Keeps each token Apple gives the activity, and tells the Mac, so its pushes can change and end it.
+  private func follow<Attributes: ActivityAttributes>(
+    _ activity: Activity<Attributes>?, as kind: ActivityToken.Activity
+  ) {
+    guard let activity else { return }
+    Task {
+      for await token in activity.pushTokenUpdates {
+        try? folder.keepActivityToken(ActivityToken(kind, token: token))
+        await register()
+      }
     }
   }
 }

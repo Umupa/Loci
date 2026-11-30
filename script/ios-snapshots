@@ -18,8 +18,8 @@ cd "$(dirname "$0")/.."
 
 device_name="${IOS_DEVICE:-iPhone 18 Pro}"
 case "$device_name" in
-  iPad*) default_scenes="ipad-home ipad-wide ipad-projects ipad-project ipad-sheet ipad-narrow ipad-quote" ;;
-  *) default_scenes="home chat projects project trends board desk tokyo offline scan scan-failed no-camera sheet swipe declined" ;;
+  iPad*) default_scenes="ipad-home ipad-wide ipad-projects ipad-project ipad-sheet ipad-narrow ipad-quote ipad-library ipad-reading ipad-listen" ;;
+  *) default_scenes="home chat projects project trends board desk tokyo offline scan scan-failed no-camera sheet swipe declined library search article note book listen listening" ;;
 esac
 scenes="${*:-$default_scenes}"
 bundle_id=app.loci.gallery

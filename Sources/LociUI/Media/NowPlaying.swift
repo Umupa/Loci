@@ -1,4 +1,5 @@
 import LociModel
+import LociReaderKit
 import SwiftUI
 
 /// The one thing playing in a window, a podcast episode or a video, kept by the window rather than its page,

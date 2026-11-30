@@ -11,13 +11,15 @@ actor Gateway {
   private let uploads: UploadFolder
   private let newID: @Sendable () -> EntityID
   private let unpaired: @Sendable (CallerID) async -> Void
+  private let phones: PhoneHooks
   private var sessions: [CallerID: [ObjectIdentifier: GatewaySession]] = [:]
 
   /// `unpaired` runs when a caller says it removed this Mac.
   init(
     host: any LociModel.Host, uploads: UploadFolder, newID: @escaping @Sendable () -> EntityID,
-    unpaired: @escaping @Sendable (CallerID) async -> Void
+    phones: PhoneHooks = PhoneHooks(), unpaired: @escaping @Sendable (CallerID) async -> Void
   ) {
+    self.phones = phones
     self.host = host
     self.uploads = uploads
     self.newID = newID
@@ -31,7 +33,8 @@ actor Gateway {
     MachinesService.log.info(
       "serving \(String(describing: peer), privacy: .public), protocol \(version, privacy: .public)")
     let session = GatewaySession(
-      peer: peer, channel: answered.channel, host: host, uploads: uploads, newID: newID, unpaired: unpaired)
+      peer: peer, channel: answered.channel, host: host, uploads: uploads, newID: newID, phones: phones,
+      unpaired: unpaired)
     let key = ObjectIdentifier(session)
     sessions[peer, default: [:]][key] = session
     await session.serve()

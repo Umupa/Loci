@@ -6,11 +6,11 @@ import WebKit
 /// are kept for a while, and the next chapter and what it uses are fetched ahead, so turning into it waits for
 /// no other Mac.
 @MainActor
-final class BookFiles: NSObject, WKURLSchemeHandler {
-  static let scheme = "loci-book"
+public final class BookFiles: NSObject, WKURLSchemeHandler {
+  public static let scheme = "loci-book"
   /// A chapter asked for with this query is served as HTML, for a page that is not well-formed XHTML.
-  static let asHTML = "html"
-  static let budget = 48 * 1024 * 1024
+  public static let asHTML = "html"
+  public static let budget = 48 * 1024 * 1024
 
   private let item: EntityID
   private let read: @MainActor (String) async throws -> Data
@@ -19,17 +19,17 @@ final class BookFiles: NSObject, WKURLSchemeHandler {
   private var fetching: [String: Task<Data, any Error>] = [:]
   private var running: Set<ObjectIdentifier> = []
 
-  init(item: EntityID, host: any LociModel.Host) {
+  public init(item: EntityID, host: any LociModel.Host) {
     self.item = item
     read = { path in try await host.run(ReadBookFile(item: item, path: path)) }
   }
 
-  init(item: EntityID, read: @escaping @MainActor (String) async throws -> Data) {
+  public init(item: EntityID, read: @escaping @MainActor (String) async throws -> Data) {
     self.item = item
     self.read = read
   }
 
-  static func url(of path: String, asHTML: Bool = false) -> URL? {
+  public static func url(of path: String, asHTML: Bool = false) -> URL? {
     var parts = URLComponents()
     parts.scheme = scheme
     parts.host = "book"
@@ -39,12 +39,12 @@ final class BookFiles: NSObject, WKURLSchemeHandler {
   }
 
   /// The book's path of a link in one of its pages, and the anchor after `#`; `nil` for a link out of the book.
-  static func place(of url: URL) -> (path: String, anchor: String?)? {
+  public static func place(of url: URL) -> (path: String, anchor: String?)? {
     guard url.scheme == scheme, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
     return (String(parts.path.dropFirst()), parts.fragment.flatMap { $0.isEmpty ? nil : $0 })
   }
 
-  func file(_ path: String) async throws -> Data {
+  public func file(_ path: String) async throws -> Data {
     if let data = kept[path] { return data }
     if let pending = fetching[path] { return try await pending.value }
     let task = Task { try await read(path) }
@@ -56,7 +56,7 @@ final class BookFiles: NSObject, WKURLSchemeHandler {
   }
 
   /// Fetches a chapter and the style sheets and pictures it names, in the background.
-  func prefetch(_ chapter: String) {
+  public func prefetch(_ chapter: String) {
     Task {
       guard let page = try? await file(chapter) else { return }
       for path in Self.references(in: page, of: chapter) where kept[path] == nil {
@@ -65,7 +65,7 @@ final class BookFiles: NSObject, WKURLSchemeHandler {
     }
   }
 
-  static func references(in page: Data, of path: String) -> [String] {
+  public static func references(in page: Data, of path: String) -> [String] {
     let text = String(decoding: page, as: UTF8.self)
     let folder = path.split(separator: "/", omittingEmptySubsequences: false).dropLast().map(String.init)
     var found: [String] = []
@@ -96,7 +96,7 @@ final class BookFiles: NSObject, WKURLSchemeHandler {
     }
   }
 
-  func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+  public func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
     let key = ObjectIdentifier(task)
     running.insert(key)
     guard let url = task.request.url, let place = Self.place(of: url) else {
@@ -121,7 +121,7 @@ final class BookFiles: NSObject, WKURLSchemeHandler {
     }
   }
 
-  func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {
+  public func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {
     running.remove(ObjectIdentifier(task))
   }
 
@@ -138,5 +138,13 @@ final class BookFiles: NSObject, WKURLSchemeHandler {
     case "ttf", "otf", "woff", "woff2": "font/" + (path as NSString).pathExtension.lowercased()
     default: "application/octet-stream"
     }
+  }
+}
+
+extension BookFiles {
+  /// The script that sets a chapter in columns a page wide and reports where the reader is, as a `BookSpot`.
+  public static var pagerScript: String? {
+    Bundle.module.url(forResource: "BookPager", withExtension: "js")
+      .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
   }
 }

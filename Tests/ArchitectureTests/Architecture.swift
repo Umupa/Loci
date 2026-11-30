@@ -44,17 +44,24 @@ enum Architecture {
         "LociModel", "LociStore", "LociAgents", "LociMedia", "LociCode", "LociRemote", "LociClient", "LociConnect",
       ],
       frameworks: ["Foundation", "IOKit", "os"]),
+    "LociReaderKit": Module(
+      uses: ["LociModel"], frameworks: ["Foundation", "AVFoundation", "UniformTypeIdentifiers", "WebKit"],
+      packages: ["HighlightSwift"]),
     "LociUI": Module(
-      uses: ["LociModel"],
+      uses: ["LociModel", "LociReaderKit"],
       frameworks: [
         "Foundation", "Observation", "SwiftUI", "AppKit", "PDFKit", "AVKit", "AVFoundation", "MediaPlayer",
         "WebKit", "UserNotifications", "UniformTypeIdentifiers", "ImageIO", "ServiceManagement", "Charts", "CoreImage",
         "os",
       ],
-      packages: ["Markdown", "Textual", "HighlightSwift", "SwiftMath"]),
+      packages: ["Markdown", "Textual", "SwiftMath"]),
     "LociMobileUI": Module(
-      uses: ["LociModel", "LociGlance"], frameworks: ["Foundation", "SwiftUI", "Charts", "ImageIO", "UIKit"],
-      packages: ["Textual"]),
+      uses: ["LociModel", "LociGlance", "LociReaderKit"],
+      frameworks: [
+        "Foundation", "SwiftUI", "Charts", "ImageIO", "UIKit", "AppKit", "AVFoundation", "AVKit", "MediaPlayer",
+        "WebKit",
+      ],
+      packages: ["Textual", "Markdown", "SwiftMath"]),
     "LociMobileGallery": Module(
       uses: ["LociModel", "LociMobileUI", "LociGlance"], frameworks: ["Foundation", "SwiftUI"], isExecutable: true),
     "LociGlance": Module(uses: ["LociModel"], frameworks: ["Foundation", "SwiftUI", "ImageIO"]),
@@ -63,7 +70,13 @@ enum Architecture {
     "LociTool": Module(uses: ["LociModel", "LociRemote"], frameworks: ["Foundation"], isExecutable: true),
     "LociMobile": Module(
       uses: ["LociModel", "LociClient", "LociMobileUI", "LociGlance"],
-      frameworks: ["Foundation", "SwiftUI", "UIKit", "VisionKit", "AVFoundation", "ActivityKit", "WidgetKit", "os"],
+      frameworks: [
+        "Foundation", "SwiftUI", "UIKit", "VisionKit", "AVFoundation", "ActivityKit", "WidgetKit", "UserNotifications",
+        "os",
+      ],
+      isExecutable: true),
+    "LociNotify": Module(
+      uses: ["LociModel", "LociClient", "LociGlance"], frameworks: ["Foundation", "UserNotifications"],
       isExecutable: true),
     "LociWidgets": Module(
       uses: ["LociModel", "LociClient", "LociGlance"],
@@ -79,7 +92,7 @@ enum Architecture {
   /// apply to them.
   static let appFolders = [
     "iOS/LociMobile": "LociMobile", "iOS/LociWidgets": "LociWidgets", "iOS/LociActivities": "LociActivities",
-    "iOS/LociShare": "LociShare",
+    "iOS/LociShare": "LociShare", "iOS/LociNotify": "LociNotify",
   ]
 
   /// Constructs that only some modules may use, because each one is a way out
@@ -138,10 +151,10 @@ enum Architecture {
         + "PageReader instead."),
     Restriction(
       pattern: #"\bDispatchQueue\b"#,
-      allowedFiles: ["Sources/LociStore/FileEvents.swift", "Sources/LociUI/Media/RangedMedia.swift"],
+      allowedFiles: ["Sources/LociStore/FileEvents.swift", "Sources/LociReaderKit/RangedMedia.swift"],
       fix: "Use structured concurrency. GCD appears only where a system API delivers callbacks on a queue "
         + "(FSEvents in Sources/LociStore/FileEvents.swift, AVAssetResourceLoader in "
-        + "Sources/LociUI/Media/RangedMedia.swift), and the callback goes straight to an AsyncStream or the main actor."
+        + "Sources/LociReaderKit/RangedMedia.swift), and the callback goes straight to an AsyncStream or the main actor."
     ),
     Restriction(
       pattern: #"Capsule\(\)\s*\.(stroke|strokeBorder)\("#,
@@ -155,9 +168,14 @@ enum Architecture {
         + "Propose an approval card instead."),
     Restriction(
       pattern: #"\bUNUserNotificationCenter\b"#,
-      allowedFiles: ["Sources/LociUI/MenuBar/CardDelivery.swift"],
+      allowedFiles: [
+        "Sources/LociUI/MenuBar/CardDelivery.swift", "iOS/LociMobile/PhoneAppDelegate.swift",
+        "iOS/LociMobile/PushSetup.swift",
+      ],
       fix: "Loci notifies only of a card the person has to deal with, through `CardDelivery` in "
-        + "Sources/LociUI/MenuBar/CardDelivery.swift. Put a card on the deck (`NextUp`) instead."),
+        + "Sources/LociUI/MenuBar/CardDelivery.swift; a phone shows what its Mac pushed, through "
+        + "iOS/LociMobile/PhoneAppDelegate.swift and iOS/LociMobile/PushSetup.swift. Put a card on the deck "
+        + "(`NextUp`) instead."),
     Restriction(
       pattern: #"\bNSSound\b|\bbadgeLabel\b|requestUserAttention"#,
       fix: "Loci does not sound or badge the Dock: what needs the person waits as a card on the deck "

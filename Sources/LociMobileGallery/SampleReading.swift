@@ -1,0 +1,52 @@
+import Foundation
+import LociMobileUI
+import LociModel
+import SwiftUI
+
+/// The library, reading and listening on made-up data: `library` its shelves with an episode kept on the phone,
+/// `search` what a search found, `article` a paper with highlights, `note` a highlight opened, `book` a book's
+/// page, `listen` the player, `listening` the home page with the play bar.
+enum SampleReading {
+  static let scenes: Set<String> = ["library", "search", "article", "note", "book", "listen", "listening"]
+
+  @MainActor @ViewBuilder static func screen(
+    _ scene: String, samples: Samples, host: SampleHost, mac: Machine
+  ) -> some View {
+    if let shelf = samples.shelf {
+      let kept = KeptShelf(items: [shelf.episode.id, shelf.paper.id])
+      switch scene {
+      case "search":
+        MobileRoot(
+          host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(searching: "jailer"), offline: kept)
+      case "article":
+        MobileRoot(host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(reading: shelf.paper))
+      case "note":
+        MobileRoot(
+          host: host, mac: mac, link: .connected, tab: .library,
+          look: MobileLook(reading: shelf.paper, openNote: shelf.notes.first?.id))
+      case "book":
+        MobileRoot(host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(reading: shelf.book))
+      case "listen":
+        MobileRoot(
+          host: host, mac: mac, link: .connected, tab: .library,
+          look: MobileLook(listening: shelf.episode, listenedTo: .seconds(1214), listenOpen: true), offline: kept)
+      case "listening":
+        MobileRoot(
+          host: host, mac: mac, link: .connected, tab: .home,
+          look: MobileLook(listening: shelf.episode, listenedTo: .seconds(1214)))
+      default: MobileRoot(host: host, mac: mac, link: .connected, tab: .library, offline: kept)
+      }
+    }
+  }
+}
+
+/// A shelf that says some items are kept and keeps nothing else, for the gallery.
+struct KeptShelf: OfflineShelf {
+  let items: Set<EntityID>
+
+  func kept() -> Set<EntityID> { items }
+  func keep(_ item: EntityID) throws {}
+  func keepMedia(_ item: EntityID, fileExtension: String, pieces: AsyncThrowingStream<Data, any Error>) async throws {}
+  func remove(_ item: EntityID) throws {}
+  func media(of item: EntityID) -> LocalFile? { nil }
+}

@@ -38,6 +38,35 @@ public struct MachineFolder: Sendable {
   func read(_ url: URL) -> Data? {
     try? Data(contentsOf: url)
   }
+
+  /// Writes `pieces` as they come into a file beside `url`, and only once they all came, puts it at `url`. A
+  /// stream that fails leaves no file behind.
+  func write(_ pieces: AsyncThrowingStream<Data, any Error>, to url: URL) async throws {
+    let files = FileManager.default
+    try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let partial = url.appendingPathExtension("partial")
+    files.createFile(atPath: partial.path(percentEncoded: false), contents: nil)
+    do {
+      let handle = try FileHandle(forWritingTo: partial)
+      defer { try? handle.close() }
+      for try await piece in pieces { try handle.write(contentsOf: piece) }
+    } catch {
+      try? files.removeItem(at: partial)
+      throw error
+    }
+    if files.fileExists(atPath: url.path(percentEncoded: false)) { try files.removeItem(at: url) }
+    try files.moveItem(at: partial, to: url)
+  }
+
+  /// The files directly in `folder`, none when there is no such folder.
+  func files(in folder: URL) -> [URL] {
+    (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+  }
+
+  func remove(_ url: URL) throws {
+    guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return }
+    try FileManager.default.removeItem(at: url)
+  }
 }
 
 /// A Mac in the roster, as it is kept on disk.

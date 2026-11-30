@@ -22,7 +22,7 @@ struct PhoneRoot: View {
           if let mac = macs.first {
             MobileRoot(
               host: paired.open(mac.machine.id), mac: mac.machine, link: mac.link,
-              panelOrder: folder.panelOrder(on: mac.machine.id)
+              panelOrder: folder.panelOrder(on: mac.machine.id), offline: folder.offline(on: mac.machine.id)
             )
             .waitingLinks(shares?.links ?? .none)
             .id(mac.machine.id)

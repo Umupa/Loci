@@ -1,8 +1,7 @@
 import Foundation
-import LociModel
 
 /// What Loci is doing while it answers, said the way a person would: never a command, a path or a count.
-enum Doing: Hashable {
+public enum Doing: Hashable, Sendable {
   case thinking
   /// Searching the web for these words.
   case searching(String)
@@ -22,8 +21,28 @@ enum Doing: Hashable {
   case tidying
   case working
 
+  /// The kind of work alone, without the words, sites or titles it is about: what may be said where the words may
+  /// not, such as on a phone's lock screen through a push nobody can encrypt.
+  public var kind: DoingKind {
+    switch self {
+    case .thinking: .thinking
+    case .searching: .searching
+    case .site: .site
+    case .pullRequests: .pullRequests
+    case .issues: .issues
+    case .history: .history
+    case .library: .library
+    case .saving: .saving
+    case .reading: .reading
+    case .lookingThrough: .lookingThrough
+    case .writing: .writing
+    case .tidying: .tidying
+    case .working: .working
+    }
+  }
+
   /// What the last thought or tool among `messages` was about; thinking until there is one.
-  init(_ messages: [Message]) {
+  public init(_ messages: [Message]) {
     let last = messages.last { message in
       switch message.body {
       case .thinking, .tool: true
@@ -37,7 +56,7 @@ enum Doing: Hashable {
     self.init(tool)
   }
 
-  init(_ tool: ToolActivity) {
+  public init(_ tool: ToolActivity) {
     let subject = tool.subject.flatMap { $0.isEmpty ? nil : $0 }
     if let site = subject.flatMap(Self.site) {
       self = .site(site)
@@ -58,27 +77,6 @@ enum Doing: Hashable {
       self = .tidying
     case .other:
       self = .working
-    }
-  }
-
-  var words: LocalizedStringResource {
-    switch self {
-    case .thinking: .loci("doing.thinking")
-    case .searching(let words): .loci("doing.searching \(words)")
-    case .site(let site): .loci("doing.site \(site)")
-    case .pullRequests(let repository?): .loci("doing.pullRequests \(repository)")
-    case .pullRequests(nil): .loci("doing.anyPullRequests")
-    case .issues(let repository?): .loci("doing.issues \(repository)")
-    case .issues(nil): .loci("doing.anyIssues")
-    case .history: .loci("doing.history")
-    case .library: .loci("doing.library")
-    case .saving: .loci("doing.saving")
-    case .reading(let title?): .loci("doing.reading \(title)")
-    case .reading(nil): .loci("doing.readingAnything")
-    case .lookingThrough: .loci("doing.lookingThrough")
-    case .writing: .loci("doing.writing")
-    case .tidying: .loci("doing.tidying")
-    case .working: .loci("doing.working")
     }
   }
 
@@ -174,4 +172,10 @@ enum Doing: Hashable {
     let plain = name.lowercased().filter(\.isLetter)
     return plain == "websearch" || plain == "search" || plain == "googlesearch"
   }
+}
+
+/// What the companion is doing, as a kind only.
+public enum DoingKind: String, Hashable, Codable, Sendable, CaseIterable {
+  case thinking, searching, site, pullRequests, issues, history, library, saving, reading, lookingThrough, writing
+  case tidying, working
 }

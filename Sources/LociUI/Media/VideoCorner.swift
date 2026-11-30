@@ -1,5 +1,6 @@
 import AVKit
 import LociModel
+import LociReaderKit
 import SwiftUI
 
 /// The corner of the window a video left while playing goes on in.

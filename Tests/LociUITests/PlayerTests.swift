@@ -1,5 +1,6 @@
 import Foundation
 import LociModel
+import LociReaderKit
 import Testing
 
 @testable import LociUI

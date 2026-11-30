@@ -1,5 +1,6 @@
 import AppKit
 import LociModel
+import LociReaderKit
 import SwiftUI
 
 /// A book, page by page: two pages side by side in a wide window, one in a narrow one, with its table of
@@ -73,7 +74,7 @@ struct BookPages: View {
       .onChange(of: frame.size.width, initial: true) { width = frame.size.width }
     }
     .task(id: width > 0) { await begin() }
-    .onChange(of: layout) { _, layout in Task { await reader?.relayout(layout) } }
+    .onChange(of: layout) { _, layout in Task { await reader?.relayout(layout.style) } }
     .onDisappear {
       saving?.cancel()
       if let spot = reader?.spot { save(spot) }
@@ -84,7 +85,9 @@ struct BookPages: View {
 
   private func begin() async {
     guard width > 0, reader == nil else { return }
-    let reader = BookReader(item: item.id, contents: contents, files: files, layout: layout)
+    let reader = BookReader(item: item.id, contents: contents, files: files, style: layout.style)
+    reader.webView.underPageBackgroundColor = Tones.canvas
+    reader.webView.setValue(false, forKey: "drawsBackground")
     reader.moved = { spot in
       saving?.cancel()
       saving = Task {

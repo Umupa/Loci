@@ -21,6 +21,8 @@ struct BesideFrame: View {
         Group {
           if shell.tab == .projects {
             ProjectsPage(bar: projects?.value)
+          } else if shell.tab == .library {
+            LibraryPage()
           } else {
             PanelsPage(home: .chat, projects: projects?.value)
           }
@@ -35,11 +37,20 @@ struct BesideFrame: View {
       TalkFoot(conversation: .main, running: conversation?.value?.turn != nil, notices: true)
         .frame(width: layout.talk)
         .frame(maxWidth: .infinity, alignment: .trailing)
-      VStack(spacing: 0) {
-        TopBar(tabs: [.home, .projects])
-        Spacer(minLength: 0)
+      if shell.reading == nil {
+        VStack(spacing: 0) {
+          TopBar(tabs: [.home, .library, .projects])
+          Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Metrics.gutter)
       }
-      .padding(.horizontal, Metrics.gutter)
+      if let reading = shell.reading {
+        ReadingView(opening: reading)
+          .frame(width: layout.panels)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .transition(.move(edge: .leading))
+          .zIndex(0.5)
+      }
       if let project = shell.project {
         ProjectPage(project: project, projects: projects?.value)
           .transition(.move(edge: .trailing))
@@ -50,8 +61,15 @@ struct BesideFrame: View {
           .id(expanded.key)
           .zIndex(2)
       }
+      if shell.listenOpen {
+        ListenPage()
+          .transition(.move(edge: .bottom))
+          .zIndex(3)
+      }
     }
     .animation(Motion.glide(reduced: reduceMotion), value: shell.project?.id)
+    .animation(Motion.glide(reduced: reduceMotion), value: shell.reading)
+    .animation(Motion.glide(reduced: reduceMotion), value: shell.listenOpen)
     .animation(Motion.spring(reduced: reduceMotion), value: shell.deckNotice)
     .environment(\.chromeInsets, insets)
     .environment(\.companionName, name?.value ?? "Loci")
@@ -73,6 +91,7 @@ struct TalkFoot: View {
   var body: some View {
     VStack(spacing: 0) {
       Spacer(minLength: 0)
+      ListenBar()
       if notices, let notice = shell.deckNotice {
         DeckNoticeBar(notice: notice)
           .padding(.bottom, 10)

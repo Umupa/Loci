@@ -21,12 +21,10 @@ struct DeadlineActivity: ActivityAttributes {
   let companion: String
 }
 
-/// The companion answering something asked on the phone. It never changes once started: without push the app
-/// cannot change it after it is suspended.
+/// The companion answering something asked on the phone. The app starts it; the Mac's pushes change the kind of
+/// work it shows and end it with the turn, as `ReplyActivityState` says on both sides.
 struct ReplyActivity: ActivityAttributes {
-  struct ContentState: Codable, Hashable {
-    let startedAt: Timestamp
-  }
+  typealias ContentState = ReplyActivityState
 
   let companion: String
 }

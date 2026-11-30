@@ -160,3 +160,13 @@ extension Item.Kind {
     return .milliseconds(milliseconds)
   }
 }
+
+extension Item {
+  /// How long a video or audio item runs, once known.
+  public var length: Duration? {
+    switch kind {
+    case .video(let duration), .audio(let duration): duration
+    case .article, .paper, .repository, .book: nil
+    }
+  }
+}

@@ -28,14 +28,6 @@ struct Progress: Equatable {
 }
 
 extension Item {
-  /// How long a video or audio item runs, once known.
-  var length: Duration? {
-    switch kind {
-    case .video(let duration), .audio(let duration): duration
-    case .article, .paper, .repository, .book: nil
-    }
-  }
-
   /// The line under the title: length and where it comes from, as `34:12 · CNCF` or `blog.cloudflare.com`.
   var byline: String {
     [length.map(MediaTime.text), sourceName].compactMap { $0 }.joined(separator: " · ")

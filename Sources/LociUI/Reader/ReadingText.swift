@@ -1,5 +1,5 @@
 import AppKit
-import HighlightSwift
+import LociReaderKit
 import Markdown
 
 /// An item's Markdown, set for reading, with the headings it contains.
@@ -106,7 +106,7 @@ struct MarkdownRenderer {
         figure(image, source: source, in: setting)
         return
       }
-      if let latex = Formula.display(in: paragraph.plainText), formulaBlock(latex, in: setting) { return }
+      if let latex = FormulaText.display(in: paragraph.plainText), formulaBlock(latex, in: setting) { return }
       passage(inline(paragraph.children, font: body), of: paragraph, in: setting)
     case let code as CodeBlock:
       if let language = code.language?.lowercased() {
@@ -117,7 +117,7 @@ struct MarkdownRenderer {
             return
           }
         }
-        if Formula.blockLanguages.contains(language), formulaBlock(code.code, in: setting) { return }
+        if FormulaText.blockLanguages.contains(language), formulaBlock(code.code, in: setting) { return }
       }
       codeBlock(code.code, language: code.language, in: setting)
     case let html as HTMLBlock:
@@ -309,7 +309,7 @@ struct MarkdownRenderer {
     switch markup {
     case let text as Markdown.Text:
       let run = NSMutableAttributedString()
-      for piece in Formula.split(text.string) {
+      for piece in FormulaText.split(text.string) {
         if piece.isFormula, let formula = Formula.attachment(piece.text, display: false, size: font.pointSize) {
           run.append(formula)
         } else {

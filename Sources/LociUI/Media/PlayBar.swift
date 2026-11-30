@@ -1,4 +1,5 @@
 import LociModel
+import LociReaderKit
 import SwiftUI
 
 /// The episode playing, wherever the window goes: a row at the foot of the sidebar, or its cover and play button

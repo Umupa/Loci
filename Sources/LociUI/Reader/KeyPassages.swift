@@ -1,4 +1,5 @@
 import LociModel
+import LociReaderKit
 import Markdown
 import SwiftUI
 
@@ -170,7 +171,7 @@ struct KeyPassageLayout {
       case let paragraph as Paragraph:
         let plain = paragraph.plainText
         let picture = paragraph.childCount == 1 && paragraph.child(at: 0) is Markdown.Image
-        if !picture, plain.contains(where: \.isLetter), Formula.display(in: plain) == nil { add(paragraph) }
+        if !picture, plain.contains(where: \.isLetter), FormulaText.display(in: plain) == nil { add(paragraph) }
       case is CodeBlock, is HTMLBlock, is Markdown.Table, is ThematicBreak:
         break
       default:

@@ -3,7 +3,8 @@ import LociModel
 import SwiftUI
 
 /// The interface on an iPad, at the widths an iPad's windows take: `ipad-home` and `ipad-quote` upright,
-/// `ipad-wide`, `ipad-projects`, `ipad-project` and `ipad-sheet` lying down, and `ipad-narrow` a narrow window.
+/// `ipad-wide`, `ipad-projects`, `ipad-project`, `ipad-sheet`, `ipad-library`, `ipad-reading` and `ipad-listen`
+/// lying down, and `ipad-narrow` a narrow window.
 /// simctl cannot turn the simulator and the system turns a request to lie down into a smaller window, so the
 /// scenes lying down are laid out at the 13-inch iPad's landscape size and shrunk to fit the upright screen.
 enum SampleTablet {
@@ -22,6 +23,14 @@ enum SampleTablet {
         MobileRoot(
           host: host, mac: mac, link: .connected, tab: .projects, project: samples.invest,
           look: MobileLook(expanded: samples.trendPanel))
+      case "ipad-library":
+        MobileRoot(host: host, mac: mac, link: .connected, tab: .library)
+      case "ipad-reading":
+        MobileRoot(host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(reading: samples.shelf?.paper))
+      case "ipad-listen":
+        MobileRoot(
+          host: host, mac: mac, link: .connected, tab: .library,
+          look: MobileLook(listening: samples.shelf?.episode, listenedTo: .seconds(1214), listenOpen: true))
       case "ipad-quote":
         MobileRoot(
           host: host, mac: mac, link: .connected, tab: .home, look: MobileLook(quote: "红利低波 1.284 +1.12%"))

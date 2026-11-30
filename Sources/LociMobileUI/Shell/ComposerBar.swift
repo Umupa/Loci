@@ -23,7 +23,12 @@ struct ComposerBar: View {
   var body: some View {
     VStack(spacing: 2) {
       if let quote = shell.quote, conversation == .main {
-        QuoteChip(text: quote) { withAnimation(Motion.spring(reduced: reduceMotion)) { shell.quote = nil } }
+        QuoteChip(text: quote) {
+          withAnimation(Motion.spring(reduced: reduceMotion)) {
+            shell.quote = nil
+            shell.passage = nil
+          }
+        }
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
       HStack(spacing: 4) {
@@ -89,16 +94,19 @@ struct ComposerBar: View {
     let message = outgoing(words)
     text = ""
     let quote = shell.quote
+    let passage = conversation == .main ? shell.passage : nil
     let making = shell.makingPanel
     shell.quote = nil
+    shell.passage = nil
     shell.makingPanel = false
     Task {
       do {
-        _ = try await host.run(SendMessage(to: conversation, text: message))
+        _ = try await host.run(SendMessage(to: conversation, text: message, passage: passage))
         sent()
       } catch {
         text = words
         shell.quote = quote
+        shell.passage = passage
         shell.makingPanel = making
       }
     }
@@ -107,6 +115,7 @@ struct ComposerBar: View {
   private func outgoing(_ words: String) -> String {
     guard conversation == .main else { return words }
     if shell.makingPanel { return NewPanelRequest.message(words, locale: locale) }
+    if shell.passage != nil { return words }
     if let quote = shell.quote { return QuotedQuestion(quote: quote, question: words).message }
     return words
   }

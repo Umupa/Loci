@@ -7,10 +7,10 @@ import UniformTypeIdentifiers
 /// The player reads through a scheme of its own, so every request comes here instead of to the network. A
 /// request the player gives up on, as when the reader jumps elsewhere, stops being read.
 @MainActor
-final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate {
-  static let scheme = "loci-media"
+public final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate {
+  public static let scheme = "loci-media"
   /// How much one command asks for, so a long read can be given up part way and the player can start early.
-  static let chunk = 512 * 1024
+  public static let chunk = 512 * 1024
 
   private let item: EntityID
   private let info: MediaFileInfo
@@ -19,9 +19,9 @@ final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate {
   private var reading: [ObjectIdentifier: Task<Void, Never>] = [:]
 
   /// The extension of the file on the other Mac, which says what is in it.
-  nonisolated var fileExtension: String { info.fileExtension }
+  public nonisolated var fileExtension: String { info.fileExtension }
 
-  init?(item: EntityID, info: MediaFileInfo, host: any LociModel.Host) {
+  public init?(item: EntityID, info: MediaFileInfo, host: any LociModel.Host) {
     var parts = URLComponents()
     parts.scheme = Self.scheme
     parts.host = "item"
@@ -34,18 +34,18 @@ final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate {
   }
 
   /// An asset whose bytes all come through this object, which the asset keeps for as long as it plays.
-  func asset() -> AVURLAsset {
+  public func asset() -> AVURLAsset {
     let asset = AVURLAsset(url: url)
     asset.resourceLoader.setDelegate(self, queue: DispatchQueue.main)
     return asset
   }
 
   /// The ranges to read for a request: from where the player is up to, to where it asked to stop, in chunks.
-  static func chunks(from start: Int64, to end: Int64) -> [(offset: Int64, length: Int)] {
+  public static func chunks(from start: Int64, to end: Int64) -> [(offset: Int64, length: Int)] {
     stride(from: start, to: end, by: chunk).map { offset in (offset, Int(min(Int64(chunk), end - offset))) }
   }
 
-  nonisolated func resourceLoader(
+  public nonisolated func resourceLoader(
     _ resourceLoader: AVAssetResourceLoader,
     shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest
   ) -> Bool {
@@ -53,7 +53,7 @@ final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate {
     return true
   }
 
-  nonisolated func resourceLoader(
+  public nonisolated func resourceLoader(
     _ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest
   ) {
     MainActor.assumeIsolated { reading.removeValue(forKey: ObjectIdentifier(loadingRequest))?.cancel() }

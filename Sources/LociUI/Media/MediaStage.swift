@@ -1,5 +1,6 @@
 import AVKit
 import LociModel
+import LociReaderKit
 import SwiftUI
 
 /// What the stage of a video or audio item needs from the page around it.

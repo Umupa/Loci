@@ -133,8 +133,10 @@ public struct RemoteHost: LociModel.Host {
     }
   }
 
+  /// Only media kept on this device for reading offline; everything else is on the other Mac.
   public func localFile(_ place: LocalPlace) async -> LocalFile? {
-    nil
+    guard case .media(let item) = place else { return nil }
+    return folder.offline(on: machine).media(of: item)
   }
 }
 

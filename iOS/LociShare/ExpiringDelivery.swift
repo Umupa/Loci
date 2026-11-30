@@ -23,14 +23,9 @@ enum ExpiringDelivery {
 
   /// Opens the Mac the link is for, as the app would, waits for it to connect, and sends the link.
   private static func attempt(_ id: EntityID, from folder: MachineFolder, relay: URL, phone name: String) async {
-    guard let link = folder.shares().first(where: { $0.id == id }),
-      let paired = PairedMacs.onThisPhone(named: name, relay: relay, folder: folder)
-    else { return }
-    await paired.start()
-    for await macs in paired.macs() where macs.first(where: { $0.machine.id == link.machine })?.link == .connected {
-      break
+    guard let link = folder.shares().first(where: { $0.id == id }) else { return }
+    await PairedMacs.briefly(link.machine, as: name, relay: relay, folder: folder) { host in
+      await ShareSender.deliver(id, from: folder, to: host)
     }
-    await ShareSender.deliver(id, from: folder, to: paired.open(link.machine))
-    await paired.stop()
   }
 }

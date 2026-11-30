@@ -2,6 +2,7 @@ import Foundation
 import LociModel
 import Testing
 
+@testable import LociReaderKit
 @testable import LociUI
 
 /// E-S1, E-S7–E-S9: what plays belongs to the window, not to its page.

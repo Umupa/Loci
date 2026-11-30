@@ -2,11 +2,13 @@ import LociModel
 import SwiftUI
 
 /// The iPhone's whole interface for the Mac the companion lives on: 「首页」 with the deck and the panels,
-/// 「聊天」 with the main conversation, 「项目」 with the projects, and the composer floating under all three.
+/// 「聊天」 with the main conversation, 「资料」 with the library, 「项目」 with the projects, and the composer
+/// floating under them.
 ///
 /// It only talks to `host`. While `link` is not `.connected`, what the host kept stays readable and the
 /// composer gives way to a line saying the Mac is offline; hand over a new `link` as it changes. The order the
-/// person gives the panels on this device is kept in `panelOrder`, never on the Mac.
+/// person gives the panels on this device is kept in `panelOrder`, and what they keep to read and listen to
+/// offline in `offline`; neither reaches the Mac.
 public struct MobileRoot: View {
   let host: any LociModel.Host
   let mac: Machine
@@ -14,21 +16,28 @@ public struct MobileRoot: View {
   let panelOrder: (any PanelOrdering)?
   let look: MobileLook
   @State private var shell: MobileShell
+  @State private var listening: Listening
+  @State private var downloads: Downloads?
 
-  public init(host: any LociModel.Host, mac: Machine, link: LociModel.Link, panelOrder: any PanelOrdering) {
+  public init(
+    host: any LociModel.Host, mac: Machine, link: LociModel.Link, panelOrder: any PanelOrdering,
+    offline: any OfflineShelf
+  ) {
     self.host = host
     self.mac = mac
     self.link = link
     self.panelOrder = panelOrder
     look = MobileLook()
     _shell = State(initialValue: MobileShell())
+    _listening = State(initialValue: Listening(host: host))
+    _downloads = State(initialValue: Downloads(host: host, shelf: offline))
   }
 
   /// For a gallery of its screens: opens on `tab`, with `project` pushed over the pages and as `look` says.
-  /// The panels keep the Mac's order, as nothing is kept on the device.
+  /// The panels keep the Mac's order; items show as kept on the device when `offline` says so.
   public init(
     host: any LociModel.Host, mac: Machine, link: LociModel.Link, tab: MobileTab, project: Project? = nil,
-    look: MobileLook = MobileLook()
+    look: MobileLook = MobileLook(), offline: (any OfflineShelf)? = nil
   ) {
     self.host = host
     self.mac = mac
@@ -43,7 +52,15 @@ public struct MobileRoot: View {
     let notice = look.declined.map { DeckNotice(card: $0, later: false) }
     let shell = MobileShell(tab: tab, project: project, expanded: expanded, deckNotice: notice)
     shell.quote = look.quote
+    shell.reading = look.reading.flatMap { Opening($0) }
+    shell.listenOpen = look.listening != nil && look.listenOpen
+    shell.libraryQuery = look.searching ?? ""
+    shell.openNote = look.openNote
     _shell = State(initialValue: shell)
+    let listening = Listening(host: host)
+    if let episode = look.listening { listening.show(episode, at: look.listenedTo) }
+    _listening = State(initialValue: listening)
+    _downloads = State(initialValue: offline.map { Downloads(host: host, shelf: $0) })
   }
 
   public var body: some View {
@@ -66,6 +83,12 @@ public struct MobileRoot: View {
     .environment(\.panelOrder, panelOrder)
     .environment(\.itemsLook, ItemsLook(slid: look.slid, typed: look.typed))
     .environment(\.mac, MacState(machine: mac, link: link))
+    .environment(\.listening, listening)
+    .environment(\.downloads, downloads)
+    .onChange(of: shell.listenRequest) { _, request in
+      guard case .listen(let item, let place) = request else { return }
+      Task { await listening.listen(to: item, at: place) }
+    }
   }
 }
 
@@ -87,6 +110,7 @@ private struct MobileFrame: View {
         switch tab {
         case .home: PanelsPage(home: .chat, projects: projects?.value)
         case .chat: ChatPage(conversation: conversation)
+        case .library: LibraryPage()
         case .projects: ProjectsPage(bar: projects?.value)
         }
       }
@@ -103,13 +127,25 @@ private struct MobileFrame: View {
           .transition(.move(edge: .trailing))
           .zIndex(1)
       }
+      if let reading = shell.reading {
+        ReadingView(opening: reading)
+          .transition(.move(edge: .trailing))
+          .zIndex(1.5)
+      }
       if let expanded = shell.expanded {
         PanelSheet(expanded: expanded)
           .id(expanded.key)
           .zIndex(2)
       }
+      if shell.listenOpen {
+        ListenPage()
+          .transition(.move(edge: .bottom))
+          .zIndex(3)
+      }
     }
     .animation(Motion.glide(reduced: reduceMotion), value: shell.project?.id)
+    .animation(Motion.glide(reduced: reduceMotion), value: shell.reading)
+    .animation(Motion.glide(reduced: reduceMotion), value: shell.listenOpen)
     .animation(Motion.spring(reduced: reduceMotion), value: shell.deckNotice)
     .environment(\.chromeInsets, insets)
     .environment(\.companionName, name?.value ?? "Loci")
@@ -119,6 +155,7 @@ private struct MobileFrame: View {
   }
 
   @ViewBuilder private var foot: some View {
+    ListenBar()
     WaitingLinksBar()
     if let notice = shell.deckNotice {
       DeckNoticeBar(notice: notice)
@@ -149,16 +186,33 @@ public struct MobileLook {
   public var declined: NextUp?
   /// A line of a panel already asked about, above the composer.
   public var quote: String?
+  /// An article or a book open over the pages.
+  public var reading: Item?
+  /// A podcast in the player, `listenedTo` into it; the player open over everything when `listenOpen`.
+  public var listening: Item?
+  public var listenedTo: Duration = .zero
+  public var listenOpen = false
+  /// Words in the library's search.
+  public var searching: String?
+  /// A highlight of the article being read, open over it.
+  public var openNote: EntityID?
 
   public init(
     expanded: Panel? = nil, slid: [String: CGFloat] = [:], typed: [String: String] = [:], declined: NextUp? = nil,
-    quote: String? = nil
+    quote: String? = nil, reading: Item? = nil, listening: Item? = nil, listenedTo: Duration = .zero,
+    listenOpen: Bool = false, searching: String? = nil, openNote: EntityID? = nil
   ) {
     self.expanded = expanded
     self.slid = slid
     self.typed = typed
     self.declined = declined
     self.quote = quote
+    self.reading = reading
+    self.listening = listening
+    self.listenedTo = listenedTo
+    self.listenOpen = listenOpen
+    self.searching = searching
+    self.openNote = openNote
   }
 
   /// Where the card of a panel opened in a gallery would have been.

@@ -7,11 +7,14 @@ public struct PairedPhone: Hashable, Codable, Sendable {
   /// The phone's Curve25519 public key, 32 bytes.
   public let publicKey: Data
   public let pairedAt: Timestamp
+  /// How to reach it with pushes; `nil` until it says, and again after Apple says the token is gone.
+  public var push: PushRegistration?
 
-  public init(phone: Phone, publicKey: Data, pairedAt: Timestamp) {
+  public init(phone: Phone, publicKey: Data, pairedAt: Timestamp, push: PushRegistration? = nil) {
     self.phone = phone
     self.publicKey = publicKey
     self.pairedAt = pairedAt
+    self.push = push
   }
 }
 

@@ -43,23 +43,46 @@ public struct ReplyLockView: View {
   let companion: String
   let picture: Data?
   let startedAt: Timestamp
+  let doing: DoingKind?
 
-  public init(companion: String, picture: Data?, startedAt: Timestamp) {
+  /// `doing` is the kind of work the Mac last said; thinking until it says.
+  public init(companion: String, picture: Data?, startedAt: Timestamp, doing: DoingKind? = nil) {
     self.companion = companion
     self.picture = picture
     self.startedAt = startedAt
+    self.doing = doing
   }
 
   public var body: some View {
     HStack(spacing: 14) {
       CompanionAvatar(picture: picture, name: companion, size: 48)
-      Text(.glance("activity.thinking \(companion)")).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+      Text(Self.words(doing ?? .thinking, companion)).font(.system(size: 17, weight: .semibold)).lineLimit(1)
       Spacer(minLength: 0)
       Elapsed(since: startedAt).font(.system(size: 17, weight: .medium, design: .monospaced))
         .foregroundStyle(Ink.inkMuted)
     }
     .padding(.horizontal, 18)
     .padding(.vertical, 16)
+  }
+}
+
+extension ReplyLockView {
+  static func words(_ kind: DoingKind, _ companion: String) -> LocalizedStringResource {
+    switch kind {
+    case .thinking: .glance("activity.thinking \(companion)")
+    case .searching: .glance("activity.searching \(companion)")
+    case .site: .glance("activity.site \(companion)")
+    case .pullRequests: .glance("activity.pullRequests \(companion)")
+    case .issues: .glance("activity.issues \(companion)")
+    case .history: .glance("activity.history \(companion)")
+    case .library: .glance("activity.library \(companion)")
+    case .saving: .glance("activity.saving \(companion)")
+    case .reading: .glance("activity.reading \(companion)")
+    case .lookingThrough: .glance("activity.lookingThrough \(companion)")
+    case .writing: .glance("activity.writing \(companion)")
+    case .tidying: .glance("activity.tidying \(companion)")
+    case .working: .glance("activity.working \(companion)")
+    }
   }
 }
 

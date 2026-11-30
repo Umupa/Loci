@@ -7,6 +7,7 @@ import UIKit
 @main
 struct LociMobileApp: App {
   @Environment(\.scenePhase) private var scenePhase
+  @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var delegate
   @State private var access = Access.onThisPhone()
 
   var body: some Scene {

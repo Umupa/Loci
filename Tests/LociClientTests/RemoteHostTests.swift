@@ -31,6 +31,18 @@ struct RemoteHostTests {
     }
   }
 
+  @Test func anEpisodeKeptOnThisDevicePlaysFromHereEvenWithTheMacOffline() async throws {
+    try await Self.withOfflineMac { host, folder, studio in
+      let episode = EntityID()
+      #expect(await host.localFile(.media(episode)) == nil)
+      try await folder.offline(on: studio)
+        .keepMedia(episode, fileExtension: "m4a", pieces: AsyncThrowingStream { $0.yield(Data("ab".utf8)); $0.finish() })
+
+      #expect(await host.localFile(.media(episode))?.url.pathExtension == "m4a")
+      #expect(await host.localFile(.item(episode)) == nil)
+    }
+  }
+
   @Test func nothingSeenAndNothingChangedWhileTheMacIsOffline() async throws {
     try await Self.withOfflineMac { host, _, _ in
       await #expect(throws: HostError.offline) { _ = try await host.run(ListItems()) }

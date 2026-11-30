@@ -2,6 +2,7 @@ import Foundation
 import LociModel
 import Testing
 
+@testable import LociReaderKit
 @testable import LociUI
 
 /// K-S1, K-S5, K-S6: the key points page, playing only the key points, and an article folded to them.

@@ -16,6 +16,8 @@ public actor MachinesService: Machines {
   nonisolated let paired: PairedMacs
   nonisolated let uploads: UploadFolder
   nonisolated let phoneList: PairedPhones
+  let pushes: any PushRelay
+  private(set) var delivery: PushDelivery?
   let key: DeviceKey
   let access: RelayAccess
   let discovery: any NearbyDiscovery
@@ -47,10 +49,11 @@ public actor MachinesService: Machines {
     this: Machine, key: DeviceKey, local: any LociModel.Host, access: RelayAccess, folder: MachineFolder,
     phones: PairedPhones, discovery: any NearbyDiscovery, sleepGuard: any SleepGuard,
     now: @escaping @Sendable () -> Timestamp,
-    newID: @escaping @Sendable () -> EntityID,
+    newID: @escaping @Sendable () -> EntityID, pushes: any PushRelay = UnsupportedPushRelay(),
     makeSecret: @escaping @Sendable () -> Data = { Data((0..<32).map { _ in UInt8.random(in: 0...255) }) }
   ) {
     self.this = this
+    self.pushes = pushes
     self.key = key
     self.local = local
     self.access = access
@@ -70,7 +73,16 @@ public actor MachinesService: Machines {
   public func start() async {
     try? uploads.clearUploads()
     let paired = paired
-    gateway = Gateway(host: local, uploads: uploads, newID: newID) { [weak self] caller in
+    let delivery = PushDelivery(
+      host: local, relay: pushes, key: key, phones: { [weak self] in await self?.phones ?? [] },
+      gone: { [weak self] phone in await self?.pushGone(for: phone) }, ledger: PushLedgerFile(root: phoneList.root),
+      now: now, newID: newID, clock: access.clock)
+    self.delivery = delivery
+    await delivery.start()
+    let hooks = PhoneHooks(
+      registered: { [weak self] phone, registration in await self?.register(registration, for: phone) },
+      asked: { phone, conversation in await delivery.asked(by: phone, in: conversation) })
+    gateway = Gateway(host: local, uploads: uploads, newID: newID, phones: hooks) { [weak self] caller in
       switch caller {
       case .mac(let machine): await paired.forget(machine, telling: false)
       case .phone(let phone): await self?.forget(phone)
@@ -99,6 +111,7 @@ public actor MachinesService: Machines {
   public func stop() async {
     for task in running { task.cancel() }
     running = []
+    await delivery?.stop()
     await paired.stop()
   }
 

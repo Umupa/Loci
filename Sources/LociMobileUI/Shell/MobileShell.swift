@@ -27,6 +27,20 @@ final class MobileShell {
   var refreshRequest = 0
   /// Goes up each time the panel open full screen should shrink back into its card.
   var closeRequest = 0
+  /// An article or a book open over the pages.
+  var reading: Opening?
+  /// The podcast last asked for, for the player to start.
+  var listenRequest: Opening?
+  /// Whether the player is open over everything.
+  var listenOpen = false
+  /// Goes up each time the library's search should take the keyboard.
+  var searchRequest = 0
+  /// What the library is searched for; empty shows the shelves.
+  var libraryQuery = ""
+  /// The highlight open over the article being read.
+  var openNote: EntityID?
+  /// A passage of the library asked about, sent with the next message so the answer is kept with its highlight.
+  var passage: Passage?
 
   init(
     tab: MobileTab = .home, project: Project? = nil, projectSegment: ProjectSegment = .panels,
@@ -43,6 +57,7 @@ final class MobileShell {
   /// already on screen, so the page stays.
   func ask(about line: String) {
     quote = line
+    passage = nil
     makingPanel = false
     tab = showsTalk ? .home : .chat
     project = nil
@@ -61,13 +76,41 @@ final class MobileShell {
     }
   }
 
-  /// One step back: the panel open full screen shrinks into its card, otherwise the project page closes.
+  /// One step back: the panel open full screen shrinks into its card, the player closes, the reading closes,
+  /// otherwise the project page closes.
   func back() {
     if expanded != nil {
       closeRequest += 1
+    } else if listenOpen {
+      listenOpen = false
+    } else if reading != nil {
+      reading = nil
     } else {
       project = nil
     }
+  }
+
+  /// Opens an item: an article or a book over the pages, a podcast in the player.
+  func open(_ opening: Opening) {
+    switch opening {
+    case .read, .page: reading = opening
+    case .listen:
+      listenRequest = opening
+      listenOpen = true
+    }
+  }
+
+  /// Carries a passage being read to the chat, quoted above the composer; the answer is kept on the Mac with the
+  /// passage's highlight, as the Mac's margin questions are.
+  func ask(about passage: Passage) {
+    ask(about: passage.excerpt)
+    self.passage = passage
+  }
+
+  /// Turns to the library with the keyboard in its search.
+  func search() {
+    show(.library)
+    searchRequest += 1
   }
 
   /// The conversation the composer and the keyboard's commands speak to: the open project's, otherwise the chat.

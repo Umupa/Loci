@@ -3,6 +3,7 @@ import LociModel
 import Testing
 import WebKit
 
+@testable import LociReaderKit
 @testable import LociUI
 
 /// BK-S5–BK-S10: the pages of a real web view turned, laid out again and followed.
@@ -35,7 +36,7 @@ struct BookReaderTests {
       }
       reader = BookReader(
         item: item, contents: contents ?? books.contents[item]!, files: bookFiles,
-        layout: BookLayout(settings: settings, dark: false, width: width))
+        style: BookLayout(settings: settings, dark: false, width: width).style)
       window = NSWindow(
         contentRect: CGRect(x: -20_000, y: -20_000, width: width, height: height), styleMask: [.borderless],
         backing: .buffered, defer: false)
@@ -46,7 +47,7 @@ struct BookReaderTests {
     func resize(to width: Double, settings: BookSettings = .standard) async {
       window.setContentSize(CGSize(width: width, height: window.frame.height))
       reader.webView.frame = CGRect(x: 0, y: 0, width: width, height: window.frame.height)
-      await reader.relayout(BookLayout(settings: settings, dark: false, width: width))
+      await reader.relayout(BookLayout(settings: settings, dark: false, width: width).style)
     }
 
     func isShowing(_ spot: BookSpot) async throws -> Bool {
@@ -93,7 +94,7 @@ struct BookReaderTests {
     let wide = bench.reader.pages
 
     await bench.resize(to: 700)
-    #expect(bench.reader.layout.columns == 1)
+    #expect(bench.reader.style.columns == 1)
     #expect(bench.reader.pages > wide)
     #expect(try await bench.isShowing(spot))
 
@@ -209,11 +210,4 @@ struct BookReaderTests {
     try await eventually("its style sheet fetched") { bench.asked.filter { $0 == "OPS/style.css" }.count == 1 }
   }
 
-  @Test func filesAChapterUsesAreFoundBesideIt() {
-    let page = Data(
-      #"<link href="../css/a.css"/><img src="images/x%20y.png"/><a href="c3.xhtml#n">x</a><a href="https://e.com/a.png">"#
-        .utf8)
-
-    #expect(BookFiles.references(in: page, of: "OPS/text/c2.xhtml") == ["OPS/css/a.css", "OPS/text/images/x y.png"])
-  }
 }

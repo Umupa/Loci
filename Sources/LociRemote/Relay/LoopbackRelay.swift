@@ -13,6 +13,9 @@ public actor LoopbackRelay: SocketDialer {
   private var answersPings = true
   /// Every payload forwarded between agents and clients, in order.
   public private(set) var traffic: [Data] = []
+  /// Every push handed to it as Apple's service, in order; it plays that service in tests.
+  public internal(set) var pushes: [RecordedPush] = []
+  var goneTokens: Set<Data> = []
   private var clientDials: [String: Int] = [:]
   private var awaitingRegistration: [String: [CheckedContinuation<Void, Never>]] = [:]
 

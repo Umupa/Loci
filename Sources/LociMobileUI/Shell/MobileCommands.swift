@@ -41,6 +41,8 @@ public struct MobileCommands: Commands {
         Button(tab.name) { target?.shell.show(tab) }
           .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
       }
+      Button(.mobile("library.search")) { target?.shell.search() }
+        .keyboardShortcut("f")
       Divider()
       Button(.mobile("project.back")) { target?.shell.back() }
         .keyboardShortcut("[")

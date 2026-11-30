@@ -4,7 +4,7 @@ import LociModel
 import Synchronization
 import Testing
 
-@testable import LociUI
+@testable import LociReaderKit
 
 /// R-S6: media downloaded on another Mac plays by reading ranges of it from that Mac's host.
 @MainActor

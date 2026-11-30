@@ -77,3 +77,40 @@ struct WideShellTests {
     #expect(shell.conversation == .project(Self.project.id))
   }
 }
+
+@MainActor
+struct ReadingShellTests {
+  @Test func askingAboutAPassageKeepsItForTheAnswerAndALineDoesNot() throws {
+    let item = EntityID()
+    let passage = Passage(locator: .item(item, .quote(try TextQuote("jailer"))), excerpt: "jailer")
+    let shell = MobileShell(tab: .library)
+    shell.ask(about: passage)
+    #expect(shell.passage == passage)
+    #expect(shell.quote == "jailer")
+    #expect(shell.tab == .chat)
+
+    shell.ask(about: "红利低波")
+    #expect(shell.passage == nil)
+  }
+
+  @Test func goingBackClosesThePlayerThenTheReading() throws {
+    let episode = try Item(id: EntityID(), kind: .audio(duration: nil), title: "E112")
+    let article = try Item(id: EntityID(), kind: .article, title: "a")
+    let shell = MobileShell(tab: .library)
+    shell.open(.read(article, at: nil))
+    shell.open(.listen(episode, at: nil))
+    #expect(shell.listenOpen)
+    shell.back()
+    #expect(!shell.listenOpen)
+    #expect(shell.reading == .read(article, at: nil))
+    shell.back()
+    #expect(shell.reading == nil)
+  }
+
+  @Test func searchingTurnsToTheLibrary() {
+    let shell = MobileShell(tab: .home)
+    shell.search()
+    #expect(shell.tab == .library)
+    #expect(shell.searchRequest == 1)
+  }
+}

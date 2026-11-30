@@ -32,6 +32,20 @@ extension MachinesService {
     await sleepGuard.keepAwake(await isServing)
   }
 
+  /// Keeps how to push to a paired phone; a caller no longer in the list is not kept.
+  func register(_ registration: PushRegistration, for phone: PhoneID) {
+    guard let index = phones.firstIndex(where: { $0.phone.id == phone }) else { return }
+    phones[index].push = registration
+    savePhones()
+  }
+
+  /// Apple no longer takes pushes for the phone's token: nothing more is sent until it registers again.
+  func pushGone(for phone: PhoneID) {
+    guard let index = phones.firstIndex(where: { $0.phone.id == phone }), phones[index].push != nil else { return }
+    phones[index].push = nil
+    savePhones()
+  }
+
   private func savePhones() {
     do {
       try phoneList.save(phones)

@@ -17,6 +17,9 @@ struct Samples {
   let desk = Project(id: EntityID(), name: "手边", icon: "checklist", createdAt: today(9, 0, daysAgo: 5))
   let board = Project(id: EntityID(), name: "盘面", icon: "square.grid.2x2", createdAt: today(9, 0, daysAgo: 5))
 
+  /// The library the phone reads and listens to.
+  let shelf = try? SampleShelf()
+
   var projects: [Project] { [invest, job, learning, tokyo] }
 
   var bar: ProjectBar { ProjectBar(projects: projects, unseen: [job.id]) }
