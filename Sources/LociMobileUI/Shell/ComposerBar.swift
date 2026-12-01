@@ -146,7 +146,6 @@ struct QuoteChip: View {
           .frame(width: 28, height: 28)
       }
       .buttonStyle(.plain)
-      .keyboardShortcut(.cancelAction)
       .accessibilityLabel(Text(.mobile("composer.dropQuote")))
     }
     .padding(.leading, 12)

@@ -22,7 +22,6 @@ struct ListenPage: View {
         VStack(spacing: 22) {
           HStack {
             GlassCircleButton(symbol: "chevron.down", label: .mobile("listen.close")) { shell.listenOpen = false }
-              .keyboardShortcut(.cancelAction)
             Spacer(minLength: 0)
             DownloadButton(item: item)
           }
@@ -105,6 +104,7 @@ private struct Controls: View {
       .buttonStyle(.plain)
       .pointerHighlight()
       .accessibilityLabel(Text(.mobile("listen.speed")))
+      .accessibilityValue(Text(verbatim: player.speed.label))
       Spacer(minLength: 8)
       round("gobackward.15", .mobile("listen.back")) { player.skip(by: .seconds(-15)) }
       Spacer(minLength: 8)

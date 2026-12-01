@@ -17,7 +17,7 @@ struct ReaderActions {
 }
 
 /// An article's text in the system's text view, so a passage can be chosen and kept: the system's menu over a
-/// choice gains 「划线」 and 「问 Loci」, a highlight is a tap away from its note, and the place the reader comes to
+/// choice gains 「划线」 and 「问 <伙伴名>」, a highlight is a tap away from its note, and the place the reader comes to
 /// rest at is reported by its first character. Opens at `start` once.
 struct ReaderTextView: View {
   let text: NSAttributedString
@@ -25,10 +25,13 @@ struct ReaderTextView: View {
   let start: Int?
   let insets: EdgeInsets
   let actions: ReaderActions
+  @Environment(\.companionName) private var companion
 
   var body: some View {
     #if canImport(UIKit)
-      TextHost(text: shown, highlights: highlights, start: start, insets: insets, actions: actions)
+      TextHost(
+        text: shown, highlights: highlights, start: start, insets: insets, actions: actions,
+        asking: String(localized: .mobile("reader.ask \(companion)")))
     #else
       ScrollView { Text(verbatim: text.string).padding(insets) }
     #endif
@@ -51,6 +54,7 @@ struct ReaderTextView: View {
     let start: Int?
     let insets: EdgeInsets
     let actions: ReaderActions
+    let asking: String
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -72,6 +76,7 @@ struct ReaderTextView: View {
 
     func updateUIView(_ view: ReadingTextView, context: Context) {
       context.coordinator.actions = actions
+      context.coordinator.asking = asking
       context.coordinator.highlights = highlights
       if !view.attributedText.isEqual(to: text) { view.attributedText = text }
       view.textContainerInset = UIEdgeInsets(
@@ -81,6 +86,7 @@ struct ReaderTextView: View {
     @MainActor
     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
       var actions = ReaderActions()
+      var asking = ""
       var highlights: [(note: EntityID, range: NSRange)] = []
       let layout = CodeLayout()
       private var finished = false
@@ -91,7 +97,7 @@ struct ReaderTextView: View {
         let highlight = UIAction(title: String(localized: .mobile("reader.highlight"))) { [actions] _ in
           actions.highlight(range)
         }
-        let ask = UIAction(title: String(localized: .mobile("reader.ask"))) { [actions] _ in actions.ask(range) }
+        let ask = UIAction(title: asking) { [actions] _ in actions.ask(range) }
         return UIMenu(children: [highlight, ask] + suggestedActions)
       }
 

@@ -9,6 +9,7 @@ struct NoteSheet: View {
   @Environment(\.host) private var host
   @Environment(\.mac) private var mac
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.companionName) private var companion
   let note: Note
   let item: EntityID
   @State private var thought: String
@@ -49,7 +50,7 @@ struct NoteSheet: View {
             dismiss()
             shell.ask(about: Passage(locator: note.locator, excerpt: excerpt))
           } label: {
-            Label(.mobile("reader.ask"), systemImage: "bubble.left")
+            Label(.mobile("reader.ask \(companion)"), systemImage: "bubble.left")
               .font(.system(size: 16, weight: .semibold))
               .foregroundStyle(Ink.onAccent)
               .padding(.horizontal, 18)

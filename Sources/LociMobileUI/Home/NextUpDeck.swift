@@ -26,6 +26,7 @@ struct NextUpDeck: View {
             .opacity(depth == 0 ? 1 : 1 - Double(depth) * 0.25)
             .zIndex(Double(cards.count - depth))
             .allowsHitTesting(depth == 0)
+            .accessibilityHidden(depth != 0)
         }
       }
     }

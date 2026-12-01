@@ -70,6 +70,29 @@ struct WideShellTests {
     #expect(shell.project == nil)
   }
 
+  @Test func escapeFoldsTheFullScreenPanelThenClosesThePlayerThenDropsTheQuoteButNeverLeavesTheProject() {
+    let shell = MobileShell(tab: .projects, project: Self.project)
+    shell.quote = "红利低波"
+    shell.listenOpen = true
+    shell.expanded = ExpandedPanel(
+      ref: PanelRef("hold", in: .project(Self.project.id)), key: "hold", page: .project(Self.project.id),
+      panel: Panel(name: "hold", title: "持仓", follow: "", body: .rows([])), card: .zero)
+    #expect(shell.canPutAway)
+
+    shell.putAway()
+    #expect(shell.closeRequest == 1)
+    #expect(shell.listenOpen)
+    shell.expanded = nil
+    shell.putAway()
+    #expect(!shell.listenOpen)
+    #expect(shell.quote == "红利低波")
+    shell.putAway()
+    #expect(shell.quote == nil)
+    #expect(!shell.canPutAway)
+    shell.putAway()
+    #expect(shell.project != nil)
+  }
+
   @Test func theKeyboardSpeaksToTheOpenProjectsConversationOtherwiseTheChat() {
     let shell = MobileShell(tab: .home)
     #expect(shell.conversation == .main)

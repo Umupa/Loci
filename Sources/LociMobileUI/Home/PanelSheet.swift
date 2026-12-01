@@ -89,7 +89,6 @@ struct PanelSheet: View {
         titleFont: .system(size: 20, weight: .semibold)
       ) {
         GlassCircleButton(symbol: "chevron.down", label: .mobile("panel.fold"), action: close)
-          .keyboardShortcut(.cancelAction)
       }
       .padding(.leading, 20)
       .padding(.trailing, 16)

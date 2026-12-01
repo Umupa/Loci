@@ -120,6 +120,23 @@
         }
       }
     },
+    "command.putAway": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put Away"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起"
+          }
+        }
+      }
+    },
     "command.refresh": {
       "extractionState": "manual",
       "localizations": {
@@ -1123,19 +1140,19 @@
         }
       }
     },
-    "reader.ask": {
+    "reader.ask %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask Loci"
+            "value": "Ask %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "问 Loci"
+            "value": "问 %@"
           }
         }
       }

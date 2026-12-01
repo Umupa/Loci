@@ -90,6 +90,22 @@ final class MobileShell {
     }
   }
 
+  /// Escape: the panel open full screen shrinks into its card, the player closes, otherwise the quoted line goes.
+  /// It never closes a page the way going back does.
+  func putAway() {
+    if expanded != nil {
+      closeRequest += 1
+    } else if listenOpen {
+      listenOpen = false
+    } else {
+      quote = nil
+      passage = nil
+    }
+  }
+
+  /// Whether Escape has anything to put away.
+  var canPutAway: Bool { expanded != nil || listenOpen || quote != nil || passage != nil }
+
   /// Opens an item: an article or a book over the pages, a podcast in the player.
   func open(_ opening: Opening) {
     switch opening {

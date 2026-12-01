@@ -46,6 +46,9 @@ public struct MobileCommands: Commands {
       Divider()
       Button(.mobile("project.back")) { target?.shell.back() }
         .keyboardShortcut("[")
+      Button(.mobile("command.putAway")) { target?.shell.putAway() }
+        .keyboardShortcut(.cancelAction)
+        .disabled(target?.shell.canPutAway != true)
       Button(.mobile("command.refresh")) { target?.shell.refreshRequest += 1 }
         .keyboardShortcut("r")
         .disabled(target?.offline != false)
