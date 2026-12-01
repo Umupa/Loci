@@ -16,6 +16,7 @@ final class ChatTests: ScenarioCase {
   }
 
   func test_IP_S10_aReplyLeftMidwayIsWholeWhenTheAppComesBack() throws {
+    turn(to: "聊天")
     write("慢慢说说冷启动")
     see("第一句")
 

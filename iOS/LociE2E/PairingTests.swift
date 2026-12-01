@@ -27,6 +27,6 @@ final class PairingTests: ScenarioCase {
 
     see(Seed.homePanel, within: 40)
     try harness.wait(for: "phones") { ($0 as? [String])?.isEmpty == false ? true : nil }
-    SystemAlert.allowIfShown(in: app, within: 10)
+    SystemAlert.allowIfShown(in: app, within: 20)
   }
 }

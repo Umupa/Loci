@@ -11,7 +11,9 @@ class ScenarioCase: XCTestCase {
     continueAfterFailure = false
     harness = try Harness.current
     app = XCUIApplication()
-    app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+    app.launchArguments = [
+      "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-AppleKeyboards", "(en_US@sw=QWERTY;hw=Automatic)",
+    ]
     addUIInterruptionMonitor(withDescription: "system alert") { alert in
       SystemAlert.allow(alert)
     }
@@ -34,6 +36,7 @@ class ScenarioCase: XCTestCase {
       try paste(try harness.send("invite") as? String ?? "")
     }
     XCTAssertTrue(home.waitForExistence(timeout: 30), "home never showed the Mac's panels")
+    SystemAlert.allowIfShown(in: app, within: 5)
   }
 
   /// Copies `text` and taps 「粘贴邀请链接」, allowing the paste when the system asks.
@@ -51,6 +54,8 @@ class ScenarioCase: XCTestCase {
         app.textFields.matching(Self.composerPlaceholder).allElementsBoundByIndex
         + app.textViews.matching(Self.composerPlaceholder).allElementsBoundByIndex
       if let field = fields.first(where: { $0.isHittable }) { return field }
+      let focused = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+      if focused.exists { return focused }
       Thread.sleep(forTimeInterval: 0.2)
     }
     return nil
@@ -60,34 +65,67 @@ class ScenarioCase: XCTestCase {
     NSPredicate(format: "placeholderValue CONTAINS %@", Seed.companion)
   }
 
-  /// Types `text` into the composer and sends it.
+  /// Types `text` into the composer and taps the send arrow, as a person does.
   func write(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
     guard let field = composer() else { return XCTFail("no composer", file: file, line: line) }
-    field.tap()
-    field.typeText(text)
-    tapVisible(app.buttons.matching(identifier: "发送"))
+    if !field.hasFocus { field.tap() }
+    app.typeText(text)
+    tapVisible(app.buttons.matching(identifier: "发送"), file: file, line: line)
   }
 
   /// Taps the one of these elements that is on screen; the pages each keep their own copy of some controls.
-  func tapVisible(_ query: XCUIElementQuery, within timeout: TimeInterval = 5, file: StaticString = #filePath,
-    line: UInt = #line)
-  {
+  func tapVisible(
+    _ query: XCUIElementQuery, within timeout: TimeInterval = 5, file: StaticString = #filePath,
+    line: UInt = #line
+  ) {
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
       if let element = query.allElementsBoundByIndex.first(where: { $0.isHittable }) { return element.tap() }
       Thread.sleep(forTimeInterval: 0.2)
     }
+    keepTree()
     XCTFail("nothing to tap among \(query)", file: file, line: line)
   }
 
-  /// Waits until an element whose label contains `text` is on screen.
+  /// Keeps the app's element tree with the test's results, for seeing why something was not found.
+  func keepTree(_ name: String = "tree") {
+    let tree = XCTAttachment(string: app.debugDescription)
+    tree.name = name
+    tree.lifetime = .keepAlways
+    add(tree)
+  }
+
+  /// Turns to a page by its name in the bar of tabs: 「首页」「聊天」「资料」「项目」.
+  func turn(to tab: String, file: StaticString = #filePath, line: UInt = #line) {
+    let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", tab))
+    let deadline = Date().addingTimeInterval(10)
+    while Date() < deadline {
+      if let bar = named.allElementsBoundByIndex.first(where: { $0.isHittable && $0.frame.minY < 140 }) {
+        bar.tap()
+        if bar.isSelected || named.allElementsBoundByIndex.contains(where: { $0.isSelected }) { return }
+      }
+      Thread.sleep(forTimeInterval: 0.3)
+    }
+    XCTFail("could not turn to \(tab)", file: file, line: line)
+  }
+
+  /// Waits until an element whose label contains `text` is on screen, and gives it; of several, the one in
+  /// view, as pages beside the one shown keep theirs too. One that exists only out of view counts once the
+  /// wait is over.
   @discardableResult
   func see(_ text: String, within timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line)
     -> XCUIElement
   {
-    let element = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-    XCTAssertTrue(element.waitForExistence(timeout: timeout), "never saw \(text)", file: file, line: line)
-    return element
+    let matches = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text))
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+      if let shown = matches.allElementsBoundByIndex.first(where: { $0.isHittable }) { return shown }
+      Thread.sleep(forTimeInterval: 0.3)
+    }
+    if matches.firstMatch.exists { return matches.firstMatch }
+    keepTree()
+    XCTFail("never saw \(text)", file: file, line: line)
+    return matches.firstMatch
   }
 }
 

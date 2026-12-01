@@ -13,6 +13,7 @@ enum HarnessSeed {
     _ = try await host.run(RenameCompanion(companion))
     try await homePanels(on: host)
     try await nextUps(on: host, now: mac.world.now)
+    try await HarnessLibrary.plant(on: mac)
   }
 
   /// The companion's answers: quick unless the question asks it to take its time, then a sentence a second.

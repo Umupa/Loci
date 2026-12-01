@@ -80,6 +80,11 @@ actor HarnessMac {
     }
   }
 
+  /// The paired phones with how each can be pushed to, as the Mac keeps them.
+  func pairedPhones() async -> [PairedPhone] {
+    await service?.phones ?? []
+  }
+
   func close() async {
     clockTask?.cancel()
     await goOffline()

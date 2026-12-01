@@ -8,7 +8,7 @@ struct HarnessCommand: Sendable {
   let run: @Sendable (HarnessMac, JSONValue) async throws -> JSONValue
 
   static let all: [String: HarnessCommand] = Dictionary(
-    uniqueKeysWithValues: (connection + panels + nextUps + talk + companion + pushing).map { ($0.name, $0) })
+    uniqueKeysWithValues: (connection + panels + nextUps + talk + library + companion + pushing).map { ($0.name, $0) })
 
   /// Makes a command whose reply is any `Encodable` value, sent as its JSON.
   static func replying<Value: Encodable>(
@@ -83,6 +83,9 @@ extension HarnessCommand {
   /// The pushes the Mac handed to the relay, and spoiling the next one.
   static let pushing: [HarnessCommand] = [
     replying("push-targets") { mac, _ in mac.pushes.targets.map { $0.token.base64EncodedString() } },
+    replying("push-registrations") { mac, _ in
+      await mac.pairedPhones().compactMap { phone in phone.push.map { "\(phone.phone.name): \($0.environment)" } }
+    },
     doing("tamper-next-push") { mac, _ in mac.pushes.tamperNext() },
   ]
 }

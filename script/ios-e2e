@@ -9,7 +9,8 @@
 #   script/ios-e2e <Class[/test]>...  only these, from LociE2E (PairingTests always runs first)
 # The relay comes from LOCI_RELAY_URL and LOCI_RELAY_KEY, or from secrets/relay.env
 # holding both lines. It never opens Simulator.app or takes the foreground: the
-# device "Loci E2E iPhone" is created once and booted headless. Results go to
+# device "Loci E2E iPhone", or the one LOCI_E2E_DEVICE names, is created once if
+# missing and booted headless; runs side by side need a device each. Results go to
 # output/ios-e2e/<time>/: the xcresult bundles, the screens each test ended on,
 # the logs; only the three newest runs are kept.
 set -eu
@@ -28,7 +29,7 @@ if [ -z "${LOCI_RELAY_URL:-}" ] || [ -z "${LOCI_RELAY_KEY:-}" ]; then
   exit 2
 fi
 
-device_name="Loci E2E iPhone"
+device_name="${LOCI_E2E_DEVICE:-Loci E2E iPhone}"
 device_type="com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
 bundle=com.loci.mobile.dev
 derived=.build/ios-e2e
@@ -77,6 +78,18 @@ trap finish EXIT INT TERM
 
 xcrun simctl boot "$udid" 2>/dev/null || true
 xcrun simctl bootstatus "$udid" -b >/dev/null
+# The device speaks Chinese, as the scenarios are written, with only an English
+# keyboard, so typed words go in as they are and no pinyin is left half composed.
+# A device changed here is started again.
+prefs() { xcrun simctl spawn "$udid" defaults read .GlobalPreferences "$1" 2>/dev/null | tr -d ' \n'; }
+if [ "$(prefs AppleKeyboards)" != '("en_US@sw=QWERTY;hw=Automatic")' ] || [ "$(prefs AppleLanguages)" != '("zh-Hans-CN")' ]; then
+  xcrun simctl spawn "$udid" defaults write .GlobalPreferences AppleLanguages -array zh-Hans-CN
+  xcrun simctl spawn "$udid" defaults write .GlobalPreferences AppleLocale zh_CN
+  xcrun simctl spawn "$udid" defaults write .GlobalPreferences AppleKeyboards -array "en_US@sw=QWERTY;hw=Automatic"
+  xcrun simctl shutdown "$udid"
+  xcrun simctl boot "$udid"
+  xcrun simctl bootstatus "$udid" -b >/dev/null
+fi
 xcrun simctl uninstall "$udid" "$bundle" >/dev/null 2>&1 || true
 xcrun simctl install "$udid" "$derived/Build/Products/Debug-iphonesimulator/Loci.app"
 # The simulator never asks whether Loci may paste what another app copied, and
@@ -139,6 +152,11 @@ play() {
 say "pairing"
 play pairing -only-testing:LociE2E/PairingTests
 say "playing the scenarios"
+# The simulator sometimes cannot launch the app for the first test after another
+# xcodebuild run; one launch of its own first settles it.
+xcrun simctl launch "$udid" "$bundle" >/dev/null 2>&1 || true
+sleep 2
+xcrun simctl terminate "$udid" "$bundle" >/dev/null 2>&1 || true
 if [ $# -eq 0 ]; then
   play scenarios -skip-testing:LociE2E/PairingTests
 else
@@ -172,30 +190,36 @@ for result in "$run"/*.xcresult; do
   [ ! -f "$exported/manifest.json" ] || jq -r '.[] | .attachments[] | select(.exportedFileName | endswith(".png"))
     | "\(.exportedFileName)\t\(.suggestedHumanReadableName)"' "$exported/manifest.json" |
     while IFS="$(printf '\t')" read -r file name; do
-      mv "$exported/$file" "$run/screens/${name%]*}].png"
+      test="${name#-[}"
+      test="${test%%]*}"
+      mv "$exported/$file" "$run/screens/$(printf '%s' "$test" | tr ' ' '.').png"
     done
   rm -rf "$exported"
   cases "$result"
 done | sed 's/()$//' >"$run/cases.txt"
 
-# A scenario passes when every test that names it passed.
+# A scenario fails when any test that names it failed, is skipped when any was
+# skipped (the test says why), and passes otherwise.
 awk '
+  function rank(r) { return r == "" ? 0 : r == "Passed" ? 1 : r == "Skipped" ? 2 : 3 }
   { result = $1; test = $2
     n = split(test, parts, /_IP_S|_S/)
     for (i = 2; i <= n; i++) if (match(parts[i], /^[0-9]+/)) {
       id = "IP-S" substr(parts[i], 1, RLENGTH)
-      if (!(id in state) || state[id] == "Passed") state[id] = result
+      if (rank(result) > rank(state[id])) state[id] = result
       tests[id] = tests[id] " " test
-    }
-    total[result]++ }
+    } }
   END {
-    for (id in state) printf "%-5s %-7s%s\n", (state[id] == "Passed" ? "PASS" : "FAIL"), id, tests[id]
+    for (id in state) {
+      word = state[id] == "Passed" ? "PASS" : state[id] == "Skipped" ? "SKIP" : "FAIL"
+      printf "%-5s %-7s%s\n", word, id, tests[id]
+    }
   }' "$run/cases.txt" | sort -t S -k2n >"$run/summary.txt"
 awk '{ n[$1]++ } END { printf "%d passed, %d failed, %d skipped\n", n["Passed"], n["Failed"], n["Skipped"] }' \
   "$run/cases.txt" >>"$run/summary.txt"
 cat "$run/summary.txt"
 grep -E '^(Failed) ' "$run/cases.txt" | while read -r _ test; do say "failed: $test"; done
 say "results: $run"
-if [ ! -s "$run/cases.txt" ] || grep -qv '^Passed ' "$run/cases.txt"; then
+if [ ! -s "$run/cases.txt" ] || grep -Eqv '^(Passed|Skipped) ' "$run/cases.txt"; then
   exit 1
 fi

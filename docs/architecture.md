@@ -73,7 +73,7 @@ iOS/                          iPhone 应用：Loci.xcodeproj、LociMobile/ 的�
 Tests/<模块>Tests/             模块的行为
 Tests/ArchitectureTests/      架构规则和它自己的测试
 Tests/LociUITests/Snapshot    把界面渲染成图
-script/                       check · test · affected · format · bundle · run · ios · ios-snapshots · release · measure-launch
+script/                       check · test · affected · format · bundle · run · ios · ios-snapshots · ios-e2e · release · measure-launch
 docs/                         路线、设计、架构、功能地图、agent、发布
 docs/agents/                  派活、审阅、黑盒测试的说明
 docs/spikes/                  验证的结论
@@ -97,9 +97,17 @@ output/                       构建产物、截图、日志（不提交）
 | 架构 | 边界与禁用写法 | `Tests/ArchitectureTests` |
 | 界面 | 渲染成图，亮暗两套 | `Tests/LociUITests`；iPhone 的在模拟器里截（`script/ios-snapshots`） |
 | 场景 | `features.md` 里的场景，经 Host 走完整条路 | `Tests/LociHostTests`（模块出现后） |
+| iPhone 端到端 | 真实的 iPhone 应用在模拟器里，经真实中继连一台无头 Mac，按 `IP-S` 场景操作 | `iOS/LociE2E`；Mac 一侧是 `Tests/LociHostTests/PhoneHarness`（`script/ios-e2e`） |
 | 黑盒 | 不读源码，只按场景操作真实应用 | 按 [agents/blackbox.md](agents/blackbox.md) 派出去做 |
 
 真实的 agent CLI、真实的网络只出现在评测和黑盒里，`script/check` 不依赖它们。
+
+`script/ios-e2e` 是唯一连真实中继的测试，`script/check` 不跑它。它的几处安排：
+
+- Mac 一侧是 `PhoneHarness`，平时跳过，`LOCI_E2E_DIR` 和中继的 `LOCI_RELAY_URL`、`LOCI_RELAY_KEY` 都有时才跑：临时数据、`FakeAgent` 回答、`HarnessSeed` 和 `HarnessLibrary` 种好的数据。UI 测试经那个文件夹发命令（`commands/`、`replies/`），命令列在 `HarnessCommand`。
+- Mac 发的推送写成 `.apns` 文件，脚本用 `simctl push` 投给模拟器。模拟器这样收到的推送不经通知服务扩展，打开密文的场景（IP-S61、IP-S62、IP-S65）在这里跳过，并写明原因。
+- 专用模拟器 `Loci E2E iPhone`（`LOCI_E2E_DEVICE` 可换），系统语言中文、只有英文键盘，打的字原样进去；只用 `simctl` 启动，不开 Simulator.app。从别的应用粘贴的许可在模拟器里不会询问，脚本在每次安装后把它设成允许。
+- 剪贴板由测试写 `clipboard.txt`，脚本用 `simctl pbcopy` 放进模拟器。
 
 以下例外都在 `Tests/LociAgentsTests`：
 

@@ -10,9 +10,11 @@ import Testing
 @MainActor
 struct RangedMediaTests {
   /// Two seconds of silence as a WAV file: 16-bit mono at 8 kHz.
-  static let twoSeconds: Data = {
+  static let twoSeconds = silence(seconds: 2)
+
+  static func silence(seconds: Int) -> Data {
     let rate: UInt32 = 8_000
-    let samples = Data(count: Int(rate) * 2 * 2)
+    let samples = Data(count: Int(rate) * 2 * seconds)
     var header = Data()
     func append(_ text: String) { header.append(contentsOf: Array(text.utf8)) }
     func append<T: FixedWidthInteger>(_ value: T) {
@@ -31,7 +33,7 @@ struct RangedMediaTests {
     append("data")
     append(UInt32(samples.count))
     return header + samples
-  }()
+  }
 
   @Test func aRequestIsReadInChunksUpToWhereItEnds() {
     let chunk = Int64(RangedMedia.chunk)
@@ -56,13 +58,41 @@ struct RangedMediaTests {
   }
 }
 
+extension RangedMediaTests {
+  /// Media longer than one chunk keeps playing past the first chunk, with each read taking as long as the
+  /// relay takes.
+  @Test(.timeLimit(.minutes(1))) func mediaLongerThanAChunkPlaysOnPastIt() async throws {
+    let host = BytesHost(bytes: Self.silence(seconds: 60), delay: .milliseconds(600))
+    let source = await PlayerSource.of(.downloaded, item: EntityID(), on: host)
+    guard case .ranges(let media) = source else {
+      Issue.record("expected ranges, got \(String(describing: source))")
+      return
+    }
+    let player = AVPlayer(playerItem: AVPlayerItem(asset: media.asset()))
+
+    player.play()
+    var played = 0.0
+    for _ in 0..<40 where played < 3 {
+      try await Task.sleep(for: .milliseconds(250))
+      played = player.currentTime().seconds
+    }
+
+    #expect(
+      played >= 3,
+      "stopped at \(played) s; status \(player.currentItem?.status.rawValue ?? -1), error \(String(describing: player.currentItem?.error))"
+    )
+  }
+}
+
 /// A host on another Mac with one downloaded file and nothing else.
 private final class BytesHost: LociModel.Host {
   let bytes: Data
+  let delay: Duration
   let reads = Mutex(0)
 
-  init(bytes: Data) {
+  init(bytes: Data, delay: Duration = .zero) {
     self.bytes = bytes
+    self.delay = delay
   }
 
   func run<C: Command>(_ command: C) async throws(HostError) -> C.Reply {
@@ -72,6 +102,7 @@ private final class BytesHost: LociModel.Host {
       reply = MediaFileInfo(byteCount: Int64(bytes.count), fileExtension: "wav")
     case let read as ReadMediaBytes:
       reads.withLock { $0 += 1 }
+      try? await Task.sleep(for: delay)
       let start = min(Int(read.offset), bytes.count)
       reply = bytes.subdata(in: start..<min(start + read.length, bytes.count))
     default:
