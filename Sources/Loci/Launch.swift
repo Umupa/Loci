@@ -32,6 +32,8 @@ final class Launch {
   let folder: URL
   let secrets = Secrets.onThisMac(support: URL.applicationSupportDirectory.appending(path: DataFolder.name))
   let updater: AppUpdater
+  /// Where reported problems go: kept in the data folder, then sent on as issues.
+  let feedback: FeedbackOutbox
   /// This Mac's other browsers, for the built-in browser to start signed in.
   let signIns = LocalSignIns.onThisMac()
   private var reportedStart = false
@@ -66,12 +68,14 @@ final class Launch {
     }
     machines =
       service ?? SingleMachine(name: ThisMac.name, model: ThisMac.model, host: host, availability: unavailability)
+    feedback = FeedbackOutbox(environment: .system(data: folder, secrets: secrets))
     switch choice {
     case .use: start(replacingDatabase: false)
     case .refuse(let path): state = .problem(.refusedFolder(path))
     }
     if let service { Task { await service.start() } }
     Task { [updater] in await updater.watch() }
+    Task { [feedback] in await feedback.sendWaiting() }
   }
 
   private enum RelaySetup {

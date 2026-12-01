@@ -19,7 +19,8 @@ struct LociApp: App {
       case .running:
         RootView(
           folder: launch.folder, machines: launch.machines, updates: launch.updater, signIns: launch.signIns,
-          reset: DataReset { [launch] in await launch.reset() }, talkShown: launch.talkShown
+          reset: DataReset { [launch] in await launch.reset() }, feedback: launch.feedback,
+          talkShown: launch.talkShown
         )
         .id(launch.generation)
         .resetFailure($launch.resetFailure)

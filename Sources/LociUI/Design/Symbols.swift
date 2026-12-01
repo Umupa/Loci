@@ -7,6 +7,7 @@ enum Symbols {
   static let libraryKept = "books.vertical.fill"
   static let problem = "exclamationmark.triangle.fill"
   static let send = "arrow.up"
+  static let feedback = "exclamationmark.bubble"
   static let settings = "gearshape"
   static let window = "macwindow"
   static let quit = "power"

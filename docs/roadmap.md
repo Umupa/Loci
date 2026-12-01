@@ -82,6 +82,19 @@
 
 ## 接下来
 
+### 问题反馈
+
+dogfood 时遇到问题当场记下：截图和一句话，自动带上下文，变成仓库里的 issue，之后由 agent 处理（场景 FB-S1–FB-S8）。
+
+| 问题 | 决定 |
+|---|---|
+| 去哪 | GitHub issue，标签 `feedback` |
+| 截图 | 只截 Loci 自己的窗口，可以画框；放 R2 存储桶 `loci-feedback`（`fb.umupa.fun`），凭据只能读写这一个桶，碰不到发布用的 `loci-releases` |
+| 入口 | 侧边栏底部的按钮、「帮助 › 反馈问题…」、⌃⌥⌘F |
+| 不做 | 录屏、全屏截图、选类型；iPhone 上的反馈 |
+
+之后：处理 `feedback` issue 的 agent loop 自己修、自己合进 main、给出报告；每晚有新的 feat 或 fix 时跑完整检查，通过就发一个补丁版。
+
 ### 1.9.x：iPhone 与 iPad
 
 Mac 是伙伴住的地方，iPhone 和 iPad 是它的远程客户端：只存缓存和少量元数据，所有能力都调 Mac 的。手机上最有价值的是面板，其次是通知、小组件和灵动岛。设计稿在 `output/sketches/ios/index.html`（不提交）：结构参考 Hark（顶部玻璃胶囊「首页 / 聊天 / 项目」、满宽大圆角面板、底部悬浮输入框），颜色沿用 Mac 版的暖黑、暖白和琥珀。

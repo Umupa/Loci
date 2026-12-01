@@ -19,6 +19,7 @@ public struct RootView: View {
   @State private var sheet: RemoteSheetState?
   @State private var requests: [PairingRequest] = []
   @State private var browser: BrowserSession
+  @State private var feedback: FeedbackSession
   private let signIns: (any BrowserSignIns)?
   @AppStorage(PaneWidth.sidebar.key) private var sidebarWidth = Double(PaneWidth.sidebar.ideal)
 
@@ -26,17 +27,18 @@ public struct RootView: View {
   /// when the main conversation first appears, which is when Loci can be typed into. `updates` keeps this copy of
   /// Loci up to date, whichever Mac the window shows. `signIns` are this Mac's other browsers, which the built-in
   /// browser can start signed in to, whichever Mac the window shows. `reset` starts this Mac's Loci over; another
-  /// Mac's cannot be reset from here.
+  /// Mac's cannot be reset from here. `feedback` takes what is reported about this Loci, whichever Mac the window
+  /// shows.
   public init(
     folder: URL, machines: any Machines, updates: any Updates = NoUpdates(), signIns: (any BrowserSignIns)? = nil,
-    reset: DataReset? = nil, talkShown: @escaping () -> Void = {}
+    reset: DataReset? = nil, feedback: any FeedbackDesk = NoFeedbackDesk(), talkShown: @escaping () -> Void = {}
   ) {
     self.init(
       machines: machines,
       memory: { machine in
         machine.map { .preferences(.standard, remote: $0) } ?? .preferences(.standard, folder: folder)
       }, updates: updates, talkShown: talkShown, browser: BrowserSession(signIns: signIns), signIns: signIns,
-      reset: reset)
+      reset: reset, feedback: FeedbackSession(desk: feedback))
   }
 
   /// Opens each Mac where `memory` says it was last. `current`, `menuOpen` and `sheet` start the window
@@ -46,7 +48,7 @@ public struct RootView: View {
     updates: any Updates = NoUpdates(), talkShown: @escaping () -> Void = {}, current: MachineID? = nil,
     menuOpen: Bool = false,
     sheet: RemoteSheetState? = nil, browser: BrowserSession = BrowserSession(), signIns: (any BrowserSignIns)? = nil,
-    reset: DataReset? = nil
+    reset: DataReset? = nil, feedback: FeedbackSession = FeedbackSession(desk: NoFeedbackDesk())
   ) {
     self.machines = machines
     self.memory = memory
@@ -56,6 +58,7 @@ public struct RootView: View {
     _menuOpen = State(initialValue: menuOpen)
     _sheet = State(initialValue: sheet)
     _browser = State(initialValue: browser)
+    _feedback = State(initialValue: feedback)
     self.signIns = signIns
     self.reset = reset
   }
@@ -65,7 +68,8 @@ public struct RootView: View {
       if let roster {
         let shown = roster.all.first { $0.id == current } ?? roster.this
         MachineWindow(
-          talkShown: talkShown, memory: memory(shown == roster.this ? nil : shown.id), browser: browser
+          talkShown: talkShown, memory: memory(shown == roster.this ? nil : shown.id).telling(feedback),
+          browser: browser
         )
         .id(shown.id)
         .lociHost(machines.open(shown.id))
@@ -74,6 +78,8 @@ public struct RootView: View {
         .environment(\.signIns, signIns)
         .environment(\.dataReset, shown == roster.this ? reset : nil)
         .environment(\.cardDelivery, shown == roster.this ? cardDelivery : nil)
+        .environment(\.feedback, feedback)
+        .onChange(of: shown, initial: true) { feedback.machine = shown == roster.this ? nil : shown.name }
       } else {
         Palette.canvas
       }
@@ -87,6 +93,12 @@ public struct RootView: View {
       }
     }
     .overlay { sheets }
+    .overlay {
+      if let draft = feedback.draft {
+        FeedbackSheet(draft: draft, send: feedback.send, cancel: feedback.cancel)
+      }
+    }
+    .focusedSceneValue(\.feedback, feedback)
     .onChange(of: cardDelivery?.waiting, initial: true) { if cardDelivery?.waiting != nil { show(nil) } }
     .task {
       for await next in machines.roster() {

@@ -60,6 +60,14 @@ enum Size {
   static let cardMinimumWidth: CGFloat = 200
   static let panelWidth: CGFloat = 384
   static let updateButton: CGFloat = 28
+  /// The feedback card at its widest, how far it keeps from the window's edges, and how much of the window's
+  /// height its picture may take.
+  static let feedbackCardWidth: CGFloat = 880
+  static let feedbackMargin: CGFloat = 48
+  static let feedbackPictureShare: CGFloat = 0.7
+  /// The boxes drawn on feedback's picture, as they look on the card; a drag smaller than the last is no box.
+  static let feedbackBoxLine: CGFloat = 2.5
+  static let feedbackSmallestBox: CGFloat = 8
   /// The strip along a pane's edge that drags it wider.
   static let resizer: CGFloat = 8
   /// Where the button that brings the sidebar back sits, clear of the window's buttons.

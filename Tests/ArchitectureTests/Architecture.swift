@@ -31,8 +31,8 @@ enum Architecture {
     "LociMedia": Module(
       uses: ["LociModel"],
       frameworks: [
-        "Foundation", "AVFoundation", "CoreMedia", "CoreGraphics", "ImageIO", "PDFKit", "NaturalLanguage", "WebKit",
-        "Synchronization", "UniformTypeIdentifiers", "os",
+        "Foundation", "AVFoundation", "CoreMedia", "CoreGraphics", "CryptoKit", "ImageIO", "PDFKit", "NaturalLanguage",
+        "WebKit", "Synchronization", "UniformTypeIdentifiers", "os",
       ],
       packages: ["whisper", "Markdown", "FluidAudio"]),
     "LociCode": Module(uses: ["LociModel"], frameworks: ["Foundation", "os"]),
@@ -43,7 +43,7 @@ enum Architecture {
       uses: [
         "LociModel", "LociStore", "LociAgents", "LociMedia", "LociCode", "LociRemote", "LociClient", "LociConnect",
       ],
-      frameworks: ["Foundation", "IOKit", "os"]),
+      frameworks: ["Foundation", "IOKit", "OSLog", "os"]),
     "LociReaderKit": Module(
       uses: ["LociModel"], frameworks: ["Foundation", "AVFoundation", "UniformTypeIdentifiers", "WebKit"],
       packages: ["HighlightSwift"]),

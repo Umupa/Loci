@@ -5,6 +5,7 @@ public struct LociCommands: Commands {
   @Environment(\.openWindow) private var openWindow
   @FocusedValue(\.navigator) private var navigator
   @FocusedValue(\.browserCommands) private var browser
+  @FocusedValue(\.feedback) private var feedback
 
   public init() {}
 
@@ -66,6 +67,15 @@ public struct LociCommands: Commands {
       }
       .keyboardShortcut("s", modifiers: [.control, .command])
       .disabled(navigator == nil)
+    }
+    CommandGroup(after: .help) {
+      Button {
+        feedback?.begin()
+      } label: {
+        Text(.loci("feedback.menu"))
+      }
+      .keyboardShortcut("f", modifiers: [.control, .option, .command])
+      .disabled(feedback == nil)
     }
     CommandMenu(Text(.loci("menu.go"))) {
       Button {

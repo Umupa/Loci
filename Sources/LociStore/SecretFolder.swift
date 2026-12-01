@@ -63,6 +63,11 @@ public struct SecretFolder: KeyVault, ModelKeyStore, ConnectorVault {
     try write(secret, to: self.connector(connector))
   }
 
+  /// Where feedback's screens are uploaded and the key to upload them, as JSON; `nil` when it is not set up.
+  public func feedbackBucket() throws(KeyVaultError) -> Data? {
+    try read(root.appending(path: "feedback-bucket.json"))
+  }
+
   /// Brings over what an earlier Loci kept in the keychain, the first time the folder is used. Later a secret
   /// removed here stays removed, whatever the keychain still holds.
   public func carryOver(from former: any FormerSecrets) throws(KeyVaultError) {
