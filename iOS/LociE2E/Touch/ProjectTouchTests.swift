@@ -48,6 +48,32 @@ final class ProjectTouchTests: TouchCase {
     XCTAssertTrue(waitUntil { self.tab("对话").isSelected })
   }
 
+  func test_IP_S12_aReplyNotSeenPutsADotOnTheSealUntilTheProjectIsOpened() throws {
+    try harness.send("project-reply")
+    tab("项目").tap()
+    let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", project)).firstMatch
+    XCTAssertTrue(waitUntil(within: 20) { (card.value as? String) == "有新回复" }, "the card says a reply is waiting")
+
+    card.tap()
+    XCTAssertTrue(app.staticTexts["调研发现"].waitForExistence(timeout: 15))
+    app.buttons["返回"].firstMatch.tap()
+
+    XCTAssertTrue(waitUntil(within: 20) { (card.value as? String ?? "") != "有新回复" }, "opening it saw the reply")
+  }
+
+  func test_IP_S6_pullingTheProjectPageDownAsksForItsPanelsToBeRefreshed() throws {
+    openProject()
+    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+
+    start.press(
+      forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 300)), withVelocity: 600,
+      thenHoldForDuration: 0.5)
+
+    try harness.wait(for: "asked-refreshes", within: 30) { names in
+      ((names as? [String]) ?? []).contains("findings") ? true : nil
+    }
+  }
+
   private func openProject() {
     tab("项目").tap()
     XCTAssertTrue(waitUntil { self.tab("项目").isSelected })

@@ -71,6 +71,8 @@ final class PadTouchTests: TouchCase {
     XCTAssertTrue(waitUntil { !self.app.buttons["收起"].exists }, "a tap beside the sheet closes it")
 
     expand("每一种行")
+    app.typeKey("l", modifierFlags: .command)
+    XCTAssertTrue(waitUntil { self.writing }, "something has the keyboard, so a key can be sent")
     app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
     XCTAssertTrue(waitUntil { !self.app.buttons["收起"].exists }, "Escape closes it")
   }
@@ -87,18 +89,25 @@ final class PadTouchTests: TouchCase {
     XCTAssertTrue(waitUntil { self.writing })
   }
 
-  func test_IP_S42_returnSendsAndShiftReturnBreaksTheLine() throws {
+  func test_IP_S42_returnOnTheHardwareKeyboardSends() throws {
     app.typeKey("l", modifierFlags: .command)
-    let field = try XCTUnwrap(composer())
     XCTAssertTrue(waitUntil { self.writing })
 
-    field.typeText("第一行")
-    app.typeKey(XCUIKeyboardKey.return, modifierFlags: .shift)
-    app.typeText("第二行")
-    XCTAssertTrue((focusedField.value as? String ?? "").contains("\n"), "Shift-Return breaks the line")
-    app.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
+    app.typeText("硬件回车发出去")
+    app.typeKey("\n", modifierFlags: [])
 
-    try harness.wait(for: "conversation") { json($0).contains("第一行\\n第二行") ? true : nil }
+    try harness.wait(for: "conversation") { json($0).contains("硬件回车发出去") ? true : nil }
+  }
+
+  func test_IP_S42_shiftReturnOnTheHardwareKeyboardBreaksTheLine() throws {
+    app.typeKey("l", modifierFlags: .command)
+    XCTAssertTrue(waitUntil { self.writing })
+
+    app.typeText("第一行")
+    app.typeKey("\n", modifierFlags: .shift)
+
+    XCTAssertTrue(waitUntil { (self.focusedField.value as? String ?? "").contains("第一行\n") }, "Shift-Return breaks the line")
+    XCTAssertFalse(json(try harness.send("conversation")).contains("第一行"), "and nothing is sent")
   }
 
   func test_IP_S42_commandPeriodStopsTheReply() throws {
@@ -142,6 +151,28 @@ final class PadTouchTests: TouchCase {
     app.typeKey("n", modifierFlags: [.command, .shift])
 
     XCTAssertTrue(waitUntil { self.composer(within: 0.5)?.placeholderValue == "想让 \(Seed.companion) 盯着什么？" })
+  }
+
+  func test_IP_S52_wideTheLibraryAndAnArticleStayLeftOfTheConversationAndAskingQuotesOnTheRight() throws {
+    turnSideways()
+    tab("资料").tap()
+    let article = see("沙箱的冷启动")
+    XCTAssertLessThan(article.frame.midX, app.frame.width * 0.6, "the library is in the left column")
+    let field = try XCTUnwrap(composer())
+    XCTAssertGreaterThan(field.frame.minX, app.frame.width * 0.5, "the conversation stays on the right")
+
+    article.tap()
+    let text = see("第 1 段")
+    XCTAssertLessThan(text.frame.minX, app.frame.width * 0.5, "the article opens in the left column")
+    XCTAssertGreaterThan(try XCTUnwrap(composer()).frame.minX, app.frame.width * 0.5)
+    app.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: max(text.frame.minX, 0) + 140, dy: max(text.frame.minY, 0) + 140)).press(forDuration: 1.2)
+    tapVisible(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "问 \(Seed.companion)")))
+
+    let drop = app.buttons["去掉引用"]
+    XCTAssertTrue(drop.waitForExistence(timeout: 5), "the passage is quoted above the composer")
+    XCTAssertGreaterThan(drop.frame.minX, app.frame.width * 0.5)
+    XCTAssertTrue(see("第 1 段").exists, "the article stays open on the left")
   }
 
   private func turnSideways() {

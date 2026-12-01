@@ -21,7 +21,7 @@ final class LibraryTouchTests: TouchCase {
     see("restore").tap()
 
     let sentence = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Sandbox.restore"))
-    XCTAssertTrue(waitUntil(within: 15) { sentence.allElementsBoundByIndex.contains { $0.isHittable } })
+    XCTAssertTrue(waitUntil(within: 15) { sentence.allElementsBoundByIndex.contains { self.canTap($0) } })
   }
 
   func test_IP_S47_tappingAHighlightRaisesItsCardWhichDeletesIt() throws {

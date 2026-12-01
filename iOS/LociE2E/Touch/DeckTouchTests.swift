@@ -49,7 +49,7 @@ final class DeckTouchTests: TouchCase {
     let deck = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28))
     let start = Date()
     while Date().timeIntervalSince(start) < 40 {
-      if let shown = card.allElementsBoundByIndex.first(where: { $0.isHittable }) { return shown }
+      if let shown = card.allElementsBoundByIndex.first(where: { self.canTap($0) }) { return shown }
       if Date().timeIntervalSince(start) > 5 {
         deck.press(forDuration: 0.05, thenDragTo: deck.withOffset(CGVector(dx: -220, dy: 0)), withVelocity: 1_200,
           thenHoldForDuration: 0)

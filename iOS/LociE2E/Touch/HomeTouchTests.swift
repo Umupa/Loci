@@ -47,15 +47,15 @@ final class HomeTouchTests: TouchCase {
     let what = "滑走的卡片 \(stamp)"
     try harness.send("add-card", ["what": what, "question": "要滑走吗 \(stamp)？"])
     let top = see(what)
-    XCTAssertTrue(waitUntil { top.isHittable })
+    XCTAssertTrue(waitUntil { self.canTap(top) })
     let count = try XCTUnwrap((try harness.send("next-ups") as? [Any])?.count)
 
     let deck = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: top.frame.midX, dy: top.frame.midY))
     swipeLeft(at: deck)
-    XCTAssertTrue(waitUntil { !(top.exists && top.isHittable) }, "the swiped card left the top")
+    XCTAssertTrue(waitUntil { !self.canTap(top) }, "the swiped card left the top")
 
     for _ in 1..<count { swipeLeft(at: deck) }
-    XCTAssertTrue(waitUntil { top.exists && top.isHittable }, "after the last card the first comes round again")
+    XCTAssertTrue(waitUntil { self.canTap(top) }, "after the last card the first comes round again")
   }
 
   func test_IP_S6_pullingHomeDownAsksForEveryPanelToBeRefreshed() throws {
@@ -71,25 +71,35 @@ final class HomeTouchTests: TouchCase {
   }
 
   func test_IP_S22_aPanelHeldAndDroppedOnAnotherGoesBeforeItOnlyOnThePhone() throws {
-    let target = reveal("滑一滑")
-    settle(target, atTop: 0.12)
+    let middle = reveal("滑一点点不算")
+    settle(middle, atTop: 0.4)
+    XCTAssertEqual(middle.frame.midY / app.frame.height, 0.4, accuracy: 0.1, "the drop lands well clear of the edges")
     let held = onScreen("几条消息")
 
-    held.press(forDuration: 1.0, thenDragTo: target, withVelocity: 300, thenHoldForDuration: 0.6)
+    held.press(forDuration: 1.0, thenDragTo: middle, withVelocity: 300, thenHoldForDuration: 0.6)
 
-    let kinds = app.staticTexts["每一种行"]
-    let lines = app.staticTexts["几条消息"]
-    let swipes = app.staticTexts["滑一滑"]
-    reveal(lines)
-    XCTAssertTrue(
-      waitUntil {
-        kinds.exists && lines.exists && kinds.frame.minY < lines.frame.minY
-          && !(swipes.exists && swipes.frame.minY < lines.frame.minY)
-      }, "the panel dropped on another now follows the one that was before its target")
+    XCTAssertTrue(linesMovedUp(), "the panel dropped on another now follows the one that was before its target")
     try harness.wait(for: "column") { column -> Bool? in
       let order = ((column as? [String: Any])?["order"] as? [String]) ?? []
       guard let lines = order.firstIndex(of: "lines"), let swipes = order.firstIndex(of: "swipes") else { return nil }
       return swipes < lines ? true : nil
+    }
+
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(app.staticTexts[Seed.homePanel].waitForExistence(timeout: 30))
+    XCTAssertTrue(linesMovedUp(), "the phone keeps its order when Loci opens again")
+  }
+
+  /// Whether 「几条消息」 now comes right after 「每一种行」, ahead of 「滑一滑」 that used to sit between them.
+  private func linesMovedUp() -> Bool {
+    let kinds = app.staticTexts["每一种行"]
+    let lines = app.staticTexts["几条消息"]
+    let swipes = app.staticTexts["滑一滑"]
+    reveal(lines)
+    return waitUntil {
+      kinds.exists && lines.exists && kinds.frame.minY < lines.frame.minY
+        && !(swipes.exists && swipes.frame.minY < lines.frame.minY)
     }
   }
 

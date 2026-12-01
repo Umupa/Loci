@@ -8,7 +8,8 @@ import LociModel
 extension HarnessCommand {
   /// What the touch tests add to the seed, planted afresh each time it is asked for, and what they read back:
   /// the order and marks of the home's panels, what the companion was asked, and the panels the person asked to
-  /// be refreshed, whether or not the refresh has run.
+  /// be refreshed, whether or not the refresh has run. A word said in the touch project from the Mac leaves a
+  /// reply there the phone has not seen.
   static let touch: [HarnessCommand] = [
     doing("plant-touch") { mac, _ in try await TouchSeed.plant(on: mac) },
     replying("column") { mac, _ in
@@ -27,6 +28,9 @@ extension HarnessCommand {
         guard case .panel(let name, true, _) = try? StoreDatabase.decoded(Event.self, body).source else { return nil }
         return name
       }
+    },
+    doing("project-reply") { mac, _ in
+      _ = try await mac.local.run(SendMessage(to: .project(try await TouchSeed.project(on: mac)), text: "Mac 上问了一句"))
     },
     replying("project-conversation") { mac, _ in
       try await mac.now(OneConversation(.project(try await TouchSeed.project(on: mac))))
@@ -71,9 +75,11 @@ enum TouchSeed {
     }
   }
 
-  /// The companion's answers to the touch scenarios: twenty sentences a second apart when asked to talk longer, so
-  /// there is time to stop it, and a link and a document, each on a line of its own, when asked for them.
+  /// The companion's answers to the touch scenarios: a refresh of the panel of every kind that never ends, so the
+  /// panel stays refreshing; twenty sentences a second apart when asked to talk longer, so there is time to stop it;
+  /// and a link and a document, each on a line of its own, when asked for them.
   static func reply(to prompt: String) -> FakeAgent.Behavior? {
+    if prompt.contains("Refresh the panel `kinds`") { return .hang }
     if prompt.contains("说久一点") {
       return .paced((1...20).map { "长回答第 \($0) 句。" }, every: .seconds(1))
     }

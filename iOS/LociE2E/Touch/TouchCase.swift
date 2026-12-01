@@ -19,20 +19,21 @@ class TouchCase: ScenarioCase {
   }
 
   /// Scrolls the page until `element` sits in the middle part of the screen, where no glass covers it. Rows of a
-  /// lazy page are only there once scrolled near, so it scrolls down until the element turns up.
+  /// lazy page are only there once scrolled near, so it scrolls down until the element turns up, and back up when
+  /// the phone has put it higher.
   @discardableResult
   func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
     let screen = app.frame
-    for _ in 0..<16 {
+    for attempt in 0..<24 {
       if element.waitForExistence(timeout: 1) {
         let frame = element.frame
-        if element.isHittable, frame.minY > screen.height * 0.18, frame.maxY < screen.height * 0.78 { return element }
+        if canTap(element), frame.minY > screen.height * 0.18, frame.maxY < screen.height * 0.78 { return element }
         scroll(down: frame.midY > screen.height * 0.5)
       } else {
-        scroll(down: true)
+        scroll(down: attempt < 12)
       }
     }
-    XCTAssertTrue(element.exists && element.isHittable, "could not bring \(element) into view", file: file, line: line)
+    XCTAssertTrue(canTap(element), "could not bring \(element) into view", file: file, line: line)
     return element
   }
 
@@ -44,7 +45,7 @@ class TouchCase: ScenarioCase {
       guard abs(off) > 30 else { return }
       start.press(
         forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -max(min(off, 250), -250))),
-        withVelocity: .default, thenHoldForDuration: 0.4)
+        withVelocity: 200, thenHoldForDuration: 0.5)
     }
   }
 
@@ -62,9 +63,7 @@ class TouchCase: ScenarioCase {
     let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", text))
     var found: XCUIElement?
     _ = waitUntil(within: timeout) {
-      found = all.allElementsBoundByIndex.first { element in
-        element.isHittable && self.app.frame.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
-      }
+      found = all.allElementsBoundByIndex.first { self.canTap($0) }
       return found != nil
     }
     XCTAssertNotNil(found, "\(text) is not on screen", file: file, line: line)
@@ -102,7 +101,7 @@ class TouchCase: ScenarioCase {
   /// The tab named `name` of the capsule in the bar at the top; cards lower down may carry the same word.
   func tab(_ name: String) -> XCUIElement {
     let top = app.frame.height * 0.12
-    return app.buttons.matching(identifier: name).allElementsBoundByIndex.first { $0.frame.midY < top && $0.isHittable }
+    return app.buttons.matching(identifier: name).allElementsBoundByIndex.first { $0.frame.midY < top && self.canTap($0) }
       ?? app.buttons[name].firstMatch
   }
 

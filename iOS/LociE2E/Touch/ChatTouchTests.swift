@@ -17,7 +17,7 @@ final class ChatTouchTests: TouchCase {
       add(tree)
     }
     XCTAssertTrue(above, "the composer at \(field.frame) sits above the keyboard at \(keyboard.frame)")
-    XCTAssertTrue(field.isHittable)
+    XCTAssertTrue(canTap(field))
   }
 
   func test_IP_S2_returnOnTheSoftKeyboardSends() throws {

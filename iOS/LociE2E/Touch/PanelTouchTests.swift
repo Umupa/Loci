@@ -7,10 +7,15 @@ final class PanelTouchTests: TouchCase {
 
   func test_IP_S6_aTallPanelIsFoldedOnItsCard() throws {
     let title = reveal(kinds)
-    let next = app.staticTexts["滑一滑"]
-    XCTAssertTrue(next.waitForExistence(timeout: 10))
+    let below = ["滑一滑", "几条消息", "今天", "沙箱雷达", "沙箱赛道"].map { app.staticTexts[$0] }
+    var next: CGFloat?
+    XCTAssertTrue(
+      waitUntil {
+        next = below.filter { $0.exists }.map { $0.frame.minY }.filter { $0 > title.frame.minY }.min()
+        return next != nil
+      }, "the next card comes into view")
 
-    XCTAssertLessThan(next.frame.minY - title.frame.minY, 560, "the card stops near 440 points of rows")
+    XCTAssertLessThan((next ?? .infinity) - title.frame.minY, 560, "the card stops near 440 points of rows")
   }
 
   func test_IP_S5_S19_everyKindOfRowIsDrawnInThePanelOpenedFullScreen() throws {
@@ -33,6 +38,23 @@ final class PanelTouchTests: TouchCase {
 
     see("公开了")
     XCTAssertTrue(waitUntil { second.isSelected })
+  }
+
+  func test_IP_S6_aPanelBeingRefreshedTurnsASmallSpinnerByItsTitle() throws {
+    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.2))
+    start.press(
+      forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 420)), withVelocity: 600,
+      thenHoldForDuration: 0.5)
+
+    try harness.wait(for: "column", within: 90) { column in
+      ((column as? [String: Any])?["refreshing"] as? [String] ?? []).contains("kinds") ? true : nil
+    }
+    let title = reveal(kinds)
+    XCTAssertTrue(waitUntil(within: 15) { self.spinner(beside: title) }, "a spinner turns by the title")
+  }
+
+  private func spinner(beside title: XCUIElement) -> Bool {
+    app.activityIndicators.allElementsBoundByIndex.contains { abs($0.frame.midY - title.frame.midY) < 20 }
   }
 
   func test_IP_S19_theButtonAtTheTopShrinksThePanelBackIntoItsCard() throws {
