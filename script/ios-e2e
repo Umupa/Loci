@@ -5,6 +5,7 @@
 # driven by its LociE2E UI tests. PairingTests runs first on a fresh install,
 # then the rest on the paired app. Pushes the Mac sends are delivered with
 # `simctl push`, so the notification service extension really opens them.
+# Pages to share from are served to the simulator's Safari from harness/web/.
 #   script/ios-e2e                    every test
 #   script/ios-e2e <Class[/test]>...  only these, from LociE2E (PairingTests always runs first)
 # The relay comes from LOCI_RELAY_URL and LOCI_RELAY_KEY, or from secrets/relay.env
@@ -65,6 +66,7 @@ fi
 
 harness_pid=""
 pusher_pid=""
+web_pid=""
 finish() {
   if [ -n "$harness_pid" ] && kill -0 "$harness_pid" 2>/dev/null; then
     printf '{"name":"stop"}' >"$dir/commands/.stop" && mv "$dir/commands/.stop" "$dir/commands/99999999999999999.json"
@@ -72,6 +74,7 @@ finish() {
     kill "$harness_pid" 2>/dev/null || true
   fi
   [ -z "$pusher_pid" ] || kill "$pusher_pid" 2>/dev/null || true
+  [ -z "$web_pid" ] || kill "$web_pid" 2>/dev/null || true
   xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
   rm -rf "$dir/media"
 }
@@ -116,6 +119,18 @@ if [ ! -s "$dir/invite.txt" ]; then
   say "script/ios-e2e: the Mac never became ready; log: $run/harness.log"
   exit 1
 fi
+
+# Pages a test writes to harness/web/ open in the simulator's Safari at
+# http://127.0.0.1:<the port in harness/web-port>/, as pages to share from.
+mkdir -p "$dir/web"
+python3 -c '
+import functools, http.server, sys
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+open(sys.argv[2] + ".partial", "w").write(str(server.server_address[1]))
+__import__("os").rename(sys.argv[2] + ".partial", sys.argv[2])
+server.serve_forever()' "$dir/web" "$dir/web-port" >"$run/web.log" 2>&1 &
+web_pid=$!
 
 # Hands each push the Mac wrote to the simulator, in order. Live activity pushes
 # go to an activity's own token, which `simctl push` cannot reach. A test that

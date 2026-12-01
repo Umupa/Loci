@@ -8,9 +8,10 @@ struct HarnessCommand: Sendable {
   let run: @Sendable (HarnessMac, JSONValue) async throws -> JSONValue
 
   static let all: [String: HarnessCommand] = Dictionary(
-    uniqueKeysWithValues: (connection + panels + nextUps + talk + library + companion + pushing + touch).map {
-      ($0.name, $0)
-    })
+    uniqueKeysWithValues: (connection + pairing + panels + nextUps + talk + library + sharing + companion + pushing
+      + touch).map {
+        ($0.name, $0)
+      })
 
   /// Makes a command whose reply is any `Encodable` value, sent as its JSON.
   static func replying<Value: Encodable>(
@@ -54,12 +55,13 @@ extension JSONValue {
 }
 
 extension HarnessCommand {
-  /// Taking the Mac off the relay and bringing it back, and the pairing link.
+  /// Taking the Mac off the relay and bringing it back, as this Loci or as one from before push registration,
+  /// and the pairing link.
   static let connection: [HarnessCommand] = [
     replying("invite") { mac, _ in try await mac.invite().link },
     replying("phones") { mac, _ in await mac.phones().map(\.name) },
     doing("go-offline") { mac, _ in await mac.goOffline() },
-    doing("go-online") { mac, _ in await mac.goOnline() },
+    doing("go-online") { mac, args in await mac.goOnline(older: args["older"]?.bool ?? false) },
   ]
 
   /// The home's panels as the Mac has them, and saving one in place of what was there.

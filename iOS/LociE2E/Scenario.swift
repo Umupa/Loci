@@ -54,7 +54,7 @@ class ScenarioCase: XCTestCase {
       let fields =
         app.textFields.matching(Self.composerPlaceholder).allElementsBoundByIndex
         + app.textViews.matching(Self.composerPlaceholder).allElementsBoundByIndex
-      if let field = fields.first(where: { $0.isHittable }) { return field }
+      if let field = fields.first(where: canTap) { return field }
       let focused = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
       if focused.exists { return focused }
       Thread.sleep(forTimeInterval: 0.2)
@@ -81,7 +81,7 @@ class ScenarioCase: XCTestCase {
   ) {
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
-      if let element = query.allElementsBoundByIndex.first(where: { $0.isHittable }) { return element.tap() }
+      if let element = query.allElementsBoundByIndex.first(where: canTap) { return element.tap() }
       Thread.sleep(forTimeInterval: 0.2)
     }
     keepTree()
@@ -101,13 +101,26 @@ class ScenarioCase: XCTestCase {
     let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", tab))
     let deadline = Date().addingTimeInterval(10)
     while Date() < deadline {
-      if let bar = named.allElementsBoundByIndex.first(where: { $0.isHittable && $0.frame.minY < 140 }) {
+      if let bar = named.allElementsBoundByIndex.first(where: { canTap($0) && $0.frame.minY < 140 }) {
         bar.tap()
         if bar.isSelected || named.allElementsBoundByIndex.contains(where: { $0.isSelected }) { return }
       }
       Thread.sleep(forTimeInterval: 0.3)
     }
     XCTFail("could not turn to \(tab)", file: file, line: line)
+  }
+
+  /// Whether the element is on the screen now: the middle of its frame lies in the app's window. The frame is
+  /// read from a snapshot, which an element gone or moving makes `nil` instead of failing the test.
+  func inView(_ element: XCUIElement) -> Bool {
+    guard let frame = MainActor.assumeIsolated({ try? element.snapshot().frame }), !frame.isEmpty else { return false }
+    return app.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
+  }
+
+  /// Whether a tap would land on the element. XCTest cannot tell for an element with no point on screen, such as
+  /// one sliding in, and fails the test when asked, so only an element in view is asked.
+  func canTap(_ element: XCUIElement) -> Bool {
+    inView(element) && element.isHittable
   }
 
   /// Waits until an element whose label contains `text` is on screen, and gives it; of several, the one in
@@ -120,7 +133,7 @@ class ScenarioCase: XCTestCase {
     let matches = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text))
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
-      if let shown = matches.allElementsBoundByIndex.first(where: { $0.isHittable }) { return shown }
+      if let shown = matches.allElementsBoundByIndex.first(where: inView) { return shown }
       Thread.sleep(forTimeInterval: 0.3)
     }
     if matches.firstMatch.exists { return matches.firstMatch }
@@ -133,6 +146,7 @@ class ScenarioCase: XCTestCase {
 /// What the seed on the Mac (`HarnessSeed`) put there, as the app shows it.
 enum Seed {
   static let companion = "阿岩"
+  static let mac = "Studio"
   static let homePanel = "今天"
 }
 

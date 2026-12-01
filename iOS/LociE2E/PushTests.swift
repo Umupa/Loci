@@ -53,6 +53,26 @@ final class PushTests: ScenarioCase {
     }
   }
 
+  func test5_IP_S66_aMacFromBeforePushesIsNotAskedAndAllElseGoesOn() throws {
+    try waitForPushes()
+    try harness.send("go-online", ["older": true])
+    app.terminate()
+    app.launch()
+
+    see(Seed.homePanel, within: 30)
+    let card = try addCard("older Mac")
+    see(card, within: 30)
+    let deadline = Date().addingTimeInterval(20)
+    while Date() < deadline {
+      let registered = try harness.send("push-registrations") as? [String] ?? []
+      XCTAssertTrue(registered.isEmpty, "the phone registered with a Mac that does not know registration")
+      Thread.sleep(forTimeInterval: 1)
+    }
+    XCTAssertFalse(
+      app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "需要更新")).firstMatch
+        .exists, "the phone told the person about the older Mac")
+  }
+
   /// The notification of the card `what`, opened by the service extension. The simulator hands a push from
   /// `simctl push` straight to the home screen without running the extension, so there only the placeholder
   /// shows; then the test is skipped, saying so, rather than passed or failed on something it cannot see.

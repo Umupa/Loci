@@ -16,11 +16,6 @@ struct Harness {
     }
   }
 
-  /// The link the Mac wrote when it was ready; it pairs one phone, once.
-  var firstInvite: String {
-    get throws { try String(contentsOf: root.appending(path: "invite.txt"), encoding: .utf8) }
-  }
-
   /// Puts `text` on the simulator's clipboard through `script/ios-e2e`, as if it had been copied on the phone.
   func copy(_ text: String, within timeout: TimeInterval = 10) throws {
     let file = root.appending(path: "clipboard.txt")
