@@ -38,14 +38,6 @@ enum ItemSwipe: Equatable {
   }
 }
 
-/// The items of a section in the order they show: pinned ones first, then the others, then the done ones.
-enum ItemOrder {
-  static func shown(_ items: [PanelItem]) -> [PanelItem] {
-    let open = items.filter { !$0.done }
-    return open.filter(\.pinned) + open.filter { !$0.pinned } + items.filter(\.done)
-  }
-}
-
 /// Where a new item goes when the person writes one at a section's foot: at its end, as theirs.
 struct NewItem {
   let section: PanelItems

@@ -17,14 +17,16 @@ struct ProjectsPage: View {
         spacing: 12
       ) {
         ForEach(bar?.projects ?? []) { project in
+          let unseen = bar?.unseen.contains(project.id) == true
           Button {
             shell.projectSegment = .panels
             shell.project = project
           } label: {
-            ProjectCard(project: project, unseen: bar?.unseen.contains(project.id) == true)
+            ProjectCard(project: project, unseen: unseen)
           }
           .buttonStyle(PressStyle())
           .pointerLift()
+          .accessibilityValue(unseen ? Text(.mobile("project.unseen")) : Text(verbatim: ""))
         }
       }
     }

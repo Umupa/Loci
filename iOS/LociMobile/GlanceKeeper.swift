@@ -47,22 +47,31 @@ final class GlanceKeeper {
   func reached(_ mac: PairedMachine) async {
     self.mac = mac
     guard mac.link == .connected else { return }
-    await TickSender.send(from: folder, on: mac.machine.id, to: host)
-    await ActionSender.send(from: folder, on: mac.machine.id, to: host)
+    await sendWaiting()
     await PushSetup.ask()
     await register()
     await write()
   }
 
-  /// The app came to the front or left it: leaving writes the glance at once, so the widgets show the latest.
+  /// The app came to the front or left it: coming to the front sends what waits for the Mac; leaving writes the
+  /// glance at once, so the widgets show the latest.
   func activeChanged(_ active: Bool) async {
     self.active = active
     if active {
+      await sendWaiting()
       await stepReply()
     } else {
       writing?.cancel()
       await write()
     }
+  }
+
+  /// What was done outside the app goes to the Mac once it is connected: ticks made in a widget and answers given
+  /// on a notification, each time Loci comes to the front, not only when the link comes back.
+  private func sendWaiting() async {
+    guard mac.link == .connected else { return }
+    await TickSender.send(from: folder, on: mac.machine.id, to: host)
+    await ActionSender.send(from: folder, on: mac.machine.id, to: host)
   }
 
   private func follow<S: Subscription>(_ subscription: S, apply: @escaping @MainActor (GlanceKeeper, S.Value) -> Void)

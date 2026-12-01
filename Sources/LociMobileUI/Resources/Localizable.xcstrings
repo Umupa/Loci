@@ -1140,6 +1140,23 @@
         }
       }
     },
+    "project.unseen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New replies"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有新回复"
+          }
+        }
+      }
+    },
     "reader.ask %@": {
       "extractionState": "manual",
       "localizations": {

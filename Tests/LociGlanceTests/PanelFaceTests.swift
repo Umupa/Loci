@@ -28,6 +28,14 @@ struct PanelFaceTests {
     #expect(PanelFace.small(Self.panel([.sentence("s")])) == .sentence("s"))
   }
 
+  @Test func theWidgetsListItemsAsTheAppDoesPinnedFirstAndDoneLast() {
+    var items = Samples.items([true, false, false, false])
+    items.items[3].pinned = true
+    let panel = Self.panel([.items(items)])
+
+    #expect(PanelFace.small(panel) == .items(section: "today", [items.items[3], items.items[1], items.items[2]]))
+  }
+
   @Test func biggerWidgetsShowMoreLines() {
     let panel = Self.panel([.sentence("s"), .list((1...8).map { PanelListItem(title: "l\($0)") })])
     #expect(PanelFace.lines(panel, room: 3) == ["l1", "l2", "l3"])

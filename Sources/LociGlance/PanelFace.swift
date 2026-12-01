@@ -68,9 +68,10 @@ public enum PanelFace: Hashable, Sendable {
     return ""
   }
 
+  /// The panel's first section of items that can be ticked, its items in the order they show.
   public static func firstItems(_ panel: GlancePanel) -> (String, [PanelItem])? {
     for row in panel.rows {
-      if case .items(let section, true, let items) = row { return (section, items) }
+      if case .items(let section, true, let items) = row { return (section, ItemOrder.shown(items)) }
     }
     return nil
   }

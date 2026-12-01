@@ -186,3 +186,12 @@ extension Panel {
     }
   }
 }
+
+/// The items of a section in the order they show, in the app and in its widgets alike: pinned ones first, then the
+/// others, then the done ones.
+public enum ItemOrder {
+  public static func shown(_ items: [PanelItem]) -> [PanelItem] {
+    let open = items.filter { !$0.done }
+    return open.filter(\.pinned) + open.filter { !$0.pinned } + items.filter(\.done)
+  }
+}

@@ -37,7 +37,7 @@ extension PanelFace {
       case .prominent(let title, let subtitle):
         guard take(.prominent(title: title, subtitle: subtitle), cost: subtitle == nil ? 2 : 3) else { break rows }
       case .items(let section, _, let items):
-        for item in items.filter({ !$0.done }) + items.filter(\.done) {
+        for item in ItemOrder.shown(items) {
           let detail = item.done ? nil : item.note ?? item.why
           guard take(.item(section: section, item, detail: detail), cost: detail == nil ? 1 : 2) else { break rows }
         }
