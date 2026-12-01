@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Pages side by side that the finger swipes between, kept in step with a capsule of tabs.
+/// Pages side by side that the finger swipes between, kept in step with a capsule of tabs. It takes only the room
+/// it is offered, never its screen-tall pages' height, so what floats over it, such as the composer, stays above the
+/// keyboard.
 struct TabPager<Tab: Hashable, Page: View>: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let tabs: [Tab]
@@ -9,6 +11,10 @@ struct TabPager<Tab: Hashable, Page: View>: View {
   @State private var position: Tab?
 
   var body: some View {
+    Color.clear.overlay { pages }
+  }
+
+  private var pages: some View {
     ScrollView(.horizontal) {
       HStack(spacing: 0) {
         ForEach(tabs, id: \.self) { tab in
