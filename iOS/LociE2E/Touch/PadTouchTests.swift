@@ -150,7 +150,7 @@ final class PadTouchTests: TouchCase {
   func test_IP_S42_commandShiftNAsksForANewPanel() throws {
     app.typeKey("n", modifierFlags: [.command, .shift])
 
-    XCTAssertTrue(waitUntil { self.composer(within: 0.5)?.placeholderValue == "想让 \(Seed.companion) 盯着什么？" })
+    XCTAssertTrue(waitUntil { self.composer(within: 0.5)?.label == "想让 \(Seed.companion) 盯着什么？" })
   }
 
   func test_IP_S52_wideTheLibraryAndAnArticleStayLeftOfTheConversationAndAskingQuotesOnTheRight() throws {
@@ -192,6 +192,6 @@ final class PadTouchTests: TouchCase {
 
   /// Whether the composer has the keyboard.
   private var writing: Bool {
-    focusedField.exists && (focusedField.placeholderValue ?? "").contains(Seed.companion)
+    focusedField.exists && focusedField.label.contains(Seed.companion)
   }
 }

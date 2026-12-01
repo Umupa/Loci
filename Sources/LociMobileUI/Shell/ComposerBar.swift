@@ -18,8 +18,7 @@ struct ComposerBar: View {
   /// After a message went: the main conversation's page is shown.
   var sent: () -> Void = {}
   @State private var text = ""
-  @State private var shiftReturn = false
-  @FocusState private var focused: Bool
+  @State private var focused = false
 
   var body: some View {
     VStack(spacing: 2) {
@@ -33,29 +32,9 @@ struct ComposerBar: View {
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
       HStack(spacing: 4) {
-        TextField(text: $text, axis: .vertical) { Text(placeholder) }
-          .font(Typeface.body)
-          .foregroundStyle(Ink.ink)
-          .lineLimit(1...5)
-          .focused($focused)
+        ComposerField(text: $text, focused: $focused, placeholder: String(localized: placeholder), send: send)
           .padding(.leading, 16)
           .padding(.vertical, 12)
-          .submitLabel(.send)
-          .onSubmit(send)
-          .onKeyPress(.return, phases: .down) { press in
-            guard !press.modifiers.contains(.shift) else {
-              shiftReturn = true
-              return .ignored
-            }
-            send()
-            return .handled
-          }
-          .onChange(of: text) { old, new in
-            defer { shiftReturn = false }
-            guard !shiftReturn, let key = ComposerReturn(from: old, to: new) else { return }
-            text = key.text
-            send()
-          }
         button
       }
     }

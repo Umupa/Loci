@@ -62,8 +62,9 @@ class ScenarioCase: XCTestCase {
     return nil
   }
 
+  /// The composer's prompt, which a reader hears as its label.
   private static var composerPlaceholder: NSPredicate {
-    NSPredicate(format: "placeholderValue CONTAINS %@", Seed.companion)
+    NSPredicate(format: "placeholderValue CONTAINS %@ OR label CONTAINS %@", Seed.companion, Seed.companion)
   }
 
   /// Types `text` into the composer and taps the send arrow, as a person does.

@@ -32,6 +32,33 @@ final class ChatTouchTests: TouchCase {
     XCTAssertFalse((field.value as? String ?? "").contains("回车就发出去"), "the composer is empty again")
   }
 
+  func test_IP_S2_returnWhileAWordIsBeingComposedPutsItInAndSendsNothing() throws {
+    let field = try XCTUnwrap(composer())
+    field.tap()
+    let keys = app.keyboards.firstMatch
+    XCTAssertTrue(keys.waitForExistence(timeout: 5))
+    for letter in ["n", "i", "h", "a", "o"] { keys.keys[letter].tap() }
+    XCTAssertTrue(waitUntil { (self.focusedField.value as? String ?? "").contains("ni") }, "the pinyin is being composed")
+
+    keys.buttons.matching(NSPredicate(format: "identifier == %@ OR label IN %@", "Return", ["确认", "换行", "发送", "send"]))
+      .firstMatch.tap()
+
+    XCTAssertTrue(waitUntil { (self.focusedField.value as? String ?? "").contains("nihao") }, "the letters go in")
+    XCTAssertFalse(json(try harness.send("prompts")).contains("nihao"), "and nothing is sent")
+  }
+
+  func test_IP_S2_linesPastedIntoTheComposerKeepTheirBreak() throws {
+    try harness.copy("先做这件\n再做那件")
+    let field = try XCTUnwrap(composer())
+    field.tap()
+    field.press(forDuration: 1.2)
+    tapVisible(app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["粘贴", "Paste"])))
+    SystemAlert.allowIfShown(in: app)
+
+    XCTAssertTrue(waitUntil { (self.focusedField.value as? String) == "先做这件\n再做那件" }, "both lines are there")
+    XCTAssertFalse(json(try harness.send("prompts")).contains("先做这件"), "and nothing is sent")
+  }
+
   func test_IP_S10_yourBubblesAreOnTheRightAndTheCompanionsOnTheLeft() throws {
     send("排版看看")
 

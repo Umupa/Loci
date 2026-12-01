@@ -34,7 +34,7 @@ final class HomeTouchTests: TouchCase {
 
     XCTAssertTrue(waitUntil { self.tab("首页").isSelected })
     let field = try XCTUnwrap(composer())
-    XCTAssertEqual(field.placeholderValue, "想让 \(Seed.companion) 盯着什么？")
+    XCTAssertEqual(field.label, "想让 \(Seed.companion) 盯着什么？")
     field.tap()
     type("盯着 Rust 的新版本", into: field)
     tapVisible(app.buttons.matching(identifier: "发送"))
