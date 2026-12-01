@@ -11,7 +11,7 @@ final class DeckTests: ScenarioCase {
     let card = try addCard("start")
     see(card.what)
 
-    app.buttons["开始"].firstMatch.tap()
+    tapVisible(app.buttons.matching(identifier: "开始"))
 
     see(card.question)
     try waitForPlace(of: card.key) { $0 == "started" || $0 == "starting" }

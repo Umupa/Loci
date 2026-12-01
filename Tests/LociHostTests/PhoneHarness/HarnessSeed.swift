@@ -18,6 +18,7 @@ enum HarnessSeed {
 
   /// The companion's answers: quick unless the question asks it to take its time, then a sentence a second.
   static let agent = FakeAgent { prompt in
+    if let touch = TouchSeed.reply(to: prompt) { return touch }
     if prompt.contains("慢慢说") {
       return .paced(["第一句，先说结论。", "第二句，讲原因。", "第三句，说取舍。", "第四句，收尾。"], every: .seconds(1))
     }

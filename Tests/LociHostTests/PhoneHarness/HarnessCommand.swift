@@ -8,7 +8,9 @@ struct HarnessCommand: Sendable {
   let run: @Sendable (HarnessMac, JSONValue) async throws -> JSONValue
 
   static let all: [String: HarnessCommand] = Dictionary(
-    uniqueKeysWithValues: (connection + panels + nextUps + talk + library + companion + pushing).map { ($0.name, $0) })
+    uniqueKeysWithValues: (connection + panels + nextUps + talk + library + companion + pushing + touch).map {
+      ($0.name, $0)
+    })
 
   /// Makes a command whose reply is any `Encodable` value, sent as its JSON.
   static func replying<Value: Encodable>(

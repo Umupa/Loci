@@ -10,7 +10,8 @@
 # The relay comes from LOCI_RELAY_URL and LOCI_RELAY_KEY, or from secrets/relay.env
 # holding both lines. It never opens Simulator.app or takes the foreground: the
 # device "Loci E2E iPhone", or the one LOCI_E2E_DEVICE names, is created once if
-# missing and booted headless; runs side by side need a device each. Results go to
+# missing (as LOCI_E2E_DEVICE_TYPE, an iPhone 18 Pro by default) and booted
+# headless; runs side by side need a device each. Results go to
 # output/ios-e2e/<time>/: the xcresult bundles, the screens each test ended on,
 # the logs; only the three newest runs are kept.
 set -eu
@@ -30,7 +31,7 @@ if [ -z "${LOCI_RELAY_URL:-}" ] || [ -z "${LOCI_RELAY_KEY:-}" ]; then
 fi
 
 device_name="${LOCI_E2E_DEVICE:-Loci E2E iPhone}"
-device_type="com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
+device_type="${LOCI_E2E_DEVICE_TYPE:-com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro}"
 bundle=com.loci.mobile.dev
 derived=.build/ios-e2e
 run="output/ios-e2e/$(date +%Y%m%d-%H%M%S)"
