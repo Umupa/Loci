@@ -1,0 +1,124 @@
+import XCTest
+
+/// One scenario of `docs/features.md` played on the real app. Names read `test_IP_S<n>_<what happens>`, so the
+/// script can say which scenarios passed; a number before `_IP` only orders the tests of a class. Each test
+/// leaves a picture of the screen as it ended.
+class ScenarioCase: XCTestCase {
+  var harness: Harness!
+  var app: XCUIApplication!
+
+  override func setUpWithError() throws {
+    continueAfterFailure = false
+    harness = try Harness.current
+    app = XCUIApplication()
+    app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+    addUIInterruptionMonitor(withDescription: "system alert") { alert in
+      SystemAlert.allow(alert)
+    }
+  }
+
+  override func tearDownWithError() throws {
+    let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    shot.name = name
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+
+  /// Launches the app and, when it is not paired yet, pairs it with a fresh invite from the Mac.
+  func launchPaired() throws {
+    app.launch()
+    let pasteButton = app.buttons["粘贴邀请链接"]
+    let home = app.staticTexts[Seed.homePanel]
+    _ = home.waitForExistence(timeout: 15) || pasteButton.exists
+    if !home.exists, pasteButton.exists {
+      try paste(try harness.send("invite") as? String ?? "")
+    }
+    XCTAssertTrue(home.waitForExistence(timeout: 30), "home never showed the Mac's panels")
+  }
+
+  /// Copies `text` and taps 「粘贴邀请链接」, allowing the paste when the system asks.
+  func paste(_ text: String) throws {
+    try harness.copy(text)
+    app.buttons["粘贴邀请链接"].tap()
+    SystemAlert.allowIfShown(in: app)
+  }
+
+  /// The floating field at the foot of the pages: 「给 <伙伴名> 发消息」 or 「想让 <伙伴名> 盯着什么？」.
+  func composer(within timeout: TimeInterval = 10) -> XCUIElement? {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+      let fields =
+        app.textFields.matching(Self.composerPlaceholder).allElementsBoundByIndex
+        + app.textViews.matching(Self.composerPlaceholder).allElementsBoundByIndex
+      if let field = fields.first(where: { $0.isHittable }) { return field }
+      Thread.sleep(forTimeInterval: 0.2)
+    }
+    return nil
+  }
+
+  private static var composerPlaceholder: NSPredicate {
+    NSPredicate(format: "placeholderValue CONTAINS %@", Seed.companion)
+  }
+
+  /// Types `text` into the composer and sends it.
+  func write(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+    guard let field = composer() else { return XCTFail("no composer", file: file, line: line) }
+    field.tap()
+    field.typeText(text)
+    tapVisible(app.buttons.matching(identifier: "发送"))
+  }
+
+  /// Taps the one of these elements that is on screen; the pages each keep their own copy of some controls.
+  func tapVisible(_ query: XCUIElementQuery, within timeout: TimeInterval = 5, file: StaticString = #filePath,
+    line: UInt = #line)
+  {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+      if let element = query.allElementsBoundByIndex.first(where: { $0.isHittable }) { return element.tap() }
+      Thread.sleep(forTimeInterval: 0.2)
+    }
+    XCTFail("nothing to tap among \(query)", file: file, line: line)
+  }
+
+  /// Waits until an element whose label contains `text` is on screen.
+  @discardableResult
+  func see(_ text: String, within timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line)
+    -> XCUIElement
+  {
+    let element = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    XCTAssertTrue(element.waitForExistence(timeout: timeout), "never saw \(text)", file: file, line: line)
+    return element
+  }
+}
+
+/// What the seed on the Mac (`HarnessSeed`) put there, as the app shows it.
+enum Seed {
+  static let companion = "阿岩"
+  static let homePanel = "今天"
+}
+
+/// The system's own questions: allowing a paste, notifications, and the like.
+enum SystemAlert {
+  static let allowing = ["允许粘贴", "Allow Paste", "允许", "Allow"]
+
+  @discardableResult
+  static func allow(_ alert: XCUIElement) -> Bool {
+    for title in allowing where alert.buttons[title].exists {
+      alert.buttons[title].tap()
+      return true
+    }
+    return false
+  }
+
+  /// Answers a question shown over the app, by the app or by the home screen, if one comes within a moment.
+  static func allowIfShown(in app: XCUIApplication, within timeout: TimeInterval = 3) {
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+      for alert in [app.alerts.firstMatch, springboard.alerts.firstMatch] where alert.exists {
+        if allow(alert) { return }
+      }
+      Thread.sleep(forTimeInterval: 0.2)
+    }
+  }
+}

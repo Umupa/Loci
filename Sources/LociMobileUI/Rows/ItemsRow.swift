@@ -67,6 +67,7 @@ struct ItemsRow: View {
         .pointerHighlight()
         .disabled(!editable)
         .accessibilityLabel(Text(item.done ? .mobile("item.untick") : .mobile("item.tick")))
+        .accessibilityIdentifier("item.\(section.id).\(item.id)")
         .sensoryFeedback(.success, trigger: item.done) { _, now in now }
       }
       VStack(alignment: .leading, spacing: 2) {

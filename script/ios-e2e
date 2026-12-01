@@ -1,0 +1,201 @@
+#!/bin/sh
+# Plays the iPhone scenarios on the real app in a headless simulator, against a
+# real Mac host reached through the real relay. The Mac is LociHostTests'
+# PhoneHarness on a throwaway folder; the app is iOS/Loci.xcodeproj's Loci,
+# driven by its LociE2E UI tests. PairingTests runs first on a fresh install,
+# then the rest on the paired app. Pushes the Mac sends are delivered with
+# `simctl push`, so the notification service extension really opens them.
+#   script/ios-e2e                    every test
+#   script/ios-e2e <Class[/test]>...  only these, from LociE2E (PairingTests always runs first)
+# The relay comes from LOCI_RELAY_URL and LOCI_RELAY_KEY, or from secrets/relay.env
+# holding both lines. It never opens Simulator.app or takes the foreground: the
+# device "Loci E2E iPhone" is created once and booted headless. Results go to
+# output/ios-e2e/<time>/: the xcresult bundles, the screens each test ended on,
+# the logs; only the three newest runs are kept.
+set -eu
+cd "$(dirname "$0")/.."
+. script/toolchain
+
+if [ -z "${LOCI_RELAY_URL:-}" ] || [ -z "${LOCI_RELAY_KEY:-}" ]; then
+  if [ -f secrets/relay.env ]; then
+    set -a
+    . secrets/relay.env
+    set +a
+  fi
+fi
+if [ -z "${LOCI_RELAY_URL:-}" ] || [ -z "${LOCI_RELAY_KEY:-}" ]; then
+  echo "script/ios-e2e: set LOCI_RELAY_URL and LOCI_RELAY_KEY, or write both to secrets/relay.env" >&2
+  exit 2
+fi
+
+device_name="Loci E2E iPhone"
+device_type="com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
+bundle=com.loci.mobile.dev
+derived=.build/ios-e2e
+run="output/ios-e2e/$(date +%Y%m%d-%H%M%S)"
+dir="$PWD/$run/harness"
+mkdir -p "$dir/commands" "$run/screens"
+ls -1d output/ios-e2e/*/ 2>/dev/null | sort -r | tail -n +4 | while read -r old; do rm -rf "$old"; done
+
+say() { printf '%s\n' "$*"; }
+
+say "building the Mac harness"
+if ! swift build --build-tests >"$run/build-mac.log" 2>&1; then
+  grep -E '^/[^ ]+:[0-9]+:[0-9]+: error:|^error:' "$run/build-mac.log" | sort -u | head -40
+  say "full log: $run/build-mac.log"
+  exit 1
+fi
+say "building the app and its UI tests"
+if ! xcodebuild -project iOS/Loci.xcodeproj -scheme LociE2E -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath "$derived" \
+  LOCI_RELAY_URL="$LOCI_RELAY_URL" build-for-testing >"$run/build-app.log" 2>&1; then
+  grep -E '^/[^ ]+:[0-9]+:[0-9]+: error:|^error:' "$run/build-app.log" | sort -u | head -40
+  say "full log: $run/build-app.log"
+  exit 1
+fi
+
+udid="$(xcrun simctl list devices available -j |
+  jq -r --arg name "$device_name" '[.devices[][] | select(.name == $name)][0].udid // empty')"
+if [ -z "$udid" ]; then
+  runtime="$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS")] | last | .identifier')"
+  udid="$(xcrun simctl create "$device_name" "$device_type" "$runtime")"
+fi
+
+harness_pid=""
+pusher_pid=""
+finish() {
+  if [ -n "$harness_pid" ] && kill -0 "$harness_pid" 2>/dev/null; then
+    printf '{"name":"stop"}' >"$dir/commands/.stop" && mv "$dir/commands/.stop" "$dir/commands/99999999999999999.json"
+    for _ in $(seq 20); do kill -0 "$harness_pid" 2>/dev/null || break; sleep 0.5; done
+    kill "$harness_pid" 2>/dev/null || true
+  fi
+  [ -z "$pusher_pid" ] || kill "$pusher_pid" 2>/dev/null || true
+  xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
+  rm -rf "$dir/media"
+}
+trap finish EXIT INT TERM
+
+xcrun simctl boot "$udid" 2>/dev/null || true
+xcrun simctl bootstatus "$udid" -b >/dev/null
+xcrun simctl uninstall "$udid" "$bundle" >/dev/null 2>&1 || true
+xcrun simctl install "$udid" "$derived/Build/Products/Debug-iphonesimulator/Loci.app"
+# The simulator never asks whether Loci may paste what another app copied, and
+# `simctl privacy` cannot answer for it, so the answer is written where the
+# device keeps it, after the install that resets it: 「允许」 under
+# Settings › Loci › 从其他 App 粘贴.
+sqlite3 "$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Library/TCC/TCC.db" \
+  "insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, flags)
+   values ('kTCCServicePasteboard', '$bundle', 0, 2, 2, 2, 0)"
+xcrun simctl spawn "$udid" launchctl kickstart -k user/501/com.apple.tccd >/dev/null 2>&1 || true
+
+say "starting the Mac"
+LOCI_E2E_DIR="$dir" LOCI_E2E_BUNDLE="$bundle" swift test --skip-build --test-product LociHostTests \
+  --filter 'LociHostTests\.PhoneHarness/' >"$run/harness.log" 2>&1 &
+harness_pid=$!
+for _ in $(seq 120); do
+  [ -s "$dir/invite.txt" ] && break
+  kill -0 "$harness_pid" 2>/dev/null || break
+  sleep 0.5
+done
+if [ ! -s "$dir/invite.txt" ]; then
+  tail -30 "$run/harness.log"
+  say "script/ios-e2e: the Mac never became ready; log: $run/harness.log"
+  exit 1
+fi
+
+# Hands each push the Mac wrote to the simulator, in order. Live activity pushes
+# go to an activity's own token, which `simctl push` cannot reach. A test that
+# writes clipboard.txt has it copied on the simulator, as if copied there, and
+# the file is removed once it is.
+deliver() {
+  mkdir -p "$dir/delivered"
+  while :; do
+    if [ -f "$dir/clipboard.txt" ]; then
+      xcrun simctl pbcopy "$udid" <"$dir/clipboard.txt" && rm -f "$dir/clipboard.txt"
+    fi
+    for push in "$dir"/pushes/*.apns; do
+      [ -e "$push" ] || continue
+      case "$push" in
+        *-liveActivity.apns) ;;
+        *) xcrun simctl push "$udid" "$bundle" "$push" >>"$run/pushes.log" 2>&1 || true ;;
+      esac
+      mv "$push" "$dir/delivered/"
+    done
+    sleep 0.3
+  done
+}
+deliver &
+pusher_pid=$!
+
+# Runs the UI tests named by the -only-testing / -skip-testing arguments into $1.xcresult.
+play() {
+  result="$run/$1.xcresult"
+  shift
+  TEST_RUNNER_LOCI_E2E_DIR="$dir" xcodebuild -project iOS/Loci.xcodeproj -scheme LociE2E -configuration Debug \
+    -destination "id=$udid" -derivedDataPath "$derived" -resultBundlePath "$result" \
+    test-without-building "$@" >>"$run/test.log" 2>&1 || true
+}
+
+say "pairing"
+play pairing -only-testing:LociE2E/PairingTests
+say "playing the scenarios"
+if [ $# -eq 0 ]; then
+  play scenarios -skip-testing:LociE2E/PairingTests
+else
+  only=""
+  for name; do
+    [ "${name%%/*}" = PairingTests ] && continue
+    only="$only -only-testing:LociE2E/$name"
+  done
+  # Each word is one -only-testing argument.
+  # shellcheck disable=SC2086
+  [ -z "$only" ] || play scenarios $only
+fi
+
+# Every test case in a result bundle, one per line: "<Passed|Failed|Skipped> <Class>/<test>".
+cases() {
+  [ -d "$1" ] || return 0
+  xcrun xcresulttool get test-results tests --path "$1" 2>/dev/null | jq -r '
+    def walk_cases(class): if .nodeType == "Test Case" then "\(.result) \(class)/\(.name)"
+      else .nodeType as $type | .name as $name
+        | (.children // [])[] | walk_cases(if $type == "Test Suite" then $name else class end) end;
+    .testNodes[] | walk_cases("")'
+}
+
+# Every result bundle's cases, and the screen each test ended on, named after
+# the test; the other attachments (recordings, hierarchies) stay in the bundle.
+for result in "$run"/*.xcresult; do
+  [ -d "$result" ] || continue
+  exported="$run/screens/.export"
+  rm -rf "$exported"
+  xcrun xcresulttool export attachments --path "$result" --output-path "$exported" >/dev/null 2>&1 || true
+  [ ! -f "$exported/manifest.json" ] || jq -r '.[] | .attachments[] | select(.exportedFileName | endswith(".png"))
+    | "\(.exportedFileName)\t\(.suggestedHumanReadableName)"' "$exported/manifest.json" |
+    while IFS="$(printf '\t')" read -r file name; do
+      mv "$exported/$file" "$run/screens/${name%]*}].png"
+    done
+  rm -rf "$exported"
+  cases "$result"
+done | sed 's/()$//' >"$run/cases.txt"
+
+# A scenario passes when every test that names it passed.
+awk '
+  { result = $1; test = $2
+    n = split(test, parts, /_IP_S|_S/)
+    for (i = 2; i <= n; i++) if (match(parts[i], /^[0-9]+/)) {
+      id = "IP-S" substr(parts[i], 1, RLENGTH)
+      if (!(id in state) || state[id] == "Passed") state[id] = result
+      tests[id] = tests[id] " " test
+    }
+    total[result]++ }
+  END {
+    for (id in state) printf "%-5s %-7s%s\n", (state[id] == "Passed" ? "PASS" : "FAIL"), id, tests[id]
+  }' "$run/cases.txt" | sort -t S -k2n >"$run/summary.txt"
+awk '{ n[$1]++ } END { printf "%d passed, %d failed, %d skipped\n", n["Passed"], n["Failed"], n["Skipped"] }' \
+  "$run/cases.txt" >>"$run/summary.txt"
+cat "$run/summary.txt"
+grep -E '^(Failed) ' "$run/cases.txt" | while read -r _ test; do say "failed: $test"; done
+say "results: $run"
+if [ ! -s "$run/cases.txt" ] || grep -qv '^Passed ' "$run/cases.txt"; then
+  exit 1
+fi

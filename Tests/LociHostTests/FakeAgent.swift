@@ -24,6 +24,8 @@ final class FakeAgent: AgentDriver, Sendable {
     case fail(String)
     /// Waits until the test lets it go, then replies.
     case replyWhenLetGo(String, after: @Sendable () async -> Void)
+    /// Says each piece in turn, waiting this long before each one.
+    case paced([String], every: Duration)
   }
 
   let provider: Provider
@@ -158,6 +160,13 @@ private actor FakeSession: AgentSession {
     case .replyWhenLetGo(let text, let after):
       await after()
       out.yield(.text(text))
+      return .completed
+    case .paced(let pieces, let pause):
+      for piece in pieces {
+        try? await Task.sleep(for: pause)
+        if wasInterrupted { return .interrupted }
+        out.yield(.text(piece))
+      }
       return .completed
     }
   }
