@@ -9,7 +9,6 @@ final class LibraryTests: ScenarioCase {
 
   override func setUpWithError() throws {
     try super.setUpWithError()
-    try harness.send("go-online")
     try launchPaired()
     turn(to: "资料")
   }

@@ -6,7 +6,6 @@ final class ShareTests: ScenarioCase {
 
   override func setUpWithError() throws {
     try super.setUpWithError()
-    try harness.send("go-online")
     try launchPaired()
   }
 

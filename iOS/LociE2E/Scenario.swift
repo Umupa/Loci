@@ -2,7 +2,7 @@ import XCTest
 
 /// One scenario of `docs/features.md` played on the real app. Names read `test_IP_S<n>_<what happens>`, so the
 /// script can say which scenarios passed; a number before `_IP` only orders the tests of a class. Each test
-/// leaves a picture of the screen as it ended.
+/// starts with the Mac online, whatever the test before it left, and leaves a picture of the screen as it ended.
 class ScenarioCase: XCTestCase {
   var harness: Harness!
   var app: XCUIApplication!
@@ -10,6 +10,7 @@ class ScenarioCase: XCTestCase {
   override func setUpWithError() throws {
     continueAfterFailure = false
     harness = try Harness.current
+    try harness.send("go-online")
     app = XCUIApplication()
     app.launchArguments = [
       "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-AppleKeyboards", "(en_US@sw=QWERTY;hw=Automatic)",
