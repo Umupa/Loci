@@ -65,6 +65,41 @@ struct RelayLiveTests {
     print("relay round trip: median \(sorted[sorted.count / 2]), fastest \(sorted[0]), slowest \(sorted.last ?? .zero)")
   }
 
+  /// IP-S15: a phone that uses the invite of a Mac the moment it started pairs, rather than being told the relay
+  /// has no such Mac yet.
+  @Test func anInviteMadeAsTheMacStartsPairsAPhoneAtOnce() async throws {
+    let relay = try #require(LiveRelay.relay)
+    let place = Place()
+    let local = try await LocalHost.start(
+      root: place.root, database: place.database, environment: TestWorld().environment)
+    let key = try DeviceKey()
+    let folder = MachineFolder(root: place.root.appending(path: ".machines"))
+    let service = MachinesService(
+      this: Machine(id: key.machineID, name: "Live Studio", model: .studio), key: key, local: local,
+      access: RelayAccess(relay: relay, dialer: NetworkDialer()), folder: folder,
+      phones: PairedPhones(root: folder.root), discovery: FakeLocalNetwork(), sleepGuard: RecordedSleep(),
+      now: { Timestamp(.now) }, newID: { EntityID() })
+    let phonePlace = Place()
+    defer {
+      Task {
+        await service.stop()
+        await local.close()
+        place.remove()
+        phonePlace.remove()
+      }
+    }
+    let phoneKey = try DeviceKey()
+    let phone = PairedMacs(
+      as: .phone(Phone(id: PhoneID(publicKey: phoneKey.publicKey), name: "Live iPhone")), key: phoneKey,
+      access: RelayAccess(relay: relay, dialer: NetworkDialer()), folder: MachineFolder(root: phonePlace.root),
+      now: { Timestamp(.now) })
+
+    await service.start()
+    let invite = try await service.invite()
+
+    #expect(try await phone.accept(invite) == service.this)
+  }
+
   @Test func aSecondRegistrationOfTheSameTokenStopsTheFirst() async throws {
     let relay = try #require(LiveRelay.relay)
     let token = try DeviceKey().routeToken

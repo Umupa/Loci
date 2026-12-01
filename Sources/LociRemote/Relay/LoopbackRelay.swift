@@ -18,6 +18,8 @@ public actor LoopbackRelay: SocketDialer {
   var goneTokens: Set<Data> = []
   private var clientDials: [String: Int] = [:]
   private var awaitingRegistration: [String: [CheckedContinuation<Void, Never>]] = [:]
+  private var holding = false
+  private var held: [CheckedContinuation<Void, Never>] = []
 
   public static let address = URL(string: "ws://loopback.relay") ?? URL(filePath: "/")
 
@@ -38,6 +40,18 @@ public actor LoopbackRelay: SocketDialer {
   public func restart() async {
     answersPings = true
     for hash in agents.keys { await drop(hash, code: 1012) }
+  }
+
+  /// Leaves every Mac that asks to register waiting, unanswered and not reachable, until `releaseRegistrations`,
+  /// as a relay that is slow to take a Mac that just started.
+  public func holdRegistrations() {
+    holding = true
+  }
+
+  public func releaseRegistrations() {
+    holding = false
+    for waiter in held { waiter.resume() }
+    held = []
   }
 
   public var registeredCount: Int { agents.count }
@@ -97,6 +111,7 @@ public actor LoopbackRelay: SocketDialer {
       await socket.close(code: 4003)
       return
     }
+    if holding { await withCheckedContinuation { held.append($0) } }
     if agents[hash] != nil { await drop(hash, code: 4000) }
     let agent = Agent(socket: socket, proto: min(offered, proto))
     agents[hash] = agent

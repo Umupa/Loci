@@ -38,11 +38,17 @@ public actor MachinesService: Machines {
   var redeemed: [EntityID: IssuedInvites.Issued] = [:]
   /// The keys of the Macs whose pairing requests are being shown now.
   var asking: Set<Data> = []
+  /// Whether the relay has taken this Mac's registration and not lost it since.
+  private var onRelay = false
+  private var relayWaiters: [Int: CheckedContinuation<Bool, Never>] = [:]
+  private var nextRelayWaiter = 0
   /// When each Mac's last pairing request was declined.
   var declined: [Data: Timestamp] = [:]
   private var running: [Task<Void, Never>] = []
 
   static let log = Logger(subsystem: "com.loci.native.dev", category: "machines")
+  /// How long an invite waits for the relay to take this Mac, which it does a moment after starting.
+  static let relayPatience = Duration.seconds(15)
 
   /// `folder` holds the roster, what was seen of each Mac, and the files arriving from them.
   public init(
@@ -111,6 +117,7 @@ public actor MachinesService: Machines {
   public func stop() async {
     for task in running { task.cancel() }
     running = []
+    relayChanged(on: false)
     await delivery?.stop()
     await paired.stop()
   }
@@ -192,12 +199,40 @@ public actor MachinesService: Machines {
     switch event {
     case .registered(let proto):
       Self.log.notice("registered with the relay, protocol \(proto, privacy: .public)")
+      relayChanged(on: true)
     case .connection(let socket):
       Task { await self.answer(socket) }
     case .disconnected(let reason):
       Self.log.notice("lost the relay: \(String(describing: reason), privacy: .public)")
+      relayChanged(on: false)
     case .stopped(let reason):
       Self.log.error("stopped serving through the relay: \(String(describing: reason), privacy: .public)")
+      relayChanged(on: false)
     }
+  }
+
+  /// Whether the relay has this Mac now, or takes it within `patience`, as told by the access's clock.
+  func isOnRelay(within patience: Duration) async -> Bool {
+    if onRelay { return true }
+    nextRelayWaiter += 1
+    let id = nextRelayWaiter
+    let clock = access.clock
+    let timer = Task { [weak self] in
+      try? await clock.sleep(for: patience)
+      await self?.stopWaiting(id)
+    }
+    defer { timer.cancel() }
+    return await withCheckedContinuation { relayWaiters[id] = $0 }
+  }
+
+  private func stopWaiting(_ id: Int) {
+    relayWaiters.removeValue(forKey: id)?.resume(returning: onRelay)
+  }
+
+  private func relayChanged(on: Bool) {
+    onRelay = on
+    guard on else { return }
+    for waiter in relayWaiters.values { waiter.resume(returning: true) }
+    relayWaiters = [:]
   }
 }

@@ -118,7 +118,10 @@ extension MachinesService {
     publishRequests()
   }
 
+  /// Made only once the relay has taken this Mac, so whoever uses it can reach this Mac at once; a Mac the relay
+  /// does not take within `relayPatience` makes none.
   public func invite() async throws(PairingFailure) -> Invite {
+    guard await isOnRelay(within: Self.relayPatience) else { throw .unreachable }
     let expires = Timestamp(millisecondsSince1970: now().millisecondsSince1970 + Self.inviteLife)
     guard
       let invite = Invite(
