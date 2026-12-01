@@ -24,6 +24,13 @@ struct Following: Equatable {
   /// The way back to the latest shows while the conversation is not following.
   var offersLatest: Bool { !isOn }
 
+  /// How far down the conversation's end lies, wherever it is scrolled to. Only this moving further down — more
+  /// said, or less room to show it — takes a following conversation to its end; scrolling never does, so going
+  /// to the end can never set off going there again.
+  static func end(_ geometry: ScrollGeometry) -> CGFloat {
+    geometry.contentSize.height + geometry.contentInsets.bottom - geometry.containerSize.height
+  }
+
   /// How far the bottom of what shows is above the end of the conversation.
   static func distanceFromEnd(_ geometry: ScrollGeometry) -> CGFloat {
     geometry.contentSize.height + geometry.contentInsets.bottom - geometry.contentOffset.y

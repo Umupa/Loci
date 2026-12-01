@@ -184,11 +184,10 @@ struct ConversationView<Tail: View>: View {
       scrolling = phase == .tracking || phase == .interacting || phase == .decelerating
     }
     .onScrollGeometryChange(for: CGFloat.self, of: Following.distanceFromEnd) { _, distance in
-      if scrolling {
-        read(at: distance)
-      } else if reading == nil, follow.isOn, distance > 1 {
-        scrollToLatest(using: proxy)
-      }
+      if scrolling { read(at: distance) }
+    }
+    .onScrollGeometryChange(for: CGFloat.self, of: Following.end) { before, end in
+      if !scrolling, reading == nil, follow.isOn, end > before + 1 { scrollToLatest(using: proxy) }
     }
     .onScrollTargetVisibilityChange(idType: TalkRow.ID.self, threshold: 0.01) { ids in
       let visible = Set(ids)
