@@ -18,6 +18,7 @@ struct ComposerBar: View {
   /// After a message went: the main conversation's page is shown.
   var sent: () -> Void = {}
   @State private var text = ""
+  @State private var shiftReturn = false
   @FocusState private var focused: Bool
 
   var body: some View {
@@ -42,9 +43,18 @@ struct ComposerBar: View {
           .submitLabel(.send)
           .onSubmit(send)
           .onKeyPress(.return, phases: .down) { press in
-            guard !press.modifiers.contains(.shift) else { return .ignored }
+            guard !press.modifiers.contains(.shift) else {
+              shiftReturn = true
+              return .ignored
+            }
             send()
             return .handled
+          }
+          .onChange(of: text) { old, new in
+            defer { shiftReturn = false }
+            guard !shiftReturn, let key = ComposerReturn(from: old, to: new) else { return }
+            text = key.text
+            send()
           }
         button
       }
