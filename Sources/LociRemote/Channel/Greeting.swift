@@ -31,7 +31,7 @@ enum Answer: Hashable, Codable, Sendable {
 public enum Decision: Sendable {
   case welcome(Machine, preSharedKey: Data?)
   case refuse(Refusal)
-  /// Hang up without answering, for a caller not worth an answer right now.
+  /// Hang up without answering, for a caller not worth an answer right now, closing with `Greeting.hungUp`.
   case drop
 }
 
@@ -40,8 +40,8 @@ public enum GreetingError: Error, Hashable, Sendable {
   case channel(ChannelError)
   /// The key that answered is not the key of the Mac that was dialed, or the hello's key and Mac disagree.
   case impostor
-  /// The Mac ended the handshake as a protocol error before answering: it could not read the hello. A Loci
-  /// from before phones does this to a phone's hello.
+  /// The Mac ended the handshake before answering: it could not read the hello. A Loci from before phones does
+  /// this to a phone's hello. A Loci that reads the hello always answers it, if only to refuse.
   case notUnderstood
 }
 
@@ -108,7 +108,7 @@ public enum Greeting {
       let reply: SocketMessage
       do {
         reply = try await socket.receive()
-      } catch .closed(code: Self.protocolError) {
+      } catch .closed(let code) where Self.unreadHello.contains(code) {
         throw GreetingError.notUnderstood
       }
       guard case .binary(let message) = reply else {
@@ -148,7 +148,7 @@ public enum Greeting {
       else { throw GreetingError.impostor }
       switch await decide(hello) {
       case .drop:
-        await socket.close(code: 1000)
+        await socket.close(code: Self.hungUp)
         return nil
       case .refuse(let refusal) where pattern == .ikpsk2:
         try await socket.send(.text(refusal.rawValue))
@@ -177,6 +177,12 @@ public enum Greeting {
   /// The WebSocket close code for a message that breaks the protocol, which every Loci sends when it cannot
   /// read a hello.
   static let protocolError = 1002
+  /// The close code for hanging up on a caller without answering: one the relay passes on, so the caller can
+  /// tell it from a hello that could not be read.
+  static let hungUp = 4100
+  /// The close codes a caller sees for a hello the Mac could not read: the protocol error, and the normal
+  /// close the relay turns it into (`Relay.closeCodeSeen`).
+  static let unreadHello: Set<Int> = [protocolError, Relay.closeCodeSeen(protocolError)]
 }
 
 extension GreetingError {

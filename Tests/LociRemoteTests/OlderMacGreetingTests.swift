@@ -4,7 +4,8 @@ import Testing
 
 @testable import LociRemote
 
-/// IP-S18: a Mac whose Loci predates phones cannot read a phone's hello, and the phone can tell.
+/// IP-S18: a Mac whose Loci predates phones cannot read a phone's hello, and the phone can tell, through a
+/// relay that turns the Mac's protocol error into a normal close.
 struct OlderMacGreetingTests {
   typealias Mac = GreetingTests.Mac
   typealias Handset = PhoneGreetingTests.Handset
@@ -46,7 +47,7 @@ struct OlderMacGreetingTests {
     await answered
   }
 
-  @Test func aMacThatHangsUpWithoutAProtocolErrorIsNotCalledOlder() async throws {
+  @Test func aMacThatHangsUpOnPurposeIsNotCalledOlder() async throws {
     let relay = LoopbackRelay()
     let studio = try Mac("Mac Studio")
     let iPhone = try Handset("iPhone")
@@ -54,7 +55,7 @@ struct OlderMacGreetingTests {
     defer { withExtendedLifetime(agent) {} }
 
     async let answered = Greeting.answer(served, as: studio.key) { _ in .drop }
-    await #expect(throws: GreetingError.channel(.socket(.closed(code: 1000)))) {
+    await #expect(throws: GreetingError.channel(.socket(.closed(code: Greeting.hungUp)))) {
       _ = try await Greeting.dial(
         client, as: iPhone.key, phone: iPhone.phone, to: studio.key.address, purpose: .open(.control))
     }

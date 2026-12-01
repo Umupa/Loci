@@ -25,6 +25,8 @@ public actor MachinesService: Machines {
   let now: @Sendable () -> Timestamp
   let newID: @Sendable () -> EntityID
   let makeSecret: @Sendable () -> Data
+  /// What this Mac tells whoever opens it that it understands.
+  let capabilities: WireCapabilities?
   private(set) var gateway: Gateway?
   var phones: [PairedPhone]
   /// The paired Macs as `paired` last reported them.
@@ -50,14 +52,17 @@ public actor MachinesService: Machines {
   /// How long an invite waits for the relay to take this Mac, which it does a moment after starting.
   static let relayPatience = Duration.seconds(15)
 
-  /// `folder` holds the roster, what was seen of each Mac, and the files arriving from them.
+  /// `folder` holds the roster, what was seen of each Mac, and the files arriving from them. `capabilities` is
+  /// what this Mac says it understands; a test gives less to stand in for an older Loci.
   public init(
     this: Machine, key: DeviceKey, local: any LociModel.Host, access: RelayAccess, folder: MachineFolder,
     phones: PairedPhones, discovery: any NearbyDiscovery, sleepGuard: any SleepGuard,
     now: @escaping @Sendable () -> Timestamp,
     newID: @escaping @Sendable () -> EntityID, pushes: any PushRelay = UnsupportedPushRelay(),
-    makeSecret: @escaping @Sendable () -> Data = { Data((0..<32).map { _ in UInt8.random(in: 0...255) }) }
+    makeSecret: @escaping @Sendable () -> Data = { Data((0..<32).map { _ in UInt8.random(in: 0...255) }) },
+    capabilities: WireCapabilities? = Wire.capabilities
   ) {
+    self.capabilities = capabilities
     self.this = this
     self.pushes = pushes
     self.key = key

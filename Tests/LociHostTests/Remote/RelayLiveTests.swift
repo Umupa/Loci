@@ -100,6 +100,23 @@ struct RelayLiveTests {
     #expect(try await phone.accept(invite) == service.this)
   }
 
+  /// IP-S18: through the relay, a phone can still tell a Mac whose Loci cannot read its hello from one it
+  /// cannot reach.
+  @Test func aPhoneTellsAMacFromBeforePhonesThroughTheRelay() async throws {
+    let relay = try #require(LiveRelay.relay)
+    let older = try await OlderMac(on: relay)
+    defer { older.stop() }
+    let phonePlace = Place()
+    defer { phonePlace.remove() }
+    let phoneKey = try DeviceKey()
+    let phone = PairedMacs(
+      as: .phone(Phone(id: PhoneID(publicKey: phoneKey.publicKey), name: "Live iPhone")), key: phoneKey,
+      access: RelayAccess(relay: relay, dialer: NetworkDialer()), folder: MachineFolder(root: phonePlace.root),
+      now: { Timestamp(.now) })
+
+    await #expect(throws: PairingFailure.olderMac) { _ = try await phone.accept(try older.invite()) }
+  }
+
   @Test func aSecondRegistrationOfTheSameTokenStopsTheFirst() async throws {
     let relay = try #require(LiveRelay.relay)
     let token = try DeviceKey().routeToken

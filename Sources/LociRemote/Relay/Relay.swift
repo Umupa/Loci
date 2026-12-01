@@ -19,6 +19,13 @@ public struct Relay: Hashable, Sendable {
   /// The newest agent protocol Loci speaks.
   static let newestProtocol = 3
 
+  /// The close code a client sees when the agent closes its socket with `code`: alma-relay passes on only a
+  /// normal close and the codes left to applications, 3000–4999, and turns every other into a normal close.
+  static func closeCodeSeen(_ code: Int?) -> Int {
+    guard let code, code == 1000 || (3000...4999).contains(code) else { return 1000 }
+    return code
+  }
+
   func agentURL(tokenHash: String) -> URL {
     address.appending(path: "agent").appending(queryItems: [URLQueryItem(name: "th", value: tokenHash)])
   }

@@ -136,7 +136,9 @@ extension MachinesService {
   func answer(_ socket: any MessageSocket) async {
     let answered: Answered?
     do {
-      answered = try await Greeting.answer(socket, as: key) { hello in await self.decide(hello) }
+      answered = try await Greeting.answer(socket, as: key, capabilities: capabilities) { hello in
+        await self.decide(hello)
+      }
     } catch {
       Self.log.notice("a handshake failed: \(String(describing: error), privacy: .public)")
       return

@@ -127,6 +127,14 @@ struct RelayAgentTests {
         heartbeat: Self.quick)
     }
   }
+
+  @Test func aClientSeesOnlyTheCloseCodesTheRelayPassesOn() {
+    #expect(Relay.closeCodeSeen(1000) == 1000)
+    #expect(Relay.closeCodeSeen(4100) == 4100)
+    #expect(Relay.closeCodeSeen(1002) == 1000)
+    #expect(Relay.closeCodeSeen(1011) == 1000)
+    #expect(Relay.closeCodeSeen(nil) == 1000)
+  }
 }
 
 struct Unexpected: Error {}

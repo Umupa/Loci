@@ -139,7 +139,7 @@ public actor LoopbackRelay: SocketDialer {
     case .socketError(let id, _):
       await agents[hash]?.bridges.removeValue(forKey: id)?.socket.close(code: 1011)
     case .socketClose(let id, let code):
-      await agents[hash]?.bridges.removeValue(forKey: id)?.socket.close(code: code ?? 1000)
+      await agents[hash]?.bridges.removeValue(forKey: id)?.socket.close(code: Relay.closeCodeSeen(code))
     default:
       return
     }
