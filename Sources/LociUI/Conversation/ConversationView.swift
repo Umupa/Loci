@@ -18,6 +18,8 @@ struct ConversationScreen<Tail: View>: View {
   /// The lesson being read beside a course's conversation, which what is sent is about.
   var lesson: Lesson.ID?
   var courseLessons: [Lesson] = []
+  /// What the conversation sits beside, for the preset questions over its field.
+  var scene: ReadingScene?
   @ViewBuilder var tail: () -> Tail
   @State private var conversation: Feed<Conversation>?
 
@@ -48,7 +50,7 @@ struct ConversationScreen<Tail: View>: View {
       startOver: { () async throws(HostError) -> Done in try await host.run(StartOver(in: ref)) },
       scale: ref == ref.home.conversation ? .main : .companion, attach: attach, focusRequest: focusRequest,
       panelRequest: panelRequest, visit: visit,
-      courseLessons: courseLessons, tail: tail
+      courseLessons: courseLessons, scene: scene, tail: tail
     )
   }
 }
@@ -84,11 +86,11 @@ extension ConversationScreen where Tail == EmptyView {
     revealPassage: @escaping @MainActor (Locator) -> Void = { _ in },
     attach: (() -> Void)? = nil, focusRequest: Int = 0, panelRequest: PanelRequest = PanelRequest(),
     visit: ConversationVisit? = nil,
-    lesson: Lesson.ID? = nil, courseLessons: [Lesson] = []
+    lesson: Lesson.ID? = nil, courseLessons: [Lesson] = [], scene: ReadingScene? = nil
   ) {
     self.init(
       ref: ref, draft: draft, revealPassage: revealPassage, attach: attach, focusRequest: focusRequest,
-      panelRequest: panelRequest, visit: visit, lesson: lesson, courseLessons: courseLessons
+      panelRequest: panelRequest, visit: visit, lesson: lesson, courseLessons: courseLessons, scene: scene
     ) { EmptyView() }
   }
 }
@@ -120,6 +122,7 @@ struct ConversationView<Tail: View>: View {
   /// How long the reply being written waits, with no tool after it, before it shows.
   var replyHold = Motion.replyHold
   var courseLessons: [Lesson] = []
+  var scene: ReadingScene?
   @ViewBuilder var tail: () -> Tail
   @Environment(\.reducesMotion) private var reduceMotion
   @Environment(\.standIns) private var standIns
@@ -237,7 +240,7 @@ struct ConversationView<Tail: View>: View {
         startOver: startOver,
         style: scale == .main ? .talk : .companion, attach: scale == .main ? attach : nil, focusRequest: focusRequest,
         making: panelRequest.making, made: panelRequest.made, fill: panelRequest.fill,
-        islandOpen: $runtimeIsland
+        islandOpen: $runtimeIsland, scene: scene
       )
       .transformAnchorPreference(key: RuntimeIslandAnchors.self, value: .bounds) { $0.composer = $1 }
       .overlay(alignment: .top) {
@@ -348,12 +351,12 @@ extension ConversationView where Tail == EmptyView {
     send: @escaping (String, Passage?) async throws(HostError) -> Done, stop: @escaping () async -> Void,
     startOver: (() async throws(HostError) -> Done)? = nil, scale: TalkScale = .main, attach: (() -> Void)? = nil,
     focusRequest: Int = 0, panelRequest: PanelRequest = PanelRequest(), replyHold: Duration = Motion.replyHold,
-    follow: Following = Following(), courseLessons: [Lesson] = []
+    follow: Following = Following(), courseLessons: [Lesson] = [], scene: ReadingScene? = nil
   ) {
     self.init(
       conversation: conversation, draft: draft, revealPassage: revealPassage, send: send, stop: stop,
       startOver: startOver, scale: scale, attach: attach, focusRequest: focusRequest, panelRequest: panelRequest,
-      replyHold: replyHold, courseLessons: courseLessons, tail: { EmptyView() }, follow: follow)
+      replyHold: replyHold, courseLessons: courseLessons, scene: scene, tail: { EmptyView() }, follow: follow)
   }
 }
 

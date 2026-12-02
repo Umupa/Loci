@@ -43,7 +43,8 @@ struct ReaderPanel: View {
         }
       case .conversation:
         ConversationScreen(
-          ref: content.conversation, draft: $draft, revealPassage: revealPassage, lesson: content.lesson)
+          ref: content.conversation, draft: $draft, revealPassage: revealPassage, lesson: content.lesson,
+          scene: scene)
       case .highlights:
         highlights
       }
@@ -52,6 +53,10 @@ struct ReaderPanel: View {
     .overlay(alignment: .leading) {
       Rectangle().fill(Palette.lineStrong).frame(width: Size.hairline)
     }
+  }
+
+  private var scene: ReadingScene? {
+    if let item { ReadingScene(item.kind) } else { .lesson }
   }
 
   private static let tabs: [(value: SideTab, title: LocalizedStringResource)] = [
