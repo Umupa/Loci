@@ -1,0 +1,113 @@
+# Sourced by `script/ios --phone`: builds the app with its three extensions for an iPhone, signed by a free
+# Apple ID's personal team, checks the signature, installs it on the iPhone and starts it. A personal team
+# cannot sign push notifications, so the app is signed without them (Config/LociPersonal.entitlements).
+
+secrets=secrets/ios-phone
+from_file() {
+  [ -s "$secrets/$1" ] && tr -d '[:space:]' <"$secrets/$1"
+  return 0
+}
+
+prefix="${LOCI_IOS_BUNDLE_PREFIX:-$(from_file bundle-prefix)}"
+if [ -z "$prefix" ]; then
+  suggestion="com.$(id -un | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]').loci"
+  echo "script/ios: no bundle id. Pick one no one else on Apple uses, for example $suggestion, and write it:" >&2
+  echo "  mkdir -p $secrets && echo $suggestion > $secrets/bundle-prefix" >&2
+  echo "or set LOCI_IOS_BUNDLE_PREFIX. Each new one takes 4 of the 10 App IDs a free Apple ID gets a week." >&2
+  exit 2
+fi
+
+personal_teams() {
+  for key in IDEProvisioningTeamByIdentifier IDEProvisioningTeams; do
+    defaults export com.apple.dt.Xcode - 2>/dev/null | plutil -extract "$key" json -o - - 2>/dev/null |
+      jq -r '[.. | objects | select(.isFreeProvisioningTeam == true or .isFreeProvisioningTeam == 1)
+        | .teamID // empty] | unique | .[]' 2>/dev/null || true
+  done | sort -u
+}
+team="${LOCI_IOS_TEAM:-$(from_file team-id)}"
+if [ -z "$team" ]; then
+  teams="$(personal_teams)"
+  if [ "$(printf '%s' "$teams" | grep -c .)" = 1 ]; then
+    team="$teams"
+  else
+    echo "script/ios: no personal team. Sign in to your Apple ID in Xcode › Settings › Accounts; with more than" >&2
+    echo "one personal team, write its Team ID (shown there) to $secrets/team-id or set LOCI_IOS_TEAM." >&2
+    exit 2
+  fi
+fi
+
+relay="${LOCI_RELAY_URL:-}"
+if [ -z "$relay" ] && [ -f secrets/relay.env ]; then
+  relay="$(set -a; . secrets/relay.env; printf '%s' "${LOCI_RELAY_URL:-}")"
+fi
+[ -n "$relay" ] || echo "script/ios: no LOCI_RELAY_URL; the app will not reach a Mac" >&2
+
+name="${device:-iPhone}"
+xcrun devicectl list devices --json-output output/ios/devices.json >/dev/null 2>&1 || true
+found="$(jq -r --arg name "$name" '[.result.devices[]
+  | select((.deviceProperties.name == $name or .hardwareProperties.udid == $name) and .hardwareProperties.reality != "simulated")
+  ][0] | if . then "\(.hardwareProperties.udid) \(.deviceProperties.developerModeStatus // "unknown") \(.connectionProperties.tunnelState // .properties.connection.state)" else empty end' \
+  output/ios/devices.json 2>/dev/null || true)"
+if [ -z "$found" ]; then
+  echo "script/ios: no iPhone named $name. Connect it with a cable, unlock it and tap Trust; \`xcrun devicectl list devices\` shows its name." >&2
+  exit 1
+fi
+udid="${found%% *}"
+if [ "${found##* }" = unavailable ]; then
+  echo "script/ios: $name is not reachable. Connect it with a cable and unlock it." >&2
+  exit 1
+fi
+developer_mode() {
+  echo "script/ios: turn on Developer Mode on $name: Settings › Privacy & Security › Developer Mode, then restart it." >&2
+  exit 1
+}
+case "$found" in *" disabled "*) developer_mode ;; esac
+
+data=output/ios/PhoneData
+log=output/ios/phone.log
+echo "ios: building for $name, team $team, $prefix" >&2
+if ! xcodebuild -project iOS/Loci.xcodeproj -scheme Loci -configuration Debug -destination "id=$udid" \
+  -derivedDataPath "$data" -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+  MARKETING_VERSION="${version#v}" CURRENT_PROJECT_VERSION="$build" DEVELOPMENT_TEAM="$team" \
+  LOCI_BUNDLE_PREFIX="$prefix" LOCI_APP_GROUP="group.$prefix" LOCI_APP_ENTITLEMENTS=Config/LociPersonal.entitlements \
+  LOCI_RELAY_URL="$relay" build >"$log" 2>&1; then
+  failed_build "$log"
+fi
+
+app="$data/Build/Products/Debug-iphoneos/Loci.app"
+signed_wrong=""
+for pair in "Loci.app=$prefix" "Loci.app/PlugIns/LociNotify.appex=$prefix.notify" \
+  "Loci.app/PlugIns/LociShare.appex=$prefix.share" "Loci.app/PlugIns/LociWidgets.appex=$prefix.widgets"; do
+  bundle="$data/Build/Products/Debug-iphoneos/${pair%%=*}" id="${pair#*=}"
+  got="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$bundle/Info.plist" 2>/dev/null || true)"
+  [ "$got" = "$id" ] || { echo "script/ios: ${pair%%=*} has bundle id \"$got\", not \"$id\"" >&2; signed_wrong=yes; }
+  codesign -d --entitlements - --xml "$bundle" 2>/dev/null | grep -q "group.$prefix" ||
+    { echo "script/ios: ${pair%%=*} is not signed into the App Group group.$prefix" >&2; signed_wrong=yes; }
+done
+codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q aps-environment &&
+  { echo "script/ios: Loci.app is signed for push, which a personal team cannot" >&2; signed_wrong=yes; }
+[ -z "$signed_wrong" ] || exit 1
+
+device_failed() {
+  if grep -qi 'developer mode' "$1"; then
+    developer_mode
+  elif grep -qiE 'not been explicitly trusted|untrusted|trust' "$1"; then
+    echo "script/ios: trust your Apple ID on $name: Settings › General › VPN & Device Management, then run this again." >&2
+  elif grep -qiE 'locked' "$1"; then
+    echo "script/ios: unlock $name and run this again." >&2
+  else
+    grep -iE 'error|failed' "$1" | head -10 >&2 || tail -10 "$1" >&2
+  fi
+  echo "full log: $1" >&2
+  exit 1
+}
+echo "ios: installing on $name" >&2
+xcrun devicectl device install app --device "$udid" "$app" >output/ios/install.log 2>&1 ||
+  device_failed output/ios/install.log
+xcrun devicectl device process launch --terminate-existing --device "$udid" "$prefix" >output/ios/launch.log 2>&1 ||
+  device_failed output/ios/launch.log
+
+expires="$(security cms -D -i "$app/embedded.mobileprovision" 2>/dev/null |
+  plutil -extract ExpirationDate raw -o - - 2>/dev/null || true)"
+echo "$app"
+[ -z "$expires" ] || echo "ios: Loci runs on $name until $expires; run script/ios --phone again before then" >&2

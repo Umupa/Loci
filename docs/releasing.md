@@ -219,6 +219,34 @@ stdout 只有 `.ipa`（`--unsigned` 时是 `.xcarchive`）的路径，进度在 
 
 推送还要中继那边有同一个 Team 的 APNs 密钥，才能把 Mac 的推送转给 Apple；那在中继上配，不在这里。
 
+### 装到自己的 iPhone（免费 Apple ID）
+
+没有付费开发者账号时，用 Xcode 里登录的免费 Apple ID（个人团队）签名，经数据线装到自己的 iPhone：
+
+```sh
+script/ios --phone                     # 构建、签名，装到叫 iPhone 的那台并启动
+script/ios --phone --device <名字>     # 名字是 xcrun devicectl list devices 里的
+```
+
+先做一次：
+
+1. 在 Xcode › Settings › Accounts 登录 Apple ID。
+2. 在 iPhone 上：用线连上 Mac，解锁，点「信任」；然后到 设置 › 隐私与安全性 › 开发者模式，打开并重启。
+3. 选一个全苹果唯一的 bundle id，写进 `secrets/ios-phone/bundle-prefix`（或设 `LOCI_IOS_BUNDLE_PREFIX`）。缺了脚本会建议一个，但不替你写。Team ID 默认取 Xcode 里唯一的个人团队；有多个时，写进 `secrets/ios-phone/team-id`（或设 `LOCI_IOS_TEAM`）。
+4. 第一次装完，到 设置 › 通用 › VPN 与设备管理，信任自己的 Apple ID，再跑一次。
+
+中继地址取 `LOCI_RELAY_URL`，没有就从 `secrets/relay.env` 读。
+
+脚本用 `xcodebuild -allowProvisioningUpdates` 让 Xcode 建好描述文件，把产物放在 `output/ios/PhoneData`。装之前先核对：四个包的 bundle id 对，都签进了 `group.<前缀>`，应用里没有 `aps-environment`。之后用 `xcrun devicectl` 安装、启动。不打开 Xcode，不抢前台。
+
+个人团队签不了推送，所以应用改用 `iOS/Config/LociPersonal.entitlements` 签名，只有 App Group：脚本传 `LOCI_APP_ENTITLEMENTS`。因此：
+
+- Mac 推不到这台 iPhone：没有卡片通知，也没有通知上的按钮。通知扩展装上了，但闲着。
+- 实时活动照常出现，由应用自己结束，Mac 推不动它。
+- App Group：Apple 给个人团队的四个 App ID 开了 App Groups，但命令行自动签名不会把 `group.<前缀>` 挂上去，描述文件里的组是空的，签名在核对前就失败（「doesn't match the entitlements file's value for the com.apple.security.application-groups entitlement」）。小组件、分享扩展和应用共享的文件夹都靠它。
+
+免费 Apple ID 每 7 天最多注册 10 个 App ID、同时装 3 个应用。这里用掉 4 个 App ID（应用和三个扩展）和 1 个应用。描述文件 7 天过期，脚本最后会打出到期时间，到期前再跑一次 `script/ios --phone`：同一个前缀复用原来的 App ID，不多占。换前缀会再占 4 个。
+
 ## 冷启动
 
 冷启动的预算是 0.5 秒内（[design.md](design.md) 的流畅度预算）。应用自己把「可以打字了」的耗时写进日志（`Sources/Loci/Launch.swift`，subsystem `com.loci.native.dev`，category `launch`），`script/measure-launch` 用 `open` 启动几次、把日志里的数字读出来，并在最后给最差的一次。

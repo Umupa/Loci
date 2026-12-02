@@ -14,5 +14,6 @@ ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 
 LOCI_RELAY_URL =
 INFOPLIST_KEY_NSCameraUsageDescription = Loci scans the QR code your Mac shows to pair with it.
-CODE_SIGN_ENTITLEMENTS = Config/Loci.entitlements
+LOCI_APP_ENTITLEMENTS = Config/Loci.entitlements
+CODE_SIGN_ENTITLEMENTS = $(LOCI_APP_ENTITLEMENTS)
 INFOPLIST_KEY_NSSupportsLiveActivities = YES

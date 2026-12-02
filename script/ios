@@ -1,35 +1,56 @@
 #!/bin/sh
-# Builds the iPhone app (iOS/Loci.xcodeproj) for the simulator into output/ios and opens it there.
+# Builds the iPhone app (iOS/Loci.xcodeproj) for the simulator into output/ios and opens it there, or with
+# --phone for an iPhone on the cable, signed by a free Apple ID's personal team, and installs and starts it.
 #   --no-open          only build
-#   --device <name>    the simulator to open it in (default: the first available iPhone)
+#   --device <name>    the simulator to open it in (default: the first available iPhone); with --phone, the
+#                      iPhone as `xcrun devicectl list devices` names it (default: iPhone)
+#   --phone            build for the iPhone, sign with the personal team Xcode is signed in to, install, start
 # Environment:
 #   LOCI_RELAY_URL     the relay the app reaches its Macs through. Without it the app has no remote
-#                      access. Never commit its value.
+#                      access; --phone also reads it from secrets/relay.env. Never commit its value.
+# With --phone, what belongs to the Apple ID comes from the environment or from files in secrets/ios-phone/,
+# one value per file. See docs/releasing.md, "装到自己的 iPhone".
+#   LOCI_IOS_BUNDLE_PREFIX  or bundle-prefix   the app's bundle id, unique across Apple (required)
+#   LOCI_IOS_TEAM           or team-id         the personal team's ID (default: the one personal team
+#                                              signed in to Xcode)
 set -eu
 cd "$(dirname "$0")/.."
 . script/toolchain
 
 open_app=yes
+phone=no
 device=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-open) open_app=no ;;
+    --phone) phone=yes ;;
     --device) device="$2"; shift ;;
-    *) echo "usage: script/ios [--no-open] [--device <name>]" >&2; exit 2 ;;
+    *) echo "usage: script/ios [--no-open] [--phone] [--device <name>]" >&2; exit 2 ;;
   esac
   shift
 done
 
 version="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.0.0)"
+build="$(git rev-list --count HEAD 2>/dev/null || echo 0)"
 mkdir -p output/ios
+
+failed_build() {
+  grep -E '^/[^ ]+:[0-9]+:[0-9]+: error:|^error:|error: ' "$1" | sort -u | head -40 || tail -40 "$1"
+  echo "full log: $1"
+  exit 1
+}
+
+if [ "$phone" = yes ]; then
+  . script/ios-phone
+  exit 0
+fi
+
 log=output/ios/build.log
 if ! xcodebuild -project iOS/Loci.xcodeproj -scheme Loci -configuration Debug \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath output/ios/DerivedData \
-  MARKETING_VERSION="${version#v}" CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD 2>/dev/null || echo 0)" \
+  MARKETING_VERSION="${version#v}" CURRENT_PROJECT_VERSION="$build" \
   LOCI_RELAY_URL="${LOCI_RELAY_URL:-}" build >"$log" 2>&1; then
-  grep -E '^/[^ ]+:[0-9]+:[0-9]+: error:|^error:' "$log" | sort -u | head -40 || tail -40 "$log"
-  echo "full log: $log"
-  exit 1
+  failed_build "$log"
 fi
 app=output/ios/DerivedData/Build/Products/Debug-iphonesimulator/Loci.app
 echo "$app"
