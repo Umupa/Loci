@@ -55,6 +55,8 @@ struct LibraryScreen: View {
       .padding(.top, 22)
       .padding(.bottom, 28)
     }
+    .id(category)
+    .transaction(value: category) { $0.animation = nil }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       Color.clear.frame(height: TaskDock.arrange(jobs?.value ?? []) == nil ? 0 : TaskDock.room)
     }
