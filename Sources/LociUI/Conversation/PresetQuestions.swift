@@ -73,7 +73,7 @@ enum PresetQuestion: Hashable {
     case .paper: [.problem, .method, .evidence, .limits]
     case .video: [.videoAbout, .moments, .speaker, .doubts]
     case .podcast: [.episodeAbout, .guests, .disagree, .keeper]
-    case .lesson: [.anotherWay, .example, .tradeoffs, .pitfalls]
+    case .lesson: [.sumUp, .anotherWay, .example, .tradeoffs, .pitfalls]
     case .course: [.whereToStart, .lessonsFit, .writeNext]
     }
   }

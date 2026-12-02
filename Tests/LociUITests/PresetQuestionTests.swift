@@ -18,6 +18,10 @@ struct PresetQuestionTests {
     #expect(Set(sets).count == ReadingScene.allCases.count)
   }
 
+  @Test func aLessonOffersToSumUpItsPoints() {
+    #expect(Self.offered(.lesson).contains(.sumUp))
+  }
+
   @Test func eachKindOfItemReadBesideTheConversationHasAScene() {
     #expect(ReadingScene(.article) == .article)
     #expect(ReadingScene(.paper) == .paper)
