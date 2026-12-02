@@ -8,6 +8,28 @@ import Testing
 
 @Suite(.timeLimit(.minutes(1)))
 struct CourseScenarioTests {
+  @Test("A course started with a greeting has no name, and Loci hears every line of what was typed")
+  func startsUnnamed() async throws {
+    try await withCourseHost { host, _, agent in
+      let words = "hello\nI run Kubernetes at work and want to understand the scheduler before an interview"
+      let course = try await host.run(StartCourse(topic: words))
+      let session = try await turn(for: course.id, on: agent)
+      #expect(course.title == nil)
+      #expect(await session.prompts.last?.contains(words) == true)
+      #expect(try await host.run(ListCourses()).map(\.id) == [course.id])
+      guard case .course(let summary) = try await host.run(ListCourses()).first else {
+        Issue.record("the new course is not listed")
+        return
+      }
+      #expect(summary.title == nil)
+      await #expect(throws: HostError.self) { try await host.run(StartCourse(topic: "  \n ")) }
+      try await run(
+        .goal(CourseGoal(title: "How Kubernetes schedules")), in: try await tag(for: course.id, on: agent), on: host)
+      #expect(try await host.coursePage(course.id).course.title == "How Kubernetes schedules")
+      await session.finish()
+    }
+  }
+
   @Test("The course asks about the initial topic and goes to sources only after the reader confirms")
   func buildsTheGoal() async throws {
     try await withCourseHost { host, _, agent in
@@ -34,7 +56,7 @@ struct CourseScenarioTests {
       _ = try await host.run(AnswerCourseQuestion(course: course.id, question: confirmation.id, answer: .option(0)))
       _ = try await turn(for: course.id, on: agent, number: 3)
       try await run(
-        .goal(CourseGoal(subtitle: "What keeps the leader unique", length: "Five lessons")),
+        .goal(CourseGoal(title: "Raft quorums", subtitle: "What keeps the leader unique", length: "Five lessons")),
         in: access, on: host)
       try await run(.ready, in: access, on: host)
       await session.finish()

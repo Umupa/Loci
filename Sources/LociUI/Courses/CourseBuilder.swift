@@ -24,7 +24,8 @@ struct BuilderMoment {
 
 /// The card a course is built in: the stages along the top, the conversation on the left, the desk on the
 /// right — the title page, then the sources, then the open book — and the next step at the foot. While Loci
-/// works, amber light runs round its edge and glows faintly inside it. Loci's open question, at the end of the
+/// works, amber light runs round its edge and glows faintly inside it; its shadow is cast by a still card under
+/// the light, so the light turning does not redraw it. Loci's open question, at the end of the
 /// conversation, is answered through it.
 struct CourseBuilder<Chat: View>: View {
   let shown: BuilderShown
@@ -59,8 +60,8 @@ struct CourseBuilder<Chat: View>: View {
     .animation(.easeInOut(duration: 0.8), value: shown.working)
     .overlay { shape.strokeBorder(Palette.lineStrong, lineWidth: Size.hairline) }
     .clipShape(shape)
+    .background { shape.fill(Palette.builderFace).shadow(color: Palette.warmShadow.opacity(0.4), radius: 50, y: 40) }
     .amberGlow(shown.working, corner: Radius.builder)
-    .shadow(color: Palette.warmShadow.opacity(0.4), radius: 50, y: 40)
     .coordinateSpace(.named(BuilderSpace.name))
     .backgroundPreferenceValue(FlightEnds.self) { anchors in
       GeometryReader { proxy in
@@ -106,7 +107,7 @@ struct CourseBuilder<Chat: View>: View {
       }
       scene(.writing) {
         OpenBook(
-          title: shown.title, subtitle: shown.goal.subtitle, lessons: shown.lessons, leaf: shown.leaf,
+          title: shown.title ?? "", subtitle: shown.goal.subtitle, lessons: shown.lessons, leaf: shown.leaf,
           turning: moment.turning)
       }
     }

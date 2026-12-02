@@ -14,7 +14,7 @@ struct SampleCourses {
   init(conversation: Conversation? = nil) throws {
     self.conversation = conversation
     var course = try Course(
-      id: BuilderSamples.raft, topic: "Raft", createdAt: Timestamp(millisecondsSince1970: 1_763_300_000_000))
+      id: BuilderSamples.raft, title: "Raft", createdAt: Timestamp(millisecondsSince1970: 1_763_300_000_000))
     let confirmation = try BuilderSamples.restated()
     try course.ask(confirmation)
     _ = try course.answer(question: confirmation.id, with: .option(0))

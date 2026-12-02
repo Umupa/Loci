@@ -76,7 +76,9 @@ struct CourseSnapshots {
 
   @Test(arguments: Snapshot.Appearance.allCases)
   func emptyGallery(appearance: Snapshot.Appearance) async throws {
-    try await Self.shoot("course-gallery-empty", ShelfStage(books: [], wish: "Raft"), appearance: appearance)
+    try await Self.shoot(
+      "course-gallery-empty", ShelfStage(books: [], wish: "想系统学 Kubernetes\n我写了五年后端，日常在用 k8s，三个月内要面 AI Infra 的岗位"),
+      appearance: appearance)
   }
 
   /// CO-S2: the builder part way out of the field.
@@ -87,7 +89,7 @@ struct CourseSnapshots {
     )
   }
 
-  /// CO-S3: the first question, its answers, and the title page with only the title on it.
+  /// CO-S3: the first question, its answers, and a title page with nothing on it yet, not even a name.
   @Test(arguments: Snapshot.Appearance.allCases)
   func goalQuestion(appearance: Snapshot.Appearance) async throws {
     try await Self.shoot(
@@ -403,6 +405,7 @@ enum CourseSamples {
     CourseBook(id: EntityID(), title: "CubeSandbox 的隔离", subtitle: "一台宿主机上跑一万个不信任的程序", read: 0.2),
     CourseBook(id: EntityID(), title: "LSM 树与存储引擎", subtitle: "把随机写变成顺序写的代价", read: 0.9),
     CourseBook(id: EntityID(), title: "TCP 拥塞控制", subtitle: "不知道网络多宽时怎么发"),
+    CourseBook(id: EntityID(), title: nil, subtitle: "", building: .init(stage: .goal, fraction: nil)),
   ]
 
   static let englishBooks: [CourseBook] = [

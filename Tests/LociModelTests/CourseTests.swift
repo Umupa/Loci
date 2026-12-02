@@ -4,14 +4,37 @@ import Testing
 @testable import LociModel
 
 struct CourseTests {
-  @Test("A new course shows the topic and starts with an empty goal interview")
-  func startsWithTopic() throws {
-    let course = try makeCourse()
-    #expect(course.title == "Raft")
-    #expect(course.goal.title == "Raft")
+  @Test("A new course has no name until the goal gives it one, and starts with an empty goal interview")
+  func startsUnnamed() throws {
+    var course = try Course(id: EntityID(), createdAt: Timestamp(millisecondsSince1970: 4))
+    #expect(course.title == nil)
     #expect(course.stage == .goal)
     #expect(course.goalStatus == .interview)
     #expect(course.lessons.isEmpty)
+    try course.updateGoal(CourseGoal(title: "Kubernetes internals"))
+    #expect(course.title == "Kubernetes internals")
+  }
+
+  @Test("A course cannot be marked ready before it has a name")
+  func namesBeforeReady() throws {
+    var course = try Course(id: EntityID(), createdAt: Timestamp(millisecondsSince1970: 4))
+    let id = EntityID()
+    try course.ask(CourseQuestion(id: id, draft: question(purpose: .confirmation)))
+    _ = try course.answer(question: id, with: .option(0))
+    try course.updateGoal(CourseGoal(subtitle: "Why a quorum holds", length: "Five lessons"))
+    #expect(throws: ModelError.self) { try course.markGoalReady() }
+    try course.updateGoal(CourseGoal(title: "Raft"))
+    try course.markGoalReady()
+    #expect(course.goalStatus == .ready)
+  }
+
+  @Test("A course saved with its title outside the goal keeps that title")
+  func readsSavedTitle() throws {
+    var saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(makeCourse())) as? [String: Any] ?? [:]
+    saved["goal"] = [String: Any]()
+    let course = try JSONDecoder().decode(Course.self, from: JSONSerialization.data(withJSONObject: saved))
+    #expect(course.title == "Raft")
+    #expect(course.goal.title == "Raft")
   }
 
   @Test("A follow-up takes two to four options and a confirmation has exactly two single choices")
@@ -171,7 +194,7 @@ struct CourseTests {
   }
 
   private func makeCourse() throws -> Course {
-    try Course(id: EntityID(), topic: "  Raft ", createdAt: Timestamp(millisecondsSince1970: 4))
+    try Course(id: EntityID(), title: "  Raft ", createdAt: Timestamp(millisecondsSince1970: 4))
   }
 
   private func question(

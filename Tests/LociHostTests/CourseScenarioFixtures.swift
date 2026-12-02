@@ -87,7 +87,7 @@ extension CourseScenarioTests {
   }
 
   func seed(stage: CourseStage, in place: Place, id: EntityID) throws -> Course {
-    var course = try Course(id: id, topic: "Raft", createdAt: TestWorld.instant)
+    var course = try Course(id: id, title: "Raft", createdAt: TestWorld.instant)
     let questionID = EntityID()
     try course.ask(CourseQuestion(id: questionID, draft: question(confirmation: true)))
     _ = try course.answer(question: questionID, with: .option(0))

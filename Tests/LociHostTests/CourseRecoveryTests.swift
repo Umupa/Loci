@@ -103,7 +103,7 @@ extension CourseScenarioTests {
     let place = Place()
     defer { place.remove() }
     let date = TestWorld.instant
-    var course = try Course(id: EntityID(), topic: "Raft", createdAt: date)
+    var course = try Course(id: EntityID(), title: "Raft", createdAt: date)
     let draft = try question(confirmation: confirmation)
     let ask = CourseQuestion(id: EntityID(), draft: draft)
     try course.ask(ask)

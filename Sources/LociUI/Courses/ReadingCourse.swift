@@ -75,7 +75,7 @@ struct ReadingCourse: View {
         .arriving
       }
     return ReadingShown(
-      course: course, title: page.course.goal.title ?? page.course.title,
+      course: course, title: page.course.title ?? "",
       lessons: lessons.map { row($0, current: current, writing: writing) },
       sources: page.course.sources.map { SourceShown($0, reading: false) }, lesson: lesson,
       hasAtlas: page.atlas != nil)

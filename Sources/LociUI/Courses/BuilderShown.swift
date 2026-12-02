@@ -8,7 +8,8 @@ struct BuilderShown: Equatable {
   var fraction: Double = 0
   /// Loci is at work on the course now.
   var working = false
-  var title: String
+  /// `nil` until Loci names the course.
+  var title: String?
   var goal: CourseGoal
   /// The goal is settled: the person agreed with Loci's account of it.
   var sealed = false

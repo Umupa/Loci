@@ -64,6 +64,6 @@ extension CourseKeeper {
       default: continue
       }
     }
-    return .started(topic: course.title)
+    return course.title.map { .started(topic: $0) }
   }
 }

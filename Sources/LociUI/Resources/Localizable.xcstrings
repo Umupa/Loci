@@ -11376,6 +11376,23 @@
         }
       }
     },
+    "course.untitled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New course"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新课程"
+          }
+        }
+      }
+    },
     "course.start": {
       "extractionState": "manual",
       "localizations": {

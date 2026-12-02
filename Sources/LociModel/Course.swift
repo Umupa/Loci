@@ -15,7 +15,6 @@ public struct Course: Hashable, Codable, Sendable, Identifiable {
   }
 
   public let id: EntityID
-  public private(set) var title: String
   public private(set) var stage: CourseStage
   public private(set) var goal: CourseGoal
   public private(set) var goalStatus: GoalStatus
@@ -28,10 +27,10 @@ public struct Course: Hashable, Codable, Sendable, Identifiable {
   public private(set) var workPaused = false
   private var removedSourceURLs: Set<URL> = []
 
-  public init(id: EntityID, topic: String, createdAt: Timestamp) throws {
+  /// A course in its goal interview, named `title`, or without a name until Loci gives it one.
+  public init(id: EntityID, title: String? = nil, createdAt: Timestamp) throws {
     self.id = id
     self.createdAt = createdAt
-    title = try CourseGoal.line(topic, field: "course topic")
     stage = .goal
     goal = try CourseGoal(title: title)
     goalStatus = .interview
@@ -39,6 +38,9 @@ public struct Course: Hashable, Codable, Sendable, Identifiable {
     lessons = []
     readLessons = []
   }
+
+  /// What the course is called: the goal's title, which Loci writes once it knows what is to be learned.
+  public var title: String? { goal.title }
 
   public mutating func ask(_ question: CourseQuestion) throws {
     guard stage == .goal, goalStatus == .interview || goalStatus == .awaitingConfirmation else {
@@ -61,13 +63,15 @@ public struct Course: Hashable, Codable, Sendable, Identifiable {
   public mutating func updateGoal(_ changes: CourseGoal) throws {
     guard stage == .goal, goalStatus != .ready else { throw ModelError("the course goal is already ready") }
     goal = try goal.applying(changes)
-    if let changedTitle = changes.title { title = changedTitle }
   }
 
   public mutating func markGoalReady() throws {
     guard stage == .goal else { throw ModelError("ready belongs to the goal stage") }
     if goalStatus == .ready { return }
     guard goalStatus == .confirmed else { throw ModelError("ask the person to confirm the goal first") }
+    guard title != nil else {
+      throw ModelError("give the course a title with loci course goal before marking it ready")
+    }
     guard goal.subtitle != nil, goal.length != nil else {
       throw ModelError("set the goal's subtitle and length before marking it ready")
     }
@@ -166,9 +170,13 @@ public struct Course: Hashable, Codable, Sendable, Identifiable {
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     id = try values.decode(EntityID.self, forKey: .id)
-    title = try values.decode(String.self, forKey: .title)
     stage = try values.decode(CourseStage.self, forKey: .stage)
-    goal = try values.decode(CourseGoal.self, forKey: .goal)
+    let goal = try values.decode(CourseGoal.self, forKey: .goal)
+    let title = try values.decodeIfPresent(String.self, forKey: .title)
+    self.goal = try decoder.validated {
+      guard let title, goal.title == nil else { return goal }
+      return try goal.applying(CourseGoal(title: title))
+    }
     goalStatus = try values.decode(GoalStatus.self, forKey: .goalStatus)
     question = try values.decodeIfPresent(CourseQuestion.self, forKey: .question)
     sources = try values.decode([CourseSource].self, forKey: .sources)
@@ -184,7 +192,7 @@ public struct Course: Hashable, Codable, Sendable, Identifiable {
   public func encode(to encoder: any Encoder) throws {
     var values = encoder.container(keyedBy: CodingKeys.self)
     try values.encode(id, forKey: .id)
-    try values.encode(title, forKey: .title)
+    try values.encodeIfPresent(title, forKey: .title)
     try values.encode(stage, forKey: .stage)
     try values.encode(goal, forKey: .goal)
     try values.encode(goalStatus, forKey: .goalStatus)
@@ -201,9 +209,6 @@ public struct Course: Hashable, Codable, Sendable, Identifiable {
   }
 
   private func validate() throws {
-    guard title == (try CourseGoal.line(title, field: "course title")), goal.title == nil || goal.title == title else {
-      throw ModelError("course and goal titles must match")
-    }
     let lessonIDs = Set(lessons.map(\.id))
     guard lessonIDs.count == lessons.count, readLessons.isSubset(of: lessonIDs) else {
       throw ModelError("the plan needs unique lesson IDs and must include all read lessons")
@@ -224,8 +229,8 @@ public struct Course: Hashable, Codable, Sendable, Identifiable {
     case .confirmed, .ready:
       guard question == nil else { throw ModelError("a confirmed goal has no pending question") }
     }
-    if goalStatus == .ready, goal.subtitle == nil || goal.length == nil {
-      throw ModelError("a ready goal needs a subtitle and length")
+    if goalStatus == .ready, goal.title == nil || goal.subtitle == nil || goal.length == nil {
+      throw ModelError("a ready goal needs a title, subtitle and length")
     }
   }
 }

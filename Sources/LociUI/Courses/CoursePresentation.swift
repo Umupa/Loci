@@ -38,7 +38,7 @@ extension BuilderShown {
       case .writing: page.firstReadableLesson != nil
       }
     self.init(
-      stage: course.stage, fraction: fraction, working: working, title: course.goal.title ?? course.title,
+      stage: course.stage, fraction: fraction, working: working, title: course.title,
       goal: course.goal, sealed: course.goalStatus == .confirmed || course.goalStatus == .ready,
       question: course.question,
       sources: course.sources.map { SourceShown($0, reading: working) },
