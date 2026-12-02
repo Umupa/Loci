@@ -4,6 +4,7 @@ import LociStore
 
 extension JobRun {
   private static let articleBatch = 20
+  private static let firstArticleBatch = 4
 
   func translateArticle(_ found: Item) async throws(StageStop) {
     guard let choice = context.choice(of: item)?.translation else { return }
@@ -32,7 +33,7 @@ extension JobRun {
       return Array(zip(batch, lines))
     }
 
-    let batches = Batches.pieces(of: missing, size: Self.articleBatch)
+    let batches = Batches.pieces(of: missing, first: Self.firstArticleBatch, size: Self.articleBatch)
     try await Batches.run(batches, parallelism: work.parallelism, work: translate) { batch async throws(StageStop) in
       if Task.isCancelled { return }
       for (source, line) in batch { translated[source] = line }

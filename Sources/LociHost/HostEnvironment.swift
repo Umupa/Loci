@@ -61,7 +61,7 @@ public struct HostEnvironment: Sendable {
     media: MediaEnvironment = .disconnected,
     wait: (@Sendable (Duration) async -> Void)? = nil,
     tool: AgentTool? = nil,
-    modelKeys: (any ModelKeyStore)? = nil, modelClient: ModelClient = ModelClient(), modelParallelism: Int = 3,
+    modelKeys: (any ModelKeyStore)? = nil, modelClient: ModelClient = ModelClient(), modelParallelism: Int = 10,
     modelWriter: (@Sendable (ModelService) -> any TranscriptAgent)? = nil,
     bundledPi: BundledPiEnvironment? = nil, sourceCache: URL? = nil, gitExecutable: URL = URL(filePath: "/usr/bin/git"),
     activity: @escaping @Sendable (_ reason: String) -> Activity = { _ in Activity {} },

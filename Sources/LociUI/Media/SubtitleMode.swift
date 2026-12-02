@@ -42,20 +42,27 @@ struct SubtitleLine: Equatable {
 /// A transcript with the translation it is read with, sentence by sentence.
 struct ReadableTranscript: Equatable {
   let transcript: Transcript
-  /// One line per segment, or `nil`.
+  /// One line per segment, or per segment translated so far, or `nil`.
   let translation: Translation?
 
-  /// Picks the translation into the reader's language among those that fit; the first that fits otherwise.
-  init(transcript: Transcript, translations: [Translation], language: String?) {
+  /// Picks the translation into the reader's language among those that fit; the first that fits otherwise; the
+  /// sentences `translating` has so far while none fits.
+  init(transcript: Transcript, translations: [Translation], translating: Translation? = nil, language: String?) {
     self.transcript = transcript
     let fitting = translations.filter { $0.fits(transcript) && $0.language != transcript.language }
     let preferred = language.flatMap { language in
       fitting.first { $0.language == language || language.hasPrefix($0.language + "-") }
     }
-    translation = preferred ?? fitting.first
+    let begun = translating.flatMap {
+      $0.lines.count <= transcript.segments.count && $0.language != transcript.language ? $0 : nil
+    }
+    translation = preferred ?? fitting.first ?? begun
   }
 
   var segments: [Transcript.Segment] { transcript.segments }
+
+  /// Whether every sentence has its translation.
+  var complete: Bool { translation?.fits(transcript) ?? false }
 
   func translated(_ index: Int) -> String? {
     guard let lines = translation?.lines, lines.indices.contains(index) else { return nil }

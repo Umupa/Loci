@@ -27,7 +27,25 @@ struct ModelTranslationTests {
       #expect(translation.passages.map(\.source) == ["# Article"] + paragraphs)
       #expect(translation.passages.map(\.text) == translation.passages.map { "translated " + $0.source })
       #expect(await network.peak == 2)
-      #expect(await network.translationInputs.map(\.count).sorted() == [2, 20, 20, 20, 20])
+      #expect(await network.translationInputs.map(\.count).sorted() == [4, 18, 20, 20, 20])
+    }
+  }
+
+  @Test func aLongArticleSendsTenTranslationRequestsAtOnce() async throws {
+    try await withModelHost(parallelism: nil) { host, _, network, _ in
+      _ = try await configureModels(host)
+      let paragraphs = (1...300).map { "This is distinct paragraph \($0)." }
+      let text = (["# Article"] + paragraphs).joined(separator: "\n\n")
+      let choice = ImportChoice(
+        keeping: .online, quality: .audio, siteSubtitles: false, recognition: nil,
+        translation: .init(language: "fr", model: nil))
+
+      await network.batches.close()
+      let item = try await host.run(AddLink(url: Links.url(Links.article), articleHTML: text, choice: choice))
+      while await network.peak < 10 { try await Task.sleep(for: .milliseconds(5)) }
+      await network.batches.open()
+      _ = try #require(await job(host, item.id, where: isDone))
+      #expect(await network.peak == 10)
     }
   }
 

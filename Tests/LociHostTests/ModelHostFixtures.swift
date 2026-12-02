@@ -7,9 +7,10 @@ import Testing
 
 @testable import LociHost
 
-/// A host whose model services answer from `TranslationModelNetwork`, with keys in memory and no agents.
+/// A host whose model services answer from `TranslationModelNetwork`, with keys in memory and no agents; `parallelism`
+/// nil leaves the app's own number of requests at once.
 func withModelHost(
-  keys: MemoryModelKeys = MemoryModelKeys(),
+  keys: MemoryModelKeys = MemoryModelKeys(), parallelism: Int? = 2,
   _ body: (LocalHost, MediaWorld, TranslationModelNetwork, MemoryModelKeys) async throws -> Void
 ) async throws {
   let world = MediaWorld()
@@ -17,10 +18,19 @@ func withModelHost(
   try world.install()
   let media = world.environment(transcriber: FakeTranscriber([]), agent: false).media
   let network = TranslationModelNetwork()
-  let environment = HostEnvironment(
-    newID: { world.world.nextID() }, now: { TestWorld.instant }, defaultRuntime: Runtime(provider: .codex),
-    discard: .permanently, agents: { _ in nil }, media: media,
-    modelKeys: keys, modelClient: ModelClient(network: network), modelParallelism: 2)
+  let newID: @Sendable () -> EntityID = { world.world.nextID() }
+  let client = ModelClient(network: network)
+  let environment =
+    if let parallelism {
+      HostEnvironment(
+        newID: newID, now: { TestWorld.instant }, defaultRuntime: Runtime(provider: .codex),
+        discard: .permanently, agents: { _ in nil }, media: media,
+        modelKeys: keys, modelClient: client, modelParallelism: parallelism)
+    } else {
+      HostEnvironment(
+        newID: newID, now: { TestWorld.instant }, defaultRuntime: Runtime(provider: .codex),
+        discard: .permanently, agents: { _ in nil }, media: media, modelKeys: keys, modelClient: client)
+    }
   let host = try await LocalHost.start(
     root: world.place.root, database: world.place.database, environment: environment)
   do {

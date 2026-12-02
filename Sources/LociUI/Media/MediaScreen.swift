@@ -167,7 +167,7 @@ struct MediaScreen: View {
     guard let transcript = media?.value?.transcript, !transcript.segments.isEmpty else { return nil }
     return ReadableTranscript(
       transcript: transcript, translations: media?.value?.translations ?? [],
-      language: Locale.preferredLanguages.first)
+      translating: media?.value?.translating, language: Locale.preferredLanguages.first)
   }
 
   private var panel: some View {
@@ -245,7 +245,7 @@ struct MediaScreen: View {
         item: item, player: player, length: length, transcript: readable,
         chapters: media?.value?.outline?.chapters ?? [], notes: notes?.value ?? [], mode: $subtitles,
         state: EpisodeState(
-          transcript: readable != nil, translated: readable?.translation != nil,
+          transcript: readable != nil, translated: readable?.complete ?? false,
           translatable: media?.value?.translatable ?? false, job: job?.value ?? nil),
         actions: passageActions, toggle: toggle, play: play(from:), fix: { fixes.apply($0, to: item) }),
       follow: $follow, chosen: $chosen)

@@ -9,7 +9,7 @@ struct ArticleTranslationTests {
     (["# Notes on tail latency"] + (1...25).map { "Paragraph \($0) about queueing." })
     .joined(separator: "\n\n") + "\n\n```\nlet x = 1\n```\n"
 
-  @Test func aForeignArticleIsTranslatedABatchAtATimeAndSavedAsItGoes() async throws {
+  @Test func aForeignArticleIsTranslatedASmallBatchFirstAndSavedAsItGoes() async throws {
     try await withMediaHost { host, world in
       let item = try await host.run(AddTextItem(fileName: "notes.md", text: Self.notes))
       #expect(try await host.itemPage(item.id).translatable)
@@ -24,7 +24,7 @@ struct ArticleTranslationTests {
       #expect(translation.bySource["# Notes on tail latency"] == "[zh-Hans] # Notes on tail latency")
       #expect(translation.bySource["Paragraph 25 about queueing."] == "[zh-Hans] Paragraph 25 about queueing.")
       #expect(!translation.passages.contains { $0.source.contains("let x") })
-      #expect(world.agent.requests == ["passages zh-Hans 20", "passages zh-Hans 6"])
+      #expect(world.agent.requests == ["passages zh-Hans 4", "passages zh-Hans 20", "passages zh-Hans 2"])
     }
   }
 
@@ -51,7 +51,7 @@ struct ArticleTranslationTests {
         await value(host.subscribe(OneItem(item: item.id))) {
           $0.translating == nil && $0.translation?.passages.count == 26
         } != nil)
-      #expect(world.agent.requests.filter { $0.hasPrefix("passages") }.count == 3)
+      #expect(world.agent.requests.filter { $0.hasPrefix("passages") }.count == 4)
     }
   }
 

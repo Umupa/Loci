@@ -28,8 +28,8 @@ struct EpisodeSnapshots {
     )
   }
 
-  /// E-S11–E-S15: where the transcript goes with none yet, while it is recognized, before and while it is
-  /// translated, and when recognition waits for its model.
+  /// E-S11–E-S15, O-S5: where the transcript goes with none yet, while it is recognized, before and while it is
+  /// translated with the sentences translated so far under theirs, and when recognition waits for its model.
   @Test(arguments: [SampleEpisode.untranscribed, .recognizing, .untranslated, .translating, .stopped])
   func states(episode: SampleEpisode) async throws {
     for appearance in Snapshot.Appearance.allCases {

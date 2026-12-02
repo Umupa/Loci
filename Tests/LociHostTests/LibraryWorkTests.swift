@@ -23,7 +23,7 @@ struct LibraryWorkTests {
     }
   }
 
-  /// O-S5: a long transcript is translated a batch at a time.
+  /// O-S5: a long transcript is translated a batch at a time, a small one first so the first lines come soon.
   @Test func aTranscriptIsTranslatedAndSavedBatchByBatch() async throws {
     try await withMediaHost(transcriber: FakeTranscriber(spoken), readerLanguage: "ja") { host, world in
       world.programs.site(Links.youtube, FakeSite(title: "Long talk", subtitles: Self.subtitles(130)))
@@ -33,9 +33,11 @@ struct LibraryWorkTests {
       #expect(await job(host, item.id, where: isDone) != nil)
       #expect(
         world.agent.requests.filter { $0.hasPrefix("translate") } == [
-          "translate ja 60", "translate ja 60", "translate ja 10",
+          "translate ja 15", "translate ja 60", "translate ja 55",
         ])
-      #expect(try await host.run(ReadMediaPage(item: item.id)).translations.first?.lines.count == 130)
+      let page = try await host.run(ReadMediaPage(item: item.id))
+      #expect(page.translations.first?.lines.count == 130)
+      #expect(page.translating == nil)
     }
   }
 
@@ -55,11 +57,28 @@ struct LibraryWorkTests {
       #expect(await job(host, item.id, where: isDone) != nil)
       #expect(
         world.agent.requests.filter { $0.hasPrefix("translate") } == [
-          "translate ja 60", "translate ja 60", "translate ja 60", "translate ja 10",
+          "translate ja 15", "translate ja 60", "translate ja 15", "translate ja 60", "translate ja 40",
         ])
       let lines = try await host.run(ReadMediaPage(item: item.id)).translations.first?.lines
       #expect(lines?.count == 130)
       #expect(lines?.last == "[ja] Sentence 129.")
+    }
+  }
+
+  /// O-S5: the sentences translated so far show in the transcript before the rest are.
+  @Test func theSentencesTranslatedSoFarShowBeforeTheRest() async throws {
+    try await withMediaHost(transcriber: FakeTranscriber(spoken), readerLanguage: "ja") { host, world in
+      world.programs.site(Links.youtube, FakeSite(title: "Long talk", subtitles: Self.subtitles(130)))
+      world.agent.failBatches(after: 1)
+
+      let item = try await host.run(AddLink(url: Links.url(Links.youtube)))
+      _ = await job(host, item.id, where: { if case .failed = $0?.state { true } else { false } })
+
+      let page = try await host.run(ReadMediaPage(item: item.id))
+      #expect(page.translations.isEmpty)
+      #expect(page.translating?.language == "ja")
+      #expect(page.translating?.lines.count == 15)
+      #expect(page.translating?.lines.last == "[ja] Sentence 14.")
     }
   }
 
