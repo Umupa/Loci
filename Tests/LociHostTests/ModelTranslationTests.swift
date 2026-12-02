@@ -31,6 +31,24 @@ struct ModelTranslationTests {
     }
   }
 
+  @Test func aLongArticleSendsTenTranslationRequestsAtOnce() async throws {
+    try await withModelHost(parallelism: nil) { host, _, network, _ in
+      _ = try await configureModels(host)
+      let paragraphs = (1...300).map { "This is distinct paragraph \($0)." }
+      let text = (["# Article"] + paragraphs).joined(separator: "\n\n")
+      let choice = ImportChoice(
+        keeping: .online, quality: .audio, siteSubtitles: false, recognition: nil,
+        translation: .init(language: "fr", model: nil))
+
+      await network.batches.close()
+      let item = try await host.run(AddLink(url: Links.url(Links.article), articleHTML: text, choice: choice))
+      while await network.peak < 10 { try await Task.sleep(for: .milliseconds(5)) }
+      await network.batches.open()
+      _ = try #require(await job(host, item.id, where: isDone))
+      #expect(await network.peak == 10)
+    }
+  }
+
   @Test func withoutAConfiguredModelTranslationWaitsAndGoesOnOnceOneIsConfigured() async throws {
     try await withModelHost { host, world, _, _ in
       var settings = try await configureModels(host)
