@@ -128,20 +128,23 @@ struct GalleryBook: View {
   }
 
   private var cover: some View {
-    ClothBook(title: book.title ?? "", subtitle: book.subtitle, read: book.read, lettered: book.title != nil)
-      .overlay {
-        if book.building?.working == true {
-          FoilSweep().clipShape(ClothBook.shape)
-        }
+    ClothBook(
+      title: book.title ?? "", subtitle: book.subtitle, read: book.read, lettered: book.title != nil,
+      binding: book.title == nil ? book.id.description : nil
+    )
+    .overlay {
+      if book.building?.working == true {
+        FoilSweep().clipShape(ClothBook.shape)
       }
-      .amberGlow(book.building?.working == true, corner: Radius.bookSpine + 3, width: 1.5)
-      .anchorPreference(key: GrowthOrigins.self, value: .bounds) { [.book(book.id): $0] }
-      .keyframeAnimator(initialValue: 1.0, trigger: bumps) { cover, scale in
-        cover.scaleEffect(scale)
-      } keyframes: { _ in
-        CubicKeyframe(1.06, duration: 0.5)
-        CubicKeyframe(1, duration: 0.26)
-      }
+    }
+    .amberGlow(book.building?.working == true, corner: Radius.bookSpine + 3, width: 1.5)
+    .anchorPreference(key: GrowthOrigins.self, value: .bounds) { [.book(book.id): $0] }
+    .keyframeAnimator(initialValue: 1.0, trigger: bumps) { cover, scale in
+      cover.scaleEffect(scale)
+    } keyframes: { _ in
+      CubicKeyframe(1.06, duration: 0.5)
+      CubicKeyframe(1, duration: 0.26)
+    }
   }
 }
 

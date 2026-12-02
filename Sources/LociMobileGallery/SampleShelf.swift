@@ -1,11 +1,12 @@
 import Foundation
 import LociModel
 
-/// The gallery's made-up library: an article with the person's highlights, two episodes, a book and a video the
-/// phone leaves to the Mac.
+/// The gallery's made-up library: an article with the person's highlights, a paper, two episodes, a book and a
+/// video the phone leaves to the Mac.
 struct SampleShelf {
   let article: Item
   let essay: Item
+  let paper: Item
   let episode: Item
   let interview: Item
   let book: Item
@@ -23,6 +24,8 @@ struct SampleShelf {
       .article, "Firecracker: Lightweight Virtualization for Serverless Applications", site: "usenix.org",
       id: Self.articleID)
     essay = try item(.article, "沙箱是 agent 的新操作系统", site: "e2b.dev")
+    paper = try item(
+      .paper, "gVisor: Container Security Through Kernel Emulation", authors: ["Young", "Zhu", "Caraza-Harter"])
     episode = try item(.audio(duration: .seconds(3733)), "Latent Space · E112 沙箱是 agent 的新操作系统", site: "latent.space")
     interview = try item(.audio(duration: .seconds(2460)), "隔离的代价：microVM 与容器", site: "xiaoyuzhoufm.com")
     book = try item(.book, "吶喊", authors: ["魯迅"])
@@ -48,7 +51,7 @@ struct SampleShelf {
   /// The article's id, fixed so its highlights point into it.
   static let articleID = EntityID()
 
-  var items: [Item] { [article, episode, essay, book, interview, video] }
+  var items: [Item] { [article, episode, paper, essay, book, interview, video] }
 
   static let articleText = """
     # Firecracker 隔离了什么
@@ -80,6 +83,24 @@ struct SampleShelf {
     冷启动的开销大致是 $t = t_{boot} + t_{net}$，其中网络占了一半以上。
     """
 
+  static let paperPages = [
+    [
+      "gVisor: Container Security Through Kernel Emulation", "", "Abstract",
+      "Containers share the host kernel, so one bug in a system call", "is a way out for every tenant on the machine.",
+      "gVisor puts a second kernel, written in Go, between the",
+      "application and the host, and answers most system calls itself.",
+    ],
+    [
+      "2  Design", "", "The Sentry implements Linux in user space. It intercepts",
+      "system calls through seccomp or KVM and serves them from its", "own memory, files and network stack.",
+      "The Gofer is the only process allowed to open host files.",
+    ],
+    [
+      "3  Evaluation", "", "Isolation has a price: system call heavy workloads run",
+      "two to ten times slower, while CPU bound ones barely notice.",
+    ],
+  ]
+
   static let chapter = """
     <?xml version="1.0" encoding="utf-8"?>
     <html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><title>自序</title></head><body>
@@ -97,7 +118,8 @@ extension SampleShelf {
     return ItemPage(item: item, text: item.id == article.id ? Self.articleText : "# \(item.title)\n\n正文还在 Mac 上整理。")
   }
 
-  /// What the library's commands answer: what a search finds, a book's one chapter, no place left off yet.
+  /// What the library's commands answer: what a search finds, a book's one chapter, the paper's pages, no place
+  /// left off yet.
   func reply<C: Command>(to command: C) -> C.Reply? {
     let reply: Any? =
       switch command {
@@ -108,6 +130,7 @@ extension SampleShelf {
           chapters: [BookContents.Chapter(path: "OEBPS/preface.xhtml", length: Self.chapter.count)],
           toc: [BookContents.Entry(title: "自序", depth: 0, chapter: 0)], language: "zh")
       case let file as ReadBookFile where file.path == "OEBPS/preface.xhtml": Data(Self.chapter.utf8)
+      case let pdf as ReadItemPDF where pdf.item == paper.id: SamplePDF.pages(Self.paperPages)
       default: nil
       }
     return reply as? C.Reply

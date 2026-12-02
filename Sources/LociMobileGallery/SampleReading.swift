@@ -4,10 +4,10 @@ import LociModel
 import SwiftUI
 
 /// The library, reading and listening on made-up data: `library` its shelves with an episode kept on the phone,
-/// `search` what a search found, `article` an article with highlights, `note` a highlight opened, `book` a book's
-/// page, `listen` the player, `listening` the home page with the play bar.
+/// `search` what a search found, `article` an article with highlights, `note` a highlight opened, `paper` a paper's
+/// PDF, `book` a book's page, `listen` the player, `listening` the home page with the play bar.
 enum SampleReading {
-  static let scenes: Set<String> = ["library", "search", "article", "note", "book", "listen", "listening"]
+  static let scenes: Set<String> = ["library", "search", "article", "note", "paper", "book", "listen", "listening"]
 
   @MainActor @ViewBuilder static func screen(
     _ scene: String, samples: Samples, host: SampleHost, mac: Machine
@@ -24,6 +24,8 @@ enum SampleReading {
         MobileRoot(
           host: host, mac: mac, link: .connected, tab: .library,
           look: MobileLook(reading: shelf.article, openNote: shelf.notes.first?.id))
+      case "paper":
+        MobileRoot(host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(reading: shelf.paper))
       case "book":
         MobileRoot(host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(reading: shelf.book))
       case "listen":

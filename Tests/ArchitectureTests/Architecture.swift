@@ -59,7 +59,7 @@ enum Architecture {
       uses: ["LociModel", "LociGlance", "LociReaderKit"],
       frameworks: [
         "Foundation", "SwiftUI", "Charts", "ImageIO", "UIKit", "AppKit", "AVFoundation", "AVKit", "MediaPlayer",
-        "WebKit",
+        "WebKit", "PDFKit",
       ],
       packages: ["Textual", "Markdown", "SwiftMath"]),
     "LociMobileGallery": Module(

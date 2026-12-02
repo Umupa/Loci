@@ -11,7 +11,7 @@ struct PhoneSettingsTests {
     #expect(PhoneAppearance.dark.scheme == .dark)
   }
 
-  @MainActor @Test func theFaceAtTheTopRightOpensTheSettings() {
+  @MainActor @Test func theSettingsOpenOverThePageItWasOn() {
     let shell = MobileShell(tab: .chat)
     shell.openSettings()
     #expect(shell.settingsOpen)

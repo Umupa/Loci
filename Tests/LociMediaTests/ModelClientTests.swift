@@ -44,6 +44,33 @@ struct ModelClientTests {
     }
   }
 
+  @Test func aServiceLimitingRequestsIsAskedAgainAfterAPause() async throws {
+    let network = ModelNetwork(refusals: [429, 503])
+    let waits = Waits()
+    let client = ModelClient(network: network, pause: { await waits.record($0) })
+    #expect(try await client.answer("Translate.", using: try service(.openAI), key: "k") == "OK")
+    #expect(await network.requests.count == 3)
+    #expect(await waits.seen == [.seconds(2), .seconds(5)])
+  }
+
+  @Test func aServiceStillBusyAfterTwoMoreTriesFails() async throws {
+    let network = ModelNetwork(status: 429)
+    let client = ModelClient(network: network, pause: { _ in })
+    await #expect(throws: FetchError(reason: "HTTP 429")) {
+      try await client.answer("Translate.", using: try service(.openAI), key: "k")
+    }
+    #expect(await network.requests.count == 3)
+  }
+
+  @Test func aRefusedRequestIsNotAskedAgain() async throws {
+    let network = ModelNetwork(status: 400, body: #"{"error":{"message":"bad model"}}"#)
+    let client = ModelClient(network: network, pause: { _ in })
+    await #expect(throws: FetchError.self) {
+      try await client.answer("Translate.", using: try service(.openAI), key: "k")
+    }
+    #expect(await network.requests.count == 1)
+  }
+
   @Test func listingModelsOnAnOpenAICompatibleServiceReadsTheirIds() async throws {
     let network = ModelNetwork(body: #"{"object":"list","data":[{"id":"deepseek-chat"},{"id":"deepseek-reasoner"}]}"#)
     let client = ModelClient(network: network)
@@ -82,12 +109,18 @@ struct ModelClientTests {
 
 private actor ModelNetwork: Network {
   let status: Int
+  var refusals: [Int]
   var pages: [String]
   let answering: @Sendable () -> Void
   var requests: [URLRequest] = []
 
-  init(status: Int = 200, body: String? = nil, pages: [String] = [], answering: @escaping @Sendable () -> Void = {}) {
+  /// Answers `status` with `body`, after answering the first requests with `refusals`.
+  init(
+    status: Int = 200, refusals: [Int] = [], body: String? = nil, pages: [String] = [],
+    answering: @escaping @Sendable () -> Void = {}
+  ) {
     self.status = status
+    self.refusals = refusals
     self.pages = body.map { [$0] } ?? pages
     self.answering = answering
   }
@@ -95,6 +128,7 @@ private actor ModelNetwork: Network {
   func data(for request: URLRequest) async throws(FetchError) -> (Data, HTTPURLResponse) {
     requests.append(request)
     answering()
+    let status = refusals.isEmpty ? status : refusals.removeFirst()
     guard let url = request.url,
       let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
     else { throw FetchError(reason: "missing URL") }
@@ -120,5 +154,13 @@ private final class ModelTestClock: Sendable {
 
   func advance(by duration: Duration) {
     elapsed.withLock { $0 += duration }
+  }
+}
+
+private actor Waits {
+  var seen: [Duration] = []
+
+  func record(_ wait: Duration) {
+    seen.append(wait)
   }
 }

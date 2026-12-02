@@ -48,4 +48,13 @@ struct LibraryShelfTests {
     #expect(Opening(inNote, in: [article]) == .read(article, at: place))
     #expect(Opening(elsewhere, in: [article]) == nil)
   }
+
+  @Test func aSearchHitInAPaperOpensItsPDFFromTheFirstPage() throws {
+    let paper = try Self.item(.paper, "p")
+    let place = Locator.item(paper.id, .quote(try TextQuote("jailer")))
+    let hit = SearchHit(target: .item(paper.id), field: .body, snippet: "jailer", locator: place)
+
+    #expect(Opening(paper, at: place) == .pdf(paper))
+    #expect(Opening(hit, in: [paper]) == .pdf(paper))
+  }
 }

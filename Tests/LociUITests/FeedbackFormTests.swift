@@ -8,12 +8,13 @@ import Testing
 /// FB-S12: what was written on the feedback card stays until it is sent.
 @MainActor
 struct FeedbackFormTests {
-  @Test func aCardPutAwayOpensAgainWithWhatWasWritten() {
-    let session = FeedbackSession(desk: NoFeedbackDesk(), defaults: Self.defaults())
+  @Test func aCardPutAwayKeepsWhatWasWrittenOnIt() {
+    let session = FeedbackSession(desk: NoFeedbackDesk(), draft: Self.draft(), defaults: Self.defaults())
     let written = FeedbackForm(kind: .feature, title: "Keep the form", details: "- one\n- two", added: [Data([1, 2])])
     session.keep(written)
     session.cancel()
 
+    #expect(session.draft == nil)
     #expect(session.form == written)
   }
 

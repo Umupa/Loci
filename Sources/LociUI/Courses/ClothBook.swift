@@ -10,9 +10,12 @@ struct ClothBook: View {
   let read: Double
   /// Whether the title is printed on it; too small a cover shows only its drawing.
   var lettered = true
+  /// What the cloth and drawing are worked out from, when not the title: a course not yet named binds by its id,
+  /// so two such books differ.
+  var binding: String?
 
   var body: some View {
-    let design = BookDesign(title: title)
+    let design = BookDesign(title: binding ?? title)
     GeometryReader { frame in
       let scale = frame.size.width / 220
       ZStack(alignment: .topLeading) {

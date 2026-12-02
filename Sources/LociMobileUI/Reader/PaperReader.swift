@@ -3,11 +3,11 @@ import LociModel
 import SwiftUI
 
 #if canImport(UIKit)
+  import PDFKit
   import UIKit
-  import WebKit
 #endif
 
-/// A paper read as its PDF, the pages scrolling under the bar, with the way back at the top left and keeping it on
+/// A paper read as its PDF, the pages starting under the bar, with the way back at the top left and keeping it on
 /// this device at the top right. The PDF once seen stays readable with the Mac offline.
 struct PaperReader: View {
   @Environment(MobileShell.self) private var shell
@@ -21,7 +21,8 @@ struct PaperReader: View {
       Backdrop()
       switch pdf {
       case .success(let data):
-        PDFPages(data: data, top: insets.top + Metrics.chrome + 8)
+        PDFPages(data: data)
+          .padding(.top, insets.top + Metrics.chrome + 8)
           .ignoresSafeArea()
       case .failure(let error): ReaderNote(unreachable: Unreachable(error))
       case nil: ReaderNote(unreachable: nil)
@@ -41,14 +42,13 @@ struct PaperReader: View {
   }
 }
 
-/// The system's own view of a PDF.
+/// PDFKit's view of a PDF, page after page on the reader's backdrop.
 private struct PDFPages: View {
   let data: Data
-  let top: CGFloat
 
   var body: some View {
     #if canImport(UIKit)
-      PDFHost(data: data, top: top)
+      PDFHost(data: data)
     #else
       Color.clear
     #endif
@@ -58,18 +58,16 @@ private struct PDFPages: View {
 #if canImport(UIKit)
   private struct PDFHost: UIViewRepresentable {
     let data: Data
-    let top: CGFloat
 
-    func makeUIView(context: Context) -> WKWebView {
-      let view = WKWebView()
-      view.isOpaque = false
+    func makeUIView(context: Context) -> PDFView {
+      let view = PDFView()
+      view.autoScales = true
+      view.displayMode = .singlePageContinuous
       view.backgroundColor = .clear
-      view.scrollView.contentInsetAdjustmentBehavior = .never
-      view.scrollView.contentInset.top = top
-      view.load(data, mimeType: "application/pdf", characterEncodingName: "", baseURL: URL(filePath: "/"))
+      view.document = PDFDocument(data: data)
       return view
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    func updateUIView(_ view: PDFView, context: Context) {}
   }
 #endif

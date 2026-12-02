@@ -76,7 +76,7 @@ final class Downloads {
     case .audio:
       try await fetchSound(item.id)
     case .video, .repository:
-      throw HostError.invalidRequest("only articles, books and podcasts are kept on the phone")
+      throw HostError.invalidRequest("videos and repositories are not kept on the phone")
     }
   }
 
