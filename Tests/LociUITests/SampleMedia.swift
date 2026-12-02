@@ -137,10 +137,15 @@ extension SampleLibrary {
       return MediaPage(
         transcript: transcript, translations: [], outline: try Outline(chapters: chapters), hasCover: true,
         downloaded: true, translatable: true)
-    case .untranslated, .translating:
+    case .untranslated:
       return MediaPage(
         transcript: transcript, translations: [], outline: try Outline(chapters: chapters), hasCover: true,
         downloaded: true, translatable: true)
+    case .translating:
+      return MediaPage(
+        transcript: transcript, translations: [], outline: try Outline(chapters: chapters), hasCover: true,
+        downloaded: true, translatable: true,
+        translating: try Translation(language: "zh-Hans", lines: lines.prefix(lines.count / 2).map(\.3)))
     case .translated:
       return MediaPage(
         transcript: transcript, translations: [try Translation(language: "zh-Hans", lines: lines.map(\.3))],

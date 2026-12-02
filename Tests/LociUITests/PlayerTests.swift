@@ -77,6 +77,24 @@ import Testing
     #expect(readable.lines(0, mode: .both, order: .originalAbove).map(\.text) == ["s0"])
   }
 
+  @Test func whileTranslatingTheSentencesTranslatedSoFarShowWithTheirTranslation() throws {
+    let transcript = try Self.transcript([0, 5, 10])
+    let begun = try Translation(language: "zh-Hans", lines: ["一", "二"])
+    let readable = ReadableTranscript(
+      transcript: transcript, translations: [], translating: begun, language: "zh-Hans")
+    #expect(readable.lines(1, mode: .both, order: .originalAbove).map(\.text) == ["s1", "二"])
+    #expect(readable.lines(2, mode: .translation, order: .originalAbove).map(\.text) == ["s2"])
+  }
+
+  @Test func aFinishedTranslationIsShownOverOneStillBeingMade() throws {
+    let transcript = try Self.transcript([0, 5])
+    let done = try Translation(language: "zh-Hans", lines: ["一", "二"])
+    let begun = try Translation(language: "zh-Hans", lines: ["壹"])
+    let readable = ReadableTranscript(
+      transcript: transcript, translations: [done], translating: begun, language: "zh-Hans")
+    #expect(readable.lines(0, mode: .translation, order: .originalAbove).map(\.text) == ["一"])
+  }
+
   @Test func theTranslationIntoTheReadersLanguageIsChosen() throws {
     let transcript = try Self.transcript([0, 5])
     let french = try Translation(language: "fr", lines: ["un", "deux"])

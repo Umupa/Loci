@@ -5,8 +5,10 @@ import LociStore
 
 /// The stages a model service does: translating the transcript and finding chapters.
 extension JobRun {
-  /// How many sentences go to the agent at once; each batch is kept as it comes back.
+  /// How many sentences go to the agent at once; each batch is kept as it comes back. The first batch is
+  /// smaller so the first sentences show soon.
   static let translationBatch = 60
+  static let firstTranslationBatch = 15
 
   /// Translates into the language chosen when the item was taken in, or the reader's, with the model chosen
   /// for it; unless the transcript is in that language already or a translation fits. Batches are kept in the
@@ -42,7 +44,24 @@ extension JobRun {
 
   private struct PartialTranslation: Codable {
     let identity: String
+    /// Which sentences these are the translation of, so they are shown only against them.
+    let source: String?
     var lines: [String]
+  }
+
+  /// The sentences of `transcript` translated into `language` so far, while its translation is being made.
+  static func translating(_ transcript: Transcript, into language: String, of item: EntityID, in store: Store)
+    -> Translation?
+  {
+    guard let text = try? store.workText(named: partial(language), of: item),
+      let saved = try? JSONDecoder().decode(PartialTranslation.self, from: Data(text.utf8)),
+      saved.source == source(of: transcript.segments.map(\.text)), saved.lines.count <= transcript.segments.count
+    else { return nil }
+    return try? Translation(language: language, lines: saved.lines)
+  }
+
+  private static func source(of sentences: [String]) -> String {
+    TranslationCacheKey(sentences).digest
   }
 
   private func translate(
@@ -50,7 +69,9 @@ extension JobRun {
   ) async throws(StageStop) -> [String] {
     var lines = translatedSoFar(partial, of: sentences.count, identity: identity)
     await queue.progress(item, stage: .translate, Fraction(Double(lines.count) / Double(sentences.count)))
-    let batches = Batches.pieces(of: Array(sentences.dropFirst(lines.count)), size: Self.translationBatch)
+    let batches = Batches.pieces(
+      of: Array(sentences.dropFirst(lines.count)), first: Self.firstTranslationBatch, size: Self.translationBatch)
+    let source = Self.source(of: sentences)
     let translate = { @Sendable (_: Int, batch: [String]) async throws(StageStop) -> [String] in
       do throws(HostError) {
         return try await work.translate(batch, using: prompt)
@@ -62,7 +83,7 @@ extension JobRun {
       if Task.isCancelled { return }
       lines += batch
       try stored {
-        let kept = try JSONEncoder().encode(PartialTranslation(identity: identity, lines: lines))
+        let kept = try JSONEncoder().encode(PartialTranslation(identity: identity, source: source, lines: lines))
         _ = try context.store.saveWork(kept, named: partial, of: item)
       }
       await queue.progress(item, stage: .translate, Fraction(Double(lines.count) / Double(sentences.count)))

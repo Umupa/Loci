@@ -146,6 +146,10 @@ extension LocalHost {
         ((try? store.translations(of: item)) ?? []).filter { $0.fits(transcript) }
       }
       let target = library.context.choice(of: item)?.translation?.language ?? library.context.targetLanguage
+      let translating = transcript.flatMap { transcript in
+        translations?.contains { $0.language == target } == true
+          ? nil : JobRun.translating(transcript, into: target, of: item, in: store)
+      }
       let foreign = transcript.map { transcript in
         !transcript.segments.isEmpty
           && transcript.language.map { JobRun.primary($0) != JobRun.primary(target) } ?? true
@@ -153,7 +157,7 @@ extension LocalHost {
       return MediaPage(
         transcript: transcript, translations: translations ?? [], outline: try? store.outline(of: item),
         hasCover: try store.coverFile(of: item) != nil, downloaded: try store.mediaFile(of: item) != nil,
-        translatable: foreign ?? false)
+        translatable: foreign ?? false, translating: translating)
     }
   }
 

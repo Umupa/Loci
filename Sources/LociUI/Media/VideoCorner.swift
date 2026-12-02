@@ -122,7 +122,8 @@ struct VideoCorner: View {
   private var readable: ReadableTranscript? {
     guard let transcript = media?.value?.transcript, !transcript.segments.isEmpty else { return nil }
     return ReadableTranscript(
-      transcript: transcript, translations: media?.value?.translations ?? [], language: Locale.preferredLanguages.first)
+      transcript: transcript, translations: media?.value?.translations ?? [], translating: media?.value?.translating,
+      language: Locale.preferredLanguages.first)
   }
 
   private func moving(in size: CGSize) -> some Gesture {

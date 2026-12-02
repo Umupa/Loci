@@ -40,10 +40,12 @@ public struct MediaPage: Hashable, Codable, Sendable {
   public let downloaded: Bool
   /// The transcript is in another language than the one it is translated into.
   public let translatable: Bool
+  /// The sentences translated so far while a translation is being made, from the first on.
+  public let translating: Translation?
 
   public init(
     transcript: Transcript?, translations: [Translation], outline: Outline?, hasCover: Bool, downloaded: Bool,
-    translatable: Bool = false
+    translatable: Bool = false, translating: Translation? = nil
   ) {
     self.transcript = transcript
     self.translations = translations
@@ -51,10 +53,11 @@ public struct MediaPage: Hashable, Codable, Sendable {
     self.hasCover = hasCover
     self.downloaded = downloaded
     self.translatable = translatable
+    self.translating = translating
   }
 
   private enum CodingKeys: String, CodingKey {
-    case transcript, translations, outline, hasCover, downloaded, translatable
+    case transcript, translations, outline, hasCover, downloaded, translatable, translating
   }
 
   /// A Mac on an older version sends no `translatable`; its transcripts read as not translatable.
@@ -66,7 +69,8 @@ public struct MediaPage: Hashable, Codable, Sendable {
       outline: try container.decodeIfPresent(Outline.self, forKey: .outline),
       hasCover: try container.decode(Bool.self, forKey: .hasCover),
       downloaded: try container.decode(Bool.self, forKey: .downloaded),
-      translatable: try container.decodeIfPresent(Bool.self, forKey: .translatable) ?? false)
+      translatable: try container.decodeIfPresent(Bool.self, forKey: .translatable) ?? false,
+      translating: try container.decodeIfPresent(Translation.self, forKey: .translating))
   }
 }
 

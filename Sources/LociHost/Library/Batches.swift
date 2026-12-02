@@ -3,6 +3,12 @@ enum Batches {
     stride(from: 0, to: values.count, by: size).map { Array(values[$0..<min($0 + size, values.count)]) }
   }
 
+  /// Pieces of `size` after a first one of `first`, which comes back sooner.
+  static func pieces<Value>(of values: [Value], first: Int, size: Int) -> [[Value]] {
+    guard values.count > first else { return values.isEmpty ? [] : [values] }
+    return [Array(values.prefix(first))] + pieces(of: Array(values.dropFirst(first)), size: size)
+  }
+
   static func run<Input: Sendable, Output: Sendable, Failure: Error>(
     _ inputs: [Input], parallelism: Int, isolation: isolated (any Actor)? = #isolation,
     work: @escaping @Sendable (Int, Input) async throws(Failure) -> Output,

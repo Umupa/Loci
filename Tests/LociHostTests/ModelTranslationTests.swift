@@ -27,7 +27,7 @@ struct ModelTranslationTests {
       #expect(translation.passages.map(\.source) == ["# Article"] + paragraphs)
       #expect(translation.passages.map(\.text) == translation.passages.map { "translated " + $0.source })
       #expect(await network.peak == 2)
-      #expect(await network.translationInputs.map(\.count).sorted() == [2, 20, 20, 20, 20])
+      #expect(await network.translationInputs.map(\.count).sorted() == [4, 18, 20, 20, 20])
     }
   }
 
