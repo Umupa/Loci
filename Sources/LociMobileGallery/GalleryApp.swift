@@ -3,7 +3,7 @@ import LociModel
 import SwiftUI
 
 /// The phone's interface on made-up data, opened on the scene named after `--scene`: `home`, `chat`, `projects`,
-/// `project`, `trends`, `board`, `desk`, `tokyo`, `offline`, `sheet`, `swipe`, `declined`, `scan`, `scan-failed`,
+/// `project`, `trends`, `board`, `desk`, `tokyo`, `offline`, `settings`, `sheet`, `swipe`, `declined`, `scan`, `scan-failed`,
 /// `no-camera`, `widgets-home`, `widgets-lock`, `island`, `share`, `share-unpaired`, `waiting`, `waiting-list`,
 /// `push-lock`, `push-expanded`, or one of the iPad's in `SampleTablet`. Only for looking at it;
 /// `script/ios-snapshots` photographs each scene.
@@ -47,6 +47,8 @@ struct GalleryApp: App {
     case "desk": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.desk)
     case "tokyo": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.tokyo)
     case "offline": MobileRoot(host: host, mac: mac, link: .offline, tab: .home)
+    case "settings":
+      MobileRoot(host: host, mac: mac, link: .connected, tab: .home, look: MobileLook(settingsOpen: true))
     case "scan", "scan-failed", "no-camera": SamplePairing.screen(scene)
     case "widgets-home", "widgets-lock", "island": SampleGlance.screen(scene, samples: samples)
     case "push-lock", "push-expanded": SamplePush.screen(scene)

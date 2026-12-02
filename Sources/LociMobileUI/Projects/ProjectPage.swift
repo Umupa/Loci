@@ -25,6 +25,7 @@ struct ProjectPage: View {
   let project: Project
   let projects: ProjectBar?
   @State private var conversation: Feed<Conversation>?
+  @State private var halvesProgress: CGFloat?
 
   var body: some View {
     Group {
@@ -87,7 +88,7 @@ struct ProjectPage: View {
       Backdrop()
         .compositingGroup()
         .shadow(color: .black.opacity(0.25), radius: 20, x: -10)
-      TabPager(tabs: ProjectSegment.allCases, selection: $shell.projectSegment) { segment in
+      TabPager(tabs: ProjectSegment.allCases, selection: $shell.projectSegment, progress: $halvesProgress) { segment in
         switch segment {
         case .panels:
           PanelsPage(home: .project(project.id), projects: projects) { title }
@@ -101,7 +102,9 @@ struct ProjectPage: View {
         HStack {
           GlassCircleButton(symbol: "chevron.left", label: .mobile("project.back")) { shell.project = nil }
           Spacer(minLength: 0)
-          TabPill(tabs: ProjectSegment.allCases, selection: $shell.projectSegment, width: 84, name: \.name)
+          TabPill(
+            tabs: ProjectSegment.allCases, selection: $shell.projectSegment, progress: halvesProgress, width: 84,
+            name: \.name)
           Spacer(minLength: 0)
           Color.clear.frame(width: Metrics.chrome, height: Metrics.chrome)
         }

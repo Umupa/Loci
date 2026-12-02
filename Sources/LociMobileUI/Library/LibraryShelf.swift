@@ -37,16 +37,19 @@ enum LibraryShelf: Hashable, CaseIterable {
   }
 }
 
-/// What opening an item does on the phone: an article or a paper is read, a book is paged through, a podcast is
-/// listened to; each starting `at` a place when one is given.
+/// What opening an item does on the phone: an article is read, a paper is read as its PDF, a book is paged through,
+/// a podcast is listened to; each but the paper starting `at` a place when one is given.
 enum Opening: Equatable {
   case read(Item, at: Locator?)
+  /// A paper, read as its PDF from the start.
+  case pdf(Item)
   case page(Item, at: Locator?)
   case listen(Item, at: Locator?)
 
   init?(_ item: Item, at place: Locator? = nil) {
     switch item.kind {
-    case .article, .paper: self = .read(item, at: place)
+    case .article: self = .read(item, at: place)
+    case .paper: self = .pdf(item)
     case .book: self = .page(item, at: place)
     case .audio: self = .listen(item, at: place)
     case .video, .repository: return nil
@@ -67,7 +70,7 @@ enum Opening: Equatable {
 
   var item: Item {
     switch self {
-    case .read(let item, _), .page(let item, _), .listen(let item, _): item
+    case .read(let item, _), .pdf(let item), .page(let item, _), .listen(let item, _): item
     }
   }
 }

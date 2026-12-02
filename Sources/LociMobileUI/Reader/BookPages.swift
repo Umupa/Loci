@@ -21,6 +21,7 @@ struct BookPages: View {
   let start: Locator?
   @State private var reader: BookReader?
   @State private var saving: Task<Void, Never>?
+  @State private var unreachable: Unreachable?
 
   var body: some View {
     GeometryReader { proxy in
@@ -36,6 +37,8 @@ struct BookPages: View {
               .padding(.bottom, insets.bottom + 8)
           }
           .ignoresSafeArea()
+        } else {
+          ReaderNote(unreachable: unreachable)
         }
         ReaderBar(item: item) { shell.reading = nil }
           .padding(.horizontal, Metrics.gutter)
@@ -87,7 +90,14 @@ struct BookPages: View {
   }
 
   private func begin(width: CGFloat) async {
-    guard reader == nil, width > 0, let contents = try? await host.run(ReadBookContents(item: item.id)) else { return }
+    guard reader == nil, width > 0 else { return }
+    let contents: BookContents
+    do throws(HostError) {
+      contents = try await host.run(ReadBookContents(item: item.id))
+    } catch {
+      unreachable = Unreachable(error)
+      return
+    }
     let reader = BookReader(
       item: item.id, contents: contents, files: BookFiles(item: item.id, host: host), style: style(width: width))
     Self.fitToScreen(reader)

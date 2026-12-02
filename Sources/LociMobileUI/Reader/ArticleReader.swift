@@ -35,6 +35,11 @@ struct ArticleReader: View {
         )
         .ignoresSafeArea()
         .id(item.id)
+      } else {
+        switch ReadingStatus(page) {
+        case .unreachable(let why): ReaderNote(unreachable: why)
+        case .waiting, .text: ReaderNote(unreachable: nil)
+        }
       }
       EdgeFades(insets: insets)
       ReaderBar(item: item) { shell.reading = nil }
@@ -98,7 +103,8 @@ struct ArticleReader: View {
 
   private func fetchPictures() async {
     for name in Downloads.pictures(in: page?.value?.text ?? "") where images[name] == nil {
-      guard let data = try? await host.run(ReadItemImage(item: item.id, name: name)), let image = PlatformImage(data: data)
+      guard let data = try? await host.run(ReadItemImage(item: item.id, name: name)),
+        let image = PlatformImage(data: data)
       else { continue }
       images[name] = image
     }
@@ -153,7 +159,7 @@ struct DownloadButton: View {
   }
 }
 
-/// What is open to read: an article's text or a book's pages.
+/// What is open to read: an article's text, a paper's PDF, or a book's pages.
 struct ReadingView: View {
   let opening: Opening
 
@@ -161,6 +167,7 @@ struct ReadingView: View {
     switch opening {
     case .read(let item, let place): ArticleReader(item: item, start: place)
     case .page(let item, let place): BookPages(item: item, start: place)
+    case .pdf(let item): PaperReader(item: item)
     case .listen: EmptyView()
     }
   }

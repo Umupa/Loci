@@ -1,14 +1,17 @@
 import SwiftUI
 
-/// Pages side by side that the finger swipes between, kept in step with a capsule of tabs. It takes only the room
-/// it is offered, never its screen-tall pages' height, so what floats over it, such as the composer, stays above the
-/// keyboard.
+/// Pages side by side that the finger swipes between, kept in step with a capsule of tabs: `progress` follows the
+/// pages as they move, for the capsule's thumb to move with them, and a tab is chosen only once the pages come to
+/// rest on it. It takes only the room it is offered, never its screen-tall pages' height, so what floats over it,
+/// such as the composer, stays above the keyboard.
 struct TabPager<Tab: Hashable, Page: View>: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let tabs: [Tab]
   @Binding var selection: Tab
+  @Binding var progress: CGFloat?
   @ViewBuilder let page: (Tab) -> Page
   @State private var position: Tab?
+  @State private var settling: PageSettling<Tab>?
 
   var body: some View {
     Color.clear.overlay { pages }
@@ -26,11 +29,27 @@ struct TabPager<Tab: Hashable, Page: View>: View {
     .scrollTargetBehavior(.paging)
     .scrollIndicators(.hidden)
     .scrollPosition(id: $position)
-    .onAppear { position = selection }
+    .onScrollGeometryChange(for: CGFloat.self) { geometry in
+      geometry.containerSize.width > 0 ? geometry.contentOffset.x / geometry.containerSize.width : 0
+    } action: { _, pages in
+      progress = pages
+    }
+    .onScrollPhaseChange { _, phase in
+      if phase.isScrolling {
+        settling?.began()
+      } else if let position, let page = settling?.ended(at: position) {
+        selection = page
+      }
+    }
+    .onAppear {
+      position = selection
+      settling = PageSettling(selection: selection)
+    }
     .onChange(of: position) {
-      if let position, position != selection { selection = position }
+      if let position, let page = settling?.passed(position) { selection = page }
     }
     .onChange(of: selection) {
+      settling?.chose(selection)
       guard position != selection else { return }
       withAnimation(Motion.glide(reduced: reduceMotion)) { position = selection }
     }
