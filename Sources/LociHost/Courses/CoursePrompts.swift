@@ -91,7 +91,10 @@ extension CourseEvent {
   fileprivate var words: (display: String, instruction: String)? {
     switch self {
     case .started(let topic):
-      (topic, "The person wants to learn: \(topic). Start the goal interview and publish the first follow-up.")
+      (
+        topic,
+        "The person started a course with these words: \(topic)\nStart the goal interview and publish the first follow-up."
+      )
     case .answered(let question, let answers):
       (
         answers.joined(separator: " · "),

@@ -54,7 +54,7 @@ enum BuilderSamples {
   }
 
   static func asking() throws -> BuilderShown {
-    BuilderShown(stage: .goal, fraction: 0.1, title: "Raft", goal: try goal(0), question: try firstQuestion())
+    BuilderShown(stage: .goal, fraction: 0.1, title: nil, goal: try goal(0), question: try firstQuestion())
   }
 
   static func ticking() throws -> BuilderShown {

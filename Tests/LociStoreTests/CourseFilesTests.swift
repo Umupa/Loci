@@ -37,7 +37,7 @@ struct CourseFilesTests {
   func badCourseFiles() throws {
     try withStore { store in
       let course = try writingCourse()
-      let other = try Course(id: Fixture.id(9), topic: "Paxos", createdAt: Fixture.instant)
+      let other = try Course(id: Fixture.id(9), title: "Paxos", createdAt: Fixture.instant)
       let lesson = try #require(course.lessons.first)
       try store.createCourse(course)
       try store.createCourse(other)
@@ -162,7 +162,7 @@ struct CourseFilesTests {
   }
 
   private func writingCourse() throws -> Course {
-    var course = try Course(id: Fixture.id(1), topic: "Raft", createdAt: Fixture.instant)
+    var course = try Course(id: Fixture.id(1), title: "Raft", createdAt: Fixture.instant)
     let option = try CourseQuestion.Option(title: "Yes", detail: "Proceed with this goal")
     let revise = try CourseQuestion.Option(title: "Revise", detail: "Change the goal")
     let draft = try CourseQuestion.Draft(

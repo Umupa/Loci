@@ -60,6 +60,15 @@ struct CourseTests {
     #expect(shown.canGoOn)
   }
 
+  @Test func aCourseLociHasNotNamedYetIsABookWithNoTitle() {
+    let book = CourseBook(
+      CourseSummary(
+        id: EntityID(), title: nil, subtitle: nil, stage: .goal, lessonCount: 0, writtenCount: 0, readCount: 0,
+        isWorking: true))
+    #expect(book.title == nil)
+    #expect(book.building?.stage == .goal)
+  }
+
   @Test func aBookShowsItsStagesUntilItsFirstLessonIsWrittenAndWhileLociWorks() {
     func book(_ stage: CourseStage, written: Int, working: Bool) -> CourseBook {
       CourseBook(

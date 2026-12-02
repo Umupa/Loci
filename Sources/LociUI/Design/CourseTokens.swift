@@ -65,7 +65,6 @@ extension Size {
   static let sourceDesk: CGFloat = 600
   static let bookMinimum: CGFloat = 190
   static let courseNav: CGFloat = 226
-  static let wishField: CGFloat = 52
   static let lessonColumn: CGFloat = 560
   static let bead: CGFloat = 12
   /// The atlas's measure, and the narrowest width in which its blocks still sit side by side.

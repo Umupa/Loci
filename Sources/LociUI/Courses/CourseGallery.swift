@@ -4,7 +4,8 @@ import SwiftUI
 /// A course as its book in the gallery.
 struct CourseBook: Identifiable, Hashable {
   let id: EntityID
-  let title: String
+  /// `nil` until Loci names the course.
+  let title: String?
   let subtitle: String
   /// The share of its lessons read, from 0 to 1.
   var read: Double = 0
@@ -106,11 +107,13 @@ struct GalleryBook: View {
           .shadow(color: Palette.warmShadow.opacity(lifted ? 0.5 : 0.38), radius: lifted ? 20 : 14, y: lifted ? 22 : 14)
           .shadow(color: Palette.warmShadow.opacity(0.2), radius: 2, y: 2)
           .animation(Motion.tilt, value: lifted)
-        Text(book.title)
-          .font(.system(size: 13.5, weight: .semibold))
-          .foregroundStyle(Palette.ink.opacity(0.9))
-          .lineLimit(1)
-          .padding(.top, Spacing.s)
+        Group {
+          if let title = book.title { Text(verbatim: title) } else { Text(.loci("course.untitled")) }
+        }
+        .font(.system(size: 13.5, weight: .semibold))
+        .foregroundStyle(book.title == nil ? Palette.inkMuted : Palette.ink.opacity(0.9))
+        .lineLimit(1)
+        .padding(.top, Spacing.s)
         if let building = book.building {
           CourseStageRuler(stage: building.stage, fraction: building.fraction, scale: .book)
             .padding(.top, 10)
@@ -125,7 +128,7 @@ struct GalleryBook: View {
   }
 
   private var cover: some View {
-    ClothBook(title: book.title, subtitle: book.subtitle, read: book.read)
+    ClothBook(title: book.title ?? "", subtitle: book.subtitle, read: book.read, lettered: book.title != nil)
       .overlay {
         if book.building?.working == true {
           FoilSweep().clipShape(ClothBook.shape)
@@ -151,7 +154,7 @@ private struct BookPress: ButtonStyle {
   }
 }
 
-/// No courses yet: an empty book drawn in pencil under the field, waiting for its first title.
+/// No courses yet: an empty book drawn in pencil over the field, waiting for its first title.
 struct EmptyShelf: View {
   var body: some View {
     VStack(spacing: Spacing.l) {
@@ -166,7 +169,6 @@ struct EmptyShelf: View {
       .rotationEffect(.degrees(-2))
     }
     .frame(maxWidth: .infinity)
-    .padding(.top, 70)
     .accessibilityHidden(true)
   }
 }

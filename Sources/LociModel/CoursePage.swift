@@ -1,6 +1,7 @@
 public struct CourseSummary: Hashable, Codable, Sendable, Identifiable {
   public let id: EntityID
-  public let title: String
+  /// `nil` until Loci names the course.
+  public let title: String?
   public let subtitle: String?
   public let stage: CourseStage
   public let lessonCount: Int
@@ -9,7 +10,7 @@ public struct CourseSummary: Hashable, Codable, Sendable, Identifiable {
   public let isWorking: Bool
 
   public init(
-    id: EntityID, title: String, subtitle: String?, stage: CourseStage, lessonCount: Int, writtenCount: Int,
+    id: EntityID, title: String?, subtitle: String?, stage: CourseStage, lessonCount: Int, writtenCount: Int,
     readCount: Int, isWorking: Bool
   ) {
     self.id = id

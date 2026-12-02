@@ -54,11 +54,15 @@ actor CourseKeeper {
     return CoursePage(course: page.course, lessons: page.lessons, activity: activity, atlas: page.atlas)
   }
 
-  func start(_ topic: String) async throws(HostError) -> Course {
+  /// The course starts without a name; what the person said is the first thing said in its conversation, and Loci
+  /// names the course once it knows what is to be learned.
+  func start(_ words: String) async throws(HostError) -> Course {
     guard !closing else { throw .invalidRequest("the host is closing") }
+    let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !words.isEmpty else { throw .invalidRequest("say what you want to learn") }
     let (course, pending) = try attempt {
-      var course = try Course(id: context.environment.newID(), topic: topic, createdAt: context.environment.now())
-      let pending = course.keepEvent(.started(topic: course.title), id: context.environment.newID())
+      var course = try Course(id: context.environment.newID(), createdAt: context.environment.now())
+      let pending = course.keepEvent(.started(topic: words), id: context.environment.newID())
       try store.createCourse(course)
       return (course, pending)
     }

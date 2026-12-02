@@ -5,7 +5,8 @@ import SwiftUI
 /// what it is for, what matters most, what is known already, how deep, how long. A line not yet known is a
 /// pencil guide; words come up in ink as they arrive. Once the goal is settled the page is sealed.
 struct TitlePage: View {
-  let title: String
+  /// `nil` until Loci names the course: a pencil guide where the title will be.
+  let title: String?
   let goal: CourseGoal
   let sealed: Bool
   /// A line caught part way through being inked, for a snapshot.
@@ -17,7 +18,7 @@ struct TitlePage: View {
 
   /// The words on the page, line by line.
   private struct Written: Equatable {
-    var title = ""
+    var title: String?
     var subtitle: String?
     var lines: [String?] = Array(repeating: nil, count: 5)
   }
@@ -26,11 +27,17 @@ struct TitlePage: View {
     let already = found ?? (newlyStarted ? Written() : written)
     VStack(alignment: .leading, spacing: 0) {
       Ornament().padding(.bottom, 34)
-      InkedText(serif: title, Typography.titlePageTitle, fresh: title != already.title)
-        .id(title)
-        .lineLimit(2)
-        .minimumScaleFactor(0.6)
-        .frame(minHeight: 46, alignment: .topLeading)
+      Group {
+        if let title {
+          InkedText(serif: title, Typography.titlePageTitle, fresh: title != already.title)
+            .id(title)
+            .lineLimit(2)
+            .minimumScaleFactor(0.6)
+        } else {
+          PencilGuide().frame(width: 260).padding(.top, 30)
+        }
+      }
+      .frame(minHeight: 46, alignment: .topLeading)
       subtitle(fresh: goal.subtitle != already.subtitle)
         .padding(.top, Spacing.s)
       Rectangle().fill(Palette.leafInk.opacity(0.25)).frame(height: Size.hairline)

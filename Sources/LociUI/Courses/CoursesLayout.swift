@@ -17,7 +17,7 @@ struct GrowthOrigins: PreferenceKey {
 }
 
 /// The courses page: the shelf, and over it, while a course is being built, the builder on a warm veil that
-/// blurs the shelf. The builder grows out of the field it was asked for in, goes back into its book when put
+/// blurs the shelf; the shelf's lights hold still under the veil, so the blur is not drawn again every frame. The builder grows out of the field it was asked for in, goes back into its book when put
 /// away, and grows out of the book again when the book is chosen.
 struct CoursesLayout<Builder: View>: View {
   let books: [CourseBook]
@@ -47,6 +47,7 @@ struct CoursesLayout<Builder: View>: View {
         books: books, wish: $wish, hidden: nil, pointed: pointed, bumped: bumped, start: start, open: open,
         delete: delete
       )
+      .environment(\.suppressMotion, presence.drawn != nil)
       .blur(radius: 2 * grown)
       if presence.drawn != nil {
         Rectangle().fill(Palette.scrim)

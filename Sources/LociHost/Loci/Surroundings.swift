@@ -125,7 +125,7 @@ extension AgentContext {
       return "\"\(item.title)\", \(Self.kind(of: item)) (library/\(id))"
     case .course(let course):
       guard let document = try? store.course(course) else { return nil }
-      return "\"\(document.title)\" (courses/\(course))"
+      return document.title.map { "\"\($0)\" (courses/\(course))" } ?? "a course not yet named (courses/\(course))"
     case .project:
       return nil
     case .main:
