@@ -1,9 +1,9 @@
 name: CI
 
 on:
+  # Pull requests are not checked: many come from the agent loop, and their
+  # changes are checked together once the nightly integration lands on main.
   push:
-    branches: [main]
-  pull_request:
     branches: [main]
   schedule:
     - cron: "17 19 * * *"
@@ -20,7 +20,7 @@ permissions:
 jobs:
   commits:
     name: Commits
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -28,13 +28,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The commits this push or pull request adds: Conventional Commits, and a
+      # The commits this push adds: Conventional Commits, and a
       # CHANGELOG.md line for every feat and fix. Locally `script/check` checks
       # the commits not yet pushed.
       - name: Check the commit messages
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE: ${{ github.event.before }}
+          HEAD: ${{ github.sha }}
         run: |
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
             echo "No earlier commit to compare with; nothing to check."
@@ -60,7 +60,7 @@ jobs:
         id: scope
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.before }}
         run: |
           range=
           case "$EVENT" in

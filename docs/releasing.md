@@ -43,14 +43,14 @@
 ```
 
 1. **提交。** 提交信息用 Conventional Commits。`feat` 和 `fix` 是用户看得到的，同一个提交里要在 CHANGELOG 的 Unreleased 下加一行或改一行；用户看不到的用 `refactor`、`test`、`build`、`ci`、`chore`、`docs`。`script/check` 会检查还没推送的提交，CI 会检查这次推送带来的提交（`script/check-commits`）。
-2. **推到 main。** PR 和推送都会触发 [CI](../.github/workflows/ci.yml)：
+2. **推到 main。** 推送触发 [CI](../.github/workflows/ci.yml)；PR 不触发：agent loop 每天开很多 PR，它们在夜里合进 main 时一起检查：
 
    | 作业 | 做什么 |
    |---|---|
-   | Commits | 检查这次推送或 PR 的提交信息 |
+   | Commits | 检查这次推送带来的提交信息 |
    | Check | 按改了什么选检查，留下各阶段日志 |
 
-   Check 按这次的提交范围选择检查。纯文档改动使用独立的 Swift 包运行架构和文档规则，跳过应用依赖。普通代码改动先检查 Swift 格式，再由 `script/test --affected <提交范围>` 构建和测试受影响的目标，跳过快照和长对话压测。脚本、包配置和流水线的改动涉及所有目标。PR 的新运行会替代同一 PR 的旧运行，`main` 的每次推送都保留自己的检查。
+   Check 按这次的提交范围选择检查。纯文档改动使用独立的 Swift 包运行架构和文档规则，跳过应用依赖。普通代码改动先检查 Swift 格式，再由 `script/test --affected <提交范围>` 构建和测试受影响的目标，跳过快照和长对话压测。脚本、包配置和流水线的改动涉及所有目标。`main` 的每次推送都保留自己的检查。
 
    每天定时运行和用 `gh workflow run ci.yml` 手动运行时，CI 跑完整 `script/check`，也留下全量快照。
 

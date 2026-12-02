@@ -12,17 +12,6 @@ on:
       - script/release
       - script/toolchain
       - script/resources/**
-  pull_request:
-    branches: [main]
-    paths:
-      - .github/workflows/dmg.yml
-      - .github/workflows/release.yml
-      - Package.swift
-      - Package.resolved
-      - script/bundle
-      - script/release
-      - script/toolchain
-      - script/resources/**
   workflow_dispatch:
 
 concurrency:
