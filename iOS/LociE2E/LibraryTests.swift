@@ -34,12 +34,11 @@ final class LibraryTests: ScenarioCase {
 
   func test_IP_S49_S50_aPodcastPlaysThroughTheRelayAndTheMacKeepsWhereItGot() throws {
     see(Self.podcast).tap()
-    let play = app.buttons["播放"].firstMatch
-    XCTAssertTrue(play.waitForExistence(timeout: 10), "no player")
+    let pause = app.buttons["暂停"].firstMatch
+    XCTAssertTrue(pause.waitForExistence(timeout: 30), "the episode did not start playing")
 
-    play.tap()
     Thread.sleep(forTimeInterval: 8)
-    app.buttons["暂停"].firstMatch.tap()
+    pause.tap()
 
     try harness.wait(for: "reading-state", ["title": Self.podcast], within: 30) { state in
       Self.seconds(in: state).map { $0 >= 3 ? true : nil } ?? nil

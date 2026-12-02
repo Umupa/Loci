@@ -19,8 +19,14 @@ public actor RelayAgent {
   private var streams: [String: BridgedSocket] = [:]
   private var unacknowledged: [String: Int] = [:]
   private var waitingForCredit: [String: [CheckedContinuation<Void, Never>]] = [:]
+  private var waitingForPushes: [String: CheckedContinuation<PushAnswer?, Never>] = [:]
+  private var nextPush = 0
+  /// The relay said it holds no key to push with; it says so until it restarts, which drops this registration.
+  private var pushesUnsupported = false
 
   private static let log = Logger(subsystem: "com.loci.native.dev", category: "relay")
+  /// How long a push waits for the relay's answer; a relay from before pushes never answers.
+  static let pushPatience = Duration.seconds(30)
 
   public init(
     relay: Relay, token: String, dialer: any SocketDialer, heartbeat: Heartbeat = Heartbeat(),
@@ -92,6 +98,7 @@ public actor RelayAgent {
         switch AgentFrame(try await kept.receive()) {
         case .registered(let proto, let window):
           self.proto = proto
+          pushesUnsupported = false
           self.window = proto >= 3 ? max(window ?? 1 << 20, 1 << 16) : .max
           socket = kept
           return kept
@@ -136,7 +143,9 @@ public actor RelayAgent {
       case .ack(let id, let bytes):
         unacknowledged[id] = max(0, (unacknowledged[id] ?? 0) - bytes)
         resumeWaiting(id)
-      case .register, .registered, .error, .httpResponse, .httpEnd, .socketOpened, .socketError, .ignored:
+      case .pushed(let id, let answer):
+        answered(id, with: answer)
+      case .register, .registered, .error, .httpResponse, .httpEnd, .socketOpened, .socketError, .push, .ignored:
         continue
       }
     }
@@ -168,12 +177,48 @@ public actor RelayAgent {
     for waiter in waitingForCredit.removeValue(forKey: id) ?? [] { waiter.resume() }
   }
 
-  /// The relay closes every bridged socket when the agent socket goes, so they all end here too.
+  /// The relay closes every bridged socket when the agent socket goes, so they all end here too, and no push
+  /// waiting on it will be answered.
   private func lose() async {
     let ending = streams.keys
     for id in ending { await end(id, code: 1012) }
+    for id in waitingForPushes.keys { answered(id, with: nil) }
     await socket?.close(code: 1000)
     socket = nil
+  }
+}
+
+extension RelayAgent: PushRelay {
+  /// Asks the relay this Mac is registered with to push, and waits for what Apple answered.
+  public func push(_ envelope: PushEnvelope, to target: PushTarget) async -> PushOutcome {
+    guard !pushesUnsupported else { return .unsupported }
+    guard let socket else { return .failed("not on the relay") }
+    nextPush += 1
+    let id = "p\(nextPush)"
+    let frame = AgentFrame.push(id: id, [PushNotification(envelope, to: target)]).encoded(proto: proto)
+    let clock = clock
+    let timer = Task { [weak self] in
+      guard (try? await clock.sleep(for: Self.pushPatience)) != nil else { return }
+      await self?.answered(id, with: nil)
+    }
+    defer { timer.cancel() }
+    let answer = await withCheckedContinuation { continuation in
+      waitingForPushes[id] = continuation
+      Task { [weak self] in
+        guard (try? await socket.send(frame)) == nil else { return }
+        await self?.answered(id, with: nil)
+      }
+    }
+    guard let answer else { return .failed("the relay did not answer") }
+    if answer == .unsupported {
+      pushesUnsupported = true
+      Self.log.notice("the relay does not forward pushes")
+    }
+    return answer.outcome
+  }
+
+  private func answered(_ id: String, with answer: PushAnswer?) {
+    waitingForPushes.removeValue(forKey: id)?.resume(returning: answer)
   }
 }
 

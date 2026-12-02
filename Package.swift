@@ -84,7 +84,8 @@ let package = Package(
     .testTarget(
       name: "LociMediaTests", dependencies: ["LociMedia"], resources: [.copy("Fixtures")], swiftSettings: strict),
     .testTarget(
-      name: "LociRemoteTests", dependencies: ["LociRemote"], resources: [.copy("Fixtures")], swiftSettings: strict),
+      name: "LociRemoteTests", dependencies: ["LociRemote", "LociTestSupport"], resources: [.copy("Fixtures")],
+      swiftSettings: strict),
     .target(name: "LociTestSupport", path: "Tests/LociTestSupport", swiftSettings: strict),
     .testTarget(
       name: "LociClientTests", dependencies: ["LociClient", "LociRemote", "LociTestSupport"], swiftSettings: strict),

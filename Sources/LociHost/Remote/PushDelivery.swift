@@ -239,8 +239,8 @@ actor PushDelivery {
     try? PushKey(mac: key, phone: phone.publicKey).seal(message)
   }
 
-  /// Whether the relay took it. A token Apple no longer knows is forgotten; a relay that does not forward pushes
-  /// is said once in the log.
+  /// Whether Apple took it. A token Apple no longer knows is forgotten; a relay that does not forward pushes
+  /// says so in its own log.
   private func deliver(_ envelope: PushEnvelope, to target: PushTarget, of phone: PairedPhone) async -> Bool {
     switch await relay.push(envelope, to: target) {
     case .sent: return true
@@ -248,7 +248,6 @@ actor PushDelivery {
       await gone(phone.phone.id)
       return false
     case .unsupported:
-      Self.log.notice("the relay does not forward pushes")
       return false
     case .failed(let reason):
       Self.log.error("a push failed: \(reason, privacy: .public)")
@@ -267,6 +266,6 @@ actor PushDelivery {
 
 extension PushRegistration {
   func target(_ token: Data) -> PushTarget {
-    PushTarget(token: token, environment: environment, topic: topic)
+    PushTarget(token: token, environment: environment)
   }
 }

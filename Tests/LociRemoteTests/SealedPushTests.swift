@@ -122,16 +122,4 @@ struct SealedPushTests {
     #expect(aps["mutable-content"] as? Int == 1)
     #expect(json["l"] as? String == Data([1, 2, 3]).base64EncodedString())
   }
-
-  @Test func theLoopbackRelayRecordsWhatItWouldSendAndSaysWhenATokenIsGone() async throws {
-    let relay = LoopbackRelay()
-    let target = PushTarget(token: Data([7]), environment: .sandbox, topic: "com.loci.mobile.dev")
-    let envelope = PushEnvelope.alert(Data([1]), category: "loci.card", thread: MachineID(publicKey: Data(count: 32)))
-
-    #expect(await relay.push(envelope, to: target) == .sent)
-    await relay.forget(token: Data([7]))
-    #expect(await relay.push(envelope, to: target) == .tokenGone)
-    #expect(await relay.pushes.count == 1)
-    #expect(await UnsupportedPushRelay().push(envelope, to: target) == .unsupported)
-  }
 }

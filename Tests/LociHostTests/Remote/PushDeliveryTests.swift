@@ -12,8 +12,13 @@ import Testing
 struct PushDeliveryTests {
   static let topic = "com.loci.mobile.dev"
 
+  /// A token as Apple issues them, 32 bytes.
+  static func token(_ byte: UInt8) -> Data {
+    Data(repeating: byte, count: 32)
+  }
+
   /// A phone paired with the studio, registered for pushes with `token`, its connection open.
-  static func registered(_ macs: TwoMacs, token: Data = Data([1, 2, 3]), activities: [ActivityToken] = []) async throws
+  static func registered(_ macs: TwoMacs, token: Data = token(1), activities: [ActivityToken] = []) async throws
     -> (TestPhone, CallerSession)
   {
     let phone = try TestPhone("iPhone", relay: macs.relay)
@@ -40,7 +45,7 @@ struct PushDeliveryTests {
       let (phone, session) = try await Self.registered(macs)
 
       let kept = PairedPhones(root: macs.studio.machineFolder.root).load().first { $0.phone.id == phone.phone.id }
-      #expect(kept?.push?.token == Data([1, 2, 3]))
+      #expect(kept?.push?.token == Self.token(1))
       await session.close()
     }
   }
@@ -66,7 +71,7 @@ struct PushDeliveryTests {
       let message = try Self.opened(push, by: phone, from: macs.studio)
       #expect(message.body == "E2B 回信想约周四下午聊")
       guard case .card = message.kind else { throw Unexpected() }
-      #expect(push.target.token == Data([1, 2, 3]))
+      #expect(push.target.token == Self.token(1))
       #expect(push.envelope.payload.firstRange(of: Data("E2B".utf8)) == nil)
       try await Task.sleep(for: .milliseconds(200))
       #expect(await Self.pushes(macs, of: .alert).count == 1)
@@ -112,7 +117,7 @@ struct PushDeliveryTests {
 
   @Test func aPhonesQuestionIsAnsweredToThatPhoneOnly() async throws {
     try await TwoMacs.with { macs in
-      let (phone, session) = try await Self.registered(macs, activities: [ActivityToken(.reply, token: Data([5]))])
+      let (phone, session) = try await Self.registered(macs, activities: [ActivityToken(.reply, token: Self.token(5))])
 
       _ = try await session.call(SendMessage.name, body: WireCodec.encode(SendMessage(to: .main, text: "在吗"))).get()
 
@@ -120,7 +125,7 @@ struct PushDeliveryTests {
       let reply = try Self.opened(try #require(await Self.pushes(macs, of: .alert).first), by: phone, from: macs.studio)
       #expect(reply.kind == .reply(.main))
       #expect(reply.body == "Hello there.")
-      #expect(await until { await Self.pushes(macs, of: .liveActivity).contains { $0.target.token == Data([5]) } })
+      #expect(await until { await Self.pushes(macs, of: .liveActivity).contains { $0.target.token == Self.token(5) } })
       let ends = await Self.pushes(macs, of: .liveActivity).filter {
         $0.envelope.payload.firstRange(of: Data("\"end\"".utf8)) != nil
       }
@@ -143,8 +148,8 @@ struct PushDeliveryTests {
 
   @Test func aTokenAppleNoLongerKnowsIsForgotten() async throws {
     try await TwoMacs.with { macs in
-      let (phone, session) = try await Self.registered(macs, token: Data([4]))
-      await macs.relay.forget(token: Data([4]))
+      let (phone, session) = try await Self.registered(macs, token: Self.token(4))
+      await macs.relay.forget(token: Self.token(4))
 
       _ = try await macs.studio.local.run(AddNextUp("x", asking: "y"))
 
@@ -156,26 +161,38 @@ struct PushDeliveryTests {
     }
   }
 
-  @Test func withoutARelayThatForwardsNothingIsSentAndNothingFails() async throws {
-    let place = Place()
-    defer { place.remove() }
-    let world = TestWorld(agent: FakeAgent())
-    let host = try await LocalHost.start(root: place.root, database: place.database, environment: world.environment)
-    let phoneKey = try DeviceKey()
-    let phone = PairedPhone(
-      phone: Phone(id: PhoneID(publicKey: phoneKey.publicKey), name: "iPhone"), publicKey: phoneKey.publicKey,
-      pairedAt: Timestamp(millisecondsSince1970: 0),
-      push: PushRegistration(token: Data([1]), environment: .sandbox, topic: Self.topic))
-    let delivery = PushDelivery(
-      host: host, relay: UnsupportedPushRelay(), key: try DeviceKey(), phones: { [phone] }, gone: { _ in },
-      ledger: PushLedgerFile(root: place.root), now: { Timestamp(.now) }, newID: { EntityID() },
-      clock: ContinuousClock())
+  @Test func aTokenTheRelayCannotReadIsForgotten() async throws {
+    try await TwoMacs.with { macs in
+      let (phone, session) = try await Self.registered(macs, token: Data([4]))
 
-    await delivery.take([
-      NextUp(
-        id: EntityID(), home: .chat, key: "k", kind: .ask(question: "q"), what: "w", shownAt: Timestamp(.now))
-    ])
+      _ = try await macs.studio.local.run(AddNextUp("x", asking: "y"))
 
-    #expect(PushLedgerFile(root: place.root).load().cards.isEmpty)
+      #expect(
+        await until {
+          PairedPhones(root: macs.studio.machineFolder.root).load().first { $0.phone.id == phone.phone.id }?.push == nil
+        })
+      #expect(await macs.relay.pushes.isEmpty)
+      await session.close()
+    }
+  }
+
+  @Test func throughARelayWithoutAKeyNothingIsSentAndTheCardIsPushedOnceItHasOne() async throws {
+    let relay = LoopbackRelay()
+    await relay.forwardPushes(.unsupported)
+    try await TwoMacs.with(relay: relay) { macs in
+      let (_, session) = try await Self.registered(macs)
+
+      _ = try await macs.studio.local.run(AddNextUp("x", asking: "y"))
+      try await Task.sleep(for: .milliseconds(300))
+      #expect(PushLedgerFile(root: macs.studio.machineFolder.root).load().cards.isEmpty)
+
+      await relay.forwardPushes(.apple)
+      await relay.restart()
+      await relay.registration(of: macs.studio.key.routeToken)
+      _ = try await macs.studio.local.run(AddNextUp("z", asking: "w"))
+
+      #expect(await until { await Self.pushes(macs, of: .alert).count == 2 })
+      await session.close()
+    }
   }
 }

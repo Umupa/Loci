@@ -16,6 +16,8 @@ public actor MachinesService: Machines {
   nonisolated let paired: PairedMacs
   nonisolated let uploads: UploadFolder
   nonisolated let phoneList: PairedPhones
+  /// This Mac's registration with the relay, which also carries its pushes.
+  let agent: RelayAgent
   let pushes: any PushRelay
   private(set) var delivery: PushDelivery?
   let key: DeviceKey
@@ -52,19 +54,24 @@ public actor MachinesService: Machines {
   /// How long an invite waits for the relay to take this Mac, which it does a moment after starting.
   static let relayPatience = Duration.seconds(15)
 
-  /// `folder` holds the roster, what was seen of each Mac, and the files arriving from them. `capabilities` is
-  /// what this Mac says it understands; a test gives less to stand in for an older Loci.
+  /// `folder` holds the roster, what was seen of each Mac, and the files arriving from them. Pushes go through
+  /// the relay this Mac registers with unless `pushes` takes them. `capabilities` is what this Mac says it
+  /// understands; a test gives less to stand in for an older Loci.
   public init(
     this: Machine, key: DeviceKey, local: any LociModel.Host, access: RelayAccess, folder: MachineFolder,
     phones: PairedPhones, discovery: any NearbyDiscovery, sleepGuard: any SleepGuard,
     now: @escaping @Sendable () -> Timestamp,
-    newID: @escaping @Sendable () -> EntityID, pushes: any PushRelay = UnsupportedPushRelay(),
+    newID: @escaping @Sendable () -> EntityID, pushes: (any PushRelay)? = nil,
     makeSecret: @escaping @Sendable () -> Data = { Data((0..<32).map { _ in UInt8.random(in: 0...255) }) },
     capabilities: WireCapabilities? = Wire.capabilities
   ) {
     self.capabilities = capabilities
     self.this = this
-    self.pushes = pushes
+    let agent = RelayAgent(
+      relay: access.relay, token: key.routeToken, dialer: access.dialer, heartbeat: access.heartbeat,
+      backoff: access.backoff, clock: access.clock, random: access.random)
+    self.agent = agent
+    self.pushes = pushes ?? agent
     self.key = key
     self.local = local
     self.access = access
@@ -106,9 +113,7 @@ public actor MachinesService: Machines {
       })
     await paired.start { [weak self] machine in await self?.forgot(machine) }
     await sleepGuard.keepAwake(await isServing)
-    let agent = RelayAgent(
-      relay: access.relay, token: key.routeToken, dialer: access.dialer, heartbeat: access.heartbeat,
-      backoff: access.backoff, clock: access.clock, random: access.random)
+    let agent = agent
     running.append(
       Task { [weak self] in
         for await event in agent.run() { await self?.handle(event) }

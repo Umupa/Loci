@@ -16,7 +16,9 @@ enum AgentFrame: Hashable, Sendable {
   case socketMessage(id: String, SocketMessage)
   case socketClose(id: String, code: Int?)
   case ack(id: String, bytes: Int)
-  /// Frames Loci has no use for, such as request bodies and push results.
+  case push(id: String, [PushNotification])
+  case pushed(id: String, PushAnswer)
+  /// Frames Loci has no use for, such as request bodies.
   case ignored
 
   enum BinaryKind: UInt8 {
@@ -69,6 +71,8 @@ enum AgentFrame: Hashable, Sendable {
       if let code { frame["code"] = code }
       return frame
     case .ack(let id, let bytes): return ["t": "ack", "id": id, "n": bytes]
+    case .push(let id, let notifications): return ["t": "push", "id": id, "notifications": notifications.map(\.json)]
+    case .pushed(let id, let answer): return answer.json.merging(["t": "pushed", "id": id]) { _, new in new }
     case .ignored: return [:]
     }
   }
@@ -92,6 +96,10 @@ enum AgentFrame: Hashable, Sendable {
     case ("werr", let id?): self = .socketError(id: id, message: frame["message"] as? String ?? "")
     case ("wclose", let id?): self = .socketClose(id: id, code: frame["code"] as? Int)
     case ("ack", let id?): self = .ack(id: id, bytes: frame["n"] as? Int ?? 0)
+    case ("push", let id?):
+      let notifications = frame["notifications"] as? [[String: Any]] ?? []
+      self = .push(id: id, notifications.compactMap(PushNotification.init(json:)))
+    case ("pushed", let id?): self = .pushed(id: id, PushAnswer(json: frame))
     case ("wmsg", let id?):
       if let text = frame["s"] as? String {
         self = .socketMessage(id: id, .text(text))

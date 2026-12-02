@@ -439,13 +439,10 @@ iPhone                                                     │
 - **推送（1.9.2）。** 手机连上 Mac 后经自己的连接发 `RegisterPush`（APNs token、环境、topic、实时活动的 token）；这条命令由网关按连接认出是哪台手机，记在 `phones.json` 那台手机名下，Mac 直接调用或别的 Mac 发来都拒绝；较旧的 Mac 的能力里没有它，手机就不发。Mac 的 `PushDelivery` 照本机 `CardDelivery` 的规则推卡片（新出现的、要处理的，一台手机一张卡只推一次，记在 `push-ledger.json`；离开下一步就推一条静默的收回）；手机连接发来的 `SendMessage` 记下是哪台手机问的，那一轮答完只推给它，期间把实时活动更新成工作的种类（`DoingKind`，不带文字），答完结束；倒计时的卡片离开或到点时结束它。不做静默时段，交给系统的专注模式。
   - **加密。** 推送钥匙 = HKDF-SHA256(X25519(Mac 设备私钥, 手机公钥))，salt「loci push」，info 带版本和两台的指纹；双方各自用配对时的密钥算出，不另交换。密文 = 版本字节 `1` ‖ ChaChaPoly（nonce ‖ 密文 ‖ tag），AAD 绑定 Mac 和手机。明文是 `PushMessage`（id、种类、标题、正文、发出和过期时间；卡片的种类里带它的版本、所在的页和截止时间，较旧的 Mac 不带截止）。APNs 载荷里只有本地化键 `push.title` / `push.placeholder`、`mutable-content`、category、thread-id（Mac 指纹）和 base64 的密文 `l`。手机的通知服务扩展（`iOS/LociNotify`）用 App Group 里的设备私钥和名单里那台 Mac 的公钥打开，填标题正文、附上伙伴头像；打不开、过期、重复（记最近 256 条）的保持占位文字。实时活动的推送 Apple 不让加密，所以里面只有时间和工作的种类。
   - **动作。** 卡片通知的「开始」打开应用（`.foreground`），「稍后」「不要」在后台：先写进 App Group 的 `actions.json`，再在 `beginBackgroundTask` 里最多花 8 秒连上 Mac 发 `StartNextUp` / `SetNextUp`；没送到的等应用连上时发。版本不对的作废。
-  - **发送通道。** Mac 经 `PushRelay` 发：这一版是 `UnsupportedPushRelay`（什么都不发），测试用 `LoopbackRelay` 扮的 Apple 推送服务。
-  - **中继需要提供**（对接真实中继前要确认的接口）：
-    - 能力：给 agent 的 `registered` 回执里带 `push: 1` 表示能转发；Mac 只在看到它时换上真实的 `PushRelay`。
-    - 发送：agent 在自己的连接上发 `{"t":"push","id":…,"token":"<hex>","env":"sandbox"|"production","topic":"<bundle id>","type":"alert"|"background"|"liveactivity","collapse":…,"priority":5|10,"expiry":<秒>,"payload":{…}}`；实时活动的 topic 由中继加 `.push-type.liveactivity`。
-    - 回执：`{"t":"pushed","id":…,"status":200|400|410|429|5xx,"reason":"…"}`，把 Apple 的状态和原因照实传回；`410 Unregistered`、`400 BadDeviceToken` 时 Mac 忘掉那个 token，`429`/`5xx` 时卡片推送一分钟后重试一次、回答不重试。
-    - 鉴权与限流：只有注册过的 agent 能推；中继无法核对 token 属于哪台 Mac（会话是端到端加密的），所以按 agent 限流，建议每分钟 60 条、每天 1000 条，超了回 `429`。
-    - Apple 的凭证：官方中继（relay.umupa.fun）的运营者持有 APNs 的 token 密钥（`.p8`、key id、team id），Mac 和应用都不碰；自建中继没有密钥就回 `push: 0`。
-    - 中继能看到的：token、topic、类型、collapse id（卡片的不透明 id）和密文，别的都看不到。
+  - **发送通道。** Mac 经自己注册在中继上的那条 agent 连接（`RelayAgent`）推送，格式是 alma-relay 的（[它的协议](https://github.com/yetone/alma-relay/blob/main/docs/PROTOCOL.md)）：
+    - 发送：`{"t":"push","id","notifications":[{"token":"<小写十六进制>","environment":"development"|"production","pushType":"alert"|"background"|"liveactivity","priority":10|5,"collapseId"?,"payload":{…}}]}`，一次一条。卡片和回答用 alert、优先级 10；收回卡片用 background、优先级 5；实时活动更新用 5，结束用 10。topic 由中继的 `APNS_TOPIC` 定，实时活动的 topic 由中继加 `.push-type.liveactivity`，Mac 不发 topic。`background` 要 [Umupa/alma-relay](https://github.com/Umupa/alma-relay) 的 `loci` 分支；上游的中继不认识它，会当 alert 发。
+    - 回执：`{"t":"pushed","id","results":[{"token","status","reason"?}]}`。200 算送到；410、`Unregistered`、`BadDeviceToken` 时 Mac 忘掉手机的推送登记，等它下次连上再登记；`unsupported:true` 或 `ApnsUnsupported` 表示中继没有 Apple 的密钥，这次注册期间不再发，中继重启（重新注册）后再试；别的状态记日志。30 秒没有回执、或连接断了，这一条算失败。发不出去的卡片不记进账本，下次下一步变化时再推。
+    - Apple 的凭证（`.p8`、key id、team id）在中继的运营者手里，Mac 和应用都不碰。中继能看到 token、类型、collapse id（卡片的不透明 id）和密文，别的看不到。
+    - 测试里 `LoopbackRelay` 按同样的格式接推送，照中继的规则校验 token，并扮演 Apple 的推送服务。
 - **路由。** 每台 Mac 的路由令牌由自己的私钥派生，中继只存它的 sha256；名单里的 Mac 才知道令牌和公钥。移除一台 Mac 后它的握手被拒，已建立的连接立即断开。
 

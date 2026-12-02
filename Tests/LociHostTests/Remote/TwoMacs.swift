@@ -60,7 +60,7 @@ struct TwoMacs {
         dataIdle: setting.dataIdle),
       folder: folder, phones: PairedPhones(root: folder.root), discovery: network, sleepGuard: awake,
       now: { [time = setting.time] in time.now },
-      newID: { EntityID() }, pushes: relay)
+      newID: { EntityID() })
     await service.start()
     await relay.registration(of: key.routeToken)
     return OneMac(service: service, local: local, place: place, machineFolder: folder, key: key, awake: awake)

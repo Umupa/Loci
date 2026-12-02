@@ -8,7 +8,7 @@ import Testing
 @testable import LociHost
 
 /// Against a real relay, skipped unless `LOCI_RELAY_URL` and `LOCI_RELAY_KEY` are set. It registers two
-/// throwaway Macs, pairs them, runs a command and a subscription, and prints the round trip.
+/// throwaway Macs, pairs them, runs a command and a subscription, sends a file, and prints the round trip.
 @Suite(.enabled(if: LiveRelay.relay != nil), .timeLimit(.minutes(2)))
 struct RelayLiveTests {
   static func mac(_ name: String, model: MachineModel, relay: Relay) async throws -> TwoMacs.OneMac {
@@ -60,6 +60,15 @@ struct RelayLiveTests {
     #expect(await value(items, within: .seconds(20)) { $0.isEmpty } != nil)
     _ = try await studio.local.run(AddTextItem(fileName: "cfs.md", text: "# CFS"))
     #expect(await value(items, within: .seconds(20)) { $0.count == 1 } != nil)
+
+    let file = laptop.place.root.appending(path: ".outside/big.bin")
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let bytes = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+    try bytes.write(to: file)
+    _ = try await remote.upload(LocalFile(file))
+    let arrived = FileManager.default.enumerator(at: studio.machineFolder.root, includingPropertiesForKeys: nil)?
+      .compactMap { $0 as? URL }.first { $0.lastPathComponent == "big.bin" }
+    #expect(arrived.flatMap { try? Data(contentsOf: $0) } == bytes)
 
     let sorted = times.sorted()
     print("relay round trip: median \(sorted[sorted.count / 2]), fastest \(sorted[0]), slowest \(sorted.last ?? .zero)")
@@ -115,6 +124,24 @@ struct RelayLiveTests {
       now: { Timestamp(.now) })
 
     await #expect(throws: PairingFailure.olderMac) { _ = try await phone.accept(try older.invite()) }
+  }
+
+  /// A Mac hands a push to the relay in the relay's own format and hears what came of it. The token is not one
+  /// Apple issues, so a relay with Apple's key turns it away itself and nothing reaches Apple; one without says
+  /// it does not forward pushes. Neither leaves the Mac waiting.
+  @Test func aPushIsAnsweredByTheRelay() async throws {
+    let relay = try #require(LiveRelay.relay)
+    let agent = RelayAgent(relay: relay, token: try DeviceKey().routeToken, dialer: NetworkDialer())
+    let stream = agent.run()
+    var events = stream.makeAsyncIterator()
+    guard case .registered = await events.next() else { throw Unexpected() }
+    let envelope = PushEnvelope.background(Data([1]), thread: try DeviceKey().machineID)
+
+    let outcome = await agent.push(envelope, to: PushTarget(token: Data([1, 2, 3]), environment: .sandbox))
+
+    print("relay push: \(outcome)")
+    #expect(outcome == .tokenGone || outcome == .unsupported)
+    withExtendedLifetime(stream) {}
   }
 
   @Test func aSecondRegistrationOfTheSameTokenStopsTheFirst() async throws {

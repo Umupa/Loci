@@ -3,7 +3,7 @@ import Foundation
 /// alma-relay's agent and client protocol, in this process, for running two Macs in one process. It
 /// keeps what the real relay keeps (token hashes, never tokens), negotiates protocols 1 to 3,
 /// acknowledges a client's bytes once the client has read them, displaces an agent registered twice with
-/// close code 4000, and records every payload it forwards.
+/// close code 4000, records every payload it forwards, and takes pushes for Apple's service as it does.
 public actor LoopbackRelay: SocketDialer {
   private let proto: Int
   private let window: Int
@@ -13,9 +13,10 @@ public actor LoopbackRelay: SocketDialer {
   private var answersPings = true
   /// Every payload forwarded between agents and clients, in order.
   public private(set) var traffic: [Data] = []
-  /// Every push handed to it as Apple's service, in order; it plays that service in tests.
+  /// Every push it forwarded to Apple's service, in order; it plays that service in tests.
   public internal(set) var pushes: [RecordedPush] = []
   var goneTokens: Set<Data> = []
+  var pushForwarding = PushForwarding.apple
   private var clientDials: [String: Int] = [:]
   private var awaitingRegistration: [String: [CheckedContinuation<Void, Never>]] = [:]
   private var holding = false
@@ -140,6 +141,9 @@ public actor LoopbackRelay: SocketDialer {
       await agents[hash]?.bridges.removeValue(forKey: id)?.socket.close(code: 1011)
     case .socketClose(let id, let code):
       await agents[hash]?.bridges.removeValue(forKey: id)?.socket.close(code: Relay.closeCodeSeen(code))
+    case .push(let id, let notifications):
+      guard let answer = answer(notifications) else { return }
+      try? await agent.socket.send(AgentFrame.pushed(id: id, answer).encoded(proto: agent.proto))
     default:
       return
     }
