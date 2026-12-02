@@ -41,7 +41,7 @@ extension Samples {
       case let watch as WatchSourceHistory: history(watch.field, range: watch.range)
       case is AllItems: shelf?.items
       case let watch as OneItem: shelf?.page(of: watch.item)
-      case let watch as NotesOn: watch.content == .item(SampleShelf.paperID) ? shelf?.notes : []
+      case let watch as NotesOn: watch.content == .item(SampleShelf.articleID) ? shelf?.notes : []
       default: nil
       }
     return value as? S.Value

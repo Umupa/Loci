@@ -1,10 +1,10 @@
 import Foundation
 import LociModel
 
-/// The gallery's made-up library: a paper with the person's highlights, two episodes, a book and a video the
+/// The gallery's made-up library: an article with the person's highlights, two episodes, a book and a video the
 /// phone leaves to the Mac.
 struct SampleShelf {
-  let paper: Item
+  let article: Item
   let essay: Item
   let episode: Item
   let interview: Item
@@ -19,21 +19,21 @@ struct SampleShelf {
     ) throws -> Item {
       try Item(id: id, kind: kind, title: title, authors: authors, site: site)
     }
-    paper = try item(
-      .paper, "Firecracker: Lightweight Virtualization for Serverless Applications", site: "usenix.org",
-      id: Self.paperID)
+    article = try item(
+      .article, "Firecracker: Lightweight Virtualization for Serverless Applications", site: "usenix.org",
+      id: Self.articleID)
     essay = try item(.article, "沙箱是 agent 的新操作系统", site: "e2b.dev")
     episode = try item(.audio(duration: .seconds(3733)), "Latent Space · E112 沙箱是 agent 的新操作系统", site: "latent.space")
     interview = try item(.audio(duration: .seconds(2460)), "隔离的代价：microVM 与容器", site: "xiaoyuzhoufm.com")
     book = try item(.book, "吶喊", authors: ["魯迅"])
     video = try item(.video(duration: .seconds(900)), "Firecracker 架构走读", site: "youtube.com")
-    let text = Self.paperText
+    let text = Self.articleText
     notes = [("jailer 把 Firecracker 进程关进 chroot", "先看隔离分几层"), ("快照恢复只要 125 毫秒", nil)].compactMap {
       words, thought in
       guard let range = text.range(of: words), let quote = try? TextQuote(quoting: range, in: text) else { return nil }
-      let paperID = Self.paperID
+      let articleID = Self.articleID
       return try? Note(
-        id: EntityID(), locator: .item(paperID, .quote(quote)), excerpt: words, thought: thought,
+        id: EntityID(), locator: .item(articleID, .quote(quote)), excerpt: words, thought: thought,
         exchanges: thought == nil
           ? []
           : [
@@ -45,12 +45,12 @@ struct SampleShelf {
     }
   }
 
-  /// The paper's id, fixed so its highlights point into it.
-  static let paperID = EntityID()
+  /// The article's id, fixed so its highlights point into it.
+  static let articleID = EntityID()
 
-  var items: [Item] { [paper, episode, essay, book, interview, video] }
+  var items: [Item] { [article, episode, essay, book, interview, video] }
 
-  static let paperText = """
+  static let articleText = """
     # Firecracker 隔离了什么
 
     jailer 把 Firecracker 进程关进 chroot，再降成普通用户，然后才让它碰 /dev/kvm。这样即使虚拟机逃逸，落地的也只是一个没有权限的进程。
@@ -94,7 +94,7 @@ struct SampleShelf {
 extension SampleShelf {
   func page(of id: EntityID) -> ItemPage? {
     guard let item = items.first(where: { $0.id == id }) else { return nil }
-    return ItemPage(item: item, text: item.id == paper.id ? Self.paperText : "# \(item.title)\n\n正文还在 Mac 上整理。")
+    return ItemPage(item: item, text: item.id == article.id ? Self.articleText : "# \(item.title)\n\n正文还在 Mac 上整理。")
   }
 
   /// What the library's commands answer: what a search finds, a book's one chapter, no place left off yet.
@@ -114,15 +114,15 @@ extension SampleShelf {
   }
 
   private func hits(for words: String) -> [SearchHit] {
-    let text = Self.paperText
+    let text = Self.articleText
     guard let range = text.range(of: "jailer"), let quote = try? TextQuote(quoting: range, in: text) else { return [] }
     return [
       SearchHit(
-        target: .item(paper.id), field: .body, snippet: "…jailer 把 Firecracker 进程关进 chroot，再降成普通用户…",
-        locator: .item(paper.id, .quote(quote))),
+        target: .item(article.id), field: .body, snippet: "…jailer 把 Firecracker 进程关进 chroot，再降成普通用户…",
+        locator: .item(article.id, .quote(quote))),
       SearchHit(target: .item(essay.id), field: .title, snippet: essay.title, locator: nil),
       SearchHit(
-        target: .note(notes.first?.id ?? EntityID(), on: .item(paper.id)), field: .note, snippet: "先看隔离分几层",
+        target: .note(notes.first?.id ?? EntityID(), on: .item(article.id)), field: .note, snippet: "先看隔离分几层",
         locator: notes.first?.locator),
     ].filter { _ in !words.isEmpty }
   }

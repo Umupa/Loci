@@ -52,7 +52,10 @@ final class Downloads {
 
   private func fetch(_ item: Item) async throws {
     switch item.kind {
-    case .article, .paper:
+    case .paper:
+      _ = try await host.run(ReadItemPDF(item: item.id))
+      try shelf.keep(item.id)
+    case .article:
       let page = try await first(of: OneItem(item: item.id))
       for name in Self.pictures(in: page.text ?? "") {
         _ = try? await host.run(ReadItemImage(item: item.id, name: name))

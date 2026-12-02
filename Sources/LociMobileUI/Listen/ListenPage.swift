@@ -37,6 +37,9 @@ struct ListenPage: View {
           }
           Scrubber(player: player, length: player.length ?? item.length)
           Controls(player: player)
+          if listening?.cannotPlay == true {
+            Text(.mobile("listen.cannotPlay")).font(Typeface.small).foregroundStyle(Ink.inkMuted)
+          }
           Spacer(minLength: 0)
         }
         .frame(maxWidth: 520)

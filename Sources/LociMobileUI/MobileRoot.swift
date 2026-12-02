@@ -56,6 +56,7 @@ public struct MobileRoot: View {
     shell.listenOpen = look.listening != nil && look.listenOpen
     shell.libraryQuery = look.searching ?? ""
     shell.openNote = look.openNote
+    shell.settingsOpen = look.settingsOpen
     _shell = State(initialValue: shell)
     let listening = Listening(host: host)
     if let episode = look.listening { listening.show(episode, at: look.listenedTo) }
@@ -85,6 +86,7 @@ public struct MobileRoot: View {
     .environment(\.mac, MacState(machine: mac, link: link))
     .environment(\.listening, listening)
     .environment(\.downloads, downloads)
+    .phoneAppearance()
     .onChange(of: shell.listenRequest) { _, request in
       guard case .listen(let item, let place) = request else { return }
       Task { await listening.listen(to: item, at: place) }
@@ -101,12 +103,13 @@ private struct MobileFrame: View {
   @State private var conversation: Feed<Conversation>?
   @State private var projects: Feed<ProjectBar>?
   @State private var name: Feed<String>?
+  @State private var pages: CGFloat?
 
   var body: some View {
     @Bindable var shell = shell
     ZStack {
       Backdrop()
-      TabPager(tabs: MobileTab.allCases, selection: $shell.tab) { tab in
+      TabPager(tabs: MobileTab.allCases, selection: $shell.tab, progress: $pages) { tab in
         switch tab {
         case .home: PanelsPage(home: .chat, projects: projects?.value)
         case .chat: ChatPage(conversation: conversation)
@@ -117,7 +120,7 @@ private struct MobileFrame: View {
       .ignoresSafeArea()
       EdgeFades(insets: insets)
       VStack(spacing: 0) {
-        TopBar()
+        TopBar(progress: pages)
         Spacer(minLength: 0)
         foot
       }
@@ -175,7 +178,7 @@ private struct MobileFrame: View {
 }
 
 /// How the interface starts in a gallery of its screens: a panel of the page shown open full screen, items
-/// slid partway, words typed at the foot of sections, a card just declined, a line asked about.
+/// slid partway, words typed at the foot of sections, a card just declined, a line asked about, the settings open.
 public struct MobileLook {
   /// One of the page's own panels: the project's when a project is pushed, the chat's otherwise.
   public var expanded: Panel?
@@ -196,11 +199,12 @@ public struct MobileLook {
   public var searching: String?
   /// A highlight of the article being read, open over it.
   public var openNote: EntityID?
+  public var settingsOpen: Bool
 
   public init(
     expanded: Panel? = nil, slid: [String: CGFloat] = [:], typed: [String: String] = [:], declined: NextUp? = nil,
     quote: String? = nil, reading: Item? = nil, listening: Item? = nil, listenedTo: Duration = .zero,
-    listenOpen: Bool = false, searching: String? = nil, openNote: EntityID? = nil
+    listenOpen: Bool = false, searching: String? = nil, openNote: EntityID? = nil, settingsOpen: Bool = false
   ) {
     self.expanded = expanded
     self.slid = slid
@@ -213,6 +217,7 @@ public struct MobileLook {
     self.listenOpen = listenOpen
     self.searching = searching
     self.openNote = openNote
+    self.settingsOpen = settingsOpen
   }
 
   /// Where the card of a panel opened in a gallery would have been.

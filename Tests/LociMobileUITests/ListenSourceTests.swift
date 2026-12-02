@@ -25,7 +25,8 @@ struct ListenSourceTests {
       Issue.record("expected ranges, got \(String(describing: fromMac))")
       return
     }
-    let fromSite = await ListenSource.choose(for: EntityID(), on: EpisodeHost(kept: nil, playback: .online(Self.stream)))
+    let fromSite = await ListenSource.choose(
+      for: EntityID(), on: EpisodeHost(kept: nil, playback: .online(Self.stream)))
     guard case .online(let stream) = fromSite else {
       Issue.record("expected the site, got \(String(describing: fromSite))")
       return
@@ -54,5 +55,24 @@ private struct EpisodeHost: LociModel.Host {
   func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>> { AsyncStream { $0.finish() } }
   func upload(_ file: LocalFile) async throws(HostError) -> Upload { throw .offline }
   func localFile(_ place: LocalPlace) async -> LocalFile? { kept }
+  func modelSettingsAccess() async -> (any ModelSettingsAccess)? { nil }
+}
+
+@MainActor
+struct ListeningFailureTests {
+  @Test func anEpisodeTheMacCannotHandOverSaysItCannotPlay() async throws {
+    let episode = try Item(id: EntityID(), kind: .audio(duration: .seconds(60)), title: "e")
+    let listening = Listening(host: UnreachableEpisodeHost())
+    await listening.listen(to: episode)
+    #expect(listening.cannotPlay)
+  }
+}
+
+/// A Mac that answers nothing about its episodes.
+private struct UnreachableEpisodeHost: LociModel.Host {
+  func run<C: Command>(_ command: C) async throws(HostError) -> C.Reply { throw .offline }
+  func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>> { AsyncStream { $0.finish() } }
+  func upload(_ file: LocalFile) async throws(HostError) -> Upload { throw .offline }
+  func localFile(_ place: LocalPlace) async -> LocalFile? { nil }
   func modelSettingsAccess() async -> (any ModelSettingsAccess)? { nil }
 }

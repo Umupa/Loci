@@ -12,6 +12,7 @@ import SwiftUI
 final class Listening {
   private(set) var item: Item?
   private(set) var player: Player?
+  private var unreachable = false
   @ObservationIgnored private let host: any LociModel.Host
   @ObservationIgnored private var system: ListeningSystem?
 
@@ -27,6 +28,7 @@ final class Listening {
       return
     }
     player?.close()
+    unreachable = false
     let start = await startTime(of: item, asked: place)
     let player = Player(start: start, length: item.length)
     player.remember = { [host, id = item.id] time in
@@ -42,10 +44,16 @@ final class Listening {
     self.player = player
     ListeningSystem.takeSound()
     system = ListeningSystem(listening: self, host: host)
-    guard let source = await ListenSource.choose(for: item.id, on: host) else { return }
+    guard let source = await ListenSource.choose(for: item.id, on: host) else {
+      unreachable = true
+      return
+    }
     player.load(source)
     player.play()
   }
+
+  /// Neither the Mac nor this device could hand over the episode, or what they handed over would not play.
+  var cannotPlay: Bool { unreachable || player?.availability == .failed }
 
   /// The episode as playing `at` that far in, with nothing loaded, for a gallery of the screens.
   func show(_ item: Item, at time: Duration) {
@@ -59,6 +67,7 @@ final class Listening {
     player?.close()
     player = nil
     item = nil
+    unreachable = false
     system?.end()
     system = nil
   }

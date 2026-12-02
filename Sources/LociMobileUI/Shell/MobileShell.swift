@@ -41,6 +41,8 @@ final class MobileShell {
   var openNote: EntityID?
   /// A passage of the library asked about, sent with the next message so the answer is kept with its highlight.
   var passage: Passage?
+  /// Whether the settings are open over the pages.
+  var settingsOpen = false
 
   init(
     tab: MobileTab = .home, project: Project? = nil, projectSegment: ProjectSegment = .panels,
@@ -106,10 +108,10 @@ final class MobileShell {
   /// Whether Escape has anything to put away.
   var canPutAway: Bool { expanded != nil || listenOpen || quote != nil || passage != nil }
 
-  /// Opens an item: an article or a book over the pages, a podcast in the player.
+  /// Opens an item: an article, a paper or a book over the pages, a podcast in the player.
   func open(_ opening: Opening) {
     switch opening {
-    case .read, .page: reading = opening
+    case .read, .pdf, .page: reading = opening
     case .listen:
       listenRequest = opening
       listenOpen = true
@@ -132,6 +134,11 @@ final class MobileShell {
   /// The conversation the composer and the keyboard's commands speak to: the open project's, otherwise the chat.
   var conversation: ConversationRef {
     project.map { .project($0.id) } ?? .main
+  }
+
+  /// Opens the settings over the page shown, which stays.
+  func openSettings() {
+    settingsOpen = true
   }
 
   /// Puts the composer to asking for a new panel.

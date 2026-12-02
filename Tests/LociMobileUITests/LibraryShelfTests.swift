@@ -21,13 +21,19 @@ struct LibraryShelfTests {
   }
 
   @Test func eachKindOpensItsOwnWay() throws {
-    let article = try Self.item(.paper, "p")
+    let article = try Self.item(.article, "a")
     let episode = try Self.item(.audio(duration: .seconds(60)), "e")
     let book = try Self.item(.book, "b")
     #expect(Opening(article) == .read(article, at: nil))
     #expect(Opening(episode) == .listen(episode, at: nil))
     #expect(Opening(book) == .page(book, at: nil))
     #expect(Opening(try Self.item(.video(duration: nil), "v")) == nil)
+  }
+
+  @Test func aPaperOpensAsItsPDF() throws {
+    let paper = try Self.item(.paper, "p")
+    #expect(Opening(paper) == .pdf(paper))
+    #expect(Opening(paper, at: .item(paper.id, .whole)) == .pdf(paper))
   }
 
   @Test func aSearchHitOpensItsItemAtWhatItFound() throws {

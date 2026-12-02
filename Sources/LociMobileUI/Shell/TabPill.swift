@@ -1,40 +1,46 @@
 import LociGlance
 import SwiftUI
 
-/// A glass capsule of tabs with a thumb that springs to the one chosen.
+/// A glass capsule of tabs with a thumb under the one chosen. Given the `progress` of the pages under it, the
+/// thumb rides along with them as they move, and the tab most on screen is lit; otherwise it springs to the tab
+/// chosen.
 struct TabPill<Tab: Hashable>: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let tabs: [Tab]
   @Binding var selection: Tab
+  var progress: CGFloat?
   var width: CGFloat = Metrics.tabWidth
   let name: (Tab) -> LocalizedStringResource
-  @Namespace private var thumb
 
   var body: some View {
+    let track = TabTrack(count: tabs.count, width: width)
+    let chosen = CGFloat(tabs.firstIndex(of: selection) ?? 0)
+    let place = progress ?? chosen
+    let lit = track.nearest(to: place)
     HStack(spacing: 0) {
-      ForEach(tabs, id: \.self) { tab in
-        let chosen = tab == selection
+      ForEach(Array(tabs.enumerated()), id: \.element) { index, tab in
         Button {
           withAnimation(Motion.spring(reduced: reduceMotion)) { selection = tab }
         } label: {
           Text(name(tab))
             .font(Typeface.tab)
-            .foregroundStyle(chosen ? AnyShapeStyle(Ink.thumbInk) : AnyShapeStyle(Ink.inkMuted))
+            .foregroundStyle(index == lit ? AnyShapeStyle(Ink.thumbInk) : AnyShapeStyle(Ink.inkMuted))
             .frame(width: width, height: Metrics.tabHeight)
-            .background {
-              if chosen {
-                Capsule().fill(Ink.thumb)
-                  .shadow(color: .black.opacity(0.22), radius: 7, y: 4)
-                  .matchedGeometryEffect(id: "thumb", in: thumb)
-              }
-            }
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .pointerHighlight()
-        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityAddTraits(tab == selection ? .isSelected : [])
       }
     }
+    .background(alignment: .leading) {
+      Capsule().fill(Ink.thumb)
+        .shadow(color: .black.opacity(0.22), radius: 7, y: 4)
+        .frame(width: width, height: Metrics.tabHeight)
+        .offset(x: track.offset(at: place))
+        .animation(progress == nil ? Motion.spring(reduced: reduceMotion) : nil, value: place)
+    }
+    .animation(.easeOut(duration: 0.15), value: lit)
     .padding(Metrics.pillInset)
     .lociGlass(in: .capsule)
   }

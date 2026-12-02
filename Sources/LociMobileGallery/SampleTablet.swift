@@ -26,7 +26,8 @@ enum SampleTablet {
       case "ipad-library":
         MobileRoot(host: host, mac: mac, link: .connected, tab: .library)
       case "ipad-reading":
-        MobileRoot(host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(reading: samples.shelf?.paper))
+        MobileRoot(
+          host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(reading: samples.shelf?.article))
       case "ipad-listen":
         MobileRoot(
           host: host, mac: mac, link: .connected, tab: .library,
