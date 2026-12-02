@@ -33,6 +33,8 @@ struct Composer: View {
   var fill: ComposerFill?
   /// Whether the runtime island is open over the conversation.
   let islandOpen: Binding<Bool>
+  /// What the conversation sits beside, for the preset questions over the field; `nil` offers none.
+  var scene: ReadingScene?
   @Environment(\.locale) private var locale
   @Environment(\.reducesMotion) private var reduceMotion
   @State private var example = 0
@@ -42,6 +44,19 @@ struct Composer: View {
   @FocusState private var focused: Bool
 
   var body: some View {
+    let presets = PresetQuestion.offered(
+      in: scene, passage: draft != nil, typed: text, busy: busy || making.wrappedValue)
+    VStack(alignment: .leading, spacing: Spacing.xs) {
+      if !presets.isEmpty {
+        PresetQuestionRow(questions: presets) { deliver($0.text(in: locale)) }
+          .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 6)))
+      }
+      bar
+    }
+    .animation(reduceMotion ? nil : Motion.quick, value: presets)
+  }
+
+  private var bar: some View {
     HStack(alignment: .bottom, spacing: Spacing.xs) {
       if making.wrappedValue {
         NewPanelCancel { making.wrappedValue = false }
@@ -203,7 +218,12 @@ struct Composer: View {
       }
       return
     }
-    let typed = trimmed
+    deliver(trimmed)
+  }
+
+  /// Sends `typed` with the passage being asked about, putting both back if it does not go.
+  private func deliver(_ typed: String) {
+    guard !busy else { return }
     let asked = draft
     let request = making.wrappedValue
     text = ""

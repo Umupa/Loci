@@ -191,7 +191,8 @@ struct MediaScreen: View {
               item: item.id, media: item, page: keyPoints?.value, current: currentKeyPoint, frames: frames,
               open: { if let span = $0.span { play(from: span.start) } })
           case .conversation:
-            ConversationScreen(ref: .item(item.id), draft: $draft, revealPassage: reveal)
+            ConversationScreen(
+              ref: .item(item.id), draft: $draft, revealPassage: reveal, scene: ReadingScene(item.kind))
           case .highlights:
             MediaNotesPage(
               item: item, notes: notes?.value ?? [], segments: readable?.segments ?? [], play: player.seek,

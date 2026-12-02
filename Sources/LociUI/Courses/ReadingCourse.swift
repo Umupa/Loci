@@ -28,7 +28,8 @@ struct ReadingCourse: View {
             openLink: { peekLink?($0) })
         ) {
           ConversationScreen(
-            ref: .course(course), draft: $draft, lesson: spot.lesson, courseLessons: page.course.lessons)
+            ref: .course(course), draft: $draft, lesson: spot.lesson, courseLessons: page.course.lessons,
+            scene: .course)
         }
       } else {
         Palette.canvas
