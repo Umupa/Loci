@@ -38,7 +38,7 @@ public struct RootView: View {
       memory: { machine in
         machine.map { .preferences(.standard, remote: $0) } ?? .preferences(.standard, folder: folder)
       }, updates: updates, talkShown: talkShown, browser: BrowserSession(signIns: signIns), signIns: signIns,
-      reset: reset, feedback: FeedbackSession(desk: feedback))
+      reset: reset, feedback: FeedbackSession(desk: feedback, defaults: .standard))
   }
 
   /// Opens each Mac where `memory` says it was last. `current`, `menuOpen` and `sheet` start the window
@@ -102,7 +102,8 @@ public struct RootView: View {
     .animation(Motion.standard, value: feedback.notice)
     .overlay {
       if let draft = feedback.draft {
-        FeedbackSheet(draft: draft, send: feedback.send, cancel: feedback.cancel)
+        FeedbackSheet(
+          draft: draft, form: feedback.form, keep: feedback.keep, send: feedback.send, cancel: feedback.cancel)
       }
     }
     .task { await feedback.hear() }

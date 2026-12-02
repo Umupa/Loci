@@ -3,50 +3,42 @@ import SwiftUI
 
 /// What was written on the feedback card when it was sent.
 struct FeedbackWriting {
-  let kind: FeedbackKind
-  let title: String
-  let details: String
+  let form: FeedbackForm
   /// Fractions of the window's picture, from its top left.
   let boxes: [CGRect]
   /// Whether the window's picture goes with it.
   let keepsScreen: Bool
-  /// PNGs pasted, dropped or chosen, in order.
-  let added: [Data]
 }
 
-/// The card over the window while feedback is given, laid out like a new issue: its kind, a title, a description, the
-/// pictures — the window's, which can be marked up or taken off, and any pasted, dropped or chosen — and what goes
-/// with it. ⌘Return sends it, and the card stays, its button turning, until the feedback is an issue; Escape or a
-/// click beside the card drops it.
+/// The card over the window while feedback is given, laid out like a new issue: its kind, a title, a description
+/// written in Markdown, the pictures — the window's, which can be marked up or taken off, and any pasted, dropped or
+/// chosen — and what goes with it. What is written starts as `form` and is handed to `keep` as it changes; the
+/// arrow by ✕ starts the card over. ⌘Return sends it, and the card stays, its button turning, until the feedback
+/// is an issue; Escape or a click beside the card puts it away.
 struct FeedbackSheet: View {
   let draft: FeedbackDraft
+  let keep: (FeedbackForm) -> Void
   let send: (FeedbackWriting) -> Void
   let cancel: () -> Void
-  @State private var kind: FeedbackKind
-  @State private var title: String
-  @State private var details: String
+  @State private var form: FeedbackForm
   @State private var boxes: [CGRect]
   @State private var keepsScreen = true
-  @State private var added: [Data]
   @State private var dropping = false
   @State private var marking: Bool
-  @FocusState private var focus: Field?
+  @State private var writingDetails = false
+  @FocusState private var titleFocused: Bool
   @Environment(\.colorScheme) private var scheme
 
-  private enum Field { case title, details }
-
   init(
-    draft: FeedbackDraft, kind: FeedbackKind = .bug, title: String = "", details: String = "",
-    boxes: [CGRect] = [], added: [Data] = [], marking: Bool = false, send: @escaping (FeedbackWriting) -> Void,
+    draft: FeedbackDraft, form: FeedbackForm = FeedbackForm(), boxes: [CGRect] = [], marking: Bool = false,
+    keep: @escaping (FeedbackForm) -> Void = { _ in }, send: @escaping (FeedbackWriting) -> Void,
     cancel: @escaping () -> Void
   ) {
     self.draft = draft
+    self.keep = keep
     self.send = send
     self.cancel = cancel
-    _kind = State(initialValue: kind)
-    _title = State(initialValue: title)
-    _added = State(initialValue: added)
-    _details = State(initialValue: details)
+    _form = State(initialValue: form)
     _boxes = State(initialValue: boxes)
     _marking = State(initialValue: marking)
   }
@@ -57,7 +49,7 @@ struct FeedbackSheet: View {
         Palette.scrim.contentShape(Rectangle()).ignoresSafeArea().onTapGesture(perform: cancel)
         VStack(alignment: .leading, spacing: Spacing.s) {
           header
-          if marking { markingUp(in: room.size) } else { form }
+          if marking { markingUp(in: room.size) } else { fields }
         }
         .frame(
           width: marking
@@ -71,7 +63,7 @@ struct FeedbackSheet: View {
             .stroke(Palette.ink, lineWidth: dropping ? 2 : 0)
         }
         .onDrop(of: FeedbackImages.droppable, isTargeted: $dropping) { providers in
-          FeedbackImages.load(providers) { added.append($0) }
+          FeedbackImages.load(providers) { form.added.append($0) }
           return true
         }
         .shadow(color: .black.opacity(0.3), radius: 40, y: 30)
@@ -80,14 +72,15 @@ struct FeedbackSheet: View {
     }
     .animation(Motion.standard, value: marking)
     .animation(Motion.standard, value: keepsScreen)
-    .onExitCommand { marking ? (marking = false) : cancel() }
-    .onAppear { focus = .title }
+    .onExitCommand(perform: escape)
+    .onAppear { titleFocused = true }
+    .onChange(of: form) { keep(form) }
     .background(
       WindowKeys(whileTyping: true) { event in
         guard !settled, event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "v",
           let picture = FeedbackImages.pasted(from: .general)
         else { return false }
-        added.append(picture)
+        form.added.append(picture)
         return true
       })
   }
@@ -96,61 +89,60 @@ struct FeedbackSheet: View {
     HStack {
       SheetTitle(text: Text(.loci("feedback.button")))
       Spacer(minLength: 0)
-      Button(action: cancel) {
-        Image(systemName: Symbols.cancel)
-          .font(.system(size: 11, weight: .bold))
-          .foregroundStyle(Palette.inkMuted)
-          .frame(width: Size.feedbackClose, height: Size.feedbackClose)
-          .background(Circle().fill(Palette.fill))
+      if started, !settled, !marking {
+        Button(action: startOver) { round(Symbols.undo) }
+          .buttonStyle(PressStyle())
+          .help(Text(.loci("feedback.startOver")))
+          .accessibilityLabel(Text(.loci("feedback.startOver")))
+          .transition(.opacity)
       }
-      .buttonStyle(PressStyle())
-      .accessibilityLabel(Text(.loci("dialog.cancel")))
+      Button(action: cancel) { round(Symbols.cancel) }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(Text(.loci("dialog.cancel")))
     }
+    .animation(Motion.standard, value: started)
   }
 
-  private var form: some View {
+  private func round(_ symbol: String) -> some View {
+    Image(systemName: symbol)
+      .font(.system(size: 11, weight: .bold))
+      .foregroundStyle(Palette.inkMuted)
+      .frame(width: Size.feedbackClose, height: Size.feedbackClose)
+      .background(Circle().fill(Palette.fill))
+  }
+
+  private var fields: some View {
     VStack(alignment: .leading, spacing: Spacing.s) {
-      FeedbackKindPicker(kind: $kind).disabled(settled)
-      TextField(text: $title, prompt: Text(.loci("feedback.titleField"))) { EmptyView() }
+      FeedbackKindPicker(kind: $form.kind).disabled(settled)
+      TextField(text: $form.title, prompt: nil) { EmptyView() }
         .textFieldStyle(.plain)
         .font(.system(size: 14, weight: .medium))
         .foregroundStyle(Palette.ink)
-        .focused($focus, equals: .title)
-        .onSubmit { focus = .details }
+        .focused($titleFocused)
+        .accessibilityLabel(Text(.loci("feedback.titleField")))
+        .onSubmit { writingDetails = true }
         .padding(.horizontal, Spacing.s)
         .frame(height: Size.feedbackField)
         .background(Palette.fill, in: Capsule())
         .disabled(settled)
-      ZStack(alignment: .topLeading) {
-        if details.isEmpty {
-          Text(.loci("feedback.details"))
-            .font(.system(size: 13.5))
-            .foregroundStyle(Palette.inkFaint)
-            .padding(.leading, Size.textEditorLinePadding)
-            .allowsHitTesting(false)
+      MarkdownField(text: $form.details, focused: $writingDetails, editable: !settled, escape: escape)
+        .accessibilityLabel(Text(.loci("feedback.details")))
+        .padding(.horizontal, Spacing.xs)
+        .padding(.vertical, Spacing.xs)
+        .frame(height: Size.feedbackDetails)
+        .background {
+          RoundedRectangle(cornerRadius: Radius.group, style: .continuous).fill(Palette.fill)
+            .onTapGesture { writingDetails = true }
         }
-        TextEditor(text: $details)
-          .font(.system(size: 13.5))
-          .foregroundStyle(Palette.ink)
-          .scrollContentBackground(.hidden)
-          .focused($focus, equals: .details)
-      }
-      .padding(.horizontal, Spacing.xs)
-      .padding(.vertical, Spacing.xs)
-      .frame(height: Size.feedbackDetails)
-      .background {
-        RoundedRectangle(cornerRadius: Radius.group, style: .continuous).fill(Palette.fill)
-          .onTapGesture { focus = .details }
-      }
-      .pointerStyle(.horizontalText)
-      .disabled(settled)
+        .pointerStyle(.horizontalText)
+        .disabled(settled)
       ScrollView(.horizontal) {
         HStack(spacing: Spacing.s) {
           attachment
-          ForEach(Array(added.enumerated()), id: \.offset) { index, picture in
-            FeedbackAddedPicture(png: picture) { added.remove(at: index) }
+          ForEach(Array(form.added.enumerated()), id: \.offset) { index, picture in
+            FeedbackAddedPicture(png: picture) { form.added.remove(at: index) }
           }
-          if !settled { FeedbackAddTile { added.append(contentsOf: $0) } }
+          if !settled { FeedbackAddTile { form.added.append(contentsOf: $0) } }
         }
         .padding(.top, 6)
         .padding(.trailing, 6)
@@ -246,12 +238,24 @@ struct FeedbackSheet: View {
       ? CGSize(width: tallest * aspect, height: tallest) : CGSize(width: widest, height: widest / aspect)
   }
 
-  private var untitled: Bool { title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  private var untitled: Bool { form.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+  /// Anything on the card differs from a new one.
+  private var started: Bool { !form.isBlank || !boxes.isEmpty || !keepsScreen }
+
+  private func escape() {
+    marking ? (marking = false) : cancel()
+  }
+
+  private func startOver() {
+    form = FeedbackForm()
+    boxes = []
+    keepsScreen = true
+    titleFocused = true
+  }
 
   private func submit() {
     guard !untitled, !settled else { return }
-    send(
-      FeedbackWriting(
-        kind: kind, title: title, details: details, boxes: boxes, keepsScreen: keepsScreen, added: added))
+    send(FeedbackWriting(form: form, boxes: boxes, keepsScreen: keepsScreen))
   }
 }

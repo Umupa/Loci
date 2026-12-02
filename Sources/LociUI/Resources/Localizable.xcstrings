@@ -188,6 +188,23 @@
         }
       }
     },
+    "feedback.startOver": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Over"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新填写"
+          }
+        }
+      }
+    },
     "feedback.titleField": {
       "extractionState": "manual",
       "localizations": {
