@@ -21,10 +21,10 @@ struct LibraryGallery<Cards: View>: View {
     }
     .onChange(of: tiles) { old, new in
       let next = GalleryPlacement(width: width, tiles: new)
-      if old.map(\.id) == new.map(\.id) {
-        placement = next
-      } else {
+      if GalleryPlacement.lands(from: old, to: new) {
         withAnimation(Motion.land) { placement = next }
+      } else {
+        placement = next
       }
     }
   }
@@ -86,6 +86,11 @@ struct GalleryPlacement {
       }
       return start
     }
+  }
+
+  /// Cards land or fade only when some arrive or leave; a new order moves them without a bounce.
+  static func lands(from old: [Tile], to new: [Tile]) -> Bool {
+    Set(old.map(\.id)) != Set(new.map(\.id))
   }
 
   static let columnGap: CGFloat = 22

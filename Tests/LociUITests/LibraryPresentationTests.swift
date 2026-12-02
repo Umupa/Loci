@@ -27,6 +27,19 @@ struct LibraryPresentationTests {
     #expect(frames.map(\.minY) == [0, 211, 422])
   }
 
+  /// G-S5: only cards that arrive or leave land or fade; a gallery that only changes order moves them in place.
+  @Test func cardsLandOnlyWhenTheyArriveOrLeave() {
+    var entropy = Sample.Seeded()
+    let tiles = (0..<3).map { index in
+      GalleryPlacement.Tile(id: EntityID(at: Date(timeIntervalSince1970: Double(index)), entropy: &entropy))
+    }
+
+    #expect(GalleryPlacement.lands(from: tiles, to: tiles) == false)
+    #expect(GalleryPlacement.lands(from: tiles, to: tiles.reversed()) == false)
+    #expect(GalleryPlacement.lands(from: Array(tiles.prefix(2)), to: tiles))
+    #expect(GalleryPlacement.lands(from: tiles, to: Array(tiles.dropFirst())))
+  }
+
   @Test func aListShowsTheSavedPlaceInEachKindOfMaterial() throws {
     let item = try SampleLibrary().video.id
     let updatedAt = Timestamp(millisecondsSince1970: 1_763_337_600_000)
