@@ -16,14 +16,30 @@ final class FeedbackSession {
   var machine: String?
   /// What became of feedback whose card is put away, while it is shown.
   var notice: FeedbackOutcome?
+  /// What is written on the card, kept while it is put away until it is sent.
+  private(set) var form: FeedbackForm
   private let desk: any FeedbackDesk
+  private let shelf: FeedbackFormShelf
   private var taking = false
   private var begun = 0
 
-  init(desk: any FeedbackDesk, draft: FeedbackDraft? = nil, notice: FeedbackOutcome? = nil) {
+  /// `defaults` keeps the words on the card between launches; `nil` keeps them only while the session lives.
+  init(
+    desk: any FeedbackDesk, draft: FeedbackDraft? = nil, notice: FeedbackOutcome? = nil,
+    defaults: UserDefaults? = nil
+  ) {
     self.desk = desk
     self.draft = draft
     self.notice = notice
+    shelf = FeedbackFormShelf(defaults: defaults)
+    form = shelf.recall()
+  }
+
+  /// Keeps what is written on the card as it changes.
+  func keep(_ form: FeedbackForm) {
+    guard form != self.form else { return }
+    self.form = form
+    shelf.keep(form)
   }
 
   /// Shows the issues feedback kept earlier becomes, until the task is cancelled.
@@ -58,23 +74,26 @@ final class FeedbackSession {
 
   /// Hands the feedback over and keeps the card up until it is an issue, then puts it away and says which; nothing
   /// happens without a title. Feedback that has to wait or could not be kept says so on the card, or over the
-  /// window once the card is put away.
+  /// window once the card is put away. The next card starts empty, unless this one could not even be kept.
   func send(_ writing: FeedbackWriting) {
     guard var draft, draft.state != .sending, draft.state != .waiting else { return }
     let screen =
       writing.keepsScreen ? FeedbackPicture.png(of: draft.picture, boxes: writing.boxes, line: draft.boxLine) : nil
+    let written = writing.form
     guard
       let feedback = Feedback(
-        kind: writing.kind, title: writing.title, details: writing.details,
-        pictures: (screen.map { [$0] } ?? []) + writing.added, window: draft.window)
+        kind: written.kind, title: written.title, details: written.details,
+        pictures: (screen.map { [$0] } ?? []) + written.added, window: draft.window)
     else { return }
     draft.state = .sending
     self.draft = draft
+    keep(FeedbackForm())
     let number = draft.number
-    Task { [desk] in settle(await desk.file(feedback), of: number) }
+    Task { [desk] in settle(await desk.file(feedback), of: number, written: written) }
   }
 
-  private func settle(_ outcome: FeedbackOutcome, of number: Int) {
+  private func settle(_ outcome: FeedbackOutcome, of number: Int, written: FeedbackForm) {
+    if outcome == .lost, form.isBlank { keep(written) }
     guard draft?.number == number else {
       notice = outcome
       return

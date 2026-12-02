@@ -5,7 +5,7 @@ import Testing
 
 @testable import LociUI
 
-/// FB-S3, FB-S4, FB-S11: the feedback card over the window it pictured, written in and with a box drawn, while it
+/// FB-S3, FB-S4, FB-S9, FB-S11, FB-S12: the feedback card over the window it pictured, written in and with a box drawn, while it
 /// sends and once it has to wait, and the picture opened to be marked up; in light and dark.
 @MainActor
 @Suite(.serialized, .onStage)
@@ -15,9 +15,11 @@ struct FeedbackSnapshots {
     let pasted = try Self.pasted()
     try await Self.shoot("feedback-sheet", appearance: appearance) { draft in
       FeedbackSheet(
-        draft: draft, kind: .performance, title: "回复流式输出时侧边栏会跳一下",
-        details: "滚到底再来一条回复就会出现，大概跳 20pt。", boxes: [CGRect(x: 0.03, y: 0.18, width: 0.22, height: 0.2)],
-        added: [pasted], send: { _ in }, cancel: {})
+        draft: draft,
+        form: FeedbackForm(
+          kind: .performance, title: "回复流式输出时侧边栏会跳一下",
+          details: "## 怎么出现\n- 滚到底再来一条**回复**\n- 侧边栏大概跳 `20pt`\n> 只在 *暗色* 下", added: [pasted]),
+        boxes: [CGRect(x: 0.03, y: 0.18, width: 0.22, height: 0.2)], send: { _ in }, cancel: {})
     }
   }
 
@@ -25,7 +27,9 @@ struct FeedbackSnapshots {
   func theCardStaysWhileItSendsAndSaysWhenItHasToWait(appearance: Snapshot.Appearance) async throws {
     for state in [FeedbackState.sending, .waiting] {
       try await Self.shoot("feedback-sheet-\(state)", appearance: appearance, state: state) { draft in
-        FeedbackSheet(draft: draft, kind: .other, title: "回复流式输出时侧边栏会跳一下", send: { _ in }, cancel: {})
+        FeedbackSheet(
+          draft: draft, form: FeedbackForm(kind: .other, title: "回复流式输出时侧边栏会跳一下"), send: { _ in },
+          cancel: {})
       }
     }
   }
