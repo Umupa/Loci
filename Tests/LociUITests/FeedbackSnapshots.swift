@@ -5,24 +5,80 @@ import Testing
 
 @testable import LociUI
 
-/// FB-S2–FB-S4: the feedback card over the window it pictured, with a box drawn and a line written; in light and
-/// dark.
+/// FB-S3, FB-S4, FB-S11: the feedback card over the window it pictured, written in and with a box drawn, while it
+/// sends and once it has to wait, and the picture opened to be marked up; in light and dark.
 @MainActor
 @Suite(.serialized, .onStage)
 struct FeedbackSnapshots {
   @Test(arguments: Snapshot.Appearance.allCases)
   func theCardOverTheWindowItPictured(appearance: Snapshot.Appearance) async throws {
+    let pasted = try Self.pasted()
+    try await Self.shoot("feedback-sheet", appearance: appearance) { draft in
+      FeedbackSheet(
+        draft: draft, kind: .performance, title: "回复流式输出时侧边栏会跳一下",
+        details: "滚到底再来一条回复就会出现，大概跳 20pt。", boxes: [CGRect(x: 0.03, y: 0.18, width: 0.22, height: 0.2)],
+        added: [pasted], send: { _ in }, cancel: {})
+    }
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func theCardStaysWhileItSendsAndSaysWhenItHasToWait(appearance: Snapshot.Appearance) async throws {
+    for state in [FeedbackState.sending, .waiting] {
+      try await Self.shoot("feedback-sheet-\(state)", appearance: appearance, state: state) { draft in
+        FeedbackSheet(draft: draft, kind: .other, title: "回复流式输出时侧边栏会跳一下", send: { _ in }, cancel: {})
+      }
+    }
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func thePictureOpenedToBeMarkedUp(appearance: Snapshot.Appearance) async throws {
+    try await Self.shoot("feedback-sheet-marking", appearance: appearance) { draft in
+      FeedbackSheet(
+        draft: draft, boxes: [CGRect(x: 0.03, y: 0.18, width: 0.22, height: 0.2)], marking: true, send: { _ in },
+        cancel: {})
+    }
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func whatBecameOfTheFeedbackJustSent(appearance: Snapshot.Appearance) async throws {
+    let view = VStack(spacing: 0) {
+      FeedbackNoticeView(notice: .opened(URL(string: "https://github.com/o/r/issues/51")!)) {}
+      FeedbackNoticeView(notice: .waiting) {}
+      FeedbackNoticeView(notice: .lost) {}
+    }
+    .padding(Spacing.m)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .background(Palette.canvas)
+    try await Snapshot.render(
+      view, named: "feedback-notice", size: CGSize(width: 420, height: 190), appearance: appearance)
+  }
+
+  /// A picture as another screenshot tool leaves it on the pasteboard.
+  private static func pasted() throws -> Data {
+    let image = NSImage(size: NSSize(width: 300, height: 200), flipped: false) { rect in
+      NSColor.systemTeal.setFill()
+      rect.fill()
+      NSColor.white.setFill()
+      NSBezierPath(roundedRect: rect.insetBy(dx: 40, dy: 50), xRadius: 12, yRadius: 12).fill()
+      return true
+    }
+    return try #require(FeedbackImages.png(image))
+  }
+
+  private static func shoot(
+    _ name: String, appearance: Snapshot.Appearance, state: FeedbackState = .writing,
+    sheet: (FeedbackDraft) -> FeedbackSheet
+  ) async throws {
     let picture = try #require(Self.window(dark: appearance == .dark))
     let draft = FeedbackDraft(
       picture: picture,
-      window: FeedbackWindow(place: "talk", machine: nil, width: 1040, height: 640, dark: appearance == .dark))
+      window: FeedbackWindow(place: "talk", machine: nil, width: 1040, height: 640, dark: appearance == .dark),
+      placeName: Place.talk.feedbackName, version: "1.8.20", state: state)
     let view = ZStack {
       Image(decorative: picture, scale: 2).resizable()
-      FeedbackSheet(
-        draft: draft, note: "回复流式输出时侧边栏会跳一下", boxes: [CGRect(x: 0.03, y: 0.18, width: 0.22, height: 0.2)],
-        send: { _, _ in }, cancel: {})
+      sheet(draft)
     }
-    let file = try await Snapshot.render(view, named: "feedback-sheet", appearance: appearance)
+    let file = try await Snapshot.render(view, named: name, appearance: appearance)
     #expect(try Data(contentsOf: file).count > 10_000)
   }
 

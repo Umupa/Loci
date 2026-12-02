@@ -60,9 +60,21 @@ enum Size {
   static let cardMinimumWidth: CGFloat = 200
   static let panelWidth: CGFloat = 384
   static let updateButton: CGFloat = 28
-  /// The feedback card at its widest, how far it keeps from the window's edges, and how much of the window's
-  /// height its picture may take.
-  static let feedbackCardWidth: CGFloat = 880
+  /// The feedback card, and its parts: the title field, the description, the attached picture, the chips of what goes
+  /// with it, and its close button.
+  static let feedbackCardWidth: CGFloat = 560
+  static let feedbackPadding: CGFloat = 20
+  static let feedbackField: CGFloat = 36
+  static let feedbackDetails: CGFloat = 132
+  /// How far a TextEditor sets its text in from its leading edge, where a prompt laid over it starts.
+  static let textEditorLinePadding: CGFloat = 5
+  static let feedbackThumbnail: CGFloat = 92
+  static let feedbackChip: CGFloat = 20
+  static let feedbackClose: CGFloat = 22
+  static let feedbackNotice: CGFloat = 34
+  /// The card while the picture is marked up: at its widest, how far it keeps from the window's edges, and how much
+  /// of the window's height the picture may take.
+  static let feedbackMarkingWidth: CGFloat = 880
   static let feedbackMargin: CGFloat = 48
   static let feedbackPictureShare: CGFloat = 0.7
   /// The boxes drawn on feedback's picture, as they look on the card; a drag smaller than the last is no box.

@@ -5,12 +5,16 @@ import LociModel
 import LociStore
 import os
 
-/// Takes feedback from the window: keeps it in `feedback/` first, then uploads its screen and opens an issue for
+/// Takes feedback from the window: keeps it in `feedback/` first, then uploads its pictures and opens an issue for
 /// it. What cannot be sent now stays kept and goes, oldest first, when Loci starts and the next time feedback is
 /// given.
 public actor FeedbackOutbox: FeedbackDesk {
   private let environment: FeedbackEnvironment
   private var sending: Task<Void, Never>?
+  private var listeners: [UUID: AsyncStream<URL>.Continuation] = [:]
+  /// Kept feedback whose sender waits to hear what became of it, by folder name.
+  private var awaited: Set<String> = []
+  private var opened: [String: URL] = [:]
 
   private static let log = Logger(subsystem: "com.loci.native.dev", category: "feedback")
 
@@ -18,16 +22,37 @@ public actor FeedbackOutbox: FeedbackDesk {
     self.environment = environment
   }
 
-  public func file(_ feedback: Feedback) async throws(HostError) {
+  public nonisolated func sentLater() -> AsyncStream<URL> {
+    let (stream, continuation) = AsyncStream<URL>.makeStream()
+    let id = UUID()
+    Task { await listen(id, continuation) }
+    continuation.onTermination = { _ in Task { await self.stopListening(id) } }
+    return stream
+  }
+
+  private func listen(_ id: UUID, _ continuation: AsyncStream<URL>.Continuation) {
+    listeners[id] = continuation
+  }
+
+  private func stopListening(_ id: UUID) {
+    listeners[id] = nil
+  }
+
+  public func file(_ feedback: Feedback) async -> FeedbackOutcome {
     let context = FeedbackContext(
-      window: feedback.window, version: environment.about.version, build: environment.about.build,
+      kind: feedback.kind, window: feedback.window, version: environment.about.version, build: environment.about.build,
       system: environment.about.system, log: await environment.log())
+    let name: String
     do {
-      _ = try environment.folder.keep(feedback, context: context, at: environment.now())
+      name = try environment.folder.keep(feedback, context: context, at: environment.now()).folder.lastPathComponent
     } catch {
-      throw .storage(error.localizedDescription)
+      Self.log.error("feedback could not be kept: \(error.localizedDescription, privacy: .public)")
+      return .lost
     }
-    Task { await sendWaiting() }
+    awaited.insert(name)
+    await sendWaiting()
+    awaited.remove(name)
+    return opened.removeValue(forKey: name).map(FeedbackOutcome.opened) ?? .waiting
   }
 
   /// Sends whatever is kept and has no issue yet, after any sending already under way.
@@ -44,29 +69,36 @@ public actor FeedbackOutbox: FeedbackDesk {
   private func sendAll() async {
     let waiting = environment.folder.waiting()
     guard !waiting.isEmpty else { return }
-    guard let settings = environment.bucket() else {
-      Self.log.notice("\(waiting.count) feedback waiting: the bucket is not set up")
-      return
-    }
-    let bucket = FeedbackBucket(settings: settings, network: environment.network)
+    let bucket = environment.bucket().map { FeedbackBucket(settings: $0, network: environment.network) }
     let issues = IssueTracker(network: environment.network, repository: environment.repository)
     for kept in waiting {
+      let name = kept.folder.lastPathComponent
       do throws(FeedbackSendError) {
-        try await send(kept, bucket: bucket, issues: issues)
+        let issue = try await send(kept, bucket: bucket, issues: issues)
+        if awaited.contains(name) {
+          opened[name] = issue
+        } else {
+          for listener in listeners.values { listener.yield(issue) }
+        }
       } catch {
-        Self.log.error("feedback \(kept.folder.lastPathComponent, privacy: .public) waits: \(error.reason, privacy: .public)")
+        Self.log.error("feedback \(name, privacy: .public) waits: \(error.reason, privacy: .public)")
         return
       }
     }
   }
 
-  private func send(_ kept: KeptFeedback, bucket: FeedbackBucket, issues: IssueTracker) async throws(FeedbackSendError) {
+  private func send(_ kept: KeptFeedback, bucket: FeedbackBucket?, issues: IssueTracker) async throws(FeedbackSendError)
+    -> URL
+  {
     var kept = kept
-    if kept.screenAddress == nil {
-      guard let png = try? Data(contentsOf: kept.screen) else { throw FeedbackSendError(reason: "no screen.png") }
+    for picture in kept.pictures.dropFirst(kept.uploaded.count) {
+      guard let bucket else { throw FeedbackSendError(reason: "the bucket is not set up") }
+      guard let png = try? Data(contentsOf: picture) else {
+        throw FeedbackSendError(reason: "\(picture.lastPathComponent) unreadable")
+      }
       do {
         let address = try await bucket.upload(png: png, named: environment.name(), at: environment.now())
-        kept = try environment.folder.recordScreen(at: address, for: kept)
+        kept = try environment.folder.recordUpload(at: address, for: kept)
       } catch let error as FetchError {
         throw FeedbackSendError(reason: "upload: \(error.reason)")
       } catch {
@@ -74,12 +106,12 @@ public actor FeedbackOutbox: FeedbackDesk {
       }
     }
     guard let token = await environment.token() else { throw FeedbackSendError(reason: "gh is not signed in") }
-    guard let screen = kept.screenAddress else { throw FeedbackSendError(reason: "no screen address") }
     let issue: URL
     do {
       issue = try await issues.open(
-        title: FeedbackIssue.title(of: kept.note), body: FeedbackIssue.body(note: kept.note, screen: screen, context: kept.context),
-        labels: [FeedbackIssue.label], token: token)
+        title: FeedbackIssue.title(of: kept.title),
+        body: FeedbackIssue.body(details: kept.details, pictures: kept.uploaded, context: kept.context),
+        labels: [FeedbackIssue.label] + [kept.context.kind.label].compactMap { $0 }, token: token)
     } catch {
       throw FeedbackSendError(reason: "issue: \(error.reason)")
     }
@@ -88,6 +120,7 @@ public actor FeedbackOutbox: FeedbackDesk {
     } catch {
       throw FeedbackSendError(reason: "\(issue) opened, not recorded: \(error.localizedDescription)")
     }
+    return issue
   }
 }
 

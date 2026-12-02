@@ -11,17 +11,22 @@ struct FeedbackOutboxTests {
   private let folder = FeedbackFolder(
     root: FileManager.default.temporaryDirectory.appending(path: "loci-feedback-\(UUID().uuidString)"))
 
-  @Test func feedbackBecomesAnIssueWithItsScreenAndWhereTheWindowWas() async throws {
+  @Test func feedbackBecomesAnIssueWithItsKindItsPicturesAndWhereTheWindowWas() async throws {
     let network = FeedbackNetwork()
     let outbox = FeedbackOutbox(environment: environment(network))
-    try await outbox.file(.sample)
+    _ = await outbox.file(.sample)
     await outbox.sendWaiting()
-    #expect(network.uploads == ["https://r2.example.com/loci-feedback/screen-1.png"])
+    #expect(
+      network.uploads == [
+        "https://r2.example.com/loci-feedback/screen-1.png", "https://r2.example.com/loci-feedback/screen-2.png",
+      ])
     let issue = try #require(network.issues.first)
     #expect(issue.title == "The sidebar jumps when a reply streams")
-    #expect(issue.labels == ["feedback"])
-    #expect(issue.body.hasPrefix("The sidebar jumps when a reply streams\nTwice today."))
-    #expect(issue.body.contains("![screen](https://fb.example.com/screen-1.png)"))
+    #expect(issue.labels == ["feedback", "performance"])
+    #expect(
+      issue.body.hasPrefix(
+        "Twice today.\n\n![picture](https://fb.example.com/screen-1.png)\n\n![picture](https://fb.example.com/screen-2.png)"
+      ))
     #expect(issue.body.contains("| Version | 1.8.20 (2101) |"))
     #expect(issue.body.contains("| Place | `library(article)` |"))
     #expect(issue.body.contains("| Window | 1440×900, dark |"))
@@ -29,11 +34,55 @@ struct FeedbackOutboxTests {
     #expect(folder.waiting().isEmpty)
   }
 
+  @Test func filingFeedbackSaysWhichIssueItBecame() async {
+    let outbox = FeedbackOutbox(environment: environment(FeedbackNetwork()))
+    #expect(await outbox.file(.sample) == .opened(URL(string: "https://github.com/o/r/issues/1")!))
+  }
+
+  @Test func filingFeedbackOfflineSaysItWaits() async {
+    let network = FeedbackNetwork()
+    network.offline = true
+    let outbox = FeedbackOutbox(environment: environment(network))
+    #expect(await outbox.file(.sample) == .waiting)
+  }
+
+  @Test func feedbackKeptEarlierIsSentFirstAndHeardAsSentLater() async throws {
+    let network = FeedbackNetwork()
+    network.offline = true
+    let outbox = FeedbackOutbox(environment: environment(network))
+    _ = await outbox.file(.sample)
+    network.offline = false
+    var later = outbox.sentLater().makeAsyncIterator()
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(await outbox.file(.sample) == .opened(URL(string: "https://github.com/o/r/issues/2")!))
+    #expect(await later.next() == URL(string: "https://github.com/o/r/issues/1")!)
+  }
+
+  @Test func feedbackOfNoKindInParticularIsLabelledFeedbackAlone() async throws {
+    let network = FeedbackNetwork()
+    let outbox = FeedbackOutbox(environment: environment(network, bucket: nil))
+    _ = await outbox.file(
+      try #require(Feedback(kind: .other, title: "Hello", window: Feedback.sample.window)))
+    #expect(network.issues.first?.labels == ["feedback"])
+  }
+
+  @Test func feedbackWithoutPicturesIsAnIssueWithNothingUploaded() async throws {
+    let network = FeedbackNetwork()
+    let outbox = FeedbackOutbox(environment: environment(network, bucket: nil))
+    _ = await outbox.file(
+      try #require(Feedback(kind: .feature, title: "Search misses titles", window: Feedback.sample.window)))
+    await outbox.sendWaiting()
+    #expect(network.uploads.isEmpty)
+    let issue = try #require(network.issues.first)
+    #expect(issue.labels == ["feedback", "enhancement"])
+    #expect(issue.body.hasPrefix("| | |"))
+  }
+
   @Test func feedbackGivenOfflineIsKeptAndSentNextTime() async throws {
     let network = FeedbackNetwork()
     network.offline = true
     let outbox = FeedbackOutbox(environment: environment(network))
-    try await outbox.file(.sample)
+    _ = await outbox.file(.sample)
     await outbox.sendWaiting()
     #expect(folder.waiting().count == 1)
     network.offline = false
@@ -42,23 +91,23 @@ struct FeedbackOutboxTests {
     #expect(folder.waiting().isEmpty)
   }
 
-  @Test func aScreenAlreadyUploadedIsNotUploadedAgainWhenOnlyTheIssueFailed() async throws {
+  @Test func picturesAlreadyUploadedAreNotUploadedAgainWhenOnlyTheIssueFailed() async throws {
     let network = FeedbackNetwork()
     let signedIn = Mutex(false)
     let outbox = FeedbackOutbox(environment: environment(network, token: { signedIn.withLock { $0 } ? "t0k" : nil }))
-    try await outbox.file(.sample)
+    _ = await outbox.file(.sample)
     await outbox.sendWaiting()
     #expect(network.issues.isEmpty)
     signedIn.withLock { $0 = true }
     await outbox.sendWaiting()
-    #expect(network.uploads.count == 1)
+    #expect(network.uploads.count == 2)
     #expect(network.issues.count == 1)
   }
 
-  @Test func withoutTheBucketFeedbackStaysKept() async throws {
+  @Test func withoutTheBucketFeedbackWithPicturesStaysKept() async throws {
     let network = FeedbackNetwork()
     let outbox = FeedbackOutbox(environment: environment(network, bucket: nil))
-    try await outbox.file(.sample)
+    _ = await outbox.file(.sample)
     await outbox.sendWaiting()
     #expect(network.uploads.isEmpty)
     #expect(folder.waiting().count == 1)
@@ -66,9 +115,10 @@ struct FeedbackOutboxTests {
 
   @Test func aVeryLongLogIsCutSoTheIssueStaysUnderGitHubsLimit() {
     let context = FeedbackContext(
-      window: Feedback.sample.window, version: "1", build: "1", system: "26",
+      kind: .bug, window: Feedback.sample.window, version: "1", build: "1", system: "26",
       log: String(repeating: "x", count: 100_000))
-    let body = FeedbackIssue.body(note: "n", screen: URL(string: "https://fb.example.com/a.png")!, context: context)
+    let body = FeedbackIssue.body(
+      details: "n", pictures: [URL(string: "https://fb.example.com/a.png")!], context: context)
     #expect(body.count < 65_536)
   }
 
@@ -81,13 +131,20 @@ struct FeedbackOutboxTests {
       folder: folder, bucket: { bucket }, token: { token() }, network: network, repository: "o/r",
       about: .init(version: "1.8.20", build: "2101", system: "Version 26.2"),
       log: { "2026-12-01T03:02:05Z [updates] looked" }, now: { Date(timeIntervalSince1970: 1_764_558_125) },
-      name: { "screen-\(names.withLock { $0 += 1; return $0 }).png" })
+      name: {
+        let number = names.withLock { count in
+          count += 1
+          return count
+        }
+        return "screen-\(number).png"
+      })
   }
 }
 
 extension Feedback {
   fileprivate static let sample = Feedback(
-    note: "The sidebar jumps when a reply streams\nTwice today.", screen: Data("PNG".utf8),
+    kind: .performance, title: "The sidebar jumps when a reply streams", details: "Twice today.",
+    pictures: [Data("PNG".utf8), Data("PASTED".utf8)],
     window: FeedbackWindow(place: "library(article)", machine: nil, width: 1440, height: 900, dark: true))!
 }
 
@@ -116,7 +173,8 @@ private final class FeedbackNetwork: Network {
   var issues: [Issue] { state.withLock { $0.issues } }
 
   func data(for request: URLRequest) async throws(FetchError) -> (Data, HTTPURLResponse) {
-    guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: 201, httpVersion: nil, headerFields: nil)
+    guard let url = request.url,
+      let response = HTTPURLResponse(url: url, statusCode: 201, httpVersion: nil, headerFields: nil)
     else { throw FetchError(reason: "no address") }
     if offline { throw FetchError(reason: "offline") }
     if url.host() == "api.github.com" {

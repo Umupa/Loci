@@ -7,22 +7,20 @@ enum FeedbackIssue {
   /// GitHub refuses a body longer than 65,536 characters; the log gives way first.
   static let longestLog = 40_000
 
-  static func title(of note: String) -> String {
-    let line = note.split(whereSeparator: \.isNewline).first.map(String.init) ?? note
-    return line.count > longestTitle ? String(line.prefix(longestTitle - 1)) + "…" : line
+  /// GitHub keeps titles to 256 characters.
+  static func title(of title: String) -> String {
+    title.count > longestTitle ? String(title.prefix(longestTitle - 1)) + "…" : title
   }
 
-  static let longestTitle = 72
+  static let longestTitle = 200
 
-  static func body(note: String, screen: URL, context: FeedbackContext) -> String {
+  static func body(details: String, pictures: [URL], context: FeedbackContext) -> String {
     let window = context.window
     let log = context.log.count > longestLog ? "…\n" + String(context.log.suffix(longestLog)) : context.log
     let fence = log.contains("```") ? "~~~~" : "```"
-    return """
-      \(note)
-
-      ![screen](\(screen.absoluteString))
-
+    let opening = ([details] + pictures.map { "![picture](\($0.absoluteString))" }).filter { !$0.isEmpty }
+    return (opening.isEmpty ? "" : opening.joined(separator: "\n\n") + "\n\n")
+      + """
       | | |
       |---|---|
       | Version | \(context.version) (\(context.build)) |

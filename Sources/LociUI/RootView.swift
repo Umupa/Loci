@@ -93,11 +93,19 @@ public struct RootView: View {
       }
     }
     .overlay { sheets }
+    .overlay(alignment: .top) {
+      if let notice = feedback.notice {
+        FeedbackNoticeView(notice: notice) { feedback.notice = nil }
+          .transition(.move(edge: .top).combined(with: .opacity))
+      }
+    }
+    .animation(Motion.standard, value: feedback.notice)
     .overlay {
       if let draft = feedback.draft {
         FeedbackSheet(draft: draft, send: feedback.send, cancel: feedback.cancel)
       }
     }
+    .task { await feedback.hear() }
     .focusedSceneValue(\.feedback, feedback)
     .onChange(of: cardDelivery?.waiting, initial: true) { if cardDelivery?.waiting != nil { show(nil) } }
     .task {

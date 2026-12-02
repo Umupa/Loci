@@ -9,6 +9,7 @@ import SwiftUI
 struct Sidebar: View {
   @Environment(\.machineChoice) private var machineChoice
   @Environment(\.flights) private var flights
+  @Environment(\.feedback) private var feedback
   @Binding var place: Place
   /// Whether the chat or the companion's home page is on screen.
   let lociChosen: Bool
@@ -57,6 +58,10 @@ struct Sidebar: View {
       }
       row(.settings(.media), Text(.loci("settings.media")), symbol: Symbols.media)
       row(.settings(.remote), Text(.loci("settings.remote")), symbol: Symbols.remote)
+      if let feedback {
+        SidebarRow(
+          selected: false, title: Text(.loci("feedback.button")), symbol: Symbols.feedback, choose: feedback.begin)
+      }
     }
     .padding(.horizontal, 10)
   }

@@ -59,7 +59,9 @@ public struct FeedbackEnvironment: Sendable {
     FeedbackEnvironment(
       folder: .inData(data),
       bucket: {
-        (try? secrets.folder.feedbackBucket()).flatMap { try? JSONDecoder().decode(FeedbackBucket.Settings.self, from: $0) }
+        (try? secrets.folder.feedbackBucket()).flatMap {
+          try? JSONDecoder().decode(FeedbackBucket.Settings.self, from: $0)
+        }
       },
       token: { await GitHubCLI(search: await AgentSearch.forThisMac()).login()?.token },
       network: SystemNetwork(),

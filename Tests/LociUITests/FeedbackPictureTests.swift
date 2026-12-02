@@ -4,7 +4,7 @@ import Testing
 
 @testable import LociUI
 
-/// FB-S3: the boxes drawn on the card are drawn into the picture that is sent.
+/// FB-S4: the boxes drawn on the card are drawn into the picture that is sent.
 struct FeedbackPictureTests {
   @Test func boxesDrawnOnTheCardAreInThePictureThatIsSent() throws {
     let white = try Self.white(width: 200, height: 100)
@@ -18,10 +18,28 @@ struct FeedbackPictureTests {
     #expect(!Self.amber(try #require(sent.colorAt(x: 10, y: 10))))
   }
 
-  @Test func feedbackWithNothingSaidIsNotFeedback() {
+  @Test func feedbackNeedsATitle() {
     let window = FeedbackWindow(place: "talk", machine: nil, width: 10, height: 10, dark: false)
-    #expect(Feedback(note: " \n ", screen: Data(), window: window) == nil)
-    #expect(Feedback(note: " it froze\n", screen: Data(), window: window)?.note == "it froze")
+    #expect(Feedback(kind: .bug, title: " \n ", details: "it froze", window: window) == nil)
+    #expect(Feedback(kind: .bug, title: " It froze\n", window: window)?.title == "It froze")
+  }
+
+  @Test @MainActor func anImageOnThePasteboardIsTakenAsAPicture() throws {
+    let board = NSPasteboard(name: NSPasteboard.Name("loci-feedback-\(UUID().uuidString)"))
+    defer { board.releaseGlobally() }
+    let white = try Self.white(width: 20, height: 10)
+    board.clearContents()
+    board.setData(NSBitmapImageRep(cgImage: white).representation(using: .png, properties: [:]), forType: .png)
+    let picture = try #require(FeedbackImages.pasted(from: board))
+    #expect(NSBitmapImageRep(data: picture)?.pixelsWide == 20)
+  }
+
+  @Test @MainActor func textOnThePasteboardIsLeftToBePastedAsText() {
+    let board = NSPasteboard(name: NSPasteboard.Name("loci-feedback-\(UUID().uuidString)"))
+    defer { board.releaseGlobally() }
+    board.clearContents()
+    board.setString("the sidebar jumps", forType: .string)
+    #expect(FeedbackImages.pasted(from: board) == nil)
   }
 
   private static func amber(_ color: NSColor) -> Bool {
