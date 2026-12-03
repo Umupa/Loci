@@ -1,4 +1,4 @@
-It is the end of {{day}}. Look back on the day in the project {{project}}, on your own; the person is not here. This is the one time the project's memory is tidied: only you write this folder's MEMORY.md and memory/ now. Run `"$LOCI" help memory` for how they are written. Your main memory, your soul and your diary are not for this review; leave them as they are.
+It is the end of {{day}}. Look back on the day in the project {{project}}, on your own; the person is not here. This is the one time the project's memory is tidied: only you write this folder's MEMORY.md and memory/ now. Run `"$LOCI" help memory` for how they are written. Your main memory, RAPPORT.md, your soul and your diary are not for this review; leave them as they are. The main review takes in the `[heard]` notes here.
 
 What happened in the project: its notes in `notes/{{day}}.md`, and the day's transcripts:
 {{transcripts}}

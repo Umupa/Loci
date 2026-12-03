@@ -247,7 +247,8 @@ actor Worker {
       }
       current?.brief = ReviewBrief.make(
         for: day, in: kind.home, store: context.store, timeZone: context.environment.timeZone,
-        cards: (try? context.database.nextUps(of: [kind.home])) ?? [])
+        cards: (try? context.database.nextUps(of: [kind.home])) ?? [],
+        projects: context.rememberedProjects().map(\.id))
       try? context.store.home(kind.home).setMemoryWritable(true)
     }
     work = Task { await self.perform(run, redo: retry != nil) }

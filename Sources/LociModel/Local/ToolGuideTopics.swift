@@ -1,8 +1,25 @@
 extension ToolGuide {
   /// `loci help memory`: how the index, the wiki, the profile and the traits are written.
   static let memory = """
-    How your memory is written. Only the daily review writes MEMORY.md and memory/; everywhere else
-    they are read-only.
+    How your memory is written. Only the daily review writes MEMORY.md, memory/ and RAPPORT.md; everywhere
+    else they are read-only.
+
+    RAPPORT.md is how to be with the person. Each entry is one thing to do, whose it is (said, decided or
+    inferred), and the day and time of the [heard] notes it was taken from, so the app knows what it holds.
+    Keep it under \(Rapport.lineLimit) lines: merge what says the same thing.
+
+      # Rapport
+
+      ## How
+      - Explain a new thing with a picture first, terms after. (said) 2026-11-30 09:24 "能否结合图文 通俗易懂解释";
+        2026-12-02 16:36 "怎么理解这一节"
+
+      ## Decided
+      - No résumé draft yet; gather the facts first. (decided) 2026-11-29 13:20 "不需要你现在完成简历草稿".
+        Raise again when the facts are in, or when they ask.
+
+      ## Not sure yet
+      - Goes quiet when a lesson opens with source code. (inferred) 2026-12-02 16:36
 
     MEMORY.md is the index: one line for each thing that matters most, the day it was said or learned, the
     words, and a link to the page that holds the detail. Only its first 200 lines reach you each turn; keep it
@@ -44,6 +61,11 @@ extension ToolGuide {
 
     - Note what will matter later: what the person is doing and where they got to, what you promised, where
       they got stuck, what they decided. Not small talk.
+    - When they correct you, turn down what you suggest, ask again in other words, or say how they want
+      something from now on, write [heard] after the tag: their words in quotes, then what you take from them.
+      The daily review takes it into RAPPORT.md.
+
+        - 16:36 [courses/<id>] [heard] 「怎么理解这一节」→ the terms came too early; a picture first
     - Write the day it was said: "said they would ship tomorrow" is not "shipped". Reading is not
       understanding, and planning to learn is not having learned.
     - About learning, add the loci:// locator of the passage: where they got stuck, what they asked about.

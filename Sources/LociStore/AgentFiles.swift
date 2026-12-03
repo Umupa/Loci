@@ -9,6 +9,7 @@ extension Store {
   static let soulFile = "SOUL.md"
   static let profileFile = "USER.md"
   static let memoryFile = "MEMORY.md"
+  static let rapportFile = "RAPPORT.md"
   static let instructionsFile = "AGENTS.md"
   /// Claude Code reads its own name rather than `AGENTS.md`, so it is given a link to the same file.
   static let claudeInstructionsFile = "CLAUDE.md"
@@ -37,7 +38,10 @@ extension Store {
         try saveAgentText(Soul.rewriting(saved, core: core), as: .soul)
       }
     }
-    let starts = [(Self.soulFile, soul), (Self.profileFile, "# User\n"), (Self.memoryFile, "# Memory\n")]
+    let starts = [
+      (Self.soulFile, soul), (Self.profileFile, "# User\n"), (Self.memoryFile, "# Memory\n"),
+      (Self.rapportFile, Rapport.starting),
+    ]
     for (name, text) in starts {
       let url = agentFolder.appending(path: name)
       if !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
@@ -58,7 +62,7 @@ extension Store {
     text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
   }
 
-  /// The text of `NAME.txt`, `SOUL.md`, `USER.md` or `MEMORY.md`; empty when the file is missing.
+  /// The text of `NAME.txt`, `SOUL.md`, `USER.md`, `MEMORY.md` or `RAPPORT.md`; empty when the file is missing.
   public func agentText(_ file: AgentFile) throws -> String {
     do {
       return try readText(agentFolder.appending(path: file.name))
@@ -67,10 +71,10 @@ extension Store {
     }
   }
 
-  /// Writes the file; the index stays read-only around the write when it was.
+  /// Writes the file; the index and the rapport stay read-only around the write when they were.
   public func saveAgentText(_ text: String, as file: AgentFile) throws {
     let url = agentFolder.appending(path: file.name)
-    guard file == .memory else { return try write(Data(text.utf8), to: url) }
+    guard file == .memory || file == .rapport else { return try write(Data(text.utf8), to: url) }
     try home(.chat).writingMemory { try write(Data(text.utf8), to: url) }
   }
 
@@ -132,6 +136,7 @@ public enum AgentFile: Sendable {
   case soul
   case profile
   case memory
+  case rapport
 
   var name: String {
     switch self {
@@ -139,6 +144,7 @@ public enum AgentFile: Sendable {
     case .soul: Store.soulFile
     case .profile: Store.profileFile
     case .memory: Store.memoryFile
+    case .rapport: Store.rapportFile
     }
   }
 }

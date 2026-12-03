@@ -1,7 +1,8 @@
 import Foundation
 import LociModel
 
-/// The companion's index (`MEMORY.md`) and wiki (`memory/`). Only the daily review writes them: outside it
+/// The companion's index (`MEMORY.md`), wiki (`memory/`) and, in the chat, its rapport (`RAPPORT.md`). Only the
+/// daily review writes them: outside it
 /// they are read-only on disk, and what the review left is kept beside the data folder, out of the
 /// companion's reach, so a change made anywhere else is found and the next review is told of it.
 extension Store {
@@ -33,6 +34,11 @@ extension HomeFiles {
       throw StoreError.invalid(FileProblem(path: "memory/\(name).md", kind: .invalid, reason: "not a page name"))
     }
     try writingMemory { try store.write(Data(text.utf8), to: wikiURL.appending(path: "\(name).md")) }
+  }
+
+  /// The files beside the wiki that only the review writes: the index, and the chat's rapport.
+  private var lockedFiles: [String] {
+    home == .chat ? [Store.memoryFile, Store.rapportFile] : [Store.memoryFile]
   }
 
   /// Lets the index and the wiki be written, as during the daily review, or makes them read-only.
@@ -80,14 +86,14 @@ extension HomeFiles {
     let keptPages =
       (try? FileManager.default.contentsOfDirectory(
         atPath: keptURL.appending(path: Store.wikiFolder).path(percentEncoded: false))) ?? []
-    for path in [Store.memoryFile] + keptPages.map({ "\(Store.wikiFolder)/\($0)" }) {
+    for path in lockedFiles + keptPages.map({ "\(Store.wikiFolder)/\($0)" }) {
       if let data = try? Data(contentsOf: keptURL.appending(path: path)) { kept[path] = data }
     }
     return Set(now.keys).union(kept.keys).filter { now[$0] != kept[$0] }.sorted()
   }
 
   private func memoryFiles() -> [URL] {
-    [folder.appending(path: Store.memoryFile)]
+    lockedFiles.map { folder.appending(path: $0) }
       .filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
       + wikiPages().map { wikiURL.appending(path: "\($0).md") }
   }
@@ -95,8 +101,8 @@ extension HomeFiles {
   /// The index and every page by path under `agent/`.
   private func memoryContents() -> [String: Data] {
     var contents: [String: Data] = [:]
-    if let data = try? Data(contentsOf: folder.appending(path: Store.memoryFile)) {
-      contents[Store.memoryFile] = data
+    for file in lockedFiles {
+      if let data = try? Data(contentsOf: folder.appending(path: file)) { contents[file] = data }
     }
     for page in wikiPages() {
       if let data = try? Data(contentsOf: wikiURL.appending(path: "\(page).md")) {

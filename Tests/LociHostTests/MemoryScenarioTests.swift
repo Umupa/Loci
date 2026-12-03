@@ -18,10 +18,11 @@ struct MemoryScenarioTests {
     }
   }
 
-  private func talkThenReview(_ host: LocalHost, _ world: TestWorld, daysLater: Int = 0) async throws {
+  /// `said` is how many messages the main conversation will have had once this one is sent.
+  static func talkThenReview(_ host: LocalHost, _ world: TestWorld, daysLater: Int = 0, said: Int = 1) async throws {
     world.set(to: "22:00", daysLater: daysLater)
     _ = try await host.run(SendMessage(to: .main, text: "今天读了 Raft"))
-    _ = await settled(host)
+    _ = await settled(host, prompts: said)
     world.set(to: "23:30")
     world.tick()
     let day = Day(containing: world.now, in: TestWorld.timeZone)
@@ -62,7 +63,7 @@ struct MemoryScenarioTests {
     let agent = Self.agent(
       review: ["memory/raft.md": "# Raft\n\n- 2025-11-17 读了 Raft\n"], elsewhere: ["memory/notes.md": "# Sneaked\n"])
     try await withHost(agent: agent) { host, place, world in
-      try await talkThenReview(host, world)
+      try await Self.talkThenReview(host, world)
 
       let store = place.store
       #expect(store.home(.chat).wikiPages() == ["raft"])
@@ -82,7 +83,7 @@ struct MemoryScenarioTests {
       try Data("# Raft\n- changed by hand\n".utf8).write(to: place.root.appending(path: "agent/memory/raft.md"))
       try place.store.home(.chat).setMemoryWritable(false)
 
-      try await talkThenReview(host, world)
+      try await Self.talkThenReview(host, world)
 
       let prompt = try reviewPrompt(world)
       #expect(prompt.contains("MEMORY.md → memory/sandboxes.md"))
@@ -94,7 +95,7 @@ struct MemoryScenarioTests {
 
   @Test func onSundayTheReviewGoesOverTheWholeWiki() async throws {
     try await withHost(agent: Self.agent()) { host, _, world in
-      try await talkThenReview(host, world, daysLater: 6)
+      try await Self.talkThenReview(host, world, daysLater: 6)
 
       #expect(try reviewPrompt(world).contains("It is Sunday: go over the whole wiki"))
     }
@@ -110,7 +111,7 @@ struct MemoryScenarioTests {
         place,
         index: "# Memory\n- 2025-11-02 先给结论，再给依据\n- 2025-11-12 term 和 index 混过两次\n- 2025-11-15 不要出题考\n")
 
-      try await talkThenReview(host, world)
+      try await Self.talkThenReview(host, world)
 
       #expect(try reviewPrompt(world).contains("First, split MEMORY.md"))
       let unsorted = try #require(try place.store.home(.chat).wikiPage("unsorted"))

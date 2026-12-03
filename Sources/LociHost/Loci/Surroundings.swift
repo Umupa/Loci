@@ -27,10 +27,15 @@ extension AgentContext {
       PanelSummary.applies(to: panels, marks: marks)
       ? [TurnContext.ShownFile(path: PanelSummary.heading, text: PanelSummary.of(panels, marks: marks), keep: nil)]
       : []
+    let rapport = Rapport((try? store.agentText(.rapport)) ?? "").forTurn
     let indexes: [TurnContext.ShownFile] =
       home == .chat
-      ? [.init(path: "MEMORY.md", text: Self.index((try? store.agentText(.memory)) ?? ""), keep: nil)]
+      ? [
+        .init(path: "RAPPORT.md", text: rapport, keep: nil),
+        .init(path: "MEMORY.md", text: Self.index((try? store.agentText(.memory)) ?? ""), keep: nil),
+      ]
       : [
+        .init(path: "../../RAPPORT.md", text: rapport, keep: nil),
         .init(path: "../../MEMORY.md", text: Self.index((try? store.agentText(.memory)) ?? ""), keep: nil),
         .init(path: "MEMORY.md", text: Self.index(files.index()), keep: nil),
       ]
