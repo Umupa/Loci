@@ -190,7 +190,7 @@ struct ContentReader: View {
         }
       }
       if let language, !onlyKeyPoints {
-        TranslateButton(language: language, mode: $mode) {
+        TranslateButton(language: language, mode: $mode, order: $style.order) {
           if let itemID { Task { _ = try? await host.run(TranslateArticle(item: itemID)) } }
         }
         .disabled(tidiness?.running ?? false)

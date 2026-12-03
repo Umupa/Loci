@@ -51,7 +51,7 @@ actor KeyPointPicker {
       throw .invalidRequest("No model service is configured to pick key points.")
     }
     let reader = KeyPointReader(
-      language: context.media.readerLanguage, profile: (try? store.agentText(.profile)) ?? "", why: found.why)
+      language: context.targetLanguage, profile: (try? store.agentText(.profile)) ?? "", why: found.why)
     let points = try await work.agent.keyPoints(of: source, count: choice.count, for: reader)
     if Task.isCancelled { return }
     try attempt { try store.save(try KeyPoints(points: points, choice: choice), of: item) }

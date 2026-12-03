@@ -9,12 +9,17 @@ import Testing
 @MainActor
 @Suite(.serialized, .onStage)
 struct TranslationSnapshots {
-  static func window(_ mode: SubtitleMode?, translated: Bool = true) throws -> some View {
+  static func window(
+    _ mode: SubtitleMode?, translated: Bool = true, order: SubtitleStyle.BilingualOrder = .translationAbove
+  ) throws -> some View {
     var sample = try Sample(problems: false)
     sample.translation = try Sample.borgInChinese()
     if !translated { sample.translation = try ArticleTranslation(language: "zh-Hans", passages: []) }
-    let defaults = UserDefaults(suiteName: "loci-translation-snapshots") ?? .standard
+    let defaults = UserDefaults(suiteName: "loci-translation-snapshots-\(order.rawValue)") ?? .standard
     defaults.set((mode ?? .both).rawValue, forKey: SubtitleMode.key)
+    var style = SubtitleStyle.standard
+    style.order = order
+    defaults.set(style.rawValue, forKey: SubtitleStyle.key)
     let window = WindowState(place: .library(nil), pages: [.item(sample.borg.id)])
     return ScreenSnapshots.root(sample, at: window).defaultAppStorage(defaults)
   }
@@ -23,6 +28,13 @@ struct TranslationSnapshots {
   func sideBySide(appearance: Snapshot.Appearance) async throws {
     try await ScreenSnapshots.shoot(
       "article-both", try Self.window(.both), appearance: appearance, size: ScreenSnapshots.wide)
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func originalFirst(appearance: Snapshot.Appearance) async throws {
+    try await ScreenSnapshots.shoot(
+      "article-original-first", try Self.window(.both, order: .originalAbove), appearance: appearance,
+      size: ScreenSnapshots.wide)
   }
 
   @Test(arguments: Snapshot.Appearance.allCases)

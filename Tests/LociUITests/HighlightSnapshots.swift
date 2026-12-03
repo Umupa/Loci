@@ -168,7 +168,8 @@ struct HighlightSnapshots {
         HStack(spacing: Spacing.xs) {
           OnlyKeyPointsButton(on: .constant(on))
           TranslateButton(
-            language: ArticleLanguage(translation: nil, progress: nil), mode: .constant(.both), translate: {})
+            language: ArticleLanguage(translation: nil, progress: nil), mode: .constant(.both),
+            order: .constant(.translationAbove), translate: {})
         }
       }
     }
