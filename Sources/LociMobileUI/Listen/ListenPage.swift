@@ -8,7 +8,7 @@ import SwiftUI
 #endif
 
 /// The episode playing, over everything: its cover, its title, where it is, and the controls. Pulling it down, or
-/// the chevron, leaves the play bar over the composer and the sound playing.
+/// the chevron, leaves the sound playing, with the ring round the companion's face showing how far it is.
 struct ListenPage: View {
   @Environment(MobileShell.self) private var shell
   @Environment(\.listening) private var listening
@@ -38,8 +38,8 @@ struct ListenPage: View {
           }
           Scrubber(player: player, length: player?.length ?? item.length)
           Controls(player: player)
-          if listening?.cannotPlay == true {
-            Text(.mobile("listen.cannotPlay")).font(Typeface.small).foregroundStyle(Ink.inkMuted)
+          if let trouble = listening?.trouble {
+            TroubleLine(trouble: trouble)
           }
           Spacer(minLength: 0)
         }
@@ -191,37 +191,21 @@ enum PlaybackSpeedCycle {
   }
 }
 
-/// The episode playing, as a glass line over the composer: tap it to open the player.
-struct ListenBar: View {
-  @Environment(MobileShell.self) private var shell
-  @Environment(\.listening) private var listening
+/// Why the episode is not playing, in a line under the controls.
+private struct TroubleLine: View {
+  let trouble: ListenTrouble
 
   var body: some View {
-    if let item = listening?.item, !shell.listenOpen {
-      let player = listening?.player
-      HStack(spacing: 12) {
-        ItemFace(item: item, size: CGSize(width: 36, height: 36))
-        Text(verbatim: item.title).font(.system(size: 15, weight: .medium)).foregroundStyle(Ink.ink).lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        Button {
-          player?.toggle()
-        } label: {
-          Image(systemName: player?.playing == true ? "pause.fill" : "play.fill")
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(Ink.ink).frame(width: 40, height: 40)
-        }
-        .buttonStyle(.plain)
-        .disabled(player == nil)
-        .accessibilityLabel(Text(player?.playing == true ? .mobile("listen.pause") : .mobile("listen.play")))
+    Group {
+      switch trouble {
+      case .macAway: Text(.mobile("listen.macAway"))
+      case .macSays(let reason): Text(verbatim: reason)
+      case .wouldNotPlay: Text(.mobile("listen.wouldNotPlay"))
       }
-      .padding(.leading, 8)
-      .padding(.trailing, 6)
-      .frame(height: 52)
-      .lociGlass(in: .capsule, interactive: true)
-      .contentShape(.capsule)
-      .onTapGesture { shell.listenOpen = true }
-      .padding(.bottom, 10)
-      .transition(.move(edge: .bottom).combined(with: .opacity))
     }
+    .font(Typeface.small)
+    .foregroundStyle(Ink.inkMuted)
+    .multilineTextAlignment(.center)
+    .lineLimit(3)
   }
 }

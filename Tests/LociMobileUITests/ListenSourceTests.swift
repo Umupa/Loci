@@ -12,7 +12,7 @@ struct ListenSourceTests {
   @Test func aCopyOnThisDevicePlaysEvenWithTheMacOffline() async throws {
     let file = LocalFile(URL(filePath: "/tmp/e112.m4a"))
     let source = await ListenSource.choose(for: EntityID(), on: EpisodeHost(kept: file, playback: nil))
-    guard case .file(let chosen) = source else {
+    guard case .success(.file(let chosen)) = source else {
       Issue.record("expected the device's copy, got \(String(describing: source))")
       return
     }
@@ -21,18 +21,38 @@ struct ListenSourceTests {
 
   @Test func otherwiseTheMacsFileIsReadInRangesAndTheSiteIsTheLastResort() async throws {
     let fromMac = await ListenSource.choose(for: EntityID(), on: EpisodeHost(kept: nil, playback: .downloaded))
-    guard case .ranges = fromMac else {
+    guard case .success(.ranges) = fromMac else {
       Issue.record("expected ranges, got \(String(describing: fromMac))")
       return
     }
     let fromSite = await ListenSource.choose(
       for: EntityID(), on: EpisodeHost(kept: nil, playback: .online(Self.stream)))
-    guard case .online(let stream) = fromSite else {
+    guard case .success(.online(let stream)) = fromSite else {
       Issue.record("expected the site, got \(String(describing: fromSite))")
       return
     }
     #expect(stream == Self.stream)
-    #expect(await ListenSource.choose(for: EntityID(), on: EpisodeHost(kept: nil, playback: nil)) == nil)
+  }
+
+  /// IP-S95: the reason the episode is not playing is the real one.
+  @Test func aMacThatCannotBeReachedIsSaidToBeAway() async {
+    let chosen = await ListenSource.choose(for: EntityID(), on: EpisodeHost(kept: nil, playback: nil))
+    guard case .failure(let trouble) = chosen else {
+      Issue.record("expected trouble, got \(chosen)")
+      return
+    }
+    #expect(trouble == .macAway)
+  }
+
+  @Test func theMacsOwnReasonIsShownWhenItCannotHandTheEpisodeOver() async {
+    let reason = "this cannot be played online; it plays once downloaded"
+    let chosen = await ListenSource.choose(
+      for: EntityID(), on: EpisodeHost(kept: nil, playback: nil, refusal: .invalidRequest(reason)))
+    guard case .failure(let trouble) = chosen else {
+      Issue.record("expected trouble, got \(chosen)")
+      return
+    }
+    #expect(trouble == .macSays(reason))
   }
 }
 
@@ -40,6 +60,7 @@ struct ListenSourceTests {
 private struct EpisodeHost: LociModel.Host {
   let kept: LocalFile?
   let playback: Playback?
+  var refusal = HostError.offline
 
   func run<C: Command>(_ command: C) async throws(HostError) -> C.Reply {
     let reply: Any? =
@@ -48,7 +69,7 @@ private struct EpisodeHost: LociModel.Host {
       case is ReadMediaFileInfo: MediaFileInfo(byteCount: 1000, fileExtension: "m4a")
       default: nil
       }
-    guard let typed = reply as? C.Reply else { throw .offline }
+    guard let typed = reply as? C.Reply else { throw refusal }
     return typed
   }
 

@@ -2,7 +2,8 @@ import LociGlance
 import LociModel
 import SwiftUI
 
-/// The companion's face in a circle: the picture the person gave it, or Loci's own.
+/// The companion's face in a circle: the picture the person gave it, or Loci's own. At the size of the bar's
+/// buttons, the episode playing rings it.
 struct CompanionFace: View {
   @Environment(\.host) private var host
   var size: CGFloat = Metrics.chrome
@@ -16,6 +17,9 @@ struct CompanionFace: View {
       .clipShape(.circle)
       .overlay(Circle().strokeBorder(Ink.lineStrong, lineWidth: Metrics.hairline))
       .shadow(color: .black.opacity(size >= Metrics.chrome ? 0.3 : 0), radius: 6, y: 4)
+      .overlay {
+        if size >= Metrics.chrome { ListenRing(diameter: size) }
+      }
       .subscribing(LociAvatar(), into: $avatar)
       .accessibilityHidden(true)
   }

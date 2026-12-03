@@ -3,7 +3,7 @@ import LociModel
 import SwiftUI
 
 /// The phone's interface on made-up data, opened on the scene named after `--scene`: `home`, `chat`, `projects`,
-/// `project`, `trends`, `board`, `desk`, `tokyo`, `offline`, `away`, `settings`, `mac-direct`, `mac-relay`, `mac-away`,
+/// `project`, `trends`, `board`, `desk`, `tokyo`, `offline`, `away`, `hub`, `mac-direct`, `mac-relay`, `mac-away`,
 /// `opened`, `swipe`, `declined`, `find`, `found`, `code`, `paired`, `scan`, `scan-failed`, `no-camera`, `widgets-home`, `widgets-lock`, `island`, `share`, `share-unpaired`, `waiting`, `waiting-list`,
 /// `push-lock`, `push-expanded`, or one of the iPad's in `SampleTablet`. Only for looking at it;
 /// `script/ios-snapshots` photographs each scene.
@@ -47,8 +47,10 @@ struct GalleryApp: App {
     case "desk": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.desk)
     case "tokyo": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.tokyo)
     case "offline": MobileRoot(host: host, mac: mac, link: .offline, tab: .home)
-    case "settings":
-      MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .home, look: MobileLook(settingsOpen: true))
+    case "hub":
+      MobileRoot(
+        host: host, mac: mac, link: .connected(.direct), others: [Self.mini], tab: .home,
+        look: MobileLook(listening: samples.shelf?.episode, listenedTo: .seconds(1214), hubOpen: true))
     case let pairing where SamplePairing.scenes.contains(pairing): SamplePairing.screen(pairing)
     case "mac-direct", "mac-tunnel", "mac-relay", "mac-away":
       MobileRoot(
@@ -77,6 +79,11 @@ struct GalleryApp: App {
     default: MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .home)
     }
   }
+
+  /// A second paired Mac, reached through the relay.
+  private static let mini = PairedMachine(
+    machine: Machine(id: MachineID(publicKey: Data("gallery-mini".utf8)), name: "Mac mini", model: .mini),
+    link: .connected(.relay))
 
   private static func link(_ scene: String) -> LociModel.Link {
     switch scene {

@@ -30,10 +30,13 @@ public final class Player {
   @ObservationIgnored private var ticking: Any?
   @ObservationIgnored private var watching: NSKeyValueObservation?
   @ObservationIgnored private var recovering: Task<Void, Never>?
+  @ObservationIgnored private var ending: Task<Void, Never>?
   @ObservationIgnored private var savedAt = Duration.zero
   @ObservationIgnored private var finished = false
   @ObservationIgnored public var remember: (Duration) -> Void = { _ in }
   @ObservationIgnored public var reachedEnd: () -> Void = {}
+  /// Runs once the media has played to its very end.
+  @ObservationIgnored public var ended: () -> Void = {}
   /// Asks the host for a fresh address after the site's one stopped working.
   @ObservationIgnored public var refresh: () async -> PlayerSource? = { nil }
   /// Set while only the key points play; playback skips between them and stops after the last.
@@ -92,6 +95,15 @@ public final class Player {
         self?.settled(id, failed: failed, ready: ready, seconds: seconds, canRefresh: canRefresh)
       }
     }
+    ending?.cancel()
+    ending = Task { [weak self] in
+      for await _ in NotificationCenter.default.notifications(
+        named: AVPlayerItem.didPlayToEndTimeNotification, object: item)
+      {
+        self?.ended()
+        return
+      }
+    }
     if playing { engine.rate = Float(speed.rawValue) }
   }
 
@@ -146,6 +158,8 @@ public final class Player {
     watching = nil
     recovering?.cancel()
     recovering = nil
+    ending?.cancel()
+    ending = nil
     engine.replaceCurrentItem(with: nil)
     playing = false
     availability = .waiting

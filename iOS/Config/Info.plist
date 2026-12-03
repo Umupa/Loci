@@ -8,6 +8,11 @@
 	<string>$(LOCI_PUSH_ENVIRONMENT)</string>
 	<key>LociRelayURL</key>
 	<string>$(LOCI_RELAY_URL)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsForMedia</key>
+		<true/>
+	</dict>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_loci._tcp</string>

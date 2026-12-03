@@ -5,7 +5,8 @@ import SwiftUI
 /// 「聊天」 with the main conversation, 「资料」 with the library, 「项目」 with the projects, and the composer
 /// floating under them.
 ///
-/// It talks to `host`, and to `machines` only to change how the Mac is reached or to forget it. While the Mac's
+/// It talks to `host`, and to `machines` only to change how a Mac is reached or to forget it; `macs` are every
+/// paired Mac, which `choose` shows instead and `pairAnother` adds to. While the Mac's
 /// link is not `.connected`, what the host kept stays readable and the composer gives way to a line saying the
 /// Mac is offline; hand over the Mac again as its link changes. The order the
 /// person gives the panels on this device is kept in `panelOrder`, and what they keep to read and listen to
@@ -13,6 +14,7 @@ import SwiftUI
 public struct MobileRoot: View {
   let host: any LociModel.Host
   let mac: MacState
+  let macs: [MacState]
   let control: MacControl
   let panelOrder: (any PanelOrdering)?
   let look: MobileLook
@@ -21,14 +23,16 @@ public struct MobileRoot: View {
   @State private var downloads: Downloads?
 
   public init(
-    host: any LociModel.Host, mac: PairedMachine, machines: any PairedMachines, panelOrder: any PanelOrdering,
+    host: any LociModel.Host, mac: PairedMachine, macs: [PairedMachine], machines: any PairedMachines,
+    choose: @escaping (MachineID) -> Void, pairAnother: @escaping () -> Void, panelOrder: any PanelOrdering,
     offline: any OfflineShelf
   ) {
     self.host = host
     self.mac = MacState(machine: mac.machine, link: mac.link, reach: mac.reach)
+    self.macs = macs.map { MacState(machine: $0.machine, link: $0.link, reach: $0.reach) }
     control = MacControl(
-      setReach: { reach in Task { await machines.setReach(reach, for: mac.id) } },
-      remove: { Task { await machines.remove(mac.id) } })
+      setReach: { reach, id in Task { await machines.setReach(reach, for: id) } },
+      remove: { id in Task { await machines.remove(id) } }, choose: choose, pairAnother: pairAnother)
     self.panelOrder = panelOrder
     look = MobileLook()
     _shell = State(initialValue: MobileShell())
@@ -36,16 +40,18 @@ public struct MobileRoot: View {
     _downloads = State(initialValue: Downloads(host: host, shelf: offline))
   }
 
-  /// For a gallery of its screens: opens on `tab`, with `project` pushed over the pages and as `look` says.
-  /// The panels keep the Mac's order; items show as kept on the device when `offline` says so. Changing how the
-  /// Mac is reached, or forgetting it, does nothing.
+  /// For a gallery of its screens: opens on `tab`, with `project` pushed over the pages and as `look` says, with
+  /// `others` paired after this Mac. The panels keep the Mac's order; items show as kept on the device when
+  /// `offline` says so. Changing how a Mac is reached, forgetting it, choosing or pairing one does nothing.
   public init(
-    host: any LociModel.Host, mac: Machine, link: LociModel.Link, reach: Reach = .automatic, tab: MobileTab,
-    project: Project? = nil, look: MobileLook = MobileLook(), offline: (any OfflineShelf)? = nil
+    host: any LociModel.Host, mac: Machine, link: LociModel.Link, reach: Reach = .automatic,
+    others: [PairedMachine] = [], tab: MobileTab, project: Project? = nil, look: MobileLook = MobileLook(),
+    offline: (any OfflineShelf)? = nil
   ) {
     self.host = host
     self.mac = MacState(machine: mac, link: link, reach: reach)
-    control = MacControl(setReach: { _ in }, remove: {})
+    macs = [self.mac] + others.map { MacState(machine: $0.machine, link: $0.link, reach: $0.reach) }
+    control = .none
     panelOrder = nil
     self.look = look
     let notice = look.declined.map { DeckNotice(card: $0, later: false) }
@@ -55,8 +61,8 @@ public struct MobileRoot: View {
     shell.listenOpen = look.listening != nil && look.listenOpen
     shell.libraryQuery = look.searching ?? ""
     shell.openNote = look.openNote
-    shell.settingsOpen = look.settingsOpen || look.macOpen
-    shell.macOpen = look.macOpen
+    shell.hubOpen = look.hubOpen || look.macOpen
+    shell.macDetails = look.macOpen ? mac.id : nil
     _shell = State(initialValue: shell)
     let listening = Listening(host: host)
     if let episode = look.listening {
@@ -87,6 +93,7 @@ public struct MobileRoot: View {
     .environment(\.itemsLook, ItemsLook(slid: look.slid, typed: look.typed))
     .environment(\.panelOpening, PanelOpening(open: Set(look.opened.map(PanelPlace.panel))))
     .environment(\.mac, mac)
+    .environment(\.pairedMacs, macs)
     .environment(\.macControl, control)
     .environment(\.listening, listening)
     .environment(\.downloads, downloads)
@@ -158,7 +165,6 @@ private struct MobileFrame: View {
   }
 
   @ViewBuilder private var foot: some View {
-    ListenBar()
     WaitingLinksBar()
     if let notice = shell.deckNotice {
       DeckNoticeBar(notice: notice)
@@ -178,7 +184,7 @@ private struct MobileFrame: View {
 }
 
 /// How the interface starts in a gallery of its screens: panels of the page shown opened out, items
-/// slid partway, words typed at the foot of sections, a card just declined, a line asked about, the settings open.
+/// slid partway, words typed at the foot of sections, a card just declined, a line asked about, the hub open.
 public struct MobileLook {
   /// The names of the page's own panels opened out: the project's when a project is pushed, the chat's otherwise.
   public var opened: Set<String>
@@ -201,15 +207,15 @@ public struct MobileLook {
   public var searching: String?
   /// A highlight of the article being read, open over it.
   public var openNote: EntityID?
-  public var settingsOpen: Bool
-  /// The Mac's sheet up over the settings.
+  public var hubOpen: Bool
+  /// The Mac's sheet up over the hub.
   public var macOpen: Bool
 
   public init(
     opened: Set<String> = [], slid: [String: CGFloat] = [:], typed: [String: String] = [:], declined: NextUp? = nil,
     quote: String? = nil, reading: Item? = nil, listening: Item? = nil, listenedTo: Duration = .zero,
     listenOpen: Bool = false, listenWaiting: Bool = false, searching: String? = nil, openNote: EntityID? = nil,
-    settingsOpen: Bool = false,
+    hubOpen: Bool = false,
     macOpen: Bool = false
   ) {
     self.opened = opened
@@ -224,7 +230,7 @@ public struct MobileLook {
     self.listenWaiting = listenWaiting
     self.searching = searching
     self.openNote = openNote
-    self.settingsOpen = settingsOpen
+    self.hubOpen = hubOpen
     self.macOpen = macOpen
   }
 }

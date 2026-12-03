@@ -37,10 +37,10 @@ final class MobileShell {
   var openNote: EntityID?
   /// A passage of the library asked about, sent with the next message so the answer is kept with its highlight.
   var passage: Passage?
-  /// Whether the settings are open over the pages.
-  var settingsOpen = false
-  /// The Mac's sheet is up over the settings.
-  var macOpen = false
+  /// Whether the companion's hub is open over the pages.
+  var hubOpen = false
+  /// The Mac whose sheet is up over the hub.
+  var macDetails: MachineID?
 
   init(
     tab: MobileTab = .home, project: Project? = nil, projectSegment: ProjectSegment = .panels,
@@ -126,9 +126,9 @@ final class MobileShell {
     project.map { .project($0.id) } ?? .main
   }
 
-  /// Opens the settings over the page shown, which stays.
-  func openSettings() {
-    settingsOpen = true
+  /// Opens the companion's hub over the page shown, which stays.
+  func openHub() {
+    hubOpen = true
   }
 
   /// Puts the composer to asking for a new panel.

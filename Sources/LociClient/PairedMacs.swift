@@ -20,6 +20,8 @@ public actor PairedMacs: PairedMachines {
   let direct: DirectAccess
   let now: @Sendable () -> Timestamp
   var peers: [PairedPeer]
+  /// The Mac this device shows, as chosen last; see `ShownMacs`.
+  var chosen: MachineID?
   var links: [MachineID: PeerLink] = [:]
   private var linkStates: [MachineID: Link] = [:]
   private var watchers: [Int: AsyncStream<[PairedMachine]>.Continuation] = [:]
@@ -47,6 +49,7 @@ public actor PairedMacs: PairedMachines {
     self.folder = folder
     self.now = now
     peers = folder.roster()
+    chosen = folder.chosenMac()
   }
 
   /// Connects to every paired Mac and watches the local network, once however often it is called. `forgot` runs
@@ -111,7 +114,7 @@ public actor PairedMacs: PairedMachines {
     peers.contains { $0.machine.id == machine && $0.address.publicKey == key }
   }
 
-  /// Adds a Mac that was just paired, or updates its name and address if it was already there.
+  /// Adds a Mac that was just paired and shows it, or updates its name and address if it was already there.
   package func add(_ machine: Machine, at address: PeerAddress) async {
     var peer = PairedPeer(machine: machine, address: address, pairedAt: now())
     if let index = peers.firstIndex(where: { $0.machine.id == machine.id }) {
@@ -121,6 +124,7 @@ public actor PairedMacs: PairedMachines {
       await links.removeValue(forKey: machine.id)?.stop()
     } else {
       peers.append(peer)
+      keepChosen(machine.id)
     }
     save()
     await connect(peer)
@@ -135,6 +139,7 @@ public actor PairedMacs: PairedMachines {
     guard let index = peers.firstIndex(where: { $0.machine.id == machine }) else { return }
     peers.remove(at: index)
     save()
+    if chosen == machine { keepChosen(peers.first?.machine.id) }
     let link = links.removeValue(forKey: machine)
     linkStates[machine] = nil
     try? folder.forget(machine)

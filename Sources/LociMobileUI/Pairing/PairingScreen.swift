@@ -6,12 +6,14 @@ import SwiftUI
 /// and choosing it pairs by the code the phone and the Mac both show (`FindingMacs`). With none found in a few
 /// seconds, or no leave to look, the camera takes over: scanning the code a Mac shows in 「添加 iPhone」 pairs with
 /// that Mac, while a small icon at the top keeps looking. Pasting the invite link does the same, and is the way in
-/// when the camera cannot scan. Once paired, the app moves on to `MobileRoot`.
+/// when the camera cannot scan. Once paired, the app moves on to `MobileRoot`. Opened to pair another Mac, a
+/// button at the top closes it.
 public struct PairingScreen<Viewfinder: View>: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let camera: Camera<Viewfinder>
   let clipboard: @MainActor () -> String?
   let look: PairingLook
+  let close: (() -> Void)?
   @Binding var holding: Bool
   @State private var attempt: PairingAttempt
   @State private var finding: FirstPairing
@@ -19,13 +21,15 @@ public struct PairingScreen<Viewfinder: View>: View {
   @State private var pairingTask: Task<Void, Never>?
 
   /// `clipboard` reads the text the person copied, when they tap to paste it. `holding` is true while a Mac just
-  /// paired by its code is shown, so the app waits for it before moving on. `look` is for a gallery of the screens.
+  /// paired by its code is shown, so the app waits for it before moving on. `close`, when there is one, leaves
+  /// without pairing. `look` is for a gallery of the screens.
   public init(
     machines: any PairedMachines, camera: Camera<Viewfinder>, clipboard: @escaping @MainActor () -> String?,
-    holding: Binding<Bool> = .constant(false), look: PairingLook = PairingLook()
+    holding: Binding<Bool> = .constant(false), close: (() -> Void)? = nil, look: PairingLook = PairingLook()
   ) {
     self.camera = camera
     self.clipboard = clipboard
+    self.close = close
     self.look = look
     _holding = holding
     _attempt = State(initialValue: PairingAttempt(machines: machines))
@@ -57,6 +61,13 @@ public struct PairingScreen<Viewfinder: View>: View {
           }
         )
         .transition(.opacity)
+      }
+    }
+    .overlay(alignment: .topLeading) {
+      if let close {
+        GlassCircleButton(symbol: "xmark", label: .mobile("hub.close"), action: close)
+          .padding(.horizontal, Metrics.gutter)
+          .padding(.top, 8)
       }
     }
     .animation(Motion.glide(reduced: reduceMotion), value: finding.stage == .scanning)

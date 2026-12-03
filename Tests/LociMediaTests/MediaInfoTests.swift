@@ -60,6 +60,40 @@ struct MediaInfoTests {
     #expect(info.stream?.url.pathExtension == "m4a")
   }
 
+  static func sound(_ id: String, ext: String, acodec: String, protocol kind: String, tbr: Double = 128)
+    -> MediaInfo.Raw.Format
+  {
+    MediaInfo.Raw.Format(
+      formatId: id, url: "https://cdn.example.com/\(id).\(ext)", ext: ext, vcodec: "none", acodec: acodec,
+      protocol: kind, height: nil, tbr: tbr, httpHeaders: nil, filesize: nil, filesizeApprox: nil)
+  }
+
+  @Test func anEpisodeOfferedOnlyAsAnHLSPlaylistOfSoundPlaysOnline() throws {
+    let stream = try #require(
+      MediaInfo.stream(from: [Self.sound("hls-128", ext: "mp4", acodec: "mp4a.40.2", protocol: "m3u8_native")]))
+
+    #expect(stream.audioOnly)
+    #expect(stream.url.lastPathComponent == "hls-128.mp4")
+  }
+
+  @Test func aSoundFileIsPreferredToAPlaylistOfIt() throws {
+    let stream = try #require(
+      MediaInfo.stream(from: [
+        Self.sound("hls-256", ext: "mp4", acodec: "mp4a.40.2", protocol: "m3u8_native", tbr: 256),
+        Self.sound("http-96", ext: "m4a", acodec: "mp4a.40.2", protocol: "https", tbr: 96),
+      ]))
+
+    #expect(stream.url.lastPathComponent == "http-96.m4a")
+  }
+
+  @Test func soundThePlayerCannotOpenIsNotOfferedOnline() {
+    #expect(
+      MediaInfo.stream(from: [
+        Self.sound("opus", ext: "webm", acodec: "opus", protocol: "https"),
+        Self.sound("opus-hls", ext: "webm", acodec: "opus", protocol: "m3u8_native"),
+      ]) == nil)
+  }
+
   @Test func subtitlesAreChosenInTheSpokenLanguage() {
     #expect(MediaInfo.subtitleLanguage(["de", "en"], language: "de-DE", title: "x") == "de")
     #expect(MediaInfo.subtitleLanguage(["de", "en"], language: nil, title: "How the scheduler works") == "en")

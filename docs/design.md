@@ -433,7 +433,7 @@ iPhone                                                     │
 | `LociHost` | `Gateway`：把 Mac 和手机的远程请求交给 `LocalHost`，记下每条连接走的线路；中继转来的连接只接受 `/__loci__`，其他一律拒绝；`MachinesService` 实现 `Machines`：打开别的 Mac 交给 `PairedMacs`，自己做中继注册、直连监听（和中继进来的连接交给同一个 `Gateway`，手机也能在同一网络的直连上发起 4 位码配对）、在每条连接上回答这台 Mac 的直连地址、附近的 Mac、配对请求、邀请和手机名单 |
 | `LociUI` | 当前 Mac 的切换：换掉界面背后的 `Host`，每台 Mac 各自记住上次的页面；侧边栏底部、菜单、设置 › 远程、添加 Mac、配对与邀请弹层、离线态 |
 | `Loci` | 启动时接上 `Machines`；官方中继的地址和注册密钥从构建注入的值读 |
-| `LociMobile` | iPhone 应用：启动时建 `PairedMacs`，只注入中继地址（手机不注册成 agent，注册密钥不进手机）；Info.plist 声明本地网络用途和 `_loci._tcp`，系统第一次浏览时问本地网络权限，拒绝了就一直走中继；配对过就把第一台 Mac 的 `Host` 和连接状态交给 `MobileRoot`，状态一变就重建，没配对时是粘贴邀请链接 |
+| `LociMobile` | iPhone 应用：启动时建 `PairedMacs`，只注入中继地址（手机不注册成 agent，注册密钥不进手机）；Info.plist 声明本地网络用途和 `_loci._tcp`，系统第一次浏览时问本地网络权限，拒绝了就一直走中继；配对过就把正在看的那台 Mac（`PairedMacs.shown()`，选择记在 `MachineFolder` 的 `chosen-mac.json`）的 `Host`、连接状态和全部配对的 Mac 交给 `MobileRoot`，状态一变就重建，没配对时是配对页 |
 
 - **两条连接。** 控制连接只走命令、订阅和增量；封面、PDF、图片、媒体片段走数据连接。协议 3 的流量控制按 stream 算，下载 PDF 时对话不会卡。
 - **媒体播放。** 远程时 AVPlayer 用自定义 scheme，经 `AVAssetResourceLoaderDelegate` 把区间请求变成数据连接上的区间读取。

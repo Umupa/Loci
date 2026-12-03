@@ -70,7 +70,8 @@ public struct MediaInfo: Hashable, Sendable {
   }
 
   /// Picture and sound in one mp4 the player opens directly, up to 1080p; else an HLS playlist with both;
-  /// else only the sound, so the reader can start listening while the picture downloads.
+  /// else only the sound, as a file or else as an HLS playlist, so the reader can start listening while the
+  /// picture downloads. Sound the player cannot open, such as Opus, is not offered.
   static func stream(from formats: [Raw.Format]) -> OnlineStream? {
     let usable = formats.filter { $0.url != nil && !($0.formatId ?? "").contains("drc") }
     let together = usable.filter { $0.isH264 && $0.isAAC && $0.ext == "mp4" && $0.isPlainHTTP }
@@ -79,10 +80,11 @@ public struct MediaInfo: Hashable, Sendable {
     let playlist = usable.filter { $0.isH264 && $0.isAAC && ($0.protocol ?? "").hasPrefix("m3u8") }
       .filter { ($0.height ?? 0) <= 1080 }
       .max { ($0.height ?? 0) < ($1.height ?? 0) }
-    let sound = usable.filter { !$0.hasVideo && $0.isPlainHTTP && ($0.isAAC || $0.isMP3) }
-      .max { ($0.tbr ?? 0) < ($1.tbr ?? 0) }
+    let sounds = usable.filter { !$0.hasVideo && ($0.isAAC || $0.isMP3) }
+    let sound = sounds.filter(\.isPlainHTTP).max { ($0.tbr ?? 0) < ($1.tbr ?? 0) }
+    let soundPlaylist = sounds.filter { ($0.protocol ?? "").hasPrefix("m3u8") }.max { ($0.tbr ?? 0) < ($1.tbr ?? 0) }
     if let format = together ?? playlist { return format.stream(audioOnly: false) }
-    return sound?.stream(audioOnly: true)
+    return (sound ?? soundPlaylist)?.stream(audioOnly: true)
   }
 
   /// The subtitles in the spoken language: the one the site names, else the one the title is written in,

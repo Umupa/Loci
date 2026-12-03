@@ -7,11 +7,27 @@ import Testing
 
 @MainActor
 struct ListeningTests {
-  @Test func anEpisodeTheMacCannotHandOverSaysItCannotPlay() async throws {
+  @Test func anEpisodeTheMacCannotHandOverSaysTheMacIsAway() async throws {
     let episode = try Item(id: EntityID(), kind: .audio(duration: .seconds(60)), title: "e")
     let listening = Listening(host: UnreachableEpisodeHost())
     await listening.listen(to: episode)
-    #expect(listening.cannotPlay)
+    #expect(listening.trouble == .macAway)
+  }
+
+  /// IP-S94: once the episode has played to its end, nothing is left playing and the ring goes.
+  @Test func anEpisodePlayedToItsEndStopsAndIsGone() async throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "episode-\(UUID().uuidString).wav")
+    defer { try? FileManager.default.removeItem(at: file) }
+    try Data(count: 64).write(to: file)
+    let episode = try Item(id: EntityID(), kind: .audio(duration: .seconds(60)), title: "e")
+    let listening = Listening(host: KeptEpisodeHost(file: LocalFile(file)))
+    await listening.listen(to: episode)
+    let player = try #require(listening.player)
+
+    player.ended()
+
+    #expect(listening.item == nil)
+    #expect(listening.player == nil)
   }
 
   @Test func anEpisodeShowsAtOnceWhileWhereItWasLeftIsStillOnTheWay() async throws {
@@ -49,6 +65,18 @@ private final class SlowPlaceHost: LociModel.Host {
   func upload(_ file: LocalFile) async throws(HostError) -> Upload { throw .offline }
   func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload { throw .offline }
   func localFile(_ place: LocalPlace) async -> LocalFile? { nil }
+  func modelSettingsAccess() async -> (any ModelSettingsAccess)? { nil }
+}
+
+/// A Mac that cannot be reached, with the episode kept on this device.
+private struct KeptEpisodeHost: LociModel.Host {
+  let file: LocalFile
+
+  func run<C: Command>(_ command: C) async throws(HostError) -> C.Reply { throw .offline }
+  func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>> { AsyncStream { $0.finish() } }
+  func upload(_ file: LocalFile) async throws(HostError) -> Upload { throw .offline }
+  func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload { throw .offline }
+  func localFile(_ place: LocalPlace) async -> LocalFile? { file }
   func modelSettingsAccess() async -> (any ModelSettingsAccess)? { nil }
 }
 

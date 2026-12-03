@@ -13,14 +13,24 @@ struct MacState: Equatable {
   var away: Bool { link == .away }
 }
 
-/// What the phone may change about the Mac it shows: how to reach it, and forgetting it.
+/// What the phone may change about the Macs it is paired with: how to reach one, forgetting one, which one it
+/// shows, and pairing another.
 struct MacControl {
-  let setReach: (Reach) -> Void
-  let remove: () -> Void
+  let setReach: (Reach, MachineID) -> Void
+  let remove: (MachineID) -> Void
+  let choose: (MachineID) -> Void
+  let pairAnother: () -> Void
+
+  /// Changes nothing, for a gallery of the screens.
+  static var none: MacControl {
+    MacControl(setReach: { _, _ in }, remove: { _ in }, choose: { _ in }, pairAnother: {})
+  }
 }
 
 extension EnvironmentValues {
   @Entry var mac: MacState?
+  /// Every paired Mac, the one shown among them, in the order they were paired.
+  @Entry var pairedMacs: [MacState] = []
   @Entry var macControl: MacControl?
   /// What the person calls the companion.
   @Entry var companionName = "Loci"

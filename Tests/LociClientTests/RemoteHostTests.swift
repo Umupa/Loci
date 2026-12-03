@@ -48,6 +48,20 @@ struct RemoteHostTests {
     }
   }
 
+  /// IP-S95: a site's address runs out in hours and the Mac's file needs the Mac, so an episode is never played
+  /// from what was last heard about it.
+  @Test func whereAnEpisodePlaysFromIsNotReadFromWhatWasKept() async throws {
+    try await Self.withOfflineMac { host, folder, studio in
+      let episode = EntityID()
+      let stale = Playback.online(OnlineStream(url: URL(string: "https://e.com/e.mp3")!, audioOnly: true))
+      try folder.cache(
+        WireCodec.replyBody(stale), as: ReadPlayback.name, request: WireCodec.encode(ReadPlayback(item: episode)),
+        on: studio)
+
+      await #expect(throws: HostError.offline) { _ = try await host.run(ReadPlayback(item: episode)) }
+    }
+  }
+
   @Test func nothingSeenAndNothingChangedWhileTheMacIsOffline() async throws {
     try await Self.withOfflineMac { host, _, _ in
       await #expect(throws: HostError.offline) { _ = try await host.run(ListItems()) }

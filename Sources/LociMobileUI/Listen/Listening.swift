@@ -6,13 +6,13 @@ import SwiftUI
 
 /// The podcast playing on the phone, kept across every page: the Mac's own player under it, the episode's place
 /// saved on the Mac as it plays, and the system's lock screen and Control Center showing it and taking its
-/// play, pause and skip.
+/// play, pause and skip. Once it has played to its end it stops and is gone.
 @MainActor
 @Observable
 final class Listening {
   private(set) var item: Item?
   private(set) var player: Player?
-  private var unreachable = false
+  private var handOver: ListenTrouble?
   @ObservationIgnored private let host: any LociModel.Host
   @ObservationIgnored private var system: ListeningSystem?
 
@@ -30,7 +30,7 @@ final class Listening {
     }
     player?.close()
     player = nil
-    unreachable = false
+    handOver = nil
     self.item = item
     let start = await startTime(of: item, asked: place)
     guard self.item?.id == item.id, !Task.isCancelled else { return }
@@ -40,6 +40,7 @@ final class Listening {
       Task { _ = try? await host.run(SaveReadingPosition(content: .item(id), position: .item(id, .time(span)))) }
     }
     player.reachedEnd = { [host, id = item.id] in Task { _ = try? await host.run(MarkRead(content: .item(id))) } }
+    player.ended = { [weak self] in self?.stop() }
     player.refresh = { [host, id = item.id] in
       guard let playback = try? await host.run(ReadPlayback(item: id, refresh: true)) else { return nil }
       return await PlayerSource.of(playback, item: id, on: host)
@@ -47,16 +48,20 @@ final class Listening {
     self.player = player
     ListeningSystem.takeSound()
     system = ListeningSystem(listening: self, host: host)
-    guard let source = await ListenSource.choose(for: item.id, on: host) else {
-      unreachable = true
-      return
+    switch await ListenSource.choose(for: item.id, on: host) {
+    case .success(let source):
+      player.load(source)
+      player.play()
+    case .failure(let trouble):
+      handOver = trouble
     }
-    player.load(source)
-    player.play()
   }
 
-  /// Neither the Mac nor this device could hand over the episode, or what they handed over would not play.
-  var cannotPlay: Bool { unreachable || player?.availability == .failed }
+  /// Why the episode is not playing: neither the Mac nor this device could hand it over, or what they handed over
+  /// would not play. `nil` while it plays or is on its way.
+  var trouble: ListenTrouble? {
+    handOver ?? (player?.availability == .failed ? .wouldNotPlay : nil)
+  }
 
   /// The episode as playing `at` that far in, with nothing loaded, for a gallery of the screens.
   func show(_ item: Item, at time: Duration) {
@@ -76,7 +81,7 @@ final class Listening {
     player?.close()
     player = nil
     item = nil
-    unreachable = false
+    handOver = nil
     system?.end()
     system = nil
   }
@@ -90,14 +95,34 @@ final class Listening {
   }
 }
 
+/// Why an episode is not playing.
+enum ListenTrouble: Hashable, Error {
+  /// The Mac cannot be reached, and the episode is not kept on this device.
+  case macAway
+  /// The Mac could not hand the episode over, for the reason it gives.
+  case macSays(String)
+  /// What was handed over would not play.
+  case wouldNotPlay
+}
+
 /// Where an episode plays from on the phone: a copy kept on this device first, so it plays with the Mac offline;
 /// then as the Mac has it.
 @MainActor
 enum ListenSource {
-  static func choose(for item: EntityID, on host: any LociModel.Host) async -> PlayerSource? {
-    if let file = await host.localFile(.media(item)) { return .file(file) }
-    guard let playback = try? await host.run(ReadPlayback(item: item)) else { return nil }
-    return await PlayerSource.of(playback, item: item, on: host)
+  static func choose(for item: EntityID, on host: any LociModel.Host) async -> Result<PlayerSource, ListenTrouble> {
+    if let file = await host.localFile(.media(item)) { return .success(.file(file)) }
+    let playback: Playback
+    do throws(HostError) {
+      playback = try await host.run(ReadPlayback(item: item))
+    } catch .offline {
+      return .failure(.macAway)
+    } catch .invalidRequest(let reason) {
+      return .failure(.macSays(reason))
+    } catch {
+      return .failure(.wouldNotPlay)
+    }
+    guard let source = await PlayerSource.of(playback, item: item, on: host) else { return .failure(.wouldNotPlay) }
+    return .success(source)
   }
 }
 

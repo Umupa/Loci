@@ -2,8 +2,8 @@ import LociGlance
 import LociModel
 import SwiftUI
 
-/// The Mac the companion lives on, from the settings: the phone and the Mac with the route between them, the
-/// Mac's name, how the phone may reach it, and forgetting it.
+/// One paired Mac, from the companion's hub: the phone and the Mac with the route between them, the Mac's name,
+/// how the phone may reach it, and forgetting it.
 struct MacSheet: View {
   @Environment(\.macControl) private var control
   @Environment(\.dismiss) private var dismiss
@@ -34,9 +34,9 @@ struct MacSheet: View {
       .pickerStyle(.segmented)
       .controlSize(.large)
       .disabled(control == nil)
-      .onChange(of: reach) { _, chosen in control?.setReach(chosen) }
+      .onChange(of: reach) { _, chosen in control?.setReach(chosen, mac.machine.id) }
       Button {
-        control?.remove()
+        control?.remove(mac.machine.id)
         dismiss()
       } label: {
         Text(.mobile("mac.remove"))

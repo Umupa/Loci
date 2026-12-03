@@ -86,7 +86,6 @@ struct TalkFoot: View {
   var body: some View {
     VStack(spacing: 0) {
       Spacer(minLength: 0)
-      ListenBar()
       if notices, let notice = shell.deckNotice {
         DeckNoticeBar(notice: notice)
           .padding(.bottom, 10)

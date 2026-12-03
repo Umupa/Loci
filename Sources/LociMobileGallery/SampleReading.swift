@@ -6,8 +6,8 @@ import SwiftUI
 /// The library, reading and listening on made-up data: `library` its shelves with an episode kept on the phone,
 /// `search` what a search found, `article` an article with highlights, `note` a highlight opened, `paper` a paper's
 /// PDF, `book` a book's page, `listen` the player, `listen-waiting` the player before
-/// the Mac said where the episode was left, `listening` the home page with the play bar; `article-bars` and
-/// `book-bars` a reading page with its bars brought up, `book-contents` a book's contents, `article-look` Aa.
+/// the Mac said where the episode was left, `listening` the home page with the episode ringing the companion's face;
+/// `article-bars` and `book-bars` a reading page with its bars brought up, `book-contents` a book's contents, `article-look` Aa.
 enum SampleReading {
   static let scenes: Set<String> = [
     "library", "search", "article", "note", "paper", "book", "listen", "listen-waiting", "listening",

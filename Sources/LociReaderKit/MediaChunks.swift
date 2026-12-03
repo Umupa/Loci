@@ -3,24 +3,42 @@ import LociModel
 
 /// The bytes of media on another Mac in whole chunks, each read from its host once while it is kept. Through the
 /// relay every read costs a round trip whatever its size, so the chunks after the one asked for are read at the
-/// same time rather than one after another, and the first is read before the player asks.
+/// same time rather than one after another, and the first is read before the player asks. A read that fails on the
+/// way, as when the relay drops for a moment, is tried again a few times, waiting longer each time.
 @MainActor
 final class MediaChunks {
   /// How many chunks are read at once from the one asked for.
   static let ahead = 3
   /// How many chunks are kept, the ones read longest ago going first.
   static let kept = 8
+  /// How long to wait before each new try of a read that failed on the way.
+  static let waits: [Duration] = [.milliseconds(500), .seconds(1), .seconds(2)]
 
   private let size: Int
   private let byteCount: Int64
   private let read: @Sendable (Int64, Int) async throws(HostError) -> Data
+  private let wait: @Sendable (Duration) async -> Void
   private var reads: [Int: Task<Result<Data, HostError>, Never>] = [:]
   private var order: [Int] = []
 
-  init(size: Int, byteCount: Int64, read: @escaping @Sendable (Int64, Int) async throws(HostError) -> Data) {
+  /// `wait` passes the time between tries.
+  init(
+    size: Int, byteCount: Int64,
+    wait: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+    read: @escaping @Sendable (Int64, Int) async throws(HostError) -> Data
+  ) {
     self.size = size
     self.byteCount = byteCount
+    self.wait = wait
     self.read = read
+  }
+
+  /// Whether a read that failed this way may work if tried again: not when the file or the command is not there.
+  static func passes(_ error: HostError) -> Bool {
+    switch error {
+    case .offline, .storage: true
+    case .notFound, .alreadyExists, .invalidFile, .invalidRequest, .olderMac, .unsupportedBook: false
+    }
   }
 
   /// The chunks a range of bytes falls in; `nil` for a range with nothing in it.
@@ -42,11 +60,16 @@ final class MediaChunks {
     guard reads[index] == nil, offset < byteCount else { return }
     let length = Int(min(Int64(size), byteCount - offset))
     let read = read
+    let wait = wait
     reads[index] = Task { () -> Result<Data, HostError> in
-      do throws(HostError) {
-        return .success(try await read(offset, length))
-      } catch {
-        return .failure(error)
+      var waits = Self.waits[...]
+      while true {
+        do throws(HostError) {
+          return .success(try await read(offset, length))
+        } catch {
+          guard Self.passes(error), !Task.isCancelled, let next = waits.popFirst() else { return .failure(error) }
+          await wait(next)
+        }
       }
     }
     order.append(index)
