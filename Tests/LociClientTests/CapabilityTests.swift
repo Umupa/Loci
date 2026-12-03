@@ -23,7 +23,7 @@ struct CapabilityTests {
       let phone = try Client(on: relay, folder: folder)
       await phone.paired.start()
       var macs = phone.paired.macs().makeAsyncIterator()
-      while let now = await macs.next(), now.first?.link != .connected {}
+      while let now = await macs.next(), now.first?.link.isConnected != true {}
       try await body(phone.paired.open(studio.machine.id), studio)
       await phone.paired.stop()
     }

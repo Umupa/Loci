@@ -92,10 +92,12 @@ public actor LoopbackRelay: SocketDialer {
 
   private func pair(acknowledging id: String? = nil, to agent: Agent? = nil) async -> (LoopbackSocket, LoopbackSocket) {
     let pings: @Sendable () async -> Bool = { await self.answersPings }
-    let outside = LoopbackSocket(answersPings: pings) { message in
-      guard let id, let agent, agent.proto >= 3 else { return }
-      try? await agent.socket.send(AgentFrame.ack(id: id, bytes: message.byteCount).encoded(proto: 1))
-    }
+    let outside = LoopbackSocket(
+      answersPings: pings,
+      received: { message in
+        guard let id, let agent, agent.proto >= 3 else { return }
+        try? await agent.socket.send(AgentFrame.ack(id: id, bytes: message.byteCount).encoded(proto: 1))
+      })
     let inside = LoopbackSocket(answersPings: pings)
     await LoopbackSocket.connect(outside, inside)
     return (outside, inside)

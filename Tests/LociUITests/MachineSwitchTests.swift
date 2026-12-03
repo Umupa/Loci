@@ -10,7 +10,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .onStage)
 struct MachineSwitchTests {
-  static func machines(studio: LociModel.Link = .connected) throws -> FakeMachines {
+  static func machines(studio: LociModel.Link = .connected(.relay)) throws -> FakeMachines {
     let activity = Activity()
     return FakeMachines(
       paired: [PairedMachine(machine: FakeMachines.studio, link: studio)],
@@ -72,7 +72,7 @@ struct MachineSwitchTests {
     #expect(opened.kept == [nil: here])
   }
 
-  @Test(arguments: [(LociModel.Link?.none, false), (.connected, false), (.reconnecting, true), (.offline, true)])
+  @Test(arguments: [(LociModel.Link?.none, false), (.connected(.relay), false), (.reconnecting, true), (.offline, true)])
   func onlyAMacThatCannotBeReachedRefusesChanges(link: LociModel.Link?, refuses: Bool) {
     let choice = MachineChoice(
       roster: Roster(this: FakeMachines.thisMac, paired: []), shown: FakeMachines.studio, link: link,

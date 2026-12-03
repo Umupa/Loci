@@ -43,6 +43,8 @@ final class MobileShell {
   var passage: Passage?
   /// Whether the settings are open over the pages.
   var settingsOpen = false
+  /// The Mac's sheet is up over the settings.
+  var macOpen = false
 
   init(
     tab: MobileTab = .home, project: Project? = nil, projectSegment: ProjectSegment = .panels,

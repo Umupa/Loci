@@ -126,7 +126,8 @@ public struct RootView: View {
       addMac: { sheet = .adding }, addPhone: { sheet = .invitingPhone },
       remove: { machine in Task { await machines.remove(machine) } },
       removePhone: { phone in Task { await machines.remove(phone) } },
-      acceptInvite: accept)
+      acceptInvite: accept,
+      setReach: { reach, machine in Task { await machines.setReach(reach, for: machine) } })
   }
 
   private func choose(_ entry: MachineMenu.Entry) {

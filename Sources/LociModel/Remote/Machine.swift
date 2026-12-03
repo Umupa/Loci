@@ -41,26 +41,68 @@ public struct Machine: Hashable, Codable, Sendable, Identifiable {
   }
 }
 
+/// The way a connection to a Mac goes right now.
+public enum Route: String, Hashable, Codable, Sendable {
+  /// Straight to the Mac on the same network, not through the relay.
+  case direct
+  case relay
+}
+
+/// The ways a Mac may be reached, chosen by the device that opens it and kept in that device's roster.
+public enum Reach: String, Hashable, Codable, Sendable, CaseIterable {
+  /// Directly on the same network, through the relay otherwise.
+  case automatic
+  /// Only directly; never through the relay.
+  case localOnly
+}
+
 /// How a paired Mac can be reached right now.
 public enum Link: Hashable, Sendable {
-  case connected
+  case connected(Route)
   /// It was reachable a moment ago and is being dialed again.
   case reconnecting
-  /// It is not on the relay: asleep, quit, or this Mac has no network.
+  /// It cannot be reached: asleep, quit, or this device has no network.
   case offline
+  /// Its reach is local only and it is not on this network, or its Loci predates direct connections.
+  case away
+
+  /// The way the connection goes; `nil` unless connected.
+  public var route: Route? {
+    guard case .connected(let route) = self else { return nil }
+    return route
+  }
+
+  public var isConnected: Bool { route != nil }
 }
 
 /// A Mac in the roster with how it can be reached.
 public struct PairedMachine: Hashable, Sendable, Identifiable {
   public let machine: Machine
   public let link: Link
+  public let reach: Reach
 
-  public init(machine: Machine, link: Link) {
+  public init(machine: Machine, link: Link, reach: Reach = .automatic) {
     self.machine = machine
     self.link = link
+    self.reach = reach
   }
 
   public var id: MachineID { machine.id }
+}
+
+/// A phone in the roster with the way it is connected to this Mac now.
+public struct RosterPhone: Hashable, Sendable, Identifiable {
+  public let phone: Phone
+  /// `nil` while the phone has no connection open.
+  public let route: Route?
+
+  public init(phone: Phone, route: Route?) {
+    self.phone = phone
+    self.route = route
+  }
+
+  public var id: PhoneID { phone.id }
+  public var name: String { phone.name }
 }
 
 /// This Mac, the Macs paired with it in menu order, and the phones that may open it.
@@ -68,9 +110,9 @@ public struct Roster: Hashable, Sendable {
   public let this: Machine
   public let paired: [PairedMachine]
   /// In the order they were paired. A phone only opens this Mac; it is never opened.
-  public let phones: [Phone]
+  public let phones: [RosterPhone]
 
-  public init(this: Machine, paired: [PairedMachine], phones: [Phone] = []) {
+  public init(this: Machine, paired: [PairedMachine], phones: [RosterPhone] = []) {
     self.this = this
     self.paired = paired
     self.phones = phones

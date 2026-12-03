@@ -37,6 +37,8 @@ public struct SingleMachine: Machines {
     }
   }
 
+  public func setReach(_ reach: Reach, for machine: MachineID) async {}
+
   public func requests() -> AsyncStream<[PairingRequest]> {
     AsyncStream { $0.yield([]) }
   }

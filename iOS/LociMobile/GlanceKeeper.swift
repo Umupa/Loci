@@ -46,7 +46,7 @@ final class GlanceKeeper {
   /// The Mac's link changed: once it is connected, the waiting ticks go to it.
   func reached(_ mac: PairedMachine) async {
     self.mac = mac
-    guard mac.link == .connected else { return }
+    guard mac.link.isConnected else { return }
     await sendWaiting()
     await PushSetup.ask()
     await register()
@@ -69,7 +69,7 @@ final class GlanceKeeper {
   /// What was done outside the app goes to the Mac once it is connected: ticks made in a widget and answers given
   /// on a notification, each time Loci comes to the front, not only when the link comes back.
   private func sendWaiting() async {
-    guard mac.link == .connected else { return }
+    guard mac.link.isConnected else { return }
     await TickSender.send(from: folder, on: mac.machine.id, to: host)
     await ActionSender.send(from: folder, on: mac.machine.id, to: host)
   }
@@ -95,7 +95,7 @@ final class GlanceKeeper {
 
   private func write() async {
     let glance = Glance.make(
-      mac: mac.machine, online: mac.link == .connected, companion: companion, avatar: picture, column: column,
+      mac: mac.machine, online: mac.link.isConnected, companion: companion, avatar: picture, column: column,
       order: folder.panelOrder(on: mac.machine.id).order(of: .chat), cards: cards, at: Timestamp(.now))
     if let data = try? glance.encoded() { try? folder.keepGlance(data) }
     WidgetCenter.shared.reloadAllTimelines()
@@ -137,7 +137,7 @@ final class GlanceKeeper {
   /// Tells the Mac how to push to this phone, with the tokens of its live activities, once it is connected. A Mac
   /// too old for pushes is not asked.
   private func register() async {
-    guard mac.link == .connected, let registration = folder.pushRegistration() else { return }
+    guard mac.link.isConnected, let registration = folder.pushRegistration() else { return }
     _ = try? await host.run(RegisterPush(registration))
   }
 

@@ -24,8 +24,13 @@ struct ApproveSheet: View {
 
   var body: some View {
     Group {
-      MachineGlyph(model: request.from.model, size: Size.machineGlyph * 0.82, weight: .thin)
-        .frame(width: Size.machineGlyph, height: Size.machineGlyph)
+      Group {
+        switch request.from {
+        case .mac(let machine): MachineGlyph(model: machine.model, size: Size.machineGlyph * 0.82, weight: .thin)
+        case .phone: Image(systemName: Symbols.phone).font(.system(size: Size.machineGlyph * 0.6, weight: .thin))
+        }
+      }
+      .frame(width: Size.machineGlyph, height: Size.machineGlyph)
       SheetTitle(text: Text(.loci("remote.wantsToConnect \(request.from.name)")))
       PairingCodeText(code: request.code)
       HStack(spacing: Spacing.xs) {

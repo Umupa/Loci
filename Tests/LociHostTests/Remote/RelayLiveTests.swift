@@ -18,13 +18,15 @@ struct RelayLiveTests {
     let key = try DeviceKey()
     let folder = MachineFolder(root: place.root.appending(path: ".machines"))
     let awake = RecordedSleep()
+    let member = await LoopbackLAN().device()
     let service = MachinesService(
       this: Machine(id: key.machineID, name: name, model: model), key: key, local: local,
       access: RelayAccess(relay: relay, dialer: NetworkDialer()), folder: folder,
-      phones: PairedPhones(root: folder.root), discovery: FakeLocalNetwork(),
+      phones: PairedPhones(root: folder.root), discovery: member,
       sleepGuard: awake, now: { Timestamp(.now) }, newID: { EntityID() })
     await service.start()
-    return TwoMacs.OneMac(service: service, local: local, place: place, machineFolder: folder, key: key, awake: awake)
+    return TwoMacs.OneMac(
+      service: service, local: local, place: place, machineFolder: folder, key: key, awake: awake, member: member)
   }
 
   @Test func twoMacsPairAndWorkThroughTheRelay() async throws {
@@ -86,7 +88,7 @@ struct RelayLiveTests {
     let service = MachinesService(
       this: Machine(id: key.machineID, name: "Live Studio", model: .studio), key: key, local: local,
       access: RelayAccess(relay: relay, dialer: NetworkDialer()), folder: folder,
-      phones: PairedPhones(root: folder.root), discovery: FakeLocalNetwork(), sleepGuard: RecordedSleep(),
+      phones: PairedPhones(root: folder.root), discovery: NoNetworkNearby(), sleepGuard: RecordedSleep(),
       now: { Timestamp(.now) }, newID: { EntityID() })
     let phonePlace = Place()
     defer {

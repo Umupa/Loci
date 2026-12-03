@@ -19,7 +19,7 @@ public struct PhoneID: Hashable, Sendable, TextCodable {
   public var description: String { fingerprint }
 }
 
-/// A phone paired with this Mac. It opens this Mac through the relay and is never opened itself.
+/// A phone paired with this Mac. It opens this Mac, directly or through the relay, and is never opened itself.
 public struct Phone: Hashable, Codable, Sendable, Identifiable {
   public let id: PhoneID
   public let name: String

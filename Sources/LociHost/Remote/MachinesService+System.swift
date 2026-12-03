@@ -22,7 +22,7 @@ extension MachinesService {
       this: Machine(id: key.machineID, name: ThisMac.name, model: ThisMac.model), key: key, local: local,
       access: RelayAccess(relay: Relay(address: address, registrationKey: registrationKey), dialer: NetworkDialer()),
       folder: MachineFolder(root: support), phones: PairedPhones(root: support), discovery: BonjourDiscovery(),
-      sleepGuard: PowerAssertion(),
+      changes: PathChanges(), sleepGuard: PowerAssertion(),
       now: { Timestamp(.now) }, newID: { EntityID() })
   }
 

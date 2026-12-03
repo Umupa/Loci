@@ -9,43 +9,63 @@ public enum Identity: Sendable {
   case phone(Phone)
 }
 
-/// The Macs this device is paired with, opened through the relay: a connection to each is kept up so the
-/// roster shows who is reachable, and what was seen of each is kept for reading while it is offline. A Mac
-/// pairs as well as uses this; an iPhone only uses this.
+/// The Macs this device is paired with, opened directly on the same network and through the relay otherwise: a
+/// connection to each is kept up so the roster shows who is reachable and how, and what was seen of each is kept
+/// for reading while it is offline. Both a Mac and an iPhone pair and open Macs with this.
 public actor PairedMacs: PairedMachines {
   public nonisolated let identity: Identity
   nonisolated let folder: MachineFolder
   let key: DeviceKey
   let access: RelayAccess
+  let direct: DirectAccess
   let now: @Sendable () -> Timestamp
-  private(set) var peers: [PairedPeer]
-  private var links: [MachineID: PeerLink] = [:]
+  var peers: [PairedPeer]
+  var links: [MachineID: PeerLink] = [:]
   private var linkStates: [MachineID: Link] = [:]
   private var watchers: [Int: AsyncStream<[PairedMachine]>.Continuation] = [:]
   private var nextWatcher = 0
   private var forgot: @Sendable (MachineID) async -> Void = { _ in }
   private var isStarted = false
+  /// The Macs on the local network as last seen, paired or not.
+  var sightings: [Sighting] = []
+  /// Whether the local network has been looked at once since starting.
+  var hasLooked = false
+  var lookWaiter: CheckedContinuation<Void, Never>?
+  private var watching: [Task<Void, Never>] = []
 
   static let log = Logger(subsystem: "com.loci.native.dev", category: "paired-macs")
 
+  /// `direct` finds Macs on the same network and dials them; without it every Mac is reached through the relay.
   public init(
-    as identity: Identity, key: DeviceKey, access: RelayAccess, folder: MachineFolder,
+    as identity: Identity, key: DeviceKey, access: RelayAccess, direct: DirectAccess = .none, folder: MachineFolder,
     now: @escaping @Sendable () -> Timestamp
   ) {
     self.identity = identity
     self.key = key
     self.access = access
+    self.direct = direct
     self.folder = folder
     self.now = now
     peers = folder.roster()
   }
 
-  /// Connects to every paired Mac, once however often it is called. `forgot` runs after a Mac has left the
-  /// roster and its connections closed.
+  /// Connects to every paired Mac and watches the local network, once however often it is called. `forgot` runs
+  /// after a Mac has left the roster and its connections closed.
   public func start(forgot: @escaping @Sendable (MachineID) async -> Void = { _ in }) async {
     guard !isStarted else { return }
     isStarted = true
     self.forgot = forgot
+    let found = direct.discovery.browse()
+    let changes = direct.changes.changes()
+    watching = [
+      Task { [weak self] in
+        for await sightings in found { await self?.saw(sightings) }
+      },
+      Task { [weak self] in
+        for await _ in changes { await self?.resume() }
+      },
+    ]
+    await firstLook()
     for peer in peers { await connect(peer) }
   }
 
@@ -56,8 +76,10 @@ public actor PairedMacs: PairedMachines {
     }
   }
 
-  /// Closes every connection.
+  /// Closes every connection and stops watching the local network.
   public func stop() async {
+    for task in watching { task.cancel() }
+    watching = []
     for link in links.values { await link.stop() }
     links = [:]
   }
@@ -89,14 +111,11 @@ public actor PairedMacs: PairedMachines {
     peers.contains { $0.machine.id == machine && $0.address.publicKey == key }
   }
 
-  package var ids: Set<MachineID> {
-    Set(peers.map(\.machine.id))
-  }
-
   /// Adds a Mac that was just paired, or updates its name and address if it was already there.
   package func add(_ machine: Machine, at address: PeerAddress) async {
-    let peer = PairedPeer(machine: machine, address: address, pairedAt: now())
+    var peer = PairedPeer(machine: machine, address: address, pairedAt: now())
     if let index = peers.firstIndex(where: { $0.machine.id == machine.id }) {
+      peer.reach = peers[index].reach
       peers[index] = peer
       await links.removeValue(forKey: machine.id)?.stop()
     } else {
@@ -144,17 +163,21 @@ public actor PairedMacs: PairedMachines {
   }
 
   private var current: [PairedMachine] {
-    peers.map { PairedMachine(machine: $0.machine, link: linkStates[$0.machine.id] ?? .reconnecting) }
+    peers.map {
+      PairedMachine(machine: $0.machine, link: linkStates[$0.machine.id] ?? .reconnecting, reach: $0.reach)
+    }
   }
 
-  private func publishRoster() {
+  func publishRoster() {
     let macs = current
     for watcher in watchers.values { watcher.yield(macs) }
   }
 
   private func connect(_ peer: PairedPeer) async {
     let id = peer.machine.id
-    let link = PeerLink(peer: peer, identity: identity, key: key, access: access) { [weak self] event in
+    let link = PeerLink(
+      peer: peer, identity: identity, key: key, access: access, direct: direct, sighting: sighting(of: peer.address)
+    ) { [weak self] event in
       await self?.handle(event, from: id)
     }
     links[id] = link
@@ -172,7 +195,7 @@ public actor PairedMacs: PairedMachines {
     }
   }
 
-  private func save() {
+  func save() {
     do {
       try folder.saveRoster(peers)
     } catch {

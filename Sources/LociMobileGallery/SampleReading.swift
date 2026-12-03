@@ -5,9 +5,12 @@ import SwiftUI
 
 /// The library, reading and listening on made-up data: `library` its shelves with an episode kept on the phone,
 /// `search` what a search found, `article` an article with highlights, `note` a highlight opened, `paper` a paper's
-/// PDF, `book` a book's page, `listen` the player, `listening` the home page with the play bar.
+/// PDF, `book` a book's page, `listen` the player, `listen-waiting` the player before
+/// the Mac said where the episode was left, `listening` the home page with the play bar.
 enum SampleReading {
-  static let scenes: Set<String> = ["library", "search", "article", "note", "paper", "book", "listen", "listening"]
+  static let scenes: Set<String> = [
+    "library", "search", "article", "note", "paper", "book", "listen", "listen-waiting", "listening",
+  ]
 
   @MainActor @ViewBuilder static func screen(
     _ scene: String, samples: Samples, host: SampleHost, mac: Machine
@@ -17,26 +20,35 @@ enum SampleReading {
       switch scene {
       case "search":
         MobileRoot(
-          host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(searching: "jailer"), offline: kept)
+          host: host, mac: mac, link: .connected(.direct), tab: .library, look: MobileLook(searching: "jailer"),
+          offline: kept)
       case "article":
-        MobileRoot(host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(reading: shelf.article))
+        MobileRoot(
+          host: host, mac: mac, link: .connected(.direct), tab: .library, look: MobileLook(reading: shelf.article))
       case "note":
         MobileRoot(
-          host: host, mac: mac, link: .connected, tab: .library,
+          host: host, mac: mac, link: .connected(.direct), tab: .library,
           look: MobileLook(reading: shelf.article, openNote: shelf.notes.first?.id))
       case "paper":
-        MobileRoot(host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(reading: shelf.paper))
+        MobileRoot(
+          host: host, mac: mac, link: .connected(.direct), tab: .library, look: MobileLook(reading: shelf.paper))
       case "book":
-        MobileRoot(host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(reading: shelf.book))
+        MobileRoot(
+          host: host, mac: mac, link: .connected(.direct), tab: .library, look: MobileLook(reading: shelf.book))
       case "listen":
         MobileRoot(
-          host: host, mac: mac, link: .connected, tab: .library,
+          host: host, mac: mac, link: .connected(.direct), tab: .library,
           look: MobileLook(listening: shelf.episode, listenedTo: .seconds(1214), listenOpen: true), offline: kept)
+      case "listen-waiting":
+        MobileRoot(
+          host: host, mac: mac, link: .connected(.direct), tab: .library,
+          look: MobileLook(listening: shelf.episode, listenedTo: .seconds(1214), listenOpen: true, listenWaiting: true),
+          offline: kept)
       case "listening":
         MobileRoot(
-          host: host, mac: mac, link: .connected, tab: .home,
+          host: host, mac: mac, link: .connected(.direct), tab: .home,
           look: MobileLook(listening: shelf.episode, listenedTo: .seconds(1214)))
-      default: MobileRoot(host: host, mac: mac, link: .connected, tab: .library, offline: kept)
+      default: MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .library, offline: kept)
       }
     }
   }

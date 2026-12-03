@@ -32,7 +32,7 @@ struct InviteReadyTests {
     #expect(!madeEarly, "the invite was made before the relay took the Mac")
     let phone = try TestPhone("iPhone", relay: relay)
     try await phone.pair(with: invite)
-    #expect(await firstOf(mac.service.roster()) { $0.phones == [phone.phone] } != nil)
+    #expect(await firstOf(mac.service.roster()) { $0.phones.map(\.phone) == [phone.phone] } != nil)
   }
 
   @Test func aMacThatCannotGetOntoTheRelayMakesNoInvite() async throws {
@@ -88,7 +88,7 @@ struct InviteReadyTests {
       this: Machine(id: key.machineID, name: "Mac Studio", model: .studio), key: key, local: local,
       access: RelayAccess(
         relay: relay.relay, dialer: relay, heartbeat: TwoMacs.quick, backoff: TwoMacs.soon, clock: clock),
-      folder: folder, phones: PairedPhones(root: folder.root), discovery: FakeLocalNetwork(),
+      folder: folder, phones: PairedPhones(root: folder.root), discovery: NoNetworkNearby(),
       sleepGuard: RecordedSleep(), now: { Timestamp(.now) }, newID: { EntityID() })
     await service.start()
     return StartedMac(service: service, local: local, place: place)

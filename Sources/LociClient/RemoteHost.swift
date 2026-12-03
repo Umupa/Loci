@@ -193,7 +193,11 @@ struct RemoteFollower<S: Subscription>: Sendable {
         deliver(.unavailable(WireCodec.answered(error, to: S.name)))
         return true
       }
-      guard let current, let body = try? current.data(), let feed = Self.decode(body) else { continue }
+      guard let current, let body = try? current.data() else { continue }
+      guard let feed = Self.decode(body) else {
+        deliver(.unavailable(.storage("cannot read \(S.name) from the Mac")))
+        continue
+      }
       if S.name == WatchCourses.name || S.name == WatchCourse.name {
         await RemoteCourseCache.observe(
           body, as: S.name, request: key, previous: folder.cached(S.name, request: key, on: machine), keep: keep)

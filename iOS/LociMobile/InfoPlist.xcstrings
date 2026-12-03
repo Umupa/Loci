@@ -18,6 +18,23 @@
           }
         }
       }
+    },
+    "NSLocalNetworkUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loci finds your Mac on the same network and connects to it directly."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loci 在同一网络里找到你的 Mac，直接连接它。"
+          }
+        }
+      }
     }
   }
 }

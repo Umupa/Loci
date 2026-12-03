@@ -13,8 +13,8 @@ public struct PairingCode: Hashable, Sendable, CustomStringConvertible {
   public var description: String { digits }
 }
 
-/// What the Mac asking to pair sees, in order. The stream ends after `paired` or `failed`; dropping it
-/// cancels the pairing on both Macs.
+/// What the device asking to pair sees, in order. The stream ends after `paired` or `failed`; dropping it
+/// cancels the pairing on both ends.
 public enum PairingStep: Hashable, Sendable {
   /// Show the code and wait for the other Mac to allow.
   case code(PairingCode)
@@ -22,13 +22,26 @@ public enum PairingStep: Hashable, Sendable {
   case failed(PairingFailure)
 }
 
-/// Another Mac asking to pair with this one, waiting for an answer.
+/// A device that asks a Mac to pair.
+public enum Device: Hashable, Sendable {
+  case mac(Machine)
+  case phone(Phone)
+
+  public var name: String {
+    switch self {
+    case .mac(let machine): machine.name
+    case .phone(let phone): phone.name
+    }
+  }
+}
+
+/// Another Mac or a phone asking to pair with this one, waiting for an answer.
 public struct PairingRequest: Hashable, Sendable, Identifiable {
   public let id: EntityID
-  public let from: Machine
+  public let from: Device
   public let code: PairingCode
 
-  public init(id: EntityID, from: Machine, code: PairingCode) {
+  public init(id: EntityID, from: Device, code: PairingCode) {
     self.id = id
     self.from = from
     self.code = code
@@ -54,8 +67,8 @@ public enum PairingFailure: Error, Hashable, Sendable {
   case declined
   /// The other Mac or the relay could not be reached.
   case unreachable
-  /// The other Mac answered but could not read this device's hello: its Loci predates phones and needs
-  /// updating.
+  /// The other Mac answered but could not read this device's hello, or cannot pair by code over a direct
+  /// connection: its Loci needs updating.
   case olderMac
   /// The task waiting for it was cancelled; neither Mac paired.
   case cancelled

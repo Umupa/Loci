@@ -22,11 +22,22 @@ final class FakeMac: Sendable {
   let secret = Data(repeating: 7, count: 32)
   private let record = Record()
   private let serving: Task<Void, Never>
+  private let announcing: Task<Void, Never>?
 
-  /// `capabilities` is what the Mac says it understands; `nil` is a Mac from before the exchange.
+  /// How the Mac behaves on a local network.
+  struct Nearby: Sendable {
+    let lan: LoopbackLAN
+    /// `false` is a Loci from before direct connections: announced, never dialed.
+    var direct = true
+  }
+
+  /// `capabilities` is what the Mac says it understands; `nil` is a Mac from before the exchange. On `nearby`
+  /// it also takes direct connections. Each call is answered after `callDelay`; `holdsData` leaves every data
+  /// connection's handshake unanswered.
   init(
     _ name: String, on relay: LoopbackRelay, answer: Answer,
-    capabilities: WireCapabilities? = Wire.capabilities, feed: @escaping @Sendable (String) -> Data? = { _ in nil }
+    capabilities: WireCapabilities? = Wire.capabilities, feed: @escaping @Sendable (String) -> Data? = { _ in nil },
+    nearby: Nearby? = nil, callDelay: Duration = .zero, holdsData: Bool = false
   ) async throws {
     let key = try DeviceKey()
     self.key = key
@@ -34,53 +45,77 @@ final class FakeMac: Sendable {
     self.machine = machine
     let secret = secret
     let record = record
-    let decide: @Sendable (Hello) -> Decision = { hello in
+    let decide: @Sendable (Hello) async -> Decision = { hello in
       record.callers.withLock { $0.append(hello.caller) }
+      if holdsData, hello.purpose == .open(.data) {
+        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+      }
       switch (answer, hello.purpose) {
       case (.refuseAsUnknown, _), (.closeAsAnOlderMac, _): return .refuse(.unknown)
       case (.welcome, .invite): return .welcome(machine, preSharedKey: secret)
       case (.welcome, _): return .welcome(machine, preSharedKey: nil)
       }
     }
+    let handle: @Sendable (any MessageSocket) async -> Void = { socket in
+      if case .closeAsAnOlderMac = answer {
+        _ = try? await socket.receive()
+        return await socket.close(code: 1002)
+      }
+      guard
+        let answered = try? await Greeting.answer(
+          socket, as: key, capabilities: capabilities, decide: decide)
+      else { return }
+      switch answered.purpose {
+      case .invite:
+        if let verdict = (try? await answered.channel.receive()).flatMap(PairingVerdict.init) {
+          record.verdicts.withLock { $0.append(verdict) }
+        }
+      case .open:
+        await Self.serve(answered.channel, record: record, feed: feed, delay: callDelay)
+      case .pair:
+        try? await answered.channel.send(PairingVerdict.allowed.encoded)
+        _ = try? await answered.channel.receive()
+      }
+    }
     let events = RelayAgent(relay: relay.relay, token: key.routeToken, dialer: relay).run()
     serving = Task {
       for await event in events {
         guard case .connection(let socket) = event else { continue }
-        Task {
-          if case .closeAsAnOlderMac = answer {
-            _ = try? await socket.receive()
-            return await socket.close(code: 1002)
-          }
-          guard
-            let answered = try? await Greeting.answer(
-              socket, as: key, capabilities: capabilities, decide: decide)
-          else { return }
-          switch answered.purpose {
-          case .invite:
-            if let verdict = (try? await answered.channel.receive()).flatMap(PairingVerdict.init) {
-              record.verdicts.withLock { $0.append(verdict) }
-            }
-          case .open:
-            await Self.serve(answered.channel, record: record, feed: feed)
-          case .pair:
-            await answered.channel.close()
-          }
+        Task { await handle(socket) }
+      }
+    }
+    if let nearby {
+      let member = await nearby.lan.device()
+      let announced = NearbyMac(name: name, model: .studio, address: key.address)
+      announcing = Task {
+        if nearby.direct {
+          await member.advertise(announced) { socket in await handle(socket) }
+        } else {
+          await member.advertiseWithoutDirect(announced)
         }
       }
+    } else {
+      announcing = nil
     }
     await relay.registration(of: key.routeToken)
   }
 
   deinit {
     serving.cancel()
+    announcing?.cancel()
   }
 
-  private static func serve(_ channel: SecureChannel, record: Record, feed: @Sendable (String) -> Data?) async {
+  private static func serve(
+    _ channel: SecureChannel, record: Record, feed: @escaping @Sendable (String) -> Data?, delay: Duration
+  ) async {
     while let message = try? await channel.receive() {
       switch Frame(message) {
       case .call(let id, let name, _):
         record.requests.withLock { $0.append(name) }
-        try? await channel.send(Frame.failure(id: id, served).encoded)
+        Task {
+          try? await Task.sleep(for: delay)
+          try? await channel.send(Frame.failure(id: id, served).encoded)
+        }
       case .subscribe(let id, let name, _):
         record.requests.withLock { $0.append(name) }
         let answer = feed(name).map { Frame.feed(id: id, body: $0) } ?? .failure(id: id, served)
@@ -122,7 +157,7 @@ struct Client {
   init(
     on relay: LoopbackRelay, folder: MachineFolder, clock: any Clock<Duration> = ContinuousClock(),
     heartbeat: Heartbeat = Heartbeat(interval: .milliseconds(50), missesAllowed: 3, dialTimeout: .milliseconds(300)),
-    backoff: Backoff = Backoff(first: .milliseconds(10), longest: .milliseconds(50))
+    backoff: Backoff = Backoff(first: .milliseconds(10), longest: .milliseconds(50)), direct: DirectAccess = .none
   ) throws {
     let key = try DeviceKey()
     me = Phone(id: PhoneID(publicKey: key.publicKey), name: "iPhone")
@@ -132,7 +167,7 @@ struct Client {
       access: RelayAccess(
         relay: relay.relay, dialer: relay, heartbeat: heartbeat, backoff: backoff, clock: clock,
         random: { 0 }),
-      folder: folder, now: { Self.now })
+      direct: direct, folder: folder, now: { Self.now })
   }
 
   static func withFolder(_ body: (MachineFolder) async throws -> Void) async throws {

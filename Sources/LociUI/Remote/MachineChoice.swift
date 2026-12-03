@@ -15,14 +15,19 @@ struct MachineChoice {
   let remove: (MachineID) -> Void
   let removePhone: (PhoneID) -> Void
   let acceptInvite: (Invite) -> Void
+  /// Chooses how another Mac may be reached from this one.
+  var setReach: (Reach, MachineID) -> Void = { _, _ in }
 
   /// Whether the shown Mac is another one that cannot take changes now: it is offline or being dialed again.
   var offline: Machine? {
     switch link {
     case nil, .connected: nil
-    case .reconnecting, .offline: shown
+    case .reconnecting, .offline, .away: shown
     }
   }
+
+  /// Whether the shown Mac may only be reached on this Mac's network, and is not on it.
+  var away: Bool { link == .away }
 }
 
 extension EnvironmentValues {

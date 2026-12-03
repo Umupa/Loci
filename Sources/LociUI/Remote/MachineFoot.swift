@@ -19,7 +19,7 @@ struct MachineFoot: View {
             .frame(width: 17, height: 17)
           HStack(spacing: 7) {
             Text(verbatim: choice.shown.name).lineLimit(1)
-            if let link = choice.link, link != .connected { LinkDot(link: link) }
+            if let link = choice.link, !link.isConnected { LinkDot(link: link) }
           }
           Spacer(minLength: 0)
           Image(systemName: Symbols.popup)

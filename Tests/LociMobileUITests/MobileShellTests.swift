@@ -9,7 +9,7 @@ struct MobileShellTests {
   private let machine = Machine(id: MachineID(publicKey: Data("mac".utf8)), name: "MacBook Pro", model: .laptop)
 
   @Test func aMacBeingDialedAgainCannotTakeChangesAnyMoreThanOneOffline() {
-    #expect(MacState(machine: machine, link: .connected).isOffline == false)
+    #expect(MacState(machine: machine, link: .connected(.direct)).isOffline == false)
     #expect(MacState(machine: machine, link: .reconnecting).isOffline)
     #expect(MacState(machine: machine, link: .offline).isOffline)
   }

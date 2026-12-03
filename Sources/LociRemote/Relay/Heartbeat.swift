@@ -91,7 +91,7 @@ actor KeptAlive: WebSocket {
 }
 
 /// Runs `work`, giving up with `timedOut` when it takes longer than `limit`.
-func within<Value: Sendable>(
+package func within<Value: Sendable>(
   _ limit: Duration, on clock: any Clock<Duration>,
   _ work: @escaping @Sendable () async throws(SocketError) -> Value
 ) async throws(SocketError) -> Value {
@@ -112,4 +112,13 @@ func within<Value: Sendable>(
     return first ?? .failure(.timedOut)
   }
   return try outcome.get()
+}
+
+extension Heartbeat {
+  /// `socket`, pinged every interval and closed once nothing has been heard from it for `missesAllowed` intervals.
+  public func keep(_ socket: any WebSocket, on clock: any Clock<Duration> = ContinuousClock()) async -> any WebSocket {
+    let kept = KeptAlive(socket, heartbeat: self, clock: clock)
+    await kept.start()
+    return kept
+  }
 }

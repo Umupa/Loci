@@ -3,16 +3,33 @@ import LociMobileUI
 import LociModel
 import SwiftUI
 
-/// The pairing screen's scenes: `scan` shows the viewfinder, `scan-failed` the viewfinder after it saw an
-/// expired invite, `no-camera` the screen of a phone whose camera was denied.
+/// The pairing screen's scenes: `find` looks for Macs nearby, `found` shows the two it found, `code` the code
+/// shown while the Studio is asked, `paired` the code once the Studio allowed; `scan` shows the viewfinder,
+/// `scan-failed` the viewfinder after it saw an expired invite, `no-camera` the screen of a phone whose camera was
+/// denied.
 enum SamplePairing {
+  static let scenes: Set = ["find", "found", "code", "paired", "scan", "scan-failed", "no-camera"]
+
   @MainActor static func screen(_ scene: String) -> some View {
-    PairingScreen(
-      machines: SampleMacs(failure: .expired),
+    let scanning = ["scan", "scan-failed", "no-camera"].contains(scene)
+    return PairingScreen(
+      machines: SampleMacs(
+        failure: .expired, found: scene == "find" || scanning ? [] : nearby, allows: scene == "paired"),
       camera: Camera(
         access: scene == "no-camera" ? .denied : .ready, request: { .denied }, openSettings: {},
         viewfinder: { found in StillCamera(sees: scene == "scan-failed" ? invite : nil, found: found) }),
-      clipboard: { nil })
+      clipboard: { nil },
+      look: PairingLook(
+        patience: scanning ? .zero : .seconds(3600), choosesFirst: scene == "code" || scene == "paired"))
+  }
+
+  static let nearby = [
+    NearbyMac(name: "Mac Studio", model: .studio, address: address(2)),
+    NearbyMac(name: "MacBook Pro", model: .laptop, address: address(3)),
+  ]
+
+  static func address(_ key: UInt8) -> PeerAddress {
+    PeerAddress(routeToken: String(repeating: "A", count: 43), publicKey: Data(repeating: key, count: 32))!
   }
 
   static let invite: String? = PeerAddress(
@@ -24,14 +41,29 @@ enum SamplePairing {
   }
 }
 
-/// Pairing that always fails the same way.
+/// Macs nearby as the scene needs them: an invite always fails the same way, and a Mac chosen shows its code and
+/// then, if it `allows`, pairs.
 private struct SampleMacs: PairedMachines {
   let failure: PairingFailure
+  let found: [NearbyMac]
+  let allows: Bool
 
   func macs() -> AsyncStream<[PairedMachine]> { AsyncStream { $0.finish() } }
   func open(_ machine: MachineID) -> any LociModel.Host { SampleHost(samples: Samples()) }
   func accept(_ invite: Invite) async throws(PairingFailure) -> Machine { throw failure }
   func remove(_ machine: MachineID) async {}
+  func nearby() -> AsyncStream<[NearbyMac]> {
+    let found = found
+    return AsyncStream { $0.yield(found) }
+  }
+  func pair(with mac: NearbyMac) -> AsyncStream<PairingStep> {
+    let allows = allows
+    return AsyncStream {
+      $0.yield(.code(PairingCode(4817)))
+      if allows { $0.yield(.paired(mac.machine)) }
+    }
+  }
+  func setReach(_ reach: Reach, for machine: MachineID) async {}
 }
 
 /// A still stand-in for the camera: a Mac's screen showing a code, in a dim room. Hands over `sees` once.

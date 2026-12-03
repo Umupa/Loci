@@ -10,11 +10,13 @@ final class FakeMachines: Machines {
   static let studio = Machine(id: id(2), name: "Mac Studio", model: .studio)
   static let mini = Machine(id: id(3), name: "Mac mini", model: .mini)
   static let iMac = Machine(id: id(4), name: "iMac", model: .iMac)
+  static let office = Machine(id: id(6), name: "Office iMac", model: .iMac)
   static let iPhone = Phone(id: PhoneID(publicKey: Data(repeating: 9, count: 32)), name: "iPhone")
 
   let availability: RemoteAvailability
   let paired: [PairedMachine]
-  let phones: [Phone]
+  let phones: [RosterPhone]
+  let reaches = Mutex<[MachineID: Reach]>([:])
   let hosts: [MachineID: any LociModel.Host]
   let nearbyMacs: [NearbyMac]
   let waiting: [PairingRequest]
@@ -33,7 +35,7 @@ final class FakeMachines: Machines {
 
   /// `hosts` serve each Mac's data, this one's included.
   init(
-    availability: RemoteAvailability = .available, paired: [PairedMachine] = [], phones: [Phone] = [],
+    availability: RemoteAvailability = .available, paired: [PairedMachine] = [], phones: [RosterPhone] = [],
     hosts: [MachineID: any LociModel.Host],
     nearby: [NearbyMac] = [], requests: [PairingRequest] = [], acceptWaits: Bool = false,
     acceptFailure: PairingFailure? = nil, activity: Activity = Activity(),
@@ -95,6 +97,10 @@ final class FakeMachines: Machines {
   }
 
   func answer(_ request: PairingRequest.ID, allow: Bool) async {}
+
+  func setReach(_ reach: Reach, for machine: MachineID) async {
+    reaches.withLock { $0[machine] = reach }
+  }
 
   func invite() async throws(PairingFailure) -> Invite {
     activity.begin()

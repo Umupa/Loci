@@ -12,7 +12,7 @@ extension PairedMacs {
     await paired.start()
     let connected = await withTaskGroup(of: Bool.self) { group in
       group.addTask {
-        for await macs in paired.macs() where macs.first(where: { $0.machine.id == machine })?.link == .connected {
+        for await macs in paired.macs() where macs.first(where: { $0.machine.id == machine })?.link.isConnected == true {
           return true
         }
         return false

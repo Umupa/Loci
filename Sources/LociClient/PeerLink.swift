@@ -36,6 +36,29 @@ public struct RelayAccess: Sendable {
   }
 }
 
+/// Reaching Macs on the same network: finding them, dialing them, and noticing when the network changes.
+public struct DirectAccess: Sendable {
+  package let discovery: any NearbyDiscovery
+  package let changes: any NetworkChanges
+  /// How long a direct dial, handshake included, may take before the relay is tried instead.
+  package let patience: Duration
+  /// How long a connection may take to answer a ping after the network changed before it is dialed again.
+  package let probe: Duration
+
+  public init(
+    discovery: any NearbyDiscovery, changes: any NetworkChanges, patience: Duration = .milliseconds(1500),
+    probe: Duration = .seconds(3)
+  ) {
+    self.discovery = discovery
+    self.changes = changes
+    self.patience = patience
+    self.probe = probe
+  }
+
+  /// No local network: every Mac is reached through the relay, and none is found nearby.
+  public static let none = DirectAccess(discovery: NoNetworkNearby(), changes: UnchangingNetwork())
+}
+
 /// What a link reports about its Mac.
 enum PeerEvent: Sendable {
   case link(Link)
@@ -46,44 +69,63 @@ enum PeerEvent: Sendable {
 }
 
 /// The connections to one paired Mac. The control connection is kept up for as long as the Mac is in the
-/// roster, dialed again after each loss; the data connection is opened when bytes are needed and closed
-/// once no request has started on it for `dataIdle` and none is in flight.
+/// roster, dialed again after each loss: straight to the Mac when it is on the same network, through the relay
+/// otherwise unless its reach is local only. A connection through the relay moves to a direct one as soon as the
+/// Mac is seen nearby. The data connection is opened when bytes are needed, the same way the control connection
+/// goes, and closed once no request has started on it for `dataIdle` and none is in flight.
 package actor PeerLink {
-  private struct Connection {
+  struct Connection {
     let session: CallerSession
     let socket: any WebSocket
+    let route: Route
   }
 
-  private enum Retry {
+  enum Retry {
     case backoff
     case waiting(Task<Void, Never>)
     case immediate
   }
 
-  private let peer: PairedPeer
-  private let identity: Identity
-  private let key: DeviceKey
-  private let access: RelayAccess
-  private let report: @Sendable (PeerEvent) async -> Void
+  enum Dialed {
+    case connected(Connection)
+    case refused
+    case away
+    case failed
+  }
+
+  let peer: PairedPeer
+  let identity: Identity
+  let key: DeviceKey
+  let access: RelayAccess
+  let direct: DirectAccess
+  let report: @Sendable (PeerEvent) async -> Void
   private(set) var link = Link.reconnecting
-  private var control: Connection?
-  private var data: CallerSession?
-  private var dialingData: Task<CallerSession?, Never>?
-  private var idleTimer: Task<Void, Never>?
-  private var waiting: [Int: CheckedContinuation<CallerSession?, Never>] = [:]
-  private var nextWaiter = 0
-  private var running: Task<Void, Never>?
-  private var retry = Retry.backoff
-  private var isStopped = false
+  var reach: Reach
+  /// The Mac as last seen on the local network; `nil` while it is not there.
+  var sighting: Sighting?
+  var control: Connection?
+  var data: CallerSession?
+  var dialingData: Task<CallerSession?, Never>?
+  var idleTimer: Task<Void, Never>?
+  var upgrading: Task<Void, Never>?
+  var waiting: [Int: CheckedContinuation<CallerSession?, Never>] = [:]
+  var nextWaiter = 0
+  var running: Task<Void, Never>?
+  var retry = Retry.backoff
+  var awayWaiter: CheckedContinuation<Void, Never>?
+  var isStopped = false
 
   init(
-    peer: PairedPeer, identity: Identity, key: DeviceKey, access: RelayAccess,
-    report: @escaping @Sendable (PeerEvent) async -> Void
+    peer: PairedPeer, identity: Identity, key: DeviceKey, access: RelayAccess, direct: DirectAccess,
+    sighting: Sighting?, report: @escaping @Sendable (PeerEvent) async -> Void
   ) {
     self.peer = peer
     self.identity = identity
     self.key = key
     self.access = access
+    self.direct = direct
+    self.sighting = sighting
+    reach = peer.reach
     self.report = report
   }
 
@@ -91,13 +133,20 @@ package actor PeerLink {
     running = Task { await self.keepConnected() }
   }
 
+  /// Checks the control connection with a ping, and dials again at once if it does not answer soon.
   func resume() async {
     guard !isStopped else { return }
     guard let control else {
       retryNow()
       return
     }
-    guard (try? await control.socket.ping()) == nil, !isStopped, !Task.isCancelled else { return }
+    let socket = control.socket
+    let answered: Bool =
+      (try? await within(direct.probe, on: access.clock) { () async throws(SocketError) in
+        try await socket.ping()
+        return true
+      }) ?? false
+    guard !answered, !isStopped, !Task.isCancelled else { return }
     if let currentControl, currentControl !== control.session { return }
     retryNow()
     await control.session.close()
@@ -106,7 +155,9 @@ package actor PeerLink {
   func stop() async {
     isStopped = true
     running?.cancel()
+    upgrading?.cancel()
     if case .waiting(let delay) = retry { delay.cancel() }
+    wakeFromAway()
     dialingData?.cancel()
     idleTimer?.cancel()
     for waiter in waiting.values { waiter.resume(returning: nil) }
@@ -146,7 +197,7 @@ package actor PeerLink {
   }
 
   /// The connection for a lane, opening the data connection if needed. While the control connection is
-  /// being dialed, waits for it as long as one dial may take; `nil` once the Mac is known to be offline.
+  /// being dialed, waits for it as long as one dial may take; `nil` once the Mac is known to be unreachable.
   package func session(for lane: Lane) async -> CallerSession? {
     guard let control = await controlSoon() else { return nil }
     guard lane == .data else { return control }
@@ -155,7 +206,7 @@ package actor PeerLink {
       return data
     }
     if let dialingData { return await dialingData.value }
-    let dialing = Task { try? await self.dial(.data).session }
+    let dialing = Task { await self.dialData() }
     dialingData = dialing
     let opened = await dialing.value
     dialingData = nil
@@ -214,55 +265,21 @@ package actor PeerLink {
     idleTimer = nil
   }
 
-  private func retryNow() {
+  /// Moves new data requests to the connection now open, and lets the old one finish what it has.
+  func retireData() {
+    guard let old = data else { return }
+    data = nil
+    idleTimer?.cancel()
+    idleTimer = nil
+    Task { await old.retire() }
+  }
+
+  func retryNow() {
     if case .waiting(let delay) = retry { delay.cancel() }
     retry = .immediate
   }
 
-  private func keepConnected() async {
-    var attempt = 0
-    while !Task.isCancelled, !isStopped {
-      do throws(GreetingError) {
-        let connection = try await dial(.control)
-        attempt = 0
-        retry = .backoff
-        await connected(connection)
-        await connection.session.ended()
-        await lost(connection.session)
-      } catch .refused(.unknown) {
-        await report(.refused)
-        return
-      } catch {
-        await set(.offline)
-      }
-      guard !isStopped, !Task.isCancelled else { return }
-      if case .backoff = retry {
-        let delay = Task { [access, attempt] in await access.pause(attempt: attempt) }
-        retry = .waiting(delay)
-        await delay.value
-      }
-      if case .immediate = retry { attempt = 0 } else { attempt += 1 }
-      retry = .backoff
-    }
-  }
-
-  private func dial(_ lane: Lane) async throws(GreetingError) -> Connection {
-    let socket: any WebSocket
-    do {
-      socket = try await access.open(peer.address)
-    } catch {
-      throw .channel(.socket(error))
-    }
-    let greeted = try await Greeting.dial(socket, as: key, identity, to: peer.address, purpose: .open(lane))
-    let report = report
-    let session = CallerSession(channel: greeted.channel, capabilities: greeted.peerCapabilities) {
-      await report(.unpaired)
-    }
-    await session.start()
-    return Connection(session: session, socket: socket)
-  }
-
-  private func connected(_ connection: Connection) async {
+  func connected(_ connection: Connection) async {
     guard !isStopped else {
       await connection.session.close()
       return
@@ -270,7 +287,16 @@ package actor PeerLink {
     control = connection
     for waiter in waiting.values { waiter.resume(returning: connection.session) }
     waiting = [:]
-    await set(.connected)
+    await set(.connected(connection.route))
+    if connection.route == .relay { seen(sighting) }
+  }
+
+  /// Follows the control connection, and the one that replaces it, until one is lost.
+  func followControl() async {
+    while let current = control?.session {
+      await current.ended()
+      guard control?.session !== current else { return await lost(current) }
+    }
   }
 
   private func lost(_ session: CallerSession) async {
@@ -281,7 +307,7 @@ package actor PeerLink {
     if !isStopped { await set(.reconnecting) }
   }
 
-  private func set(_ link: Link) async {
+  func set(_ link: Link) async {
     guard self.link != link else { return }
     self.link = link
     await report(.link(link))

@@ -9,6 +9,7 @@ struct PhoneSettings: View {
   @Environment(\.companionName) private var name
   @Environment(\.dismiss) private var dismiss
   @AppStorage(PhoneAppearance.key) private var appearance = PhoneAppearance.auto
+  @Environment(MobileShell.self) private var shell
 
   var body: some View {
     ZStack(alignment: .top) {
@@ -30,7 +31,14 @@ struct PhoneSettings: View {
             .padding(14)
           }
           if let mac {
-            section(.mobile("settings.mac")) { MacRow(state: mac) }
+            section(.mobile("settings.mac")) {
+              Button {
+                shell.macOpen = true
+              } label: {
+                MacRow(state: mac)
+              }
+              .buttonStyle(.plain)
+            }
           }
         }
         .padding(.horizontal, Metrics.gutter)
@@ -45,6 +53,13 @@ struct PhoneSettings: View {
       .padding(.horizontal, Metrics.gutter)
       .padding(.top, 12)
     }
+    .sheet(isPresented: Bindable(shell).macOpen) {
+      if let mac {
+        MacSheet(mac: mac)
+          .presentationDetents([.height(440)])
+          .presentationDragIndicator(.visible)
+      }
+    }
   }
 
   private func section(_ title: LocalizedStringResource, @ViewBuilder content: () -> some View) -> some View {
@@ -57,43 +72,25 @@ struct PhoneSettings: View {
   }
 }
 
-/// The Mac the companion lives on: its kind, its name, and whether it can be reached now.
+/// The Mac the companion lives on: its kind, its name, and the mark of its route now.
 private struct MacRow: View {
   let state: MacState
 
   var body: some View {
     HStack(spacing: 14) {
-      Image(systemName: Self.symbol(state.machine.model))
+      Image(systemName: MacSymbol.of(state.machine.model))
         .font(.system(size: 22)).foregroundStyle(Ink.ink)
         .frame(width: 36)
       Text(verbatim: state.machine.name).font(Typeface.line).foregroundStyle(Ink.ink).lineLimit(1)
       Spacer(minLength: 8)
-      HStack(spacing: 6) {
-        Circle().fill(state.isOffline ? AnyShapeStyle(Ink.inkFaint) : AnyShapeStyle(Ink.accent))
-          .frame(width: 8, height: 8)
-        Text(Self.link(state.link)).font(Typeface.small).foregroundStyle(Ink.inkMuted)
-      }
+      RouteMark(route: state.link.route)
+      Image(systemName: "chevron.right")
+        .font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(Ink.inkFaint)
     }
     .padding(.horizontal, 16)
     .frame(minHeight: 60)
+    .contentShape(.rect)
     .accessibilityElement(children: .combine)
-  }
-
-  static func symbol(_ model: MachineModel) -> String {
-    switch model {
-    case .laptop: "laptopcomputer"
-    case .mini: "macmini"
-    case .iMac, .other: "desktopcomputer"
-    case .studio: "macstudio"
-    case .pro: "macpro.gen3"
-    }
-  }
-
-  static func link(_ link: LociModel.Link) -> LocalizedStringResource {
-    switch link {
-    case .connected: .mobile("settings.link.connected")
-    case .reconnecting: .mobile("settings.link.reconnecting")
-    case .offline: .mobile("settings.link.offline")
-    }
   }
 }

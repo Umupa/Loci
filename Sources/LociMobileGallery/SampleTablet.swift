@@ -16,26 +16,26 @@ enum SampleTablet {
     let upright = ["ipad-home", "ipad-quote", "ipad-narrow"].contains(scene)
     Window(size: upright ? nil : lyingDown, width: scene == "ipad-narrow" ? 600 : nil) {
       switch scene {
-      case "ipad-projects": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects)
+      case "ipad-projects": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects)
       case "ipad-project":
-        MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.invest)
+        MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.invest)
       case "ipad-sheet":
         MobileRoot(
-          host: host, mac: mac, link: .connected, tab: .projects, project: samples.invest,
+          host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.invest,
           look: MobileLook(expanded: samples.trendPanel))
       case "ipad-library":
-        MobileRoot(host: host, mac: mac, link: .connected, tab: .library)
+        MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .library)
       case "ipad-reading":
         MobileRoot(
-          host: host, mac: mac, link: .connected, tab: .library, look: MobileLook(reading: samples.shelf?.article))
+          host: host, mac: mac, link: .connected(.direct), tab: .library, look: MobileLook(reading: samples.shelf?.article))
       case "ipad-listen":
         MobileRoot(
-          host: host, mac: mac, link: .connected, tab: .library,
+          host: host, mac: mac, link: .connected(.direct), tab: .library,
           look: MobileLook(listening: samples.shelf?.episode, listenedTo: .seconds(1214), listenOpen: true))
       case "ipad-quote":
         MobileRoot(
-          host: host, mac: mac, link: .connected, tab: .home, look: MobileLook(quote: "红利低波 1.284 +1.12%"))
-      default: MobileRoot(host: host, mac: mac, link: .connected, tab: .home)
+          host: host, mac: mac, link: .connected(.direct), tab: .home, look: MobileLook(quote: "红利低波 1.284 +1.12%"))
+      default: MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .home)
       }
     }
   }

@@ -12,7 +12,7 @@ struct PairingScenarioTests {
   /// R-S2: the laptop finds the studio nearby, both show the same code, the studio allows, and both
   /// rosters gain the other.
   @Test func twoMacsPairNearbyOnceTheCodeIsAllowed() async throws {
-    try await TwoMacs.with { macs in
+    try await TwoMacs.with(setting: TwoMacs.Setting(sameNetwork: true)) { macs in
       let found = await firstOf(macs.laptop.service.nearby()) { $0.contains { $0.name == "Mac Studio" } }
       let studio = try #require(found?.first { $0.name == "Mac Studio" })
       #expect(found?.contains { $0.id == macs.laptop.machine.id } == false)
@@ -21,7 +21,7 @@ struct PairingScenarioTests {
       guard case .code(let shown) = await steps.next() else { throw Unexpected() }
       let request = try #require(await firstOf(macs.studio.service.requests()) { !$0.isEmpty }?.first)
       #expect(request.code == shown)
-      #expect(request.from == macs.laptop.machine)
+      #expect(request.from == .mac(macs.laptop.machine))
       await macs.studio.service.answer(request.id, allow: true)
 
       guard case .paired(let paired) = await steps.next() else { throw Unexpected() }
@@ -33,7 +33,7 @@ struct PairingScenarioTests {
   }
 
   @Test func aDeclinedPairingLeavesBothRostersAsTheyWere() async throws {
-    try await TwoMacs.with { macs in
+    try await TwoMacs.with(setting: TwoMacs.Setting(sameNetwork: true)) { macs in
       let studio = try #require(await firstOf(macs.laptop.service.nearby()) { !$0.isEmpty }?.first)
       var steps = macs.laptop.service.pair(with: studio).makeAsyncIterator()
       guard case .code = await steps.next() else { throw Unexpected() }
@@ -49,7 +49,7 @@ struct PairingScenarioTests {
   }
 
   @Test func aRequestDisappearsWhenTheAskingMacGivesUp() async throws {
-    try await TwoMacs.with { macs in
+    try await TwoMacs.with(setting: TwoMacs.Setting(sameNetwork: true)) { macs in
       let studio = try #require(await firstOf(macs.laptop.service.nearby()) { !$0.isEmpty }?.first)
       let asking = Task {
         for await step in macs.laptop.service.pair(with: studio) { _ = step }
@@ -128,7 +128,7 @@ struct PairingScenarioTests {
       await macs.studio.service.remove(macs.laptop.machine.id)
 
       let returning = try await TwoMacs.mac(
-        "MacBook", model: .laptop, relay: macs.relay, network: FakeLocalNetwork(), agent: FakeAgent(),
+        "MacBook", model: .laptop, relay: macs.relay, network: LoopbackLAN(), agent: FakeAgent(),
         reusing: macs.laptop)
       defer { Task { await returning.service.stop() } }
 

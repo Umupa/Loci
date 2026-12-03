@@ -64,4 +64,20 @@ struct NearbyRecordTests {
 
     #expect(NearbyRecord.mac(from: entries) == nil)
   }
+
+  @Test func aMacAnnouncesThatItTakesDirectConnections() throws {
+    let key = try DeviceKey()
+    let entries = NearbyRecord.entries(of: NearbyMac(name: "Mac Studio", model: .studio, address: key.address))
+
+    #expect(NearbyRecord.acceptsDirect(entries))
+  }
+
+  @Test func aMacFromBeforeDirectConnectionsIsListedButNotDialedDirectly() throws {
+    let key = try DeviceKey()
+    var entries = NearbyRecord.entries(of: NearbyMac(name: "Mac Studio", model: .studio, address: key.address))
+    entries["d"] = nil
+
+    #expect(NearbyRecord.mac(from: entries) != nil)
+    #expect(!NearbyRecord.acceptsDirect(entries))
+  }
 }

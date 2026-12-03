@@ -21,7 +21,7 @@ struct InviteCancellationTests {
       #expect(await macs.roster(of: macs.laptop) { $0.paired.isEmpty } != nil)
       #expect(await macs.roster(of: macs.studio) { $0.paired.isEmpty } != nil)
       await macs.relay.restart()
-      await macs.relay.registration(of: macs.studio.key.routeToken)
+      await macs.whilePausesPass { await macs.relay.registration(of: macs.studio.key.routeToken) }
       #expect(try await macs.laptop.service.accept(invite) == macs.studio.machine)
     }
   }

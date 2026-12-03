@@ -10,6 +10,13 @@ public protocol PairedMachines: Sendable {
   func accept(_ invite: Invite) async throws(PairingFailure) -> Machine
   /// Forgets the Mac at once, closes its connections, and tells it if it can be reached.
   func remove(_ machine: MachineID) async
+  /// The Macs on the same network running Loci and not paired yet, for as long as the stream is held.
+  func nearby() -> AsyncStream<[NearbyMac]>
+  /// Asks a nearby Mac to pair, by a code shown on both, over a direct connection. Dropping the stream cancels
+  /// the pairing on both ends.
+  func pair(with mac: NearbyMac) -> AsyncStream<PairingStep>
+  /// Keeps the ways a paired Mac may be reached, and chooses the way its connection goes again.
+  func setReach(_ reach: Reach, for machine: MachineID) async
 }
 
 /// The Macs the window can show, and pairing new ones. The interface knows nothing else about the network.
@@ -18,10 +25,6 @@ public protocol Machines: PairedMachines {
   var availability: RemoteAvailability { get }
   /// This Mac, the paired Macs and the paired phones now, then again whenever any of them changes.
   func roster() -> AsyncStream<Roster>
-  /// Searches the local network for as long as the stream is held.
-  func nearby() -> AsyncStream<[NearbyMac]>
-  /// Asks a nearby Mac to pair. Dropping the stream cancels the pairing on both Macs.
-  func pair(with mac: NearbyMac) -> AsyncStream<PairingStep>
   /// The requests waiting for an answer, again whenever one arrives, is answered, or is withdrawn.
   func requests() -> AsyncStream<[PairingRequest]>
   func answer(_ request: PairingRequest.ID, allow: Bool) async

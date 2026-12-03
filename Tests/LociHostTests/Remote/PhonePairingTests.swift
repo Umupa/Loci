@@ -12,11 +12,11 @@ import Testing
 struct PhonePairingTests {
   @Test func aScannedInvitePairsThePhoneWithoutMakingItAMac() async throws {
     try await TwoMacs.with { macs in
-      let phone = try TestPhone("iPhone", relay: macs.relay)
+      let phone = try TestPhone("iPhone", relay: macs.relay, clock: macs.setting.clock)
 
       try await phone.pair(with: try await macs.studio.service.invite())
 
-      let roster = await macs.roster(of: macs.studio) { $0.phones == [phone.phone] }
+      let roster = await macs.roster(of: macs.studio) { $0.phones.map(\.phone) == [phone.phone] }
       #expect(roster?.paired.isEmpty == true)
       #expect(await macs.studio.awake.isKeptAwake)
     }
@@ -24,7 +24,7 @@ struct PhonePairingTests {
 
   @Test func aPairedPhoneOpensTheMacAndLearnsWhatItUnderstands() async throws {
     try await TwoMacs.with { macs in
-      let phone = try TestPhone("iPhone", relay: macs.relay)
+      let phone = try TestPhone("iPhone", relay: macs.relay, clock: macs.setting.clock)
       try await phone.pair(with: try await macs.studio.service.invite())
       _ = await macs.roster(of: macs.studio) { !$0.phones.isEmpty }
 
@@ -40,7 +40,7 @@ struct PhonePairingTests {
 
   @Test func aPhoneThatIsNotPairedIsRefused() async throws {
     try await TwoMacs.with { macs in
-      let phone = try TestPhone("iPhone", relay: macs.relay)
+      let phone = try TestPhone("iPhone", relay: macs.relay, clock: macs.setting.clock)
 
       await #expect(throws: GreetingError.refused(.unknown)) { _ = try await phone.open(macs.studio) }
     }
@@ -48,7 +48,7 @@ struct PhonePairingTests {
 
   @Test func aPhoneCannotAskToPairNearby() async throws {
     try await TwoMacs.with { macs in
-      let phone = try TestPhone("iPhone", relay: macs.relay)
+      let phone = try TestPhone("iPhone", relay: macs.relay, clock: macs.setting.clock)
 
       await #expect(throws: GreetingError.self) { _ = try await phone.dial(macs.studio.key.address, purpose: .pair) }
       #expect(await firstOf(macs.studio.service.requests(), within: .milliseconds(300)) { !$0.isEmpty } == nil)
@@ -58,8 +58,8 @@ struct PhonePairingTests {
   /// R-S14: the code is the same one-time link, so a used or expired one is refused for a phone too.
   @Test func anInviteWorksOnceForAPhone() async throws {
     try await TwoMacs.with { macs in
-      let phone = try TestPhone("iPhone", relay: macs.relay)
-      let other = try TestPhone("Other iPhone", relay: macs.relay)
+      let phone = try TestPhone("iPhone", relay: macs.relay, clock: macs.setting.clock)
+      let other = try TestPhone("Other iPhone", relay: macs.relay, clock: macs.setting.clock)
       let invite = try await macs.studio.service.invite()
       try await phone.pair(with: invite)
 
@@ -73,7 +73,7 @@ struct PhonePairingTests {
 
   @Test func aRemovedPhoneIsToldAtOnceAndCannotOpenTheMacAgain() async throws {
     try await TwoMacs.with { macs in
-      let phone = try TestPhone("iPhone", relay: macs.relay)
+      let phone = try TestPhone("iPhone", relay: macs.relay, clock: macs.setting.clock)
       try await phone.pair(with: try await macs.studio.service.invite())
       _ = await macs.roster(of: macs.studio) { !$0.phones.isEmpty }
       let unpaired = Flag()
@@ -102,7 +102,7 @@ struct PhonePairingTests {
         "Mac Studio", model: .studio, relay: relay, network: macs.network, agent: FakeAgent(), reusing: macs.studio)
       defer { Task { await again.service.stop() } }
 
-      #expect(await firstOf(again.service.roster()) { $0.phones == [phone.phone] } != nil)
+      #expect(await firstOf(again.service.roster()) { $0.phones.map(\.phone) == [phone.phone] } != nil)
       await relay.registration(of: again.key.routeToken)
       var opened: Greeted?
       for _ in 0..<50 where opened == nil {

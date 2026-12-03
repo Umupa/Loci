@@ -20,7 +20,8 @@ final class Listening {
     self.host = host
   }
 
-  /// Starts the episode at `place`, otherwise where the person left off. The same episode again keeps playing.
+  /// Starts the episode at `place`, otherwise where the person left off. The episode shows at once; it plays once
+  /// the Mac has said where it was left. The same episode again keeps playing.
   func listen(to item: Item, at place: Locator? = nil) async {
     if self.item?.id == item.id, let player {
       if case .item(_, .time(let span)) = place { player.seek(to: span.start) }
@@ -28,8 +29,11 @@ final class Listening {
       return
     }
     player?.close()
+    player = nil
     unreachable = false
+    self.item = item
     let start = await startTime(of: item, asked: place)
+    guard self.item?.id == item.id, !Task.isCancelled else { return }
     let player = Player(start: start, length: item.length)
     player.remember = { [host, id = item.id] time in
       guard let span = try? TimeSpan(start: time) else { return }
@@ -40,7 +44,6 @@ final class Listening {
       guard let playback = try? await host.run(ReadPlayback(item: id, refresh: true)) else { return nil }
       return await PlayerSource.of(playback, item: id, on: host)
     }
-    self.item = item
     self.player = player
     ListeningSystem.takeSound()
     system = ListeningSystem(listening: self, host: host)
@@ -61,6 +64,12 @@ final class Listening {
     player.showPlaying()
     self.item = item
     self.player = player
+  }
+
+  /// The episode with nothing to play yet, as while the Mac says where it was left, for a gallery of the screens.
+  func show(_ item: Item) {
+    self.item = item
+    player = nil
   }
 
   func stop() {

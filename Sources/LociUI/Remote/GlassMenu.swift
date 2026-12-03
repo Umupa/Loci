@@ -1,3 +1,4 @@
+import LociModel
 import SwiftUI
 
 /// One line of a `GlassMenu`.
@@ -12,6 +13,13 @@ struct GlassMenuItem<ID: Hashable> {
   var symbol: String?
   var checked = false
   var enabled = true
+  var accessory: GlassMenuAccessory?
+}
+
+/// What a `GlassMenu` line ends in.
+enum GlassMenuAccessory: Hashable {
+  /// The mark of the route to a Mac; `nil` when it cannot be reached.
+  case route(Route?)
 }
 
 /// A menu Loci draws itself on the system's glass, so it can sit inside the window at the width the design
@@ -73,6 +81,7 @@ struct GlassMenu<ID: Hashable>: View {
         }
         item.title.lineLimit(1)
         Spacer(minLength: 0)
+        if case .route(let route) = item.accessory { RouteMark(route: route) }
       }
       .font(Typography.body)
       .foregroundStyle(item.enabled ? Palette.ink : Palette.inkFaint)

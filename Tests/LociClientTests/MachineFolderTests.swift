@@ -28,6 +28,29 @@ struct MachineFolderTests {
     }
   }
 
+  @Test func aRosterFromBeforeTheChoiceOfReachReadsAsAutomatic() throws {
+    try Self.withFolder { folder in
+      var local = Self.peer("Mac Studio", key: 1)
+      local.reach = .localOnly
+      try folder.saveRoster([local, Self.peer("iMac", key: 2)])
+      let file = folder.root.appending(path: "machines.json")
+      let written = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]])
+      try JSONSerialization.data(withJSONObject: written.map { $0.filter { $0.key != "reach" } }).write(to: file)
+
+      #expect(MachineFolder(root: folder.root).roster().map(\.reach) == [.automatic, .automatic])
+    }
+  }
+
+  @Test func theReachOfEachMacIsKept() throws {
+    try Self.withFolder { folder in
+      var local = Self.peer("Mac Studio", key: 1)
+      local.reach = .localOnly
+      try folder.saveRoster([local])
+
+      #expect(MachineFolder(root: folder.root).roster().map(\.reach) == [.localOnly])
+    }
+  }
+
   @Test func withoutARosterNoMacIsPaired() throws {
     try Self.withFolder { folder in
       #expect(folder.roster().isEmpty)

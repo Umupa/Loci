@@ -11,10 +11,13 @@ struct TestPhone {
   let phone: Phone
   let access: RelayAccess
 
-  init(_ name: String, relay: LoopbackRelay) throws {
+  /// `clock` is the Macs' clock when the phone meets `TwoMacs`.
+  init(_ name: String, relay: LoopbackRelay, clock: any Clock<Duration> = ContinuousClock()) throws {
     key = try DeviceKey()
     phone = Phone(id: PhoneID(publicKey: key.publicKey), name: name)
-    access = RelayAccess(relay: relay.relay, dialer: relay, heartbeat: TwoMacs.quick, backoff: TwoMacs.soon)
+    access = RelayAccess(
+      relay: relay.relay, dialer: relay, heartbeat: TwoMacs.quick, backoff: TwoMacs.soon, clock: clock,
+      random: { 0 })
   }
 
   /// Scans the invite and confirms, as a phone does after the handshake.

@@ -13,17 +13,17 @@ struct RemoteSnapshots {
   static let window = CGSize(width: 1240, height: 800)
 
   static func machines(
-    availability: RemoteAvailability = .available, studio: LociModel.Link = .connected, alone: Bool = false,
+    availability: RemoteAvailability = .available, studio: LociModel.Link = .connected(.relay), alone: Bool = false,
     nearby: [NearbyMac] = [], requests: [PairingRequest] = [], studioLibrary: Bool = false, acceptWaits: Bool = false,
-    phones: [Phone] = []
+    phones: [RosterPhone] = [], mini: LociModel.Link = .offline, office: LociModel.Link? = nil
   ) throws -> FakeMachines {
     let paired =
       alone
       ? []
       : [
         PairedMachine(machine: FakeMachines.studio, link: studio),
-        PairedMachine(machine: FakeMachines.mini, link: .offline),
-      ]
+        PairedMachine(machine: FakeMachines.mini, link: mini, reach: mini == .away ? .localOnly : .automatic),
+      ] + (office.map { [PairedMachine(machine: FakeMachines.office, link: $0)] } ?? [])
     let activity = Activity()
     return FakeMachines(
       availability: availability, paired: paired, phones: phones,
@@ -141,18 +141,65 @@ struct RemoteSnapshots {
       appearance: appearance, english: true)
   }
 
+  /// LD-S5: the map and the list agree: the Studio on this network, the mini through the relay, the office iMac
+  /// out of reach, the iPhone on this network; the Studio under the pointer is lit in both.
   @Test(arguments: Snapshot.Appearance.allCases)
   func settings(appearance: Snapshot.Appearance) async throws {
     try await Self.shoot(
-      "settings", try Self.machines(), at: WindowState(place: .settings(.remote)),
+      "settings", try Self.lan(mini: .connected(.relay)), at: WindowState(place: .settings(.remote)),
       standIns: StandIns(pointerOnFirstPairedMac: true), appearance: appearance)
+  }
+
+  /// LD-S2: the mini came onto this network: it sits in the oval on a straight wire, and its row says so.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func settingsOnOneNetwork(appearance: Snapshot.Appearance) async throws {
+    try await Self.shoot(
+      "settings-lan", try Self.lan(mini: .connected(.direct)), at: WindowState(place: .settings(.remote)),
+      appearance: appearance, english: true)
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func settingsInEnglish(appearance: Snapshot.Appearance) async throws {
+    try await Self.shoot(
+      "settings-en", try Self.lan(mini: .connected(.relay)), at: WindowState(place: .settings(.remote)),
+      appearance: appearance, english: true)
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func settingsOnOneNetworkInChinese(appearance: Snapshot.Appearance) async throws {
+    try await Self.shoot(
+      "settings-lan-zh", try Self.lan(mini: .connected(.direct)), at: WindowState(place: .settings(.remote)),
+      appearance: appearance)
+  }
+
+  /// LD-S5: other Macs in the menu end in the mark of their route.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func menuWithRoutes(appearance: Snapshot.Appearance) async throws {
+    try await Self.shoot(
+      "menu-routes", try Self.lan(mini: .connected(.relay)), current: FakeMachines.studio, menuOpen: true,
+      appearance: appearance)
+  }
+
+  /// LD-S4: a Mac only to be reached on this network, away from it, reads like one offline, saying where it is.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func away(appearance: Snapshot.Appearance) async throws {
+    try await Self.shoot(
+      "away", try Self.machines(studio: .away), current: FakeMachines.studio, at: WindowState(),
+      appearance: appearance)
+  }
+
+  static func lan(mini: LociModel.Link) throws -> FakeMachines {
+    try machines(
+      studio: .connected(.direct), phones: [RosterPhone(phone: FakeMachines.iPhone, route: .direct)], mini: mini,
+      office: .offline)
   }
 
   /// R-S13: a paired iPhone sits under the Macs with its own symbol, to remove.
   @Test(arguments: Snapshot.Appearance.allCases)
   func settingsWithAPhone(appearance: Snapshot.Appearance) async throws {
     try await Self.shoot(
-      "settings-phone", try Self.machines(phones: [FakeMachines.iPhone]), at: WindowState(place: .settings(.remote)),
+      "settings-phone", try Self.machines(phones: [RosterPhone(phone: FakeMachines.iPhone, route: .relay)]),
+      at: WindowState(place: .settings(.remote)),
       appearance: appearance)
   }
 
@@ -192,7 +239,7 @@ struct RemoteSnapshots {
   /// R-S2 on the Mac asked: the code, and the answer.
   @Test(arguments: Snapshot.Appearance.allCases)
   func approve(appearance: Snapshot.Appearance) async throws {
-    let request = PairingRequest(id: EntityID(), from: FakeMachines.iMac, code: FakeMachines.code)
+    let request = PairingRequest(id: EntityID(), from: .mac(FakeMachines.iMac), code: FakeMachines.code)
     try await Self.shoot(
       "approve", try Self.machines(alone: true, requests: [request]), appearance: appearance)
   }

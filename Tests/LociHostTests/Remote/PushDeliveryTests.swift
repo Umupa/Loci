@@ -21,7 +21,7 @@ struct PushDeliveryTests {
   static func registered(_ macs: TwoMacs, token: Data = token(1), activities: [ActivityToken] = []) async throws
     -> (TestPhone, CallerSession)
   {
-    let phone = try TestPhone("iPhone", relay: macs.relay)
+    let phone = try TestPhone("iPhone", relay: macs.relay, clock: macs.setting.clock)
     try await phone.pair(with: try await macs.studio.service.invite())
     _ = await macs.roster(of: macs.studio) { !$0.phones.isEmpty }
     let (session, _) = try await phone.open(macs.studio)
@@ -188,7 +188,7 @@ struct PushDeliveryTests {
 
       await relay.forwardPushes(.apple)
       await relay.restart()
-      await relay.registration(of: macs.studio.key.routeToken)
+      await macs.whilePausesPass { await relay.registration(of: macs.studio.key.routeToken) }
       _ = try await macs.studio.local.run(AddNextUp("z", asking: "w"))
 
       #expect(await until { await Self.pushes(macs, of: .alert).count == 2 })

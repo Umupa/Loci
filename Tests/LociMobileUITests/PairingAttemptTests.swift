@@ -22,6 +22,9 @@ struct PairingAttemptTests {
     func macs() -> AsyncStream<[PairedMachine]> { AsyncStream { $0.finish() } }
     func open(_ machine: MachineID) -> any LociModel.Host { AbsentHost() }
     func remove(_ machine: MachineID) async {}
+    func nearby() -> AsyncStream<[NearbyMac]> { AsyncStream { $0.yield([]) } }
+    func pair(with mac: NearbyMac) -> AsyncStream<PairingStep> { AsyncStream { $0.finish() } }
+    func setReach(_ reach: Reach, for machine: MachineID) async {}
 
     func accept(_ invite: Invite) async throws(PairingFailure) -> Machine {
       accepted.withLock { $0.append(invite.id) }

@@ -64,9 +64,9 @@ package final class ManualClock: Clock, Sendable {
     for wake in woken { wake.resume() }
   }
 
-  /// Returns once someone sleeps until at least `duration` from now.
+  /// Returns once someone sleeps until at least `duration` from now, or the waiting task is cancelled.
   package func sleeperArrives(sleepingAtLeast duration: Duration) async {
-    while !remainingSleeps.contains(where: { $0 >= duration }) {
+    while !Task.isCancelled, !remainingSleeps.contains(where: { $0 >= duration }) {
       await Task.yield()
     }
   }

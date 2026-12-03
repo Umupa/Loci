@@ -480,7 +480,7 @@ extension LibrarySnapshots {
     var library = try SampleLibrary()
     library.videoSaved = false
     let machine = MachineChoice(
-      roster: Roster(this: FakeMachines.thisMac, paired: []), shown: FakeMachines.studio, link: .connected,
+      roster: Roster(this: FakeMachines.thisMac, paired: []), shown: FakeMachines.studio, link: .connected(.relay),
       menuOpen: false, openMenu: {}, addMac: {}, addPhone: {}, remove: { _ in }, removePhone: { _ in },
       acceptInvite: { _ in })
     try await Self.shoot(

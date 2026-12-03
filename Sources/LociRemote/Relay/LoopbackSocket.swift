@@ -5,14 +5,18 @@ actor LoopbackSocket: WebSocket {
   private var closedWith: Int?
   private let answersPings: @Sendable () async -> Bool
   private let received: @Sendable (SocketMessage) async -> Void
+  private let carries: @Sendable () async -> Bool
 
   /// `received` runs after each message this end hands to its reader, for a relay that acknowledges
-  /// bytes once the client has taken them.
+  /// bytes once the client has taken them. While `carries` is false what is sent is lost and pings go
+  /// unanswered, as on a network that went away without a word.
   init(
     answersPings: @escaping @Sendable () async -> Bool = { true },
+    carries: @escaping @Sendable () async -> Bool = { true },
     received: @escaping @Sendable (SocketMessage) async -> Void = { _ in }
   ) {
     self.answersPings = answersPings
+    self.carries = carries
     self.received = received
   }
 
@@ -27,6 +31,7 @@ actor LoopbackSocket: WebSocket {
 
   func send(_ message: SocketMessage) async throws(SocketError) {
     if let closedWith { throw .closed(code: closedWith) }
+    guard await carries() else { return }
     await peer?.deliver(message)
   }
 
@@ -45,7 +50,7 @@ actor LoopbackSocket: WebSocket {
 
   func ping() async throws(SocketError) {
     if let closedWith { throw .closed(code: closedWith) }
-    guard await answersPings() else {
+    guard await answersPings(), await carries() else {
       try? await Task.sleep(for: .seconds(3600))
       throw .timedOut
     }

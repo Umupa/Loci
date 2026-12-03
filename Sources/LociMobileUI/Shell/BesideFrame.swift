@@ -98,7 +98,7 @@ struct TalkFoot: View {
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
       if let mac, mac.isOffline {
-        OfflineBar(name: mac.machine.name)
+        OfflineBar(mac: mac)
       } else {
         ComposerBar(conversation: conversation, running: running)
       }

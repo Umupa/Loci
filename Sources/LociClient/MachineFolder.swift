@@ -80,11 +80,24 @@ public struct PairedPeer: Hashable, Codable, Sendable {
   public let machine: Machine
   public let address: PeerAddress
   public let pairedAt: Timestamp
+  /// Automatic in a roster written before there was a choice.
+  public var reach: Reach
 
-  public init(machine: Machine, address: PeerAddress, pairedAt: Timestamp) {
+  public init(machine: Machine, address: PeerAddress, pairedAt: Timestamp, reach: Reach = .automatic) {
     self.machine = machine
     self.address = address
     self.pairedAt = pairedAt
+    self.reach = reach
+  }
+
+  private enum CodingKeys: String, CodingKey { case machine, address, pairedAt, reach }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    machine = try container.decode(Machine.self, forKey: .machine)
+    address = try container.decode(PeerAddress.self, forKey: .address)
+    pairedAt = try container.decode(Timestamp.self, forKey: .pairedAt)
+    reach = try container.decodeIfPresent(Reach.self, forKey: .reach) ?? .automatic
   }
 }
 

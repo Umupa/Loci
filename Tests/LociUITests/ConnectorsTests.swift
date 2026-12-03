@@ -87,7 +87,7 @@ struct ConnectorsTests {
     let here = Machine(id: MachineID(publicKey: Data([1])), name: "MacBook Air", model: .laptop)
     let there = Machine(id: MachineID(publicKey: Data([2])), name: name, model: .mini)
     return MachineChoice(
-      roster: Roster(this: here, paired: []), shown: there, link: .connected, menuOpen: false, openMenu: {},
+      roster: Roster(this: here, paired: []), shown: there, link: .connected(.relay), menuOpen: false, openMenu: {},
       addMac: {}, addPhone: {}, remove: { _ in }, removePhone: { _ in },
       acceptInvite: { _ in })
   }

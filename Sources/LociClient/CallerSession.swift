@@ -23,6 +23,7 @@ package actor CallerSession {
   private var isEnded = false
   private var endWaiters: [UInt64: CheckedContinuation<Void, Never>] = [:]
   private var waiterSerial: UInt64 = 0
+  private var isRetiring = false
 
   /// `unpaired` runs when the other Mac says it removed this one.
   package init(
@@ -61,6 +62,24 @@ package actor CallerSession {
 
   package func close() async {
     await channel.close()
+  }
+
+  /// Lets the connection go once another has taken its place: every subscription ends at once, so its follower
+  /// subscribes again on the new connection, and the connection closes when the last call in flight is answered.
+  package func retire() async {
+    isRetiring = true
+    let ending = feeds
+    feeds = [:]
+    for (id, feed) in ending {
+      feed.finish()
+      await send(.unsubscribe(id: id))
+    }
+    await closeIfRetired()
+  }
+
+  private func closeIfRetired() async {
+    guard isRetiring, pending.isEmpty else { return }
+    await close()
   }
 
   func send(_ frame: Frame) async {
@@ -120,6 +139,7 @@ package actor CallerSession {
     guard let waiting = pending.removeValue(forKey: id) else { return }
     waiting.resume(returning: .failure(.offline))
     await send(.cancel(id: id))
+    await closeIfRetired()
   }
 
   private func sendOrFail(_ frame: Frame, id: UInt32) async {
@@ -159,9 +179,11 @@ package actor CallerSession {
     switch frame {
     case .reply(let id, let body):
       pending.removeValue(forKey: id)?.resume(returning: .success(body))
+      await closeIfRetired()
     case .failure(let id, let error):
       if let waiting = pending.removeValue(forKey: id) {
         waiting.resume(returning: .failure(error))
+        await closeIfRetired()
       } else {
         feeds.removeValue(forKey: id).map {
           $0.yield(.refused(error))

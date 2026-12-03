@@ -3,8 +3,8 @@ import LociModel
 import SwiftUI
 
 /// The phone's interface on made-up data, opened on the scene named after `--scene`: `home`, `chat`, `projects`,
-/// `project`, `trends`, `board`, `desk`, `tokyo`, `offline`, `settings`, `sheet`, `swipe`, `declined`, `scan`, `scan-failed`,
-/// `no-camera`, `widgets-home`, `widgets-lock`, `island`, `share`, `share-unpaired`, `waiting`, `waiting-list`,
+/// `project`, `trends`, `board`, `desk`, `tokyo`, `offline`, `away`, `settings`, `mac-direct`, `mac-relay`, `mac-away`,
+/// `sheet`, `swipe`, `declined`, `find`, `found`, `code`, `paired`, `scan`, `scan-failed`, `no-camera`, `widgets-home`, `widgets-lock`, `island`, `share`, `share-unpaired`, `waiting`, `waiting-list`,
 /// `push-lock`, `push-expanded`, or one of the iPad's in `SampleTablet`. Only for looking at it;
 /// `script/ios-snapshots` photographs each scene.
 @main
@@ -39,36 +39,50 @@ struct GalleryApp: App {
     let host = SampleHost(samples: samples)
     let mac = Machine(id: MachineID(publicKey: Data("gallery".utf8)), name: "MacBook Pro", model: .laptop)
     switch scene {
-    case "chat": MobileRoot(host: host, mac: mac, link: .connected, tab: .chat)
-    case "projects": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects)
-    case "project": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.invest)
-    case "trends": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.trends)
-    case "board": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.board)
-    case "desk": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.desk)
-    case "tokyo": MobileRoot(host: host, mac: mac, link: .connected, tab: .projects, project: samples.tokyo)
+    case "chat": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .chat)
+    case "projects": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects)
+    case "project": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.invest)
+    case "trends": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.trends)
+    case "board": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.board)
+    case "desk": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.desk)
+    case "tokyo": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.tokyo)
     case "offline": MobileRoot(host: host, mac: mac, link: .offline, tab: .home)
     case "settings":
-      MobileRoot(host: host, mac: mac, link: .connected, tab: .home, look: MobileLook(settingsOpen: true))
-    case "scan", "scan-failed", "no-camera": SamplePairing.screen(scene)
+      MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .home, look: MobileLook(settingsOpen: true))
+    case let pairing where SamplePairing.scenes.contains(pairing): SamplePairing.screen(pairing)
+    case "mac-direct", "mac-relay", "mac-away":
+      MobileRoot(
+        host: host, mac: mac, link: Self.link(scene), reach: scene == "mac-away" ? .localOnly : .automatic, tab: .home,
+        look: MobileLook(macOpen: true))
+    case "away": MobileRoot(host: host, mac: mac, link: .away, reach: .localOnly, tab: .home)
     case "widgets-home", "widgets-lock", "island": SampleGlance.screen(scene, samples: samples)
     case "push-lock", "push-expanded": SamplePush.screen(scene)
     case "share", "share-unpaired", "waiting", "waiting-list":
-      SampleShare.screen(scene, root: MobileRoot(host: host, mac: mac, link: .connected, tab: .home))
+      SampleShare.screen(scene, root: MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .home))
     case let tablet where tablet.hasPrefix("ipad-"): SampleTablet.screen(tablet, samples: samples, host: host, mac: mac)
     case let reading where SampleReading.scenes.contains(reading):
       SampleReading.screen(reading, samples: samples, host: host, mac: mac)
     case "sheet":
       MobileRoot(
-        host: host, mac: mac, link: .connected, tab: .projects, project: samples.invest,
+        host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.invest,
         look: MobileLook(expanded: samples.trendPanel))
     case "swipe":
       MobileRoot(
-        host: host, mac: mac, link: .connected, tab: .projects, project: samples.desk,
+        host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.desk,
         look: MobileLook(slid: ["3": 96, "1": -54], typed: ["today": "订周四的会议室"]))
     case "declined":
       MobileRoot(
-        host: host, mac: mac, link: .connected, tab: .home, look: MobileLook(declined: samples.deck(of: .chat).first))
-    default: MobileRoot(host: host, mac: mac, link: .connected, tab: .home)
+        host: host, mac: mac, link: .connected(.direct), tab: .home,
+        look: MobileLook(declined: samples.deck(of: .chat).first))
+    default: MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .home)
+    }
+  }
+
+  private static func link(_ scene: String) -> LociModel.Link {
+    switch scene {
+    case "mac-relay": .connected(.relay)
+    case "mac-away": .away
+    default: .connected(.direct)
     }
   }
 }

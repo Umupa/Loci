@@ -127,7 +127,7 @@ struct RemoteHostScenarioTests {
       #expect(await macs.connected(macs.laptop, to: macs.studio))
       _ = try await macs.studio.local.run(AddTextItem(fileName: "cfs.md", text: "# CFS"))
 
-      #expect(await value(items) { $0.count == 1 } != nil)
+      #expect(await macs.whilePausesPass { await value(items) { $0.count == 1 } } != nil)
     }
   }
 

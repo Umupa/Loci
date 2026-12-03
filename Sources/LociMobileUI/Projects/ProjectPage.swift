@@ -110,7 +110,7 @@ struct ProjectPage: View {
         }
         Spacer(minLength: 0)
         if let mac, mac.isOffline {
-          OfflineBar(name: mac.machine.name)
+          OfflineBar(mac: mac)
         } else {
           ComposerBar(
             conversation: .project(project.id), running: conversation?.value?.turn != nil,

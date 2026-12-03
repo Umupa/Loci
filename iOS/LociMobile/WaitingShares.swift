@@ -32,7 +32,7 @@ final class WaitingShares {
   func send(_ mac: PairedMachine) async {
     self.mac = mac
     reload()
-    guard mac.link == .connected else { return }
+    guard mac.link.isConnected else { return }
     await ShareSender.send(from: folder, on: mac.machine.id, to: host)
     reload()
   }

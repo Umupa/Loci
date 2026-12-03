@@ -6,9 +6,10 @@
 # scene is ready and fails the run if it repeats an earlier one. A simulator it
 # booted is shut down again.
 #   script/ios-snapshots [scene]...   every scene by default: home chat projects project
-#                                     trends board desk tokyo offline settings scan scan-failed
+#                                     trends board desk tokyo offline away settings mac-direct
+#                                     mac-relay mac-away find found code paired scan scan-failed
 #                                     no-camera sheet swipe declined library search article note paper
-#                                     book listen listening
+#                                     book listen listen-waiting listening
 # IOS_DEVICE names the simulator, "iPhone 18 Pro" by default. On an iPad the
 # default scenes are the iPad's: ipad-home ipad-wide ipad-projects ipad-project
 # ipad-sheet ipad-narrow ipad-quote.
@@ -20,7 +21,7 @@ cd "$(dirname "$0")/.."
 device_name="${IOS_DEVICE:-iPhone 18 Pro}"
 case "$device_name" in
   iPad*) default_scenes="ipad-home ipad-wide ipad-projects ipad-project ipad-sheet ipad-narrow ipad-quote ipad-library ipad-reading ipad-listen" ;;
-  *) default_scenes="home chat projects project trends board desk tokyo offline settings scan scan-failed no-camera sheet swipe declined library search article note paper book listen listening" ;;
+  *) default_scenes="home chat projects project trends board desk tokyo offline away settings mac-direct mac-relay mac-away find found code paired scan scan-failed no-camera sheet swipe declined library search article note paper book listen listen-waiting listening" ;;
 esac
 scenes="${*:-$default_scenes}"
 bundle_id=app.loci.gallery

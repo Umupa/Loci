@@ -1,30 +1,40 @@
 import LociModel
 import SwiftUI
 
-/// The Macs and phones paired with this one, to remove, and adding another. With none paired, only the ways
-/// to add one.
+/// The Macs and phones paired with this one: the network map over the list, how each is reached, choosing how
+/// another Mac may be reached, removing one, and adding another. With none paired, only the ways to add one.
 struct RemoteSettingsPage: View {
   @Environment(\.machineChoice) private var choice
+  @Environment(\.standIns) private var standIns
+  @State private var hovered: Peer?
 
   var body: some View {
     SettingsPage(symbol: Symbols.remote, title: .loci("settings.remote"), width: Size.wideSettingsWidth) {
       if let choice, !choice.roster.paired.isEmpty || !choice.roster.phones.isEmpty {
         VStack(alignment: .trailing, spacing: 6) {
+          NetworkMap(layout: NetworkLayout(choice.roster), this: choice.roster.this, hovered: $hovered)
+            .padding(.bottom, 4)
           SettingsGroup(title: nil, inset: 50) {
-            ForEach(Array(choice.roster.paired.enumerated()), id: \.element.id) { index, paired in
+            ForEach(choice.roster.paired) { paired in
               PairedRow(
-                symbol: Symbols.machine(paired.machine.model), name: paired.machine.name,
-                dimmed: paired.link == .offline, first: index == 0
+                symbol: Symbols.machine(paired.machine.model), name: paired.machine.name, route: paired.link.route,
+                reach: Binding(get: { paired.reach }, set: { choice.setReach($0, paired.id) }),
+                hovered: $hovered, peer: .mac(paired.id)
               ) { choice.remove(paired.id) }
             }
-            ForEach(Array(choice.roster.phones.enumerated()), id: \.element.id) { index, phone in
+            ForEach(choice.roster.phones) { phone in
               PairedRow(
-                symbol: Symbols.phone, name: phone.name, dimmed: false,
-                first: index == 0 && choice.roster.paired.isEmpty
+                symbol: Symbols.phone, name: phone.name, route: phone.route, reach: nil, hovered: $hovered,
+                peer: .phone(phone.id)
               ) { choice.removePhone(phone.id) }
             }
           }
           addButtons.padding(.horizontal, 6).padding(.top, 2)
+        }
+        .onAppear {
+          if standIns?.pointerOnFirstPairedMac == true, let first = choice.roster.paired.first {
+            hovered = .mac(first.id)
+          }
         }
       } else {
         VStack(spacing: 22) {
@@ -59,17 +69,24 @@ struct RemoteSettingsPage: View {
   }
 }
 
-/// A paired Mac or phone: its kind's symbol and its name, and removing it on hover.
+/// A paired Mac or phone: its kind's symbol and its name, the mark of its route, for another Mac how it may be
+/// reached, and removing it on hover. Faded while it cannot be reached.
 private struct PairedRow: View {
-  @Environment(\.standIns) private var standIns
   let symbol: String
   let name: String
-  let dimmed: Bool
-  let first: Bool
+  let route: Route?
+  /// `nil` for a phone, which chooses for itself.
+  let reach: Binding<Reach>?
+  @Binding var hovered: Peer?
+  let peer: Peer
   let remove: () -> Void
-  @State private var hovering = false
+
+  /// The column of the choice, wider than its pop-up in either language (the system sizes it to its longest
+  /// choice), so the route marks of every row line up.
+  static let reachWidth: CGFloat = 184
 
   var body: some View {
+    let lit = hovered == peer
     SettingsRow {
       HStack(spacing: 10) {
         Image(systemName: symbol)
@@ -84,15 +101,37 @@ private struct PairedRow: View {
           )
         Text(verbatim: name).lineLimit(1)
       }
-      .opacity(dimmed ? 0.42 : 1)
+      .opacity(route == nil ? 0.42 : 1)
     } trailing: {
-      Button(action: remove) {
-        Text(.loci("remote.remove"))
+      HStack(spacing: Spacing.s) {
+        RouteMark(route: route)
+        ZStack(alignment: .trailing) {
+          Color.clear.frame(width: Self.reachWidth, height: 1)
+          if let reach {
+            Picker(selection: reach) {
+              Text(.loci("remote.reach.automatic")).tag(Reach.automatic)
+              Text(.loci("remote.reach.localOnly")).tag(Reach.localOnly)
+            } label: {
+              Text(.loci("remote.reach"))
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+          }
+        }
+        .frame(width: Self.reachWidth, alignment: .trailing)
+        Button(action: remove) {
+          Text(.loci("remote.remove"))
+        }
+        .buttonStyle(PushStyle())
+        .opacity(lit ? 1 : 0)
       }
-      .buttonStyle(PushStyle())
-      .opacity(hovering || (first && standIns?.pointerOnFirstPairedMac == true) ? 1 : 0)
+      .fixedSize()
     }
+    .background(lit ? Palette.fill : .clear)
     .contentShape(Rectangle())
-    .onHover { hovering = $0 }
+    .onHover { inside in
+      if inside { hovered = peer } else if hovered == peer { hovered = nil }
+    }
   }
 }

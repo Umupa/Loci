@@ -18,7 +18,8 @@ struct ListenPage: View {
   var body: some View {
     ZStack(alignment: .top) {
       Backdrop()
-      if let item = listening?.item, let player = listening?.player {
+      if let item = listening?.item {
+        let player = listening?.player
         VStack(spacing: 22) {
           HStack {
             GlassCircleButton(symbol: "chevron.down", label: .mobile("listen.close")) { shell.listenOpen = false }
@@ -35,7 +36,7 @@ struct ListenPage: View {
               Text(verbatim: from).font(Typeface.small).foregroundStyle(Ink.inkMuted)
             }
           }
-          Scrubber(player: player, length: player.length ?? item.length)
+          Scrubber(player: player, length: player?.length ?? item.length)
           Controls(player: player)
           if listening?.cannotPlay == true {
             Text(.mobile("listen.cannotPlay")).font(Typeface.small).foregroundStyle(Ink.inkMuted)
@@ -53,15 +54,17 @@ struct ListenPage: View {
   }
 }
 
-/// Where the episode is, to drag to another place, with the time gone and the time left.
+/// Where the episode is, to drag to another place, with the time gone and the time left. Still until the
+/// player is ready.
 private struct Scrubber: View {
-  let player: Player
+  let player: Player?
   let length: Duration?
   @State private var dragging: Double?
 
   var body: some View {
     let total = Double((length ?? .zero).roundedMilliseconds)
-    let now = dragging ?? (total > 0 ? Double(player.time.roundedMilliseconds) / total : 0)
+    let time = player?.time ?? .zero
+    let now = dragging ?? (total > 0 ? Double(time.roundedMilliseconds) / total : 0)
     VStack(spacing: 8) {
       GeometryReader { proxy in
         ZStack(alignment: .leading) {
@@ -74,16 +77,16 @@ private struct Scrubber: View {
           DragGesture(minimumDistance: 0)
             .onChanged { dragging = min(max($0.location.x / max(proxy.size.width, 1), 0), 1) }
             .onEnded { _ in
-              if let dragging, total > 0 { player.seek(to: .milliseconds(Int(dragging * total))) }
+              if let dragging, total > 0 { player?.seek(to: .milliseconds(Int(dragging * total))) }
               dragging = nil
             })
       }
       .frame(height: 24)
       HStack {
-        Text(verbatim: ListenClock.text(player.time)).font(Typeface.monoSmall).foregroundStyle(Ink.inkFaint)
+        Text(verbatim: ListenClock.text(time)).font(Typeface.monoSmall).foregroundStyle(Ink.inkFaint)
         Spacer(minLength: 0)
         if let length {
-          Text(verbatim: "−" + ListenClock.text(max(length - player.time, .zero)))
+          Text(verbatim: "−" + ListenClock.text(max(length - time, .zero)))
             .font(Typeface.monoSmall).foregroundStyle(Ink.inkFaint)
         }
       }
@@ -91,28 +94,31 @@ private struct Scrubber: View {
   }
 }
 
-/// How fast, back fifteen seconds, play or pause, on fifteen seconds, and where the sound goes.
+/// How fast, back fifteen seconds, play or pause, on fifteen seconds, and where the sound goes; there but not
+/// working until the player is ready.
 private struct Controls: View {
-  let player: Player
+  let player: Player?
 
   var body: some View {
     HStack(spacing: 0) {
       Button {
-        player.set(PlaybackSpeedCycle.next(after: player.speed))
+        player?.set(PlaybackSpeedCycle.next(after: player?.speed ?? .normal))
       } label: {
-        Text(verbatim: player.speed.label).font(.system(size: 15, weight: .semibold).monospacedDigit())
+        Text(verbatim: (player?.speed ?? .normal).label).font(.system(size: 15, weight: .semibold).monospacedDigit())
           .foregroundStyle(Ink.inkMuted)
           .frame(width: 52, height: 52)
       }
       .buttonStyle(.plain)
       .pointerHighlight()
       .accessibilityLabel(Text(.mobile("listen.speed")))
-      .accessibilityValue(Text(verbatim: player.speed.label))
+      .accessibilityValue(Text(verbatim: (player?.speed ?? .normal).label))
       Spacer(minLength: 8)
-      round("gobackward.15", .mobile("listen.back")) { player.skip(by: .seconds(-15)) }
+      round("gobackward.15", .mobile("listen.back")) { player?.skip(by: .seconds(-15)) }
       Spacer(minLength: 8)
-      Button(action: player.toggle) {
-        Image(systemName: player.playing ? "pause.fill" : "play.fill")
+      Button {
+        player?.toggle()
+      } label: {
+        Image(systemName: player?.playing == true ? "pause.fill" : "play.fill")
           .font(.system(size: 28, weight: .bold)).foregroundStyle(Ink.onAccent)
           .frame(width: 72, height: 72)
           .background(Ink.accent, in: .circle)
@@ -120,14 +126,14 @@ private struct Controls: View {
       .buttonStyle(.plain)
       .pointerLift()
       .keyboardShortcut(.space, modifiers: [])
-      .accessibilityLabel(Text(player.playing ? .mobile("listen.pause") : .mobile("listen.play")))
+      .accessibilityLabel(Text(player?.playing == true ? .mobile("listen.pause") : .mobile("listen.play")))
       Spacer(minLength: 8)
-      round("goforward.15", .mobile("listen.forward")) { player.skip(by: .seconds(15)) }
+      round("goforward.15", .mobile("listen.forward")) { player?.skip(by: .seconds(15)) }
       Spacer(minLength: 8)
-      Route()
+      AirPlayButton()
         .frame(width: 52, height: 52)
     }
-    .disabled(!player.canPlay)
+    .disabled(player?.canPlay != true)
   }
 
   private func round(_ symbol: String, _ label: LocalizedStringResource, action: @escaping () -> Void) -> some View {
@@ -142,10 +148,10 @@ private struct Controls: View {
 }
 
 /// The system's AirPlay button.
-private struct Route: View {
+private struct AirPlayButton: View {
   var body: some View {
     #if canImport(UIKit)
-      RoutePicker()
+      AirPlayPicker()
     #else
       EmptyView()
     #endif
@@ -153,7 +159,7 @@ private struct Route: View {
 }
 
 #if canImport(UIKit)
-  private struct RoutePicker: UIViewRepresentable {
+  private struct AirPlayPicker: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
       let picker = AVRoutePickerView()
       picker.tintColor = Ink.inkMuted.platform
@@ -191,17 +197,22 @@ struct ListenBar: View {
   @Environment(\.listening) private var listening
 
   var body: some View {
-    if let item = listening?.item, let player = listening?.player, !shell.listenOpen {
+    if let item = listening?.item, !shell.listenOpen {
+      let player = listening?.player
       HStack(spacing: 12) {
         ItemFace(item: item, size: CGSize(width: 36, height: 36))
         Text(verbatim: item.title).font(.system(size: 15, weight: .medium)).foregroundStyle(Ink.ink).lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
-        Button(action: player.toggle) {
-          Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 18, weight: .semibold))
+        Button {
+          player?.toggle()
+        } label: {
+          Image(systemName: player?.playing == true ? "pause.fill" : "play.fill")
+            .font(.system(size: 18, weight: .semibold))
             .foregroundStyle(Ink.ink).frame(width: 40, height: 40)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(player.playing ? .mobile("listen.pause") : .mobile("listen.play")))
+        .disabled(player == nil)
+        .accessibilityLabel(Text(player?.playing == true ? .mobile("listen.pause") : .mobile("listen.play")))
       }
       .padding(.leading, 8)
       .padding(.trailing, 6)

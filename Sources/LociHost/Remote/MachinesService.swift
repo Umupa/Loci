@@ -5,10 +5,10 @@ import LociRemote
 import LociStore
 import os
 
-/// The Macs this one is paired with, served and opened through the relay, and the phones that open it.
-/// Opening Macs is `PairedMacs`; this Mac also registers with the relay so paired Macs and phones can open
-/// it, answers pairing requests and invites, and announces itself on the local network so a Mac nearby can
-/// ask to pair. Phones are only served: this Mac never dials one.
+/// The Macs this one is paired with, served and opened directly on the same network or through the relay, and
+/// the phones that open it. Opening Macs and pairing with a nearby one is `PairedMacs`; this Mac also registers
+/// with the relay and listens on the local network so paired Macs and phones can open it, and answers pairing
+/// requests and invites. Phones are only served: this Mac never dials one.
 public actor MachinesService: Machines {
   public nonisolated let this: Machine
   public nonisolated var availability: RemoteAvailability { .available }
@@ -33,6 +33,8 @@ public actor MachinesService: Machines {
   var phones: [PairedPhone]
   /// The paired Macs as `paired` last reported them.
   private var macs: [PairedMachine]
+  /// The way each phone connected now is connected; a phone with no connection is not here.
+  private var phoneRoutes: [PhoneID: Route] = [:]
   private var rosterWatchers: [Int: AsyncStream<Roster>.Continuation] = [:]
   private var nextWatcher = 0
   var pending: [EntityID: PendingRequest] = [:]
@@ -59,7 +61,8 @@ public actor MachinesService: Machines {
   /// understands; a test gives less to stand in for an older Loci.
   public init(
     this: Machine, key: DeviceKey, local: any LociModel.Host, access: RelayAccess, folder: MachineFolder,
-    phones: PairedPhones, discovery: any NearbyDiscovery, sleepGuard: any SleepGuard,
+    phones: PairedPhones, discovery: any NearbyDiscovery, changes: any NetworkChanges = UnchangingNetwork(),
+    sleepGuard: any SleepGuard,
     now: @escaping @Sendable () -> Timestamp,
     newID: @escaping @Sendable () -> EntityID, pushes: (any PushRelay)? = nil,
     makeSecret: @escaping @Sendable () -> Data = { Data((0..<32).map { _ in UInt8.random(in: 0...255) }) },
@@ -75,7 +78,9 @@ public actor MachinesService: Machines {
     self.key = key
     self.local = local
     self.access = access
-    paired = PairedMacs(as: .mac(this), key: key, access: access, folder: folder, now: now)
+    paired = PairedMacs(
+      as: .mac(this), key: key, access: access, direct: DirectAccess(discovery: discovery, changes: changes),
+      folder: folder, now: now)
     uploads = UploadFolder(root: folder.root)
     phoneList = phones
     self.discovery = discovery
@@ -87,7 +92,7 @@ public actor MachinesService: Machines {
     macs = folder.roster().map { PairedMachine(machine: $0.machine, link: .reconnecting) }
   }
 
-  /// Registers with the relay, connects to every paired Mac and announces this one nearby.
+  /// Registers with the relay, connects to every paired Mac, and listens on the local network.
   public func start() async {
     try? uploads.clearUploads()
     let paired = paired
@@ -100,12 +105,18 @@ public actor MachinesService: Machines {
     let hooks = PhoneHooks(
       registered: { [weak self] phone, registration in await self?.register(registration, for: phone) },
       asked: { phone, conversation in await delivery.asked(by: phone, in: conversation) })
-    gateway = Gateway(host: local, uploads: uploads, newID: newID, phones: hooks) { [weak self] caller in
+    let gateway = Gateway(host: local, uploads: uploads, newID: newID, phones: hooks) { [weak self] caller in
       switch caller {
       case .mac(let machine): await paired.forget(machine, telling: false)
       case .phone(let phone): await self?.forget(phone)
       }
     }
+    self.gateway = gateway
+    let routes = await gateway.phoneRoutes()
+    running.append(
+      Task { [weak self] in
+        for await routes in routes { await self?.show(routes) }
+      })
     let pairedMacs = paired.macs()
     running.append(
       Task { [weak self] in
@@ -120,7 +131,14 @@ public actor MachinesService: Machines {
       })
     let nearby = NearbyMac(name: this.name, model: this.model, address: key.address)
     let discovery = discovery
-    running.append(Task { await discovery.advertise(nearby) })
+    let heartbeat = access.heartbeat
+    let clock = access.clock
+    running.append(
+      Task { [weak self] in
+        await discovery.advertise(nearby) { [weak self] socket in
+          await self?.answer(await heartbeat.keep(socket, on: clock), via: .direct)
+        }
+      })
   }
 
   /// Stops serving and closes every connection.
@@ -181,11 +199,18 @@ public actor MachinesService: Machines {
   }
 
   private var currentRoster: Roster {
-    Roster(this: this, paired: macs, phones: phones.map(\.phone))
+    Roster(
+      this: this, paired: macs, phones: phones.map { RosterPhone(phone: $0.phone, route: phoneRoutes[$0.phone.id]) })
   }
 
   private func show(_ macs: [PairedMachine]) {
     self.macs = macs
+    publishRoster()
+  }
+
+  private func show(_ routes: [PhoneID: Route]) {
+    guard routes != phoneRoutes else { return }
+    phoneRoutes = routes
     publishRoster()
   }
 
@@ -211,7 +236,7 @@ public actor MachinesService: Machines {
       Self.log.notice("registered with the relay, protocol \(proto, privacy: .public)")
       relayChanged(on: true)
     case .connection(let socket):
-      Task { await self.answer(socket) }
+      Task { await self.answer(socket, via: .relay) }
     case .disconnected(let reason):
       Self.log.notice("lost the relay: \(String(describing: reason), privacy: .public)")
       relayChanged(on: false)

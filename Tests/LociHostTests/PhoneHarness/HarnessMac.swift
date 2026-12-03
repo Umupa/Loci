@@ -67,7 +67,7 @@ actor HarnessMac {
     isOlder = older
     let service = MachinesService(
       this: machine, key: key, local: links, access: RelayAccess(relay: relay, dialer: NetworkDialer()),
-      folder: machineFolder, phones: phones, discovery: FakeLocalNetwork(), sleepGuard: RecordedSleep(),
+      folder: machineFolder, phones: phones, discovery: NoNetworkNearby(), sleepGuard: RecordedSleep(),
       now: { Timestamp(.now) }, newID: { EntityID() }, pushes: pushes,
       capabilities: older ? Self.beforePushes : Wire.capabilities)
     await service.start()
@@ -92,7 +92,7 @@ actor HarnessMac {
   /// The phones paired with this Mac, as its roster has them now.
   func phones() async -> [Phone] {
     guard let service else { return [] }
-    return await firstOf(service.roster(), within: .seconds(2)) { _ in true }?.phones ?? []
+    return await firstOf(service.roster(), within: .seconds(2)) { _ in true }?.phones.map(\.phone) ?? []
   }
 
   /// What a subscription of the host gives first.

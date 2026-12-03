@@ -18,7 +18,7 @@ struct PairingLimitTests {
   }
 
   @Test func aMacHasOnlyOneRequestShownAtATime() async throws {
-    try await TwoMacs.with { macs in
+    try await TwoMacs.with(setting: TwoMacs.Setting(sameNetwork: true)) { macs in
       let studio = try await Self.studio(seenBy: macs.laptop)
       var first = macs.laptop.service.pair(with: studio).makeAsyncIterator()
       guard case .code = await first.next() else { throw Unexpected() }
@@ -33,7 +33,7 @@ struct PairingLimitTests {
   }
 
   @Test func atMostThreeRequestsAreShownAtOnce() async throws {
-    try await TwoMacs.with { macs in
+    try await TwoMacs.with(setting: TwoMacs.Setting(sameNetwork: true)) { macs in
       var askers = [macs.laptop]
       for index in 1...3 {
         askers.append(
@@ -63,7 +63,7 @@ struct PairingLimitTests {
   }
 
   @Test func aDeclinedMacIsNotHeardForThirtySeconds() async throws {
-    try await TwoMacs.with { macs in
+    try await TwoMacs.with(setting: TwoMacs.Setting(sameNetwork: true)) { macs in
       let studio = try await Self.studio(seenBy: macs.laptop)
       var asking = macs.laptop.service.pair(with: studio).makeAsyncIterator()
       guard case .code = await asking.next() else { throw Unexpected() }
