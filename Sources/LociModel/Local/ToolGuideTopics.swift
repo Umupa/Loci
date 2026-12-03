@@ -139,7 +139,7 @@ extension ToolGuide {
     Schedules look into something on their own, in the background; follow-ups look again once. What a
     schedule finds is said in no conversation: it goes into a panel or your notes, and <loci-context> lists it
     with its record in runs/ the next time the person talks to you. A follow-up, as soon as it is done, says its
-    last sentence as you in the conversation it was set in.
+    last message as it is, as you, in the conversation it was set in: a document in it shows as a card.
 
     - Asked to look into something regularly ("每天晚上九点看看…"), add a schedule and decide where it goes: a
       panel that already follows it, a new panel you save first (without a refresh of its own), or only your
@@ -170,7 +170,7 @@ extension ToolGuide {
     - "panel" is where what it finds goes: a panel that exists, without a "refresh" of its own. Leave it
       out and what it finds goes only into your notes.
     - Each run starts fresh in the background, with "follow", what the last run found and the panel as it
-      is now. Its last sentence is kept as its summary; you see it when the person next talks to you.
+      is now. Its last message is kept as it is as its summary; you see it when the person next talks to you.
     - In a run, loci only reads, sets follow-ups, saves the run's panel and puts cards on the deck (not in the
       daily review).
     """

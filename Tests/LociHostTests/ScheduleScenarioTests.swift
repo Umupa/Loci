@@ -29,15 +29,15 @@ struct ScheduleScenarioTests {
       let runs = try #require(await Background.runs(of: entry.ref, on: host, where: Background.finished))
       #expect(entry.next == world.now)
       let run = try #require(runs.first)
-      #expect(run.outcome == .finished(summary: "CubeSandbox 发了 **v0.9.0**，修了快照恢复。", sources: []))
+      #expect(run.outcome == .finished(summary: Self.found, sources: []))
       #expect(try await Background.runSession(world) == run.id)
       let prompt = try #require(Background.prompts(world, starting: Background.lookInto).first)
       #expect(prompt.contains("看看 CubeSandbox 有什么新动静") && prompt.contains("[run/\(run.id)]"))
       #expect(!prompt.contains("loci-context") && prompt.contains("first run"))
       let record = try #require(try place.store.runRecord(at: run.record))
-      #expect(record.contains("## Summary") && record.contains("schedule sandbox-news"))
+      #expect(record.contains("## Found\n\n\(Self.found)\n") && record.contains("schedule sandbox-news"))
       #expect(try await host.conversation(.main).messages.isEmpty)
-      #expect(try await host.timers().schedules.first?.lastSummary == "CubeSandbox 发了 **v0.9.0**，修了快照恢复。")
+      #expect(try await host.timers().schedules.first?.lastSummary == Self.found)
       #expect(try await host.timers().schedules.first?.lastRun == run.startedAt)
     }
   }

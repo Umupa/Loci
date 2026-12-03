@@ -271,7 +271,7 @@ public struct ScheduleEntry: Hashable, Codable, Sendable, Identifiable {
   public let paused: Bool
   /// `nil` while paused.
   public let next: Timestamp?
-  /// The last sentence of its last run that finished.
+  /// The last message of its last run that finished.
   public let lastSummary: String?
   /// When that run started; `nil` from an older Mac, or before any run finished.
   public let lastRun: Timestamp?

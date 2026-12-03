@@ -12,4 +12,4 @@ It is for: {{follow}}
 
 {{previous}}
 {{panel}}
-End your reply with one sentence that sums up what you found. The app keeps it as this run's summary, and you will see it the next time the person talks to you.
+End with one sentence that sums up what you found, as your last message. The app keeps that message as it is as this run's summary, and you will see it the next time the person talks to you.

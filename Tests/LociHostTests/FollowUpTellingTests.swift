@@ -59,6 +59,23 @@ struct FollowUpTellingTests {
     }
   }
 
+  @Test func aFollowUpThatEndsWithADocumentSaysItsWholeLastMessage() async throws {
+    let last = "今天的日报。\n\n````loci-doc\n# 12-03 日报\n\n- `#2479` 先看\n\n```sh\nloci read\n```\n````"
+    let agent = FakeAgent(provider: .codex) { prompt in
+      prompt.hasPrefix(Background.followUp) ? .reply(last) : .reply("好")
+    }
+    try await withHost(agent: agent) { host, _, world in
+      _ = await Background.call(AddFollowUp(.after(minutes: 2), "写日报"), from: .conversation(.main), on: host)
+      world.advance(minutes: 2)
+      world.tick()
+      for _ in 0..<500 where Self.told(.main, on: host).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+
+      let prompt = try #require(Background.prompts(world, starting: Background.followUp).first)
+      #expect(prompt.contains("Your last message reaches the person as it is"))
+      #expect(Self.told(.main, on: host) == [last])
+    }
+  }
+
   @Test func aResultThatComesWhileTheConversationAnswersIsShownOnceAfterItsQuestionAsItIsKept() async throws {
     let (gate, open) = AsyncStream.makeStream(of: Void.self)
     let agent = FakeAgent(provider: .codex) { prompt in

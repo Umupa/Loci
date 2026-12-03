@@ -43,26 +43,6 @@ enum RunResult: Equatable {
   static func sources(in subject: String) -> [String] {
     subject.matches(of: /https?:\/\/[^\s"'<>`)]+/).map { String($0.output) }
   }
-
-  /// The last sentence of a reply: what the run is summed up by. `。！？` and a line end a sentence; `.!?`
-  /// only before a space, so `v0.9.0` stays whole.
-  static func summary(of reply: String) -> String {
-    let text = Array(reply.trimmingCharacters(in: .whitespacesAndNewlines))
-    var sentences: [String] = []
-    var sentence = ""
-    for (index, character) in text.enumerated() {
-      sentence.append(character)
-      let next = index + 1 < text.count ? text[index + 1] : " "
-      let ends = "。！？\n".contains(character) || (".!?".contains(character) && next.isWhitespace)
-      if ends {
-        sentences.append(sentence)
-        sentence = ""
-      }
-    }
-    sentences.append(sentence)
-    let last = sentences.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.last { $0.count > 1 }
-    return last ?? String(text)
-  }
 }
 
 /// The text of `agent/runs/<day>/<id>.md`, written as the run goes on.
@@ -72,9 +52,9 @@ enum RunRecord {
     return "# \(started) · run \(run.id)\n\nevents:\n" + events.map { "- \($0)\n" }.joined()
   }
 
-  static func found(_ reply: String, summary: String, sources: [String], tries: Int) -> String {
+  static func found(_ reply: String, sources: [String], tries: Int) -> String {
     let read = sources.isEmpty ? "sources: none\n" : "sources:\n" + sources.map { "- \($0)\n" }.joined()
-    return "\ntries: \(tries)\n\(read)\n## Found\n\n\(reply)\n\n## Summary\n\n\(summary)\n"
+    return "\ntries: \(tries)\n\(read)\n## Found\n\n\(reply)\n"
   }
 
   /// The connectors the run called, one call a line.

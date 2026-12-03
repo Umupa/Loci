@@ -343,14 +343,13 @@ actor Worker {
     let (result, said) = await sayWhatItFound(run, result, of: current)
     switch result {
     case .finished(let reply, let sources):
-      let summary = RunResult.summary(of: reply)
       if !said {
-        if current.repair != nil { await tell(summary, run.kind.home.conversation) }
+        if current.repair != nil, !reply.isEmpty { await tell(reply, run.kind.home.conversation) }
         try? database.close(
-          run.with(.finished(summary: summary, sources: sources)), events: current.events.map { $0.with(.done(run.id)) }
+          run.with(.finished(summary: reply, sources: sources)), events: current.events.map { $0.with(.done(run.id)) }
         )
       }
-      record += RunRecord.found(reply, summary: summary, sources: sources, tries: tries)
+      record += RunRecord.found(reply, sources: sources, tries: tries)
       if let review { try? database.endReview(of: review, .finished) }
     case .stopped:
       try? database.saveRun(run.with(.failed("stopped", tries: tries)))

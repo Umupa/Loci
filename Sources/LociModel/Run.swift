@@ -72,7 +72,7 @@ public struct Run: Hashable, Codable, Sendable, Identifiable {
 
   public enum Outcome: Hashable, Codable, Sendable {
     case running(tries: Int)
-    /// The run's last sentence, and the sources it read.
+    /// The run's last message as it is, and the sources it read.
     case finished(summary: String, sources: [String])
     case failed(String, tries: Int)
   }

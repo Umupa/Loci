@@ -114,7 +114,7 @@ struct FollowUpScenarioTests {
 
       let prompt = said(world)
       #expect(prompt.contains("Done in the background since we last talked"))
-      #expect(prompt.contains("sandbox-news: CubeSandbox 发了 v0.9.0。 (\(runs[0].record))"))
+      #expect(prompt.contains("sandbox-news: 看了。CubeSandbox 发了 v0.9.0。 (\(runs[0].record))"))
     }
   }
 }

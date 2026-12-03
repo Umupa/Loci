@@ -96,7 +96,7 @@ struct WorkerScenarioTests {
     let prompt = try #require(Background.prompts(second, starting: Background.lookInto).first)
     #expect(prompt.contains("An earlier try of this run stopped partway") && prompt.contains("[run/\(run)]"))
     #expect(runs.map(\.id) == [run])
-    #expect(runs.first?.outcome == .finished(summary: "没有新动静。", sources: []))
+    #expect(runs.first?.outcome == .finished(summary: "看了。没有新动静。", sources: []))
   }
 
   @Test func aRunHoldsOffAppNapWhileItRunsAndLetsGoAfter() async throws {

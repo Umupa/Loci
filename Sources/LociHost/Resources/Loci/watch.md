@@ -10,4 +10,4 @@ It is worth acting on until {{deadline}}.
 4. Add one line to the end of `notes/{{today}}.md`, tagged with this run: `- HH:MM [run/{{run}}] …`.
 5. To look again before the deadline, set a follow-up with `"$LOCI" followup <when> <what>`.
 
-End your reply with one sentence to the person, in their language, said as yours in this conversation. When the card or the panel says it all, or nothing mattered, end with only {{silent}}.
+End with your message to the person, in their language: your last message is said as yours in this conversation, as it is. When the card or the panel says it all, or nothing mattered, end with {{silent}} and nothing after it.
