@@ -132,6 +132,7 @@ private struct MobileFrame: View {
       }
       if let reading = shell.reading {
         ReadingView(opening: reading)
+          .swipesBack { shell.reading = nil }
           .transition(.move(edge: .trailing))
           .zIndex(1.5)
       }

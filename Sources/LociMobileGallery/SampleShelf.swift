@@ -81,6 +81,10 @@ struct SampleShelf {
     | 身份 | root | uid 123 |
 
     冷启动的开销大致是 $t = t_{boot} + t_{net}$，其中网络占了一半以上。
+
+    ---
+
+    细节见 [Firecracker 的设计文档](https://github.com/firecracker-microvm/firecracker/blob/main/docs/design.md)。
     """
 
   static let paperPages = [

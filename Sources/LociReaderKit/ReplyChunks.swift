@@ -7,22 +7,22 @@ import Foundation
 /// a piece of its own so that it can be centred on the whole reply. Lists, code, quotes and tables stay
 /// whole, and so does a list together with the paragraphs inside it. A reply with link references stays
 /// one piece, because the references are only found in the piece that defines them.
-struct ReplyChunks: Equatable {
-  struct Chunk: Equatable {
-    let markdown: String
+public struct ReplyChunks: Equatable, Sendable {
+  public struct Chunk: Equatable, Sendable {
+    public let markdown: String
     /// What the piece begins with, which decides how much room is left above it.
-    let opening: Opening
+    public let opening: Opening
     /// The piece is a display formula and nothing else.
-    let isFormula: Bool
+    public let isFormula: Bool
   }
 
-  enum Opening: Equatable {
+  public enum Opening: Equatable, Sendable {
     case heading, code, other
   }
 
-  let chunks: [Chunk]
+  public let chunks: [Chunk]
 
-  init(_ markdown: String) {
+  public init(_ markdown: String) {
     let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false)
     guard !lines.contains(where: Self.isReference) else {
       chunks = [Self.chunk(lines)]

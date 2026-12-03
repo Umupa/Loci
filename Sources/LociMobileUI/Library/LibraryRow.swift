@@ -23,13 +23,10 @@ struct LibraryRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         DownloadMark(state: downloads?.state(of: item.id))
       }
-      .padding(.leading, 12)
-      .padding(.trailing, 16)
-      .padding(.vertical, 12)
-      .cardFace(corner: 22)
-      .contentShape(.rect(cornerRadius: 22))
+      .padding(.vertical, 10)
+      .shelfRow(divided: 52 + 14)
     }
-    .buttonStyle(PressStyle())
+    .buttonStyle(RowPressStyle())
     .pointerLift()
     .contextMenu {
       if downloads?.state(of: item.id) == .kept {
@@ -51,6 +48,31 @@ struct LibraryRow: View {
     guard case .audio(let duration?) = item.kind else { return from }
     let length = duration.formatted(.units(allowed: [.hours, .minutes], width: .abbreviated).locale(locale))
     return from.isEmpty ? length : "\(from) · \(length)"
+  }
+}
+
+/// A row straight on the paper: a hairline under it from where its words begin, and a soft wash while it is
+/// pressed.
+struct RowPressStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .background {
+        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Ink.fill)
+          .padding(.horizontal, -8)
+          .opacity(configuration.isPressed ? 1 : 0)
+      }
+      .animation(.easeOut(duration: configuration.isPressed ? 0.05 : 0.25), value: configuration.isPressed)
+  }
+}
+
+extension View {
+  /// A row of a list on the paper, with a hairline under it starting `divided` in from its leading edge.
+  func shelfRow(divided: CGFloat) -> some View {
+    padding(.horizontal, 4)
+      .overlay(alignment: .bottom) {
+        Rectangle().fill(Ink.line).frame(height: Metrics.hairline).padding(.leading, divided + 4)
+      }
+      .contentShape(.rect)
   }
 }
 

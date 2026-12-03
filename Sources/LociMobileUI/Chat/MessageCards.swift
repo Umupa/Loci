@@ -1,7 +1,6 @@
 import LociGlance
 import LociModel
 import SwiftUI
-import Textual
 
 /// A document the companion wrote, as a card in the conversation: its title in the serif and the start of it
 /// fading out. Tapping it opens the whole document in a sheet.
@@ -35,12 +34,11 @@ struct DocumentCard: View {
           if let title = document.title {
             Text(verbatim: title).font(.system(size: 28, weight: .bold, design: .serif)).foregroundStyle(Ink.ink)
           }
-          StructuredText(markdown: document.body)
-            .font(.system(size: 17)).foregroundStyle(Ink.ink)
-            .textual.structuredTextStyle(.default)
-            .textual.textSelection(.enabled)
+          ReplyWords(markdown: document.body)
         }
         .padding(24)
+        .frame(maxWidth: 680, alignment: .leading)
+        .frame(maxWidth: .infinity)
       }
       .background(Ink.paper)
       .presentationDragIndicator(.visible)

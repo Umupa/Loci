@@ -88,20 +88,4 @@ enum CodeLine: String {
       return path
     }
   }
-
-  /// Gives each line of a code block a `CodeFragment`; every other paragraph is laid out as usual.
-  final class CodeLayout: NSObject, NSTextLayoutManagerDelegate {
-    func textLayoutManager(
-      _ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation,
-      in textElement: NSTextElement
-    ) -> NSTextLayoutFragment {
-      guard let paragraph = textElement as? NSTextParagraph, paragraph.attributedString.length > 0,
-        let raw = paragraph.attributedString.attribute(CodeLine.key, at: 0, effectiveRange: nil) as? String,
-        let line = CodeLine(rawValue: raw)
-      else { return NSTextLayoutFragment(textElement: textElement, range: textElement.elementRange) }
-      let style = paragraph.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
-      return CodeFragment(
-        textElement: textElement, range: textElement.elementRange, line: line, indent: style?.headIndent ?? 0)
-    }
-  }
 #endif

@@ -17,10 +17,13 @@ import SwiftMath
 struct PhoneReadingText {
   let string: NSAttributedString
 
-  /// Pictures named in `images` by their address stand on lines of their own; the rest show their description.
-  /// An article reads in the serif. Formulas are drawn in the ink of `dark` or light.
-  init(markdown: String, images: [String: PlatformImage] = [:], serif: Bool = true, dark: Bool = false) {
-    var renderer = PhoneMarkdown(images: images, serif: serif, dark: dark)
+  /// Pictures named in `images` by their address stand on lines of their own, no wider than `column`; the rest
+  /// show their description. An article reads in the serif. Formulas are drawn in the ink of `dark` or light.
+  init(
+    markdown: String, images: [String: PlatformImage] = [:], serif: Bool = true, dark: Bool = false,
+    column: CGFloat = 340
+  ) {
+    var renderer = PhoneMarkdown(images: images, serif: serif, dark: dark, column: column)
     renderer.render(Document(parsing: markdown))
     string = renderer.finished()
   }
@@ -33,6 +36,7 @@ private struct PhoneMarkdown {
   let images: [String: PlatformImage]
   let serif: Bool
   let dark: Bool
+  let column: CGFloat
   let output = NSMutableAttributedString()
 
   var body: PlatformFont { ReadingFonts.body(serif: serif) }
@@ -42,12 +46,15 @@ private struct PhoneMarkdown {
     var quoted = false
     var marker: String?
     var listed = false
+    /// Where the rule of the quote the words are in stands.
+    var quoteRule: CGFloat?
   }
 
-  init(images: [String: PlatformImage], serif: Bool, dark: Bool) {
+  init(images: [String: PlatformImage], serif: Bool, dark: Bool, column: CGFloat) {
     self.images = images
     self.serif = serif
     self.dark = dark
+    self.column = column
   }
 
   mutating func render(_ document: Document) {
@@ -92,11 +99,17 @@ private struct PhoneMarkdown {
       }
     case let quote as BlockQuote:
       var inside = setting
+      inside.quoteRule = setting.indent + 1
       inside.indent += ReadingFonts.quoteIndent
       inside.quoted = true
       for child in quote.children { block(child, in: inside) }
+      endQuote()
     case is ThematicBreak:
-      output.append(NSAttributedString(string: "\n", attributes: attributes(font: body)))
+      let paragraphStyle = style(in: setting)
+      paragraphStyle.paragraphSpacingBefore = ReadingFonts.paragraphSpacing / 2
+      var breakAttributes = attributes(font: body, style: paragraphStyle)
+      breakAttributes[ReadingRule.sectionBreak] = true
+      output.append(NSAttributedString(string: "\n", attributes: breakAttributes))
     case let table as Markdown.Table:
       self.table(table, in: setting)
     default:
@@ -138,13 +151,26 @@ private struct PhoneMarkdown {
       line.addAttribute(
         .foregroundColor, value: Ink.inkMuted.platform, range: NSRange(location: 0, length: line.length))
     }
+    if let rule = setting.quoteRule {
+      line.addAttribute(ReadingRule.quote, value: rule, range: NSRange(location: 0, length: line.length))
+    }
     output.append(line)
+  }
+
+  /// Marks the last paragraph of the quote just set, for its rule to stop at its last line.
+  private func endQuote() {
+    let text = output.string as NSString
+    guard output.length > 0 else { return }
+    let before = text.range(of: "\n", options: .backwards, range: NSRange(location: 0, length: output.length - 1))
+    let start = before.location == NSNotFound ? 0 : NSMaxRange(before)
+    output.addAttribute(
+      ReadingRule.quoteEnds, value: true, range: NSRange(location: start, length: output.length - start))
   }
 
   private func figure(_ image: PlatformImage, in setting: Setting) {
     let attachment = NSTextAttachment()
     attachment.image = image
-    let width = min(image.size.width, 340)
+    let width = min(image.size.width, max(column - setting.indent, 1))
     attachment.bounds = CGRect(
       x: 0, y: 0, width: width, height: image.size.height * width / max(image.size.width, 1))
     let line = NSMutableAttributedString(attachment: attachment)
@@ -192,7 +218,7 @@ private struct PhoneMarkdown {
       paragraphStyle.firstLineHeadIndent = setting.indent + ReadingFonts.codePadding
       paragraphStyle.headIndent = setting.indent + ReadingFonts.codePadding
       paragraphStyle.tailIndent = -ReadingFonts.codePadding
-      paragraphStyle.lineBreakMode = .byCharWrapping
+      paragraphStyle.lineBreakMode = .byWordWrapping
       if place.opens { paragraphStyle.paragraphSpacingBefore = ReadingFonts.codePadding }
       if place.closes { paragraphStyle.paragraphSpacing = ReadingFonts.paragraphSpacing + ReadingFonts.codePadding }
       var lineAttributes = attributes(font: ReadingFonts.code, style: paragraphStyle)

@@ -1,3 +1,4 @@
+import LociReaderKit
 import SwiftUI
 import Textual
 

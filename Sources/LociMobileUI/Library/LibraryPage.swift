@@ -19,8 +19,9 @@ struct LibraryPage: View {
     @Bindable var shell = shell
     let query = shell.libraryQuery
     return ScrollView {
-      LazyVStack(spacing: 10) {
+      LazyVStack(spacing: 0) {
         SearchField(text: $shell.libraryQuery, focused: $searching)
+          .padding(.bottom, 10)
         if query.isEmpty {
           Segments(
             names: LibraryShelf.allCases.map { String(localized: $0.name) },
@@ -28,7 +29,7 @@ struct LibraryPage: View {
               get: { LibraryShelf.allCases.firstIndex(of: shelf) ?? 0 },
               set: { shelf = LibraryShelf.allCases[$0] })
           )
-          .padding(.bottom, 4)
+          .padding(.bottom, 6)
           ForEach(shelf.shown(all), id: \.id) { item in
             LibraryRow(item: item) { Opening(item).map(shell.open) }
           }
@@ -109,11 +110,10 @@ private struct SearchHitRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .padding(14)
-      .cardFace(corner: 22)
-      .contentShape(.rect(cornerRadius: 22))
+      .padding(.vertical, 12)
+      .shelfRow(divided: 40 + 14)
     }
-    .buttonStyle(PressStyle())
+    .buttonStyle(RowPressStyle())
     .pointerLift()
   }
 }

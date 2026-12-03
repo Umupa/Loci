@@ -65,6 +65,11 @@ struct ReaderTextView: View {
       view.backgroundColor = .clear
       view.textContainer.lineFragmentPadding = 0
       view.showsVerticalScrollIndicator = false
+      view.linkTextAttributes = [
+        .foregroundColor: Ink.ink.platform,
+        .underlineStyle: NSUnderlineStyle.single.rawValue,
+        .underlineColor: Ink.accent.platform,
+      ]
       view.delegate = context.coordinator
       view.textLayoutManager?.delegate = context.coordinator.layout
       view.pendingStart = start
@@ -78,9 +83,13 @@ struct ReaderTextView: View {
       context.coordinator.actions = actions
       context.coordinator.asking = asking
       context.coordinator.highlights = highlights
-      if !view.attributedText.isEqual(to: text) { view.attributedText = text }
-      view.textContainerInset = UIEdgeInsets(
-        top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
+      let inset = UIEdgeInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
+      let changed = !view.attributedText.isEqual(to: text)
+      guard changed || view.textContainerInset != inset else { return }
+      view.keepingPlace {
+        if changed { view.attributedText = text }
+        view.textContainerInset = inset
+      }
     }
 
     @MainActor
@@ -88,7 +97,7 @@ struct ReaderTextView: View {
       var actions = ReaderActions()
       var asking = ""
       var highlights: [(note: EntityID, range: NSRange)] = []
-      let layout = CodeLayout()
+      let layout = ReadingLayout()
       private var finished = false
 
       func textView(
@@ -138,6 +147,28 @@ struct ReaderTextView: View {
   /// The text view, scrolled to where reading resumes once it has laid its text out.
   final class ReadingTextView: UITextView {
     var pendingStart: Int?
+
+    /// Makes `change` to the text or its margins and keeps the line at the top of the screen where it was, so a
+    /// picture arriving above it, or the window changing width, does not move what is being read.
+    func keepingPlace(_ change: () -> Void) {
+      let top = contentOffset.y + adjustedContentInset.top
+      guard pendingStart == nil, top > 1,
+        let position = closestPosition(to: CGPoint(x: textContainerInset.left + 4, y: top))
+      else {
+        change()
+        return
+      }
+      let offset = self.offset(from: beginningOfDocument, to: position)
+      let before = caretRect(for: position).minY - top
+      change()
+      layoutIfNeeded()
+      guard let after = self.position(from: beginningOfDocument, offset: offset) else { return }
+      let line = caretRect(for: after).minY
+      guard line.isFinite else { return }
+      let most = max(contentSize.height - bounds.height + adjustedContentInset.bottom, -adjustedContentInset.top)
+      let y = min(max(line - before - adjustedContentInset.top, -adjustedContentInset.top), most)
+      setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: false)
+    }
 
     override func layoutSubviews() {
       super.layoutSubviews()

@@ -53,7 +53,7 @@ struct Samples {
       asked(
         "> #2394 fix(vmm): 修复客户机重置后 shim 挂起\n\n这个和我们碰到的挂起是一回事吗？", at: today(9, 20)),
       reply(
-        "是同一类。重置时 vmm 先收回了 vsock，shim 还在等心跳，就一直挂着。\n\n1. 你那次是**快照恢复**触发的\n2. 这次是**客户机重置**\n\n路径不同，症状一样。\n\n```rust\nfn restore(vm: &Vm) -> Result<()> {\n    vm.vsock.reset(vm.cid)?; // 先换新的 CID\n    Ok(())\n}\n```",
+        "是同一类。重置时 vmm 先收回了 vsock，shim 还在等心跳，就一直挂着。\n\n| 哪次 | 触发 | 挂在哪 |\n|---|---|---|\n| 你那次 | **快照恢复** | 连旧 CID |\n| 这次 | **客户机重置** | 等心跳 |\n\n> 路径不同，症状一样：shim 等一个永远不会回来的 vsock。\n\n```rust\nfn restore(vm: &Vm) -> Result<()> {\n    vm.vsock.reset(vm.cid)?; // 先换新的 CID\n    Ok(())\n}\n```",
         at: today(9, 20)),
     ]
   }

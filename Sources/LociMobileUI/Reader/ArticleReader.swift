@@ -20,6 +20,7 @@ struct ArticleReader: View {
   @State private var text: NSAttributedString?
   @State private var resume: Int?
   @State private var left: Locator?
+  @State private var width: CGFloat = 0
 
   var body: some View {
     let notes = self.notes?.value ?? []
@@ -28,9 +29,10 @@ struct ArticleReader: View {
     ZStack(alignment: .top) {
       Backdrop()
       if let text {
+        let side = ReadingMeasure.side(in: width)
         ReaderTextView(
           text: text, highlights: highlights, start: resume,
-          insets: EdgeInsets(top: insets.contentTop, leading: 22, bottom: insets.bottom + 60, trailing: 22),
+          insets: EdgeInsets(top: insets.contentTop, leading: side, bottom: insets.bottom + 60, trailing: side),
           actions: actions(plain: plain)
         )
         .ignoresSafeArea()
@@ -51,9 +53,12 @@ struct ArticleReader: View {
           .presentationDetents([.medium, .large])
       }
     }
+    .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
     .subscribing(OneItem(item: item.id), into: $page)
     .subscribing(NotesOn(content: .item(item.id)), into: $notes)
-    .task(id: RenderKey(text: page?.value?.text, pictures: images.count, dark: scheme == .dark)) { render() }
+    .task(id: RenderKey(text: page?.value?.text, pictures: images.count, dark: scheme == .dark, width: width)) {
+      render()
+    }
     .task(id: page?.value?.text) { await fetchPictures() }
     .task(id: item.id) { await findStart() }
   }
@@ -82,8 +87,11 @@ struct ArticleReader: View {
   }
 
   private func render() {
-    guard let markdown = page?.value?.text else { return }
-    let rendered = PhoneReadingText(markdown: markdown, images: images, serif: true, dark: scheme == .dark).string
+    guard let markdown = page?.value?.text, width > 0 else { return }
+    let rendered = PhoneReadingText(
+      markdown: markdown, images: images, serif: true, dark: scheme == .dark,
+      column: ReadingMeasure.column(in: width)
+    ).string
     text = rendered
     place()
   }
@@ -114,6 +122,7 @@ struct ArticleReader: View {
     let text: String?
     let pictures: Int
     let dark: Bool
+    let width: CGFloat
   }
 }
 

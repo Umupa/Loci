@@ -15,7 +15,7 @@ enum ProjectSegment: Hashable, CaseIterable, Sendable {
 }
 
 /// A project pushed over the three pages: 「面板」 with its seal and name over its deck and panels, 「对话」 with
-/// its conversation, and the way back at the top left. A swipe in from the left edge goes back too.
+/// its conversation, and the way back at the top left. A swipe in from the left edge drags it back under the finger.
 struct ProjectPage: View {
   @Environment(MobileShell.self) private var shell
   @Environment(\.mobileLayout) private var layout
@@ -35,6 +35,7 @@ struct ProjectPage: View {
         halves
       }
     }
+    .swipesBack { shell.project = nil }
     .subscribing(OneConversation(.project(project.id)), into: $conversation)
     .task(id: project.id) { _ = try? await host.run(SeeProject(project.id)) }
   }
@@ -77,7 +78,6 @@ struct ProjectPage: View {
         Spacer(minLength: 0)
       }
       .padding(.horizontal, Metrics.gutter)
-      edge
     }
   }
 
@@ -121,15 +121,7 @@ struct ProjectPage: View {
         }
       }
       .padding(.horizontal, Metrics.gutter)
-      edge
     }
-  }
-
-  /// A strip along the left edge: a swipe in from it goes back.
-  private var edge: some View {
-    Color.clear.frame(width: 20).contentShape(.rect)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-      .gesture(DragGesture(minimumDistance: 10).onEnded { if $0.translation.width > 80 { shell.project = nil } })
   }
 
   private var title: some View {

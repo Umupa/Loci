@@ -1,7 +1,6 @@
 import LociGlance
 import LociModel
 import SwiftUI
-import Textual
 
 /// A reply of the companion's: its words in bubbles drawn by Textual, as on the Mac, and its documents and links
 /// as cards between them. While it streams it grows a sentence at a time, with a breathing dot at its end.
@@ -36,7 +35,7 @@ struct ReplyMessage: View {
   }
 }
 
-/// Words of a reply in a bubble: Markdown with headings in the serif, lists numbered in amber, and code.
+/// Words of a reply in a bubble.
 struct ReplyBubble: View {
   let markdown: String
   /// The reply is still being written here: a breathing dot follows the words.
@@ -44,13 +43,7 @@ struct ReplyBubble: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      StructuredText(markdown: markdown)
-        .font(Typeface.bubble)
-        .foregroundStyle(Ink.ink)
-        .textual.headingStyle(SerifHeading())
-        .textual.orderedListMarker(AmberNumber())
-        .textual.structuredTextStyle(.default)
-        .textual.textSelection(.enabled)
+      ReplyWords(markdown: markdown)
       if going { Pulse().padding(.top, 2) }
     }
     .padding(.horizontal, 19)
@@ -59,22 +52,5 @@ struct ReplyBubble: View {
     .overlay(
       RoundedRectangle(cornerRadius: Metrics.bubbleCorner, style: .continuous)
         .strokeBorder(Ink.bubbleEdge, lineWidth: Metrics.hairline))
-  }
-}
-
-private struct SerifHeading: StructuredText.HeadingStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .font(.system(size: 20, weight: .semibold, design: .serif))
-      .textual.blockSpacing(.fontScaled(top: 0.2, bottom: 0.45))
-  }
-}
-
-private struct AmberNumber: StructuredText.OrderedListMarker {
-  func makeBody(configuration: Configuration) -> some View {
-    Text(verbatim: "\(configuration.ordinal)")
-      .font(.system(size: 13, weight: .semibold, design: .monospaced))
-      .foregroundStyle(Ink.accentInk)
-      .frame(minWidth: 16, alignment: .leading)
   }
 }

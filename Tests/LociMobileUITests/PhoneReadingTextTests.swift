@@ -42,4 +42,40 @@ struct PhoneReadingTextTests {
     #expect(header.tabStops == row.tabStops)
     #expect(try #require(header.tabStops.first).location > widest)
   }
+
+  @Test func aQuoteHasARuleDownItsSideThatStopsAtItsLastParagraph() throws {
+    let text = PhoneReadingText(markdown: "Before.\n\n> First.\n>\n> Last.\n\nAfter.").string
+
+    #expect(try Self.attribute(ReadingRule.quote, at: "First", in: text) as CGFloat? != nil)
+    #expect(try Self.attribute(ReadingRule.quoteEnds, at: "First", in: text) as Bool? == nil)
+    #expect(try Self.attribute(ReadingRule.quoteEnds, at: "Last", in: text) == true)
+    #expect(try Self.attribute(ReadingRule.quote, at: "After", in: text) as CGFloat? == nil)
+  }
+
+  @Test func aSectionBreakIsAHairlineWithoutAddingACharacter() throws {
+    let text = PhoneReadingText(markdown: "Before.\n\n---\n\nAfter.").string
+
+    #expect(text.string == "Before.\n\nAfter.")
+    let breakAt = (text.string as NSString).range(of: "\n\n").location + 1
+    #expect(text.attribute(ReadingRule.sectionBreak, at: breakAt, effectiveRange: nil) as? Bool == true)
+  }
+
+  @Test func codeWrapsBetweenWordsRatherThanInsideThem() throws {
+    let text = PhoneReadingText(markdown: "```\nlet cid = vm.cid\n```").string
+
+    let style: NSParagraphStyle = try #require(try Self.attribute(.paragraphStyle, at: "let cid", in: text))
+    #expect(style.lineBreakMode == .byWordWrapping)
+  }
+
+  #if canImport(UIKit)
+    @Test func aPictureIsNoWiderThanTheColumn() throws {
+      let picture = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 600)).image { _ in }
+      let text = PhoneReadingText(markdown: "![chart](a.png)", images: ["a.png": picture], column: 300).string
+
+      let attachment: NSTextAttachment = try #require(
+        text.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)
+      #expect(attachment.bounds.width == 300)
+      #expect(attachment.bounds.height == 150)
+    }
+  #endif
 }
