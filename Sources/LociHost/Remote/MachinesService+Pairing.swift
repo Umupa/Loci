@@ -124,7 +124,7 @@ extension MachinesService {
     }
   }
 
-  /// A phone asks by code only on the local network; an invite is taken only through the relay.
+  /// A phone asks by code only on the same network; an invite is taken only through the relay.
   private func decide(_ hello: Hello, via route: Route) async -> Decision {
     switch (hello.purpose, hello.caller) {
     case (.open, let caller):
@@ -133,7 +133,7 @@ extension MachinesService {
       return route == .direct && mayAsk(key) ? .welcome(this, preSharedKey: nil) : .drop
     case (.pair, .mac(_, let address)):
       return mayAsk(address.publicKey) ? .welcome(this, preSharedKey: nil) : .drop
-    case (.invite, _) where route == .direct:
+    case (.invite, _) where route != .relay:
       return .drop
     case (.invite(let id), _):
       switch invites.redeem(id, at: now()) {

@@ -1,4 +1,5 @@
 import Foundation
+import LociModel
 import Network
 import Synchronization
 import Testing
@@ -34,13 +35,32 @@ struct DirectSocketTests {
     }
   }
 
-  /// A listener on this machine's loopback address and a client connected to it.
-  static func connected(_ body: (any LociRemote.WebSocket, any MessageSocket) async throws -> Void) async throws {
+  @Test func aMacIsDialedAtAnAddressItGaveAndTheConnectionCountsAsTheSameNetwork() async throws {
+    let key = try DeviceKey()
+    let mac = NearbyMac(name: "Mac Studio", model: .studio, address: key.address)
+    try await Self.connected(
+      dial: { port in
+        try await BonjourDiscovery().dial(
+          Sighting(mac, at: DirectAddress(host: "127.0.0.1", port: port.rawValue, kind: .lan)))
+      }
+    ) { client, server in
+      try await client.send(.text("hello"))
+      #expect(try await server.receive() == .text("hello"))
+    }
+  }
+
+  /// A listener on this machine's loopback address and a client connected to it, by `dial` when given. Every
+  /// connection the listener takes must come on the same network.
+  static func connected(
+    dial: (@Sendable (NWEndpoint.Port) async throws -> any LociRemote.WebSocket)? = nil,
+    _ body: (any LociRemote.WebSocket, any MessageSocket) async throws -> Void
+  ) async throws {
     let accepted = Mailbox<any MessageSocket>()
     let listener = try NetworkListener(
       using: .parameters { TLV { TCP() } }.localEndpoint(.hostPort(host: "127.0.0.1", port: .any)))
     let serving = Task {
-      try? await DirectSocket.serve(listener) { socket in
+      try? await DirectSocket.serve(listener) { socket, route in
+        #expect(route == .direct)
         await accepted.put(socket)
         while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
       }
@@ -52,9 +72,12 @@ struct DirectSocketTests {
       port = listener.port
     }
     let bound = try #require(port)
-    let client = try await DirectSocket.open(
-      NetworkConnection(to: .hostPort(host: "127.0.0.1", port: bound)) { TLV { TCP() } })
-    let opened = client
+    let opened: any LociRemote.WebSocket =
+      if let dial {
+        try await dial(bound)
+      } else {
+        try await DirectSocket.open(NetworkConnection(to: .hostPort(host: "127.0.0.1", port: bound)) { TLV { TCP() } })
+      }
     let server = try #require(await accepted.take())
     try await body(opened, server)
     await opened.close(code: 1000)

@@ -158,6 +158,18 @@ struct RemoteSnapshots {
       appearance: appearance, english: true)
   }
 
+  /// LD-S5, LD-S10: all four routes at once: the Studio on this network, the mini through the relay, the office iMac
+  /// out of reach, and the iPhone on 5G through a tunnel, on the upper left with its wire through a tube.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func settingsWithATunnel(appearance: Snapshot.Appearance) async throws {
+    try await Self.shoot(
+      "settings-tunnel",
+      try Self.machines(
+        studio: .connected(.direct), phones: [RosterPhone(phone: FakeMachines.iPhone, route: .tunnel)],
+        mini: .connected(.relay), office: .offline),
+      at: WindowState(place: .settings(.remote)), appearance: appearance)
+  }
+
   @Test(arguments: Snapshot.Appearance.allCases)
   func settingsInEnglish(appearance: Snapshot.Appearance) async throws {
     try await Self.shoot(

@@ -1520,13 +1520,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Local Network Only"
+            "value": "Direct Only"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅局域网"
+            "value": "仅直连"
           }
         }
       }

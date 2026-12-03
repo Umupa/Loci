@@ -50,7 +50,7 @@ struct GalleryApp: App {
     case "settings":
       MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .home, look: MobileLook(settingsOpen: true))
     case let pairing where SamplePairing.scenes.contains(pairing): SamplePairing.screen(pairing)
-    case "mac-direct", "mac-relay", "mac-away":
+    case "mac-direct", "mac-tunnel", "mac-relay", "mac-away":
       MobileRoot(
         host: host, mac: mac, link: Self.link(scene), reach: scene == "mac-away" ? .localOnly : .automatic, tab: .home,
         look: MobileLook(macOpen: true))
@@ -81,6 +81,7 @@ struct GalleryApp: App {
   private static func link(_ scene: String) -> LociModel.Link {
     switch scene {
     case "mac-relay": .connected(.relay)
+    case "mac-tunnel": .connected(.tunnel)
     case "mac-away": .away
     default: .connected(.direct)
     }

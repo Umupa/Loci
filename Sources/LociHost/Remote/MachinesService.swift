@@ -23,6 +23,12 @@ public actor MachinesService: Machines {
   let key: DeviceKey
   let access: RelayAccess
   let discovery: any NearbyDiscovery
+  let localAddresses: any LocalAddresses
+  /// Where this Mac takes direct connections, once it does.
+  var listeningPort: UInt16?
+  /// The addresses this Mac answers on, as `localAddresses` last told them.
+  var answersOn: [LocalAddress] = []
+  var addressWatchers: [Int: AsyncStream<[DirectAddress]>.Continuation] = [:]
   let sleepGuard: any SleepGuard
   let now: @Sendable () -> Timestamp
   let newID: @Sendable () -> EntityID
@@ -62,7 +68,7 @@ public actor MachinesService: Machines {
   public init(
     this: Machine, key: DeviceKey, local: any LociModel.Host, access: RelayAccess, folder: MachineFolder,
     phones: PairedPhones, discovery: any NearbyDiscovery, changes: any NetworkChanges = UnchangingNetwork(),
-    sleepGuard: any SleepGuard,
+    addresses: any LocalAddresses = NoLocalAddresses(), sleepGuard: any SleepGuard,
     now: @escaping @Sendable () -> Timestamp,
     newID: @escaping @Sendable () -> EntityID, pushes: (any PushRelay)? = nil,
     makeSecret: @escaping @Sendable () -> Data = { Data((0..<32).map { _ in UInt8.random(in: 0...255) }) },
@@ -84,6 +90,7 @@ public actor MachinesService: Machines {
     uploads = UploadFolder(root: folder.root)
     phoneList = phones
     self.discovery = discovery
+    localAddresses = addresses
     self.sleepGuard = sleepGuard
     self.now = now
     self.newID = newID
@@ -105,7 +112,10 @@ public actor MachinesService: Machines {
     let hooks = PhoneHooks(
       registered: { [weak self] phone, registration in await self?.register(registration, for: phone) },
       asked: { phone, conversation in await delivery.asked(by: phone, in: conversation) })
-    let gateway = Gateway(host: local, uploads: uploads, newID: newID, phones: hooks) { [weak self] caller in
+    let gateway = Gateway(
+      host: local, uploads: uploads, newID: newID, phones: hooks,
+      addresses: { [weak self] in self?.directAddresses() ?? AsyncStream { $0.finish() } }
+    ) { [weak self] caller in
       switch caller {
       case .mac(let machine): await paired.forget(machine, telling: false)
       case .phone(let phone): await self?.forget(phone)
@@ -133,10 +143,17 @@ public actor MachinesService: Machines {
     let discovery = discovery
     let heartbeat = access.heartbeat
     let clock = access.clock
+    let answersOn = localAddresses.watch()
     running.append(
       Task { [weak self] in
-        await discovery.advertise(nearby) { [weak self] socket in
-          await self?.answer(await heartbeat.keep(socket, on: clock), via: .direct)
+        for await addresses in answersOn { await self?.answer(on: addresses) }
+      })
+    running.append(
+      Task { [weak self] in
+        await discovery.advertise(nearby) { [weak self] port in
+          await self?.listen(on: port)
+        } serving: { [weak self] socket, route in
+          await self?.answer(await heartbeat.keep(socket, on: clock), via: route)
         }
       })
   }
@@ -145,6 +162,8 @@ public actor MachinesService: Machines {
   public func stop() async {
     for task in running { task.cancel() }
     running = []
+    for watcher in addressWatchers.values { watcher.finish() }
+    addressWatchers = [:]
     relayChanged(on: false)
     await delivery?.stop()
     await paired.stop()

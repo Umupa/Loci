@@ -41,6 +41,16 @@ struct NetworkLayoutTests {
     #expect(layout.globeInUse)
   }
 
+  @Test func aDeviceReachedThroughATunnelSitsOutsideTheOvalOnAStraightWireAwayFromTheGlobe() throws {
+    let layout = NetworkLayout(Self.roster(studio: .connected(.tunnel)))
+    let studio = try Self.node(.mac(FakeMachines.studio.id), in: layout)
+
+    #expect(!NetworkLayout.oval.contains(studio.place))
+    #expect(studio.place.x < NetworkLayout.this.x)
+    #expect(NetworkLayout.wire(.tunnel, to: studio.place).count == 1)
+    #expect(!layout.globeInUse)
+  }
+
   @Test(arguments: [LociModel.Link.offline, .reconnecting, .away])
   func aDeviceThatCannotBeReachedIsFadedOutsideTheOvalWithNoWire(link: LociModel.Link) throws {
     let layout = NetworkLayout(Self.roster(studio: link))
@@ -130,7 +140,8 @@ extension NetworkLayoutTests {
       guard let route = node.route else { continue }
       let wire = NetworkLayout.wire(route, to: node.place)
       for (owner, frame) in names where owner != node.peer {
-        let crossing = (0...100).map { NetworkLayout.point(on: wire, at: Double($0) / 100) }.first(where: frame.contains)
+        let crossing = (0...100).map { NetworkLayout.point(on: wire, at: Double($0) / 100) }.first(
+          where: frame.contains)
         #expect(crossing == nil, "the wire to \(node.name) crosses the name of \(String(describing: owner))")
       }
     }

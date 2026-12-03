@@ -5,7 +5,10 @@ import LociModel
 public struct NoNetworkNearby: NearbyDiscovery {
   public init() {}
 
-  public func advertise(_ mac: NearbyMac, serving: @escaping @Sendable (any WebSocket) async -> Void) async {}
+  public func advertise(
+    _ mac: NearbyMac, listening: @escaping @Sendable (UInt16) async -> Void,
+    serving: @escaping @Sendable (any WebSocket, Route) async -> Void
+  ) async {}
 
   public func browse() -> AsyncStream<[Sighting]> {
     AsyncStream { $0.yield([]) }

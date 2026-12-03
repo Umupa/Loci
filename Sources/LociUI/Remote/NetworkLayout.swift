@@ -24,9 +24,10 @@ struct Oval: Hashable {
 }
 
 /// Where everything sits on settings' network map, in its own points: this Mac in the middle of the oval of its
-/// network; the devices on the same network in the oval on a straight wire; the ones reached through the relay
-/// outside it, wired over the globe; the ones that cannot be reached outside it, faded and not wired. Macs come
-/// before phones, as in the list under the map.
+/// network; the devices on the same network in the oval on a straight wire; the ones reached through a tunnel
+/// outside it on the upper left, on a straight wire through a tube; the ones reached through the relay outside it,
+/// wired over the globe; the ones that cannot be reached outside it, faded and not wired. Macs come before phones,
+/// as in the list under the map.
 struct NetworkLayout: Hashable {
   struct Node: Hashable, Identifiable {
     let peer: Peer
@@ -57,6 +58,8 @@ struct NetworkLayout: Hashable {
   private static let arc = CGSize(width: 190, height: 48)
   /// Outside the oval under the globe, then low on the right for the ones that cannot be reached.
   private static let relayed = [CGPoint(x: 500, y: 112), CGPoint(x: 548, y: 178)]
+  /// Outside the oval on the upper left, clear of the network's mark, for the ones reached through a tunnel.
+  private static let tunneled = [CGPoint(x: 64, y: 34), CGPoint(x: 150, y: 24)]
   private static let unreached = [CGPoint(x: 470, y: 226), CGPoint(x: 400, y: 236)]
 
   let nodes: [Node]
@@ -69,6 +72,7 @@ struct NetworkLayout: Hashable {
     let nearby = devices.filter { $0.3 == .direct }.count
     var near = 0
     var far = 0
+    var tube = 0
     var lost = 0
     nodes = devices.map { peer, name, symbol, route in
       let place: CGPoint
@@ -76,6 +80,9 @@ struct NetworkLayout: Hashable {
       case .direct:
         place = Self.onArc(near, of: nearby)
         near += 1
+      case .tunnel:
+        place = Self.slot(tube, of: Self.tunneled, drift: CGSize(width: 14, height: 4))
+        tube += 1
       case .relay:
         place = Self.slot(far, of: Self.relayed, drift: CGSize(width: -10, height: 6))
         far += 1
@@ -108,7 +115,7 @@ struct NetworkLayout: Hashable {
   /// The wire from this Mac to a device at `place` on `route`: straight, or two arcs meeting at the globe.
   static func wire(_ route: Route, to place: CGPoint) -> [Curve] {
     switch route {
-    case .direct:
+    case .direct, .tunnel:
       return [Curve(from: this, to: place)]
     case .relay:
       let start = CGPoint(x: this.x + thisRadius + 3, y: this.y - 6)

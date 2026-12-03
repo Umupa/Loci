@@ -82,15 +82,21 @@ public struct PairedPeer: Hashable, Codable, Sendable {
   public let pairedAt: Timestamp
   /// Automatic in a roster written before there was a choice.
   public var reach: Reach
+  /// Where the Mac last said it can be dialed straight; none in a roster written before it said.
+  public var addresses: [DirectAddress]
 
-  public init(machine: Machine, address: PeerAddress, pairedAt: Timestamp, reach: Reach = .automatic) {
+  public init(
+    machine: Machine, address: PeerAddress, pairedAt: Timestamp, reach: Reach = .automatic,
+    addresses: [DirectAddress] = []
+  ) {
     self.machine = machine
     self.address = address
     self.pairedAt = pairedAt
     self.reach = reach
+    self.addresses = addresses
   }
 
-  private enum CodingKeys: String, CodingKey { case machine, address, pairedAt, reach }
+  private enum CodingKeys: String, CodingKey { case machine, address, pairedAt, reach, addresses }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -98,6 +104,7 @@ public struct PairedPeer: Hashable, Codable, Sendable {
     address = try container.decode(PeerAddress.self, forKey: .address)
     pairedAt = try container.decode(Timestamp.self, forKey: .pairedAt)
     reach = try container.decodeIfPresent(Reach.self, forKey: .reach) ?? .automatic
+    addresses = try container.decodeIfPresent([DirectAddress].self, forKey: .addresses) ?? []
   }
 }
 

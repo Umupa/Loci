@@ -3,13 +3,13 @@ import LociModel
 import LociRemote
 
 extension PeerLink {
-  /// The Mac was seen on the local network, or left it when `nil`. A link on the relay moves to a direct
+  /// The Mac was seen on the local network, or left it when `nil`. A link on a farther way moves to a direct
   /// connection; one waiting to dial again dials now.
   func seen(_ sighting: Sighting?) {
     self.sighting = sighting
     guard !isStopped, let sighting, sighting.acceptsDirect else { return }
-    if let control {
-      if control.route == .relay, upgrading == nil { upgrading = Task { await self.upgrade(to: sighting) } }
+    if control != nil {
+      considerMoving()
     } else {
       retryNow()
       wakeFromAway()
@@ -45,7 +45,8 @@ extension PeerLink {
         return
       case .away:
         await set(.away)
-        await waitWhileAway()
+        await waitWhileAway(attempt: attempt)
+        attempt += 1
         continue
       case .failed:
         await set(.offline)
@@ -61,19 +62,17 @@ extension PeerLink {
     }
   }
 
-  /// Straight to the Mac when it is seen nearby and answers within the patience; through the relay otherwise,
-  /// unless the reach is local only.
+  /// Straight to the Mac when it is seen nearby or answers at one of its addresses within the patience; through
+  /// the relay otherwise, unless the reach is local only.
   private func dialControl() async -> Dialed {
-    if let sighting, sighting.acceptsDirect {
-      do throws(GreetingError) {
-        return .connected(try await dial(.control, over: .direct, within: direct.patience))
-      } catch .refused(.unknown) {
-        return .refused
-      } catch {}
+    switch await straight(.control, closerThan: .relay) {
+    case .connected(let connection): return .connected(connection)
+    case .refused: return .refused
+    case .unanswered: break
     }
     guard reach == .automatic else { return sighting?.acceptsDirect == true ? .failed : .away }
     do throws(GreetingError) {
-      return .connected(try await dial(.control, over: .relay))
+      return .connected(try await dial(.control, via: nil))
     } catch .refused(.unknown) {
       return .refused
     } catch {
@@ -83,25 +82,26 @@ extension PeerLink {
 
   /// The data connection, the way the control connection goes, given up after one dial's timeout.
   func dialData() async -> CallerSession? {
-    let route = control?.route ?? .relay
-    if let session = try? await dial(.data, over: route, within: access.heartbeat.dialTimeout).session {
+    let way = control?.way
+    if let session = try? await dial(.data, via: way, within: access.heartbeat.dialTimeout).session {
       return session
     }
-    guard route == .direct, reach == .automatic else { return nil }
-    return try? await dial(.data, over: .relay, within: access.heartbeat.dialTimeout).session
+    guard way != nil, reach == .automatic else { return nil }
+    return try? await dial(.data, via: nil, within: access.heartbeat.dialTimeout).session
   }
 
-  private func upgrade(to sighting: Sighting) async {
-    defer { upgrading = nil }
-    guard let opened = try? await dial(.control, over: .direct, within: direct.patience) else { return }
-    guard !isStopped, let old = control, old.route == .relay else { return await opened.session.close() }
-    control = opened
-    await set(.connected(.direct))
-    retireData()
-    await old.session.retire()
-  }
-
-  private func waitWhileAway() async {
+  /// Waits to be woken: by the Mac turning up nearby, a change of reach or of network, or, when the Mac gave
+  /// addresses to try again, the backoff for `attempt`.
+  private func waitWhileAway(attempt: Int) async {
+    let timer =
+      addresses.isEmpty
+      ? nil
+      : Task { [access] in
+        await access.pause(attempt: attempt)
+        guard !Task.isCancelled else { return }
+        self.wakeFromAway()
+      }
+    defer { timer?.cancel() }
     await withTaskCancellationHandler {
       await withCheckedContinuation { continuation in
         guard !isStopped, reach == .localOnly, sighting?.acceptsDirect != true, !Task.isCancelled else {
@@ -119,15 +119,14 @@ extension PeerLink {
     awayWaiter = nil
   }
 
-  /// A connection over `route` with its handshake done, or an error once `limit` has passed.
-  private func dial(_ lane: Lane, over route: Route, within limit: Duration) async throws(GreetingError)
-    -> Connection
-  {
+  /// A connection `via` a way straight to the Mac, or through the relay when `nil`, with its handshake done, or an
+  /// error once `limit` has passed.
+  func dial(_ lane: Lane, via way: Sighting?, within limit: Duration) async throws(GreetingError) -> Connection {
     let clock = access.clock
     let outcome = await withTaskGroup(of: Result<Connection, GreetingError>?.self) { group in
       group.addTask {
         do throws(GreetingError) {
-          return .success(try await self.dial(lane, over: route))
+          return .success(try await self.dial(lane, via: way))
         } catch {
           return .failure(error)
         }
@@ -146,14 +145,13 @@ extension PeerLink {
     return try outcome.get()
   }
 
-  private func dial(_ lane: Lane, over route: Route) async throws(GreetingError) -> Connection {
+  private func dial(_ lane: Lane, via way: Sighting?) async throws(GreetingError) -> Connection {
     let socket: any WebSocket
     do throws(SocketError) {
-      switch route {
-      case .relay: socket = try await access.open(peer.address)
-      case .direct:
-        guard let sighting, sighting.acceptsDirect else { throw .failed("not on this network") }
-        socket = await access.heartbeat.keep(try await direct.discovery.dial(sighting), on: access.clock)
+      if let way {
+        socket = await access.heartbeat.keep(try await direct.discovery.dial(way), on: access.clock)
+      } else {
+        socket = try await access.open(peer.address)
       }
     } catch {
       throw .channel(.socket(error))
@@ -164,6 +162,6 @@ extension PeerLink {
       await report(.unpaired)
     }
     await session.start()
-    return Connection(session: session, socket: socket, route: route)
+    return Connection(session: session, socket: socket, way: way)
   }
 }

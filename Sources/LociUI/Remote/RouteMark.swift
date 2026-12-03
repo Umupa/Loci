@@ -1,9 +1,10 @@
 import LociModel
 import SwiftUI
 
-/// The small mark of a route, without words: two ends on an amber line when direct, under a dashed arc when
-/// through the relay, and a gray line broken in the middle when the Mac cannot be reached. A dot runs along the
-/// line, quick when direct and slow through the relay, and rests in the middle while motion is reduced.
+/// The small mark of a route, without words: two ends on an amber line when direct, the same line through a thin
+/// tube when through a tunnel, under a dashed arc when through the relay, and a gray line broken in the middle when
+/// the Mac cannot be reached. A dot runs along the line, quicker the closer the way, and rests in the middle while
+/// motion is reduced.
 struct RouteMark: View {
   @Environment(\.reducesMotion) private var reduceMotion
   /// `nil` when the other end cannot be reached.
@@ -28,6 +29,15 @@ struct RouteMark: View {
       let wire = Curve(from: CGPoint(x: 7, y: 9), to: CGPoint(x: 27, y: 9))
       let amber = GraphicsContext.Shading.color(Palette.accent)
       context.stroke(wire.path, with: amber, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+      ends(y: 9, in: &context, with: amber)
+      if let progress { dot(at: wire.point(at: progress), in: &context, with: amber) }
+    case .tunnel:
+      let wire = Curve(from: CGPoint(x: 7, y: 9), to: CGPoint(x: 27, y: 9))
+      let amber = GraphicsContext.Shading.color(Palette.accent)
+      context.stroke(wire.path, with: amber, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+      context.stroke(
+        Path(roundedRect: CGRect(x: 11.5, y: 5, width: 11, height: 8), cornerRadius: 4),
+        with: .color(Palette.inkMuted), style: StrokeStyle(lineWidth: 1))
       ends(y: 9, in: &context, with: amber)
       if let progress { dot(at: wire.point(at: progress), in: &context, with: amber) }
     case .relay:
@@ -61,11 +71,12 @@ struct RouteMark: View {
   }
 }
 
-/// Where the dot running along a route is: once around in a period, quicker on a direct route.
+/// Where the dot running along a route is: once around in a period, quicker the closer the way.
 enum RoutePulse {
   static func period(_ route: Route) -> TimeInterval {
     switch route {
     case .direct: 1.1
+    case .tunnel: 1.6
     case .relay: 2.6
     }
   }

@@ -66,11 +66,28 @@ struct NetworkMap: View {
         .trim(from: 0, to: node.route == .direct ? 1 : 0)
         .stroke(Palette.accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
         .opacity(node.route == .direct ? 0.9 : 0)
+      Wire(route: .tunnel, end: node.place)
+        .trim(from: 0, to: node.route == .tunnel ? 1 : 0)
+        .stroke(Palette.accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+        .opacity(node.route == .tunnel ? 0.9 : 0)
+      tube(to: node.place)
+        .opacity(node.route == .tunnel ? 1 : 0)
       Wire(route: .relay, end: node.place)
         .stroke(Palette.inkFaint, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [1, 6]))
         .opacity(node.route == .relay ? 0.8 : 0)
     }
     .frame(width: NetworkLayout.size.width, height: NetworkLayout.size.height)
+  }
+
+  /// The tube a tunnel's wire runs through, halfway along it and turned with it.
+  private func tube(to place: CGPoint) -> some View {
+    let this = NetworkLayout.this
+    let angle = Angle(radians: atan2(place.y - this.y, place.x - this.x))
+    return Capsule()
+      .stroke(Palette.inkMuted, lineWidth: 1.2)
+      .frame(width: 34, height: 12)
+      .rotationEffect(angle)
+      .position(this.toward(place, by: 0.5))
   }
 
   private var pulses: some View {
@@ -83,7 +100,7 @@ struct NetworkMap: View {
           let point = NetworkLayout.point(on: NetworkLayout.wire(route, to: node.place), at: progress)
           context.fill(
             Path(ellipseIn: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6)),
-            with: .color(route == .direct ? Palette.accent : Palette.inkMuted))
+            with: .color(route == .relay ? Palette.inkMuted : Palette.accent))
         }
       }
     }

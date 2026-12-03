@@ -27,5 +27,5 @@ extension Wire {
   /// What this Loci answers when it is opened.
   public static let capabilities = WireCapabilities(
     protocolVersion: protocolVersion, commands: Set(commands.map(\.name)),
-    subscriptions: Set(subscriptions.map { $0.name }))
+    subscriptions: Set(subscriptions.map { $0.name }).union([DirectAddress.feed]))
 }

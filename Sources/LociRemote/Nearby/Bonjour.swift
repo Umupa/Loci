@@ -5,13 +5,16 @@ import os
 
 /// Finding Macs on the same network, being found, and connecting straight to them.
 public protocol NearbyDiscovery: Sendable {
-  /// Announces this Mac and takes direct connections, each handed to `serving`, until the calling task is
-  /// cancelled.
-  func advertise(_ mac: NearbyMac, serving: @escaping @Sendable (any WebSocket) async -> Void) async
+  /// Announces this Mac and takes direct connections, each handed to `serving` with the way it came, until the
+  /// calling task is cancelled. `listening` is told the port the connections are taken on, again if it changes.
+  func advertise(
+    _ mac: NearbyMac, listening: @escaping @Sendable (UInt16) async -> Void,
+    serving: @escaping @Sendable (any WebSocket, Route) async -> Void
+  ) async
   /// The Macs announcing themselves, again whenever the list changes, for as long as the stream is held.
   func browse() -> AsyncStream<[Sighting]>
-  /// A direct connection to a Mac that was just seen, once it has answered. A Mac that does not answer leaves the
-  /// dial waiting: the caller decides how long to wait.
+  /// A direct connection to a Mac that was just seen or to one of its addresses, once it has answered. A Mac that
+  /// does not answer leaves the dial waiting: the caller decides how long to wait.
   func dial(_ sighting: Sighting) async throws(SocketError) -> any WebSocket
 }
 
@@ -22,20 +25,36 @@ public struct BonjourDiscovery: NearbyDiscovery {
 
   public init() {}
 
-  public func advertise(_ mac: NearbyMac, serving: @escaping @Sendable (any WebSocket) async -> Void) async {
-    do {
-      let listener = try NetworkListener(
-        for: .bonjour(
-          name: mac.name, type: NearbyRecord.serviceType, txtRecord: NWTXTRecord(NearbyRecord.entries(of: mac)))
-      ) {
-        TLV { TCP() }
+  public func advertise(
+    _ mac: NearbyMac, listening: @escaping @Sendable (UInt16) async -> Void,
+    serving: @escaping @Sendable (any WebSocket, Route) async -> Void
+  ) async {
+    for port in [DirectAddress.preferredPort, nil] {
+      do {
+        let listener = try Self.listener(announcing: mac, on: port)
+        listener.onStateUpdate { listener, state in
+          guard state == .ready, let port = listener.port?.rawValue else { return }
+          Task { await listening(port) }
+        }
+        try await DirectSocket.serve(listener, serving: serving)
+        return
+      } catch is CancellationError {
+        return
+      } catch {
+        Self.log.error("could not announce this Mac: \(error.localizedDescription, privacy: .public)")
       }
-      try await DirectSocket.serve(listener, serving: serving)
-    } catch is CancellationError {
-      return
-    } catch {
-      Self.log.error("could not announce this Mac: \(error.localizedDescription, privacy: .public)")
     }
+  }
+
+  /// On `port` when it is given, which fails when another program has it; on any free port otherwise.
+  private static func listener(announcing mac: NearbyMac, on port: UInt16?) throws -> NetworkListener<TLV> {
+    let service = BonjourListenerProvider.bonjour(
+      name: mac.name, type: NearbyRecord.serviceType, txtRecord: NWTXTRecord(NearbyRecord.entries(of: mac)))
+    let parameters = NWParametersBuilder.parameters { TLV { TCP() } }
+    guard let port = port.flatMap(NWEndpoint.Port.init(rawValue:)) else {
+      return try NetworkListener(for: service, using: parameters)
+    }
+    return try NetworkListener(for: service, using: parameters.localPort(port))
   }
 
   public func browse() -> AsyncStream<[Sighting]> {
@@ -62,9 +81,16 @@ public struct BonjourDiscovery: NearbyDiscovery {
   }
 
   public func dial(_ sighting: Sighting) async throws(SocketError) -> any WebSocket {
-    guard case .bonjour(let endpoint) = sighting.endpoint, sighting.acceptsDirect else {
-      throw .failed("not announced for direct connections")
+    guard sighting.acceptsDirect else { throw .failed("not announced for direct connections") }
+    switch sighting.endpoint {
+    case .bonjour(let endpoint):
+      return try await DirectSocket.open(NetworkConnection(to: endpoint) { TLV { TCP() } })
+    case .address(let address):
+      guard let port = NWEndpoint.Port(rawValue: address.port) else { throw .failed("no port") }
+      let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(address.host), port: port)
+      return try await DirectSocket.open(NetworkConnection(to: endpoint) { TLV { TCP() } })
+    case .loopback:
+      throw .failed("not on this network")
     }
-    return try await DirectSocket.open(NetworkConnection(to: endpoint) { TLV { TCP() } })
   }
 }

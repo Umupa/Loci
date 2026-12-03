@@ -26,6 +26,8 @@ struct TwoMacs {
     var clock = ManualClock()
     var dataIdle: Duration = .seconds(60)
     var sameNetwork = false
+    /// Whether each Mac gives the addresses it has on its network and its tunnels.
+    var givesAddresses = false
     let time = TestTime()
   }
 
@@ -68,7 +70,8 @@ struct TwoMacs {
       access: RelayAccess(
         relay: relay.relay, dialer: relay, heartbeat: quick, backoff: soon, clock: setting.clock,
         random: { 0 }, dataIdle: setting.dataIdle),
-      folder: folder, phones: PairedPhones(root: folder.root), discovery: member, sleepGuard: awake,
+      folder: folder, phones: PairedPhones(root: folder.root), discovery: member,
+      addresses: setting.givesAddresses ? member : NoLocalAddresses(), sleepGuard: awake,
       now: { [time = setting.time] in time.now },
       newID: { EntityID() })
     await service.start()

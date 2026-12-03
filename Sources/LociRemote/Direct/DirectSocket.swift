@@ -1,4 +1,5 @@
 import Foundation
+import LociModel
 import Network
 
 /// A connection straight to a Mac on the same network: TCP with each message in a type-length-value frame.
@@ -152,14 +153,16 @@ actor DirectSocket: WebSocket {
 }
 
 extension DirectSocket {
-  /// Hands each connection to `serving` as a socket and keeps it open until either end closes it.
-  static func serve(_ listener: NetworkListener<TLV>, serving: @escaping @Sendable (any WebSocket) async -> Void)
-    async throws
-  {
+  /// Hands each connection to `serving` as a socket, with the way it came, and keeps it open until either end
+  /// closes it.
+  static func serve(
+    _ listener: NetworkListener<TLV>, serving: @escaping @Sendable (any WebSocket, Route) async -> Void
+  ) async throws {
     try await listener.run { connection in
+      let route = TunnelSign.route(of: connection.currentPath, from: connection.remoteEndpoint)
       let socket = DirectSocket(connection)
       await socket.start()
-      let handing = Task { await serving(socket) }
+      let handing = Task { await serving(socket, route) }
       await withTaskCancellationHandler {
         await socket.ended()
       } onCancel: {

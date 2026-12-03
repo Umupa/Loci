@@ -28,6 +28,19 @@ extension WireCodec {
     return try feeds(type, body: body, on: host)
   }
 
+  /// Values that are not the host's, such as this Mac's direct addresses, as they go on the wire.
+  static func feeds<Value: Encodable & Sendable>(_ source: AsyncStream<Value>) -> AsyncStream<JSONValue> {
+    AsyncStream { continuation in
+      let forwarding = Task {
+        for await value in source {
+          if let json = try? JSONValue(encoding: value) { continuation.yield(json) }
+        }
+        continuation.finish()
+      }
+      continuation.onTermination = { _ in forwarding.cancel() }
+    }
+  }
+
   private static func feeds<S: Subscription>(_ type: S.Type, body: Data, on host: any LociModel.Host) throws(HostError)
     -> AsyncStream<JSONValue>
   {

@@ -58,8 +58,9 @@ struct MacSheet: View {
 }
 
 /// The phone on the left, the Mac on the right, and the route between them: straight over a pool of amber when
-/// they share a network, arcing over the globe through the relay, broken with the Mac faded when it cannot be
-/// reached. A dot runs along the route; it changes with the network.
+/// they share a network, straight through a tube with no pool when through a tunnel, arcing over the globe through
+/// the relay, broken with the Mac faded when it cannot be reached. A dot runs along the route; it changes with the
+/// network.
 struct RouteScene: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let route: Route?
@@ -79,8 +80,14 @@ struct RouteScene: View {
         .position(x: 173, y: 128)
         .opacity(route == .direct ? 1 : 0)
       Self.direct.path
-        .trim(from: 0, to: route == .direct ? 1 : 0)
+        .trim(from: 0, to: isStraight ? 1 : 0)
         .stroke(Ink.accent, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+      Capsule()
+        .stroke(Ink.inkMuted, lineWidth: 1.4)
+        .frame(width: 66, height: 22)
+        .scaleEffect(route == .tunnel ? 1 : 0.6)
+        .opacity(route == .tunnel ? 1 : 0)
+        .position(x: 173, y: 128)
       Self.relay.path
         .stroke(Ink.inkFaint, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, dash: [0.5, 7]))
         .opacity(route == .relay ? 1 : 0)
@@ -111,6 +118,8 @@ struct RouteScene: View {
     .accessibilityHidden(true)
   }
 
+  private var isStraight: Bool { route == .direct || route == .tunnel }
+
   private var broken: some View {
     Path { path in
       path.move(to: CGPoint(x: 92, y: 128))
@@ -125,11 +134,11 @@ struct RouteScene: View {
     TimelineView(.animation(paused: reduceMotion || route == nil)) { timeline in
       Canvas { context, _ in
         guard let route else { return }
-        let wire = route == .direct ? Self.direct : Self.relay
+        let wire = route == .relay ? Self.relay : Self.direct
         let progress = RoutePulse.progress(route, at: timeline.date, reduced: reduceMotion)
         RouteMark.dot(
           at: wire.point(at: progress), radius: 3.4, in: context,
-          with: .style(route == .direct ? Ink.accent : Ink.inkMuted))
+          with: .style(route == .relay ? Ink.inkMuted : Ink.accent))
       }
     }
     .frame(width: Self.size.width, height: Self.size.height)

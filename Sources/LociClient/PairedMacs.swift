@@ -116,6 +116,7 @@ public actor PairedMacs: PairedMachines {
     var peer = PairedPeer(machine: machine, address: address, pairedAt: now())
     if let index = peers.firstIndex(where: { $0.machine.id == machine.id }) {
       peer.reach = peers[index].reach
+      peer.addresses = peers[index].addresses
       peers[index] = peer
       await links.removeValue(forKey: machine.id)?.stop()
     } else {
@@ -192,6 +193,10 @@ public actor PairedMacs: PairedMachines {
       publishRoster()
     case .refused, .unpaired:
       await forget(machine, telling: false)
+    case .addresses(let addresses):
+      guard let index = peers.firstIndex(where: { $0.machine.id == machine }) else { return }
+      peers[index].addresses = addresses
+      save()
     }
   }
 

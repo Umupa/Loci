@@ -23,12 +23,16 @@ final class FakeMac: Sendable {
   private let record = Record()
   private let serving: Task<Void, Never>
   private let announcing: Task<Void, Never>?
+  /// Its place on the local network, when it is on one.
+  let member: LoopbackLAN.Member?
 
   /// How the Mac behaves on a local network.
   struct Nearby: Sendable {
     let lan: LoopbackLAN
     /// `false` is a Loci from before direct connections: announced, never dialed.
     var direct = true
+    /// Whether it gives its addresses on the network and its tunnels to whoever opens it.
+    var givesAddresses = true
   }
 
   /// `capabilities` is what the Mac says it understands; `nil` is a Mac from before the exchange. On `nearby`
@@ -71,7 +75,9 @@ final class FakeMac: Sendable {
           record.verdicts.withLock { $0.append(verdict) }
         }
       case .open:
-        await Self.serve(answered.channel, record: record, feed: feed, delay: callDelay)
+        await Self.serve(
+          answered.channel, record: record, feed: feed, givesAddresses: nearby?.givesAddresses == true,
+          delay: callDelay)
       case .pair:
         try? await answered.channel.send(PairingVerdict.allowed.encoded)
         _ = try? await answered.channel.receive()
@@ -86,15 +92,22 @@ final class FakeMac: Sendable {
     }
     if let nearby {
       let member = await nearby.lan.device()
+      self.member = member
       let announced = NearbyMac(name: name, model: .studio, address: key.address)
       announcing = Task {
         if nearby.direct {
-          await member.advertise(announced) { socket in await handle(socket) }
+          await member.advertise(announced) { port in
+            let hosts = await firstOf(member.watch()) { _ in true } ?? []
+            record.addresses.withLock { $0 = hosts.map { $0.on(port: port) } }
+          } serving: { socket, _ in
+            await handle(socket)
+          }
         } else {
           await member.advertiseWithoutDirect(announced)
         }
       }
     } else {
+      member = nil
       announcing = nil
     }
     await relay.registration(of: key.routeToken)
@@ -106,7 +119,8 @@ final class FakeMac: Sendable {
   }
 
   private static func serve(
-    _ channel: SecureChannel, record: Record, feed: @escaping @Sendable (String) -> Data?, delay: Duration
+    _ channel: SecureChannel, record: Record, feed: @escaping @Sendable (String) -> Data?,
+    givesAddresses: Bool, delay: Duration
   ) async {
     while let message = try? await channel.receive() {
       switch Frame(message) {
@@ -118,7 +132,10 @@ final class FakeMac: Sendable {
         }
       case .subscribe(let id, let name, _):
         record.requests.withLock { $0.append(name) }
-        let answer = feed(name).map { Frame.feed(id: id, body: $0) } ?? .failure(id: id, served)
+        let given =
+          name == DirectAddress.feed && givesAddresses
+          ? try? JSONEncoder().encode(record.addresses.withLock { $0 }) : nil
+        let answer = (given ?? feed(name)).map { Frame.feed(id: id, body: $0) } ?? .failure(id: id, served)
         try? await channel.send(answer.encoded)
       default:
         continue
@@ -128,8 +145,11 @@ final class FakeMac: Sendable {
 
   var receivedVerdicts: [PairingVerdict] { record.verdicts.withLock { $0 } }
   var callers: [Caller] { record.callers.withLock { $0 } }
-  /// The names of the commands and subscriptions that reached this Mac.
-  var requests: [String] { record.requests.withLock { $0 } }
+  /// The names of the commands and subscriptions that reached this Mac, but for its addresses, which every link
+  /// follows by itself.
+  var requests: [String] { record.requests.withLock { $0 }.filter { $0 != DirectAddress.feed } }
+  /// Whether a link has asked this Mac for its addresses.
+  var wasAskedForAddresses: Bool { record.requests.withLock { $0 }.contains(DirectAddress.feed) }
 
   func invite(id: EntityID, expires: Timestamp) -> Invite? {
     Invite(id: id, name: machine.name, model: machine.model, address: key.address, secret: secret, expires: expires)
@@ -144,6 +164,8 @@ final class Record: Sendable {
   let verdicts = Mutex<[PairingVerdict]>([])
   let callers = Mutex<[Caller]>([])
   let requests = Mutex<[String]>([])
+  /// Where the Mac listens, as it gives it.
+  let addresses = Mutex<[DirectAddress]>([])
 }
 
 /// A phone's client side, on the same in-process relay, with a folder of its own.

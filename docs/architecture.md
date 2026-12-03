@@ -21,7 +21,7 @@
 | `LociAgents` | 各家 agent CLI 的协议驱动、会话、权限 | `LociModel` |
 | `LociMedia` | 取回链接（yt-dlp、网页正文、PDF）、组件、Loci 自己的新版本（GitHub release、挂载 dmg、核对签名）、反馈的截图上传和 issue、转录、断句、区分说话人；系统框架可用 AVFoundation、CoreMedia、CoreGraphics（PDF 元数据）、CryptoKit（给存储桶的请求签名）、PDFKit（PDF 正文）、NaturalLanguage、WebKit（在不显示的网页里取正文；内置浏览器里哪些网站已登录，带着登录只发 GET 地读；在隔离的网页里跑数据源的解析）、Synchronization | `LociModel`；第三方：swift-markdown、FluidAudio |
 | `LociCode` | 符号大纲、跳转定义、查找引用 | `LociModel` |
-| `LociRemote` | 配对、加密通道（Noise）、中继（alma-relay 协议）、局域网发现（Bonjour）、`loci` 命令连进来的本机 unix socket；推送的钥匙与密文（`PushKey`）和发推送的通道（`PushRelay`）；系统框架可用 CryptoKit、Network | `LociModel` |
+| `LociRemote` | 配对、加密通道（Noise）、中继（alma-relay 协议）、局域网发现（Bonjour）与本机直连地址、`loci` 命令连进来的本机 unix socket；推送的钥匙与密文（`PushKey`）和发推送的通道（`PushRelay`）；系统框架可用 CryptoKit、Network | `LociModel` |
 | `LociClient` | 作为客户端连配对过的 Mac：`PairedMacs`（名单、每台 Mac 的连接、用邀请配对、移除）、`RemoteHost`（经加密会话调那台 Mac 的 `Host`，看过的值落盘供离线读）、两端共用的 `WireCodec`、名单和缓存的文件 `MachineFolder`（也存这台设备自己的面板顺序 `FolderPanelOrder`）；手机打开推送（`PushOpener`）、通知动作的队列（`NextUpAction`）。Mac 和 iPhone 共用，能为 macOS 和 iOS 编译；系统框架可用 CryptoKit（缓存文件名） | `LociModel` `LociRemote` |
 | `LociConnect` | 连接器：MCP 客户端（Streamable HTTP）、OAuth 2.1（发现、动态注册、PKCE、换 token 与刷新）、在 `127.0.0.1` 上接浏览器回调；本机的日历和提醒事项：伙伴只读，你批准一张批准卡后建一个事件或提醒、撤回时删掉（只在 `PersonalWrites`）；系统框架可用 CryptoKit（PKCE）、Network（回环监听）、EventKit（日历和提醒事项，经系统授权） | `LociModel` |
 | `LociHost` | 命令层的实现；按 `CardDelivery` 的规则推给手机的 `PushDelivery`，网关替手机收 `RegisterPush`；被别的 Mac 打开时的 `Gateway`、配对请求与邀请（`MachinesService`，打开别的 Mac 交给 `LociClient`）；伙伴的会话、上下文拼装与每日回顾；连接器的 credential proxy；系统框架可用 IOKit（有已配对的 Mac 时阻止空闲睡眠，读机型）、OSLog（反馈带上自己最近的日志） | 以上全部 |

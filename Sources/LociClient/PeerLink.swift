@@ -55,7 +55,7 @@ public struct DirectAccess: Sendable {
     self.probe = probe
   }
 
-  /// No local network: every Mac is reached through the relay, and none is found nearby.
+  /// No local network: every Mac is reached through the relay, and none is found nearby or at its addresses.
   public static let none = DirectAccess(discovery: NoNetworkNearby(), changes: UnchangingNetwork())
 }
 
@@ -66,18 +66,24 @@ enum PeerEvent: Sendable {
   case refused
   /// The Mac said it removed this one.
   case unpaired
+  /// The Mac gave new addresses to dial it at.
+  case addresses([DirectAddress])
 }
 
 /// The connections to one paired Mac. The control connection is kept up for as long as the Mac is in the
-/// roster, dialed again after each loss: straight to the Mac when it is on the same network, through the relay
-/// otherwise unless its reach is local only. A connection through the relay moves to a direct one as soon as the
-/// Mac is seen nearby. The data connection is opened when bytes are needed, the same way the control connection
-/// goes, and closed once no request has started on it for `dataIdle` and none is in flight.
+/// roster, dialed again after each loss: straight to the Mac when it is seen on the same network, then at the
+/// addresses it gave, through the relay otherwise unless its reach is local only. A connection moves to a closer
+/// way as soon as one turns up: from the relay to a tunnel or the same network, from a tunnel to the same
+/// network. The data connection is opened when bytes are needed, the same way the control connection goes, and
+/// closed once no request has started on it for `dataIdle` and none is in flight.
 package actor PeerLink {
   struct Connection {
     let session: CallerSession
     let socket: any WebSocket
-    let route: Route
+    /// Where it was dialed straight; `nil` through the relay.
+    let way: Sighting?
+
+    var route: Route { way?.route ?? .relay }
   }
 
   enum Retry {
@@ -103,6 +109,9 @@ package actor PeerLink {
   var reach: Reach
   /// The Mac as last seen on the local network; `nil` while it is not there.
   var sighting: Sighting?
+  /// Where the Mac last said it can be dialed straight, kept in the roster.
+  var addresses: [DirectAddress]
+  var hearing: Task<Void, Never>?
   var control: Connection?
   var data: CallerSession?
   var dialingData: Task<CallerSession?, Never>?
@@ -125,6 +134,7 @@ package actor PeerLink {
     self.access = access
     self.direct = direct
     self.sighting = sighting
+    addresses = peer.addresses
     reach = peer.reach
     self.report = report
   }
@@ -138,8 +148,10 @@ package actor PeerLink {
     guard !isStopped else { return }
     guard let control else {
       retryNow()
+      wakeFromAway()
       return
     }
+    considerMoving()
     let socket = control.socket
     let answered: Bool =
       (try? await within(direct.probe, on: access.clock) { () async throws(SocketError) in
@@ -156,6 +168,7 @@ package actor PeerLink {
     isStopped = true
     running?.cancel()
     upgrading?.cancel()
+    hearing?.cancel()
     if case .waiting(let delay) = retry { delay.cancel() }
     wakeFromAway()
     dialingData?.cancel()
@@ -288,7 +301,8 @@ package actor PeerLink {
     for waiter in waiting.values { waiter.resume(returning: connection.session) }
     waiting = [:]
     await set(.connected(connection.route))
-    if connection.route == .relay { seen(sighting) }
+    hear(connection.session)
+    considerMoving()
   }
 
   /// Follows the control connection, and the one that replaces it, until one is lost.

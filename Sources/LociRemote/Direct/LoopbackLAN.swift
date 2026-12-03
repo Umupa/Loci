@@ -3,18 +3,21 @@ import LociModel
 
 /// A local network in this process, for running Macs and phones that meet without the relay. Devices join and
 /// leave it; one that leaves sees nobody and is seen by nobody, and its direct connections go silent without
-/// closing, as when Wi-Fi drops. It records every payload sent over a direct connection, and counts the dials to
-/// each Mac.
+/// closing, as when Wi-Fi drops. Two devices may also share a tunnel, which reaches across whether or not they are
+/// on the network. Each announced Mac listens on a port of its own, a new one each time it announces. It records
+/// every payload sent over a direct connection, and counts the dials to each Mac.
 public actor LoopbackLAN {
   private struct Announced {
     let mac: NearbyMac
     let acceptsDirect: Bool
-    let serving: @Sendable (any WebSocket) async -> Void
+    let port: UInt16
+    let serving: @Sendable (any WebSocket, Route) async -> Void
   }
 
   private struct Open {
     let id: Int
     let ends: Set<Int>
+    let route: Route
   }
 
   private var announced: [Int: Announced] = [:]
@@ -24,9 +27,13 @@ public actor LoopbackLAN {
   private var open: [Open] = []
   private var cut: Set<Int> = []
   private var dials: [MachineID: Int] = [:]
+  private var tunnels: Set<Set<Int>> = []
+  private var nextPort: UInt16 = 40_000
   private var nextID = 0
   /// Every payload sent over a direct connection, in order.
   public private(set) var traffic: [Data] = []
+  /// Tells its addresses apart from another network's.
+  nonisolated let name = String(UUID().uuidString.prefix(8))
 
   public init() {}
 
@@ -37,11 +44,13 @@ public actor LoopbackLAN {
     return Member(lan: self, place: nextID)
   }
 
-  /// The device leaves: it sees nobody, nobody sees it, and its direct connections carry nothing more.
+  /// The device leaves: it sees nobody, nobody sees it, and its connections on the network carry nothing more.
+  /// Its tunnels stay.
   public func leave(_ member: Member) {
     present.remove(member.place)
-    for connection in open where connection.ends.contains(member.place) { cut.insert(connection.id) }
-    open.removeAll { $0.ends.contains(member.place) }
+    let lost = { (connection: Open) in connection.ends.contains(member.place) && connection.route == .direct }
+    for connection in open where lost(connection) { cut.insert(connection.id) }
+    open.removeAll(where: lost)
     publish()
   }
 
@@ -59,12 +68,30 @@ public actor LoopbackLAN {
     dials[mac] ?? 0
   }
 
+  /// The two devices share a tunnel until it is cut.
+  public func tunnel(_ one: Member, _ other: Member) {
+    tunnels.insert([one.place, other.place])
+  }
+
+  public func cutTunnel(_ one: Member, _ other: Member) {
+    tunnels.remove([one.place, other.place])
+    for connection in open where connection.ends == [one.place, other.place] { cut.insert(connection.id) }
+    open.removeAll { $0.ends == [one.place, other.place] }
+  }
+
+  /// Where the Mac announced by `member` listens, on this network or on its tunnels; `nil` until it announces.
+  public func address(of member: Member, _ kind: DirectAddress.Kind) -> DirectAddress? {
+    announced[member.place].map { member.host(kind).on(port: $0.port) }
+  }
+
   fileprivate func announce(
     _ mac: NearbyMac, acceptsDirect: Bool, from place: Int,
-    serving: @escaping @Sendable (any WebSocket) async -> Void
-  ) {
-    announced[place] = Announced(mac: mac, acceptsDirect: acceptsDirect, serving: serving)
+    serving: @escaping @Sendable (any WebSocket, Route) async -> Void
+  ) -> UInt16 {
+    nextPort += 1
+    announced[place] = Announced(mac: mac, acceptsDirect: acceptsDirect, port: nextPort, serving: serving)
     publish()
+    return nextPort
   }
 
   fileprivate func withdraw(from place: Int) {
@@ -85,11 +112,9 @@ public actor LoopbackLAN {
   }
 
   fileprivate func dial(_ sighting: Sighting, from place: Int) async throws(SocketError) -> any WebSocket {
-    guard case .loopback(let target) = sighting.endpoint else { throw .failed("not on this network") }
     dials[sighting.id, default: 0] += 1
-    guard present.contains(place), present.contains(target), let mac = announced[target], mac.acceptsDirect else {
-      throw .failed("no route to the Mac")
-    }
+    let (target, route) = try destination(of: sighting, from: place)
+    guard let mac = announced[target], mac.acceptsDirect else { throw .failed("no route to the Mac") }
     if silent.contains(sighting.id) {
       try? await Task.sleep(for: .seconds(3600))
       throw .timedOut
@@ -101,9 +126,30 @@ public actor LoopbackLAN {
     let outside = LoopbackSocket(carries: carries, received: record)
     let inside = LoopbackSocket(carries: carries, received: record)
     await LoopbackSocket.connect(outside, inside)
-    open.append(Open(id: id, ends: [place, target]))
-    Task { await mac.serving(inside) }
+    open.append(Open(id: id, ends: [place, target], route: route))
+    Task { await mac.serving(inside, route) }
     return outside
+  }
+
+  private func destination(of sighting: Sighting, from place: Int) throws(SocketError) -> (Int, Route) {
+    let onNetwork = { (target: Int) in self.present.contains(place) && self.present.contains(target) }
+    switch sighting.endpoint {
+    case .loopback(let target):
+      guard onNetwork(target) else { throw .failed("no route to the Mac") }
+      return (target, .direct)
+    case .address(let address):
+      let parts = address.host.split(separator: "-")
+      guard parts.count == 3, parts[0] == address.kind.rawValue, parts[1] == name, let target = Int(parts[2]),
+        announced[target]?.port == address.port
+      else { throw .failed("nobody listens there") }
+      switch address.kind {
+      case .lan: guard onNetwork(target) else { throw .failed("no route to the Mac") }
+      case .tunnel: guard tunnels.contains([place, target]) else { throw .failed("no route to the Mac") }
+      }
+      return (target, address.route)
+    case .bonjour:
+      throw .failed("not on this network")
+    }
   }
 
   private func record(_ message: SocketMessage) {
@@ -127,20 +173,31 @@ public actor LoopbackLAN {
     }
   }
 
-  /// One device's view of the network.
-  public struct Member: NearbyDiscovery {
+  /// One device's view of the network, and the addresses it answers on there and on its tunnels.
+  public struct Member: NearbyDiscovery, LocalAddresses {
     let lan: LoopbackLAN
     let place: Int
 
-    public func advertise(_ mac: NearbyMac, serving: @escaping @Sendable (any WebSocket) async -> Void) async {
-      await lan.announce(mac, acceptsDirect: true, from: place, serving: serving)
+    public func watch() -> AsyncStream<[LocalAddress]> {
+      AsyncStream { $0.yield([host(.lan), host(.tunnel)]) }
+    }
+
+    func host(_ kind: DirectAddress.Kind) -> LocalAddress {
+      LocalAddress(host: "\(kind.rawValue)-\(lan.name)-\(place)", kind: kind)
+    }
+
+    public func advertise(
+      _ mac: NearbyMac, listening: @escaping @Sendable (UInt16) async -> Void,
+      serving: @escaping @Sendable (any WebSocket, Route) async -> Void
+    ) async {
+      await listening(await lan.announce(mac, acceptsDirect: true, from: place, serving: serving))
       await Self.untilCancelled()
       await lan.withdraw(from: place)
     }
 
     /// Announces the Mac as a Loci from before direct connections: listed, but never dialed.
     public func advertiseWithoutDirect(_ mac: NearbyMac) async {
-      await lan.announce(mac, acceptsDirect: false, from: place) { await $0.close(code: 1000) }
+      _ = await lan.announce(mac, acceptsDirect: false, from: place) { socket, _ in await socket.close(code: 1000) }
       await Self.untilCancelled()
       await lan.withdraw(from: place)
     }

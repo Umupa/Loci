@@ -20,17 +20,22 @@ actor Gateway {
   private let newID: @Sendable () -> EntityID
   private let unpaired: @Sendable (CallerID) async -> Void
   private let phones: PhoneHooks
+  private let addresses: @Sendable () -> AsyncStream<[DirectAddress]>
   private var sessions: [CallerID: [ObjectIdentifier: Served]] = [:]
   private var routeWatchers: [Int: AsyncStream<[PhoneID: Route]>.Continuation] = [:]
   private var nextWatcher = 0
   private var served = 0
 
-  /// `unpaired` runs when a caller says it removed this Mac.
+  /// `unpaired` runs when a caller says it removed this Mac; `addresses` is where this Mac can be dialed straight,
+  /// fed to each caller that follows it.
   init(
     host: any LociModel.Host, uploads: UploadFolder, newID: @escaping @Sendable () -> EntityID,
-    phones: PhoneHooks = PhoneHooks(), unpaired: @escaping @Sendable (CallerID) async -> Void
+    phones: PhoneHooks = PhoneHooks(),
+    addresses: @escaping @Sendable () -> AsyncStream<[DirectAddress]> = { AsyncStream { $0.yield([]) } },
+    unpaired: @escaping @Sendable (CallerID) async -> Void
   ) {
     self.phones = phones
+    self.addresses = addresses
     self.host = host
     self.uploads = uploads
     self.newID = newID
@@ -45,7 +50,7 @@ actor Gateway {
       "serving \(String(describing: peer), privacy: .public), protocol \(version, privacy: .public)")
     let session = GatewaySession(
       peer: peer, channel: answered.channel, host: host, uploads: uploads, newID: newID, phones: phones,
-      unpaired: unpaired)
+      addresses: addresses, unpaired: unpaired)
     let key = ObjectIdentifier(session)
     served += 1
     sessions[peer, default: [:]][key] = Served(session: session, route: route, order: served)

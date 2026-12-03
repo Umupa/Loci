@@ -45,14 +45,16 @@ public struct Machine: Hashable, Codable, Sendable, Identifiable {
 public enum Route: String, Hashable, Codable, Sendable {
   /// Straight to the Mac on the same network, not through the relay.
   case direct
+  /// Straight to the Mac but from another network, through a tunnel such as Tailscale or a VPN.
+  case tunnel
   case relay
 }
 
 /// The ways a Mac may be reached, chosen by the device that opens it and kept in that device's roster.
 public enum Reach: String, Hashable, Codable, Sendable, CaseIterable {
-  /// Directly on the same network, through the relay otherwise.
+  /// Directly when the Mac answers there, through the relay otherwise.
   case automatic
-  /// Only directly; never through the relay.
+  /// Only directly, on the same network or through a tunnel; never through the relay.
   case localOnly
 }
 
@@ -63,7 +65,8 @@ public enum Link: Hashable, Sendable {
   case reconnecting
   /// It cannot be reached: asleep, quit, or this device has no network.
   case offline
-  /// Its reach is local only and it is not on this network, or its Loci predates direct connections.
+  /// Its reach is local only and it answers on none of its direct addresses, or its Loci predates direct
+  /// connections.
   case away
 
   /// The way the connection goes; `nil` unless connected.
