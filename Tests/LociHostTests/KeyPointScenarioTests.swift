@@ -116,6 +116,20 @@ struct KeyPointScenarioTests {
     }
   }
 
+  @Test func keyPointsAreWrittenInTheLanguageTheReaderTranslatesInto() async throws {
+    try await withMediaHost(readerLanguage: "en") { host, world in
+      let item = try await Self.video(host, world)
+      var settings = try host.store.modelSettings()
+      settings.translation.language = "zh-Hans"
+      try host.store.saveModelSettings(settings)
+
+      _ = try await host.run(PickKeyPoints(item: item.id, choice: .standard))
+      _ = await Self.picked(host, item.id)
+
+      #expect(world.agent.keyPointReaders.map(\.language) == ["zh-Hans"])
+    }
+  }
+
   @Test func whyTheReaderKeptItReachesThePick() async throws {
     try await withMediaHost { host, world in
       let item = try await Self.video(host, world)

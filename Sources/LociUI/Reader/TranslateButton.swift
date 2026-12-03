@@ -18,10 +18,12 @@ struct ArticleLanguage: Equatable {
 
 /// The translate button in the top corner of an article in another language. Before there is a translation it
 /// asks for one, or opens the model services when none is configured to translate; once there is, it chooses
-/// between the original, both, and the translation. A ring fills while the passages arrive.
+/// between the original, both with the translation first, both with the original first, and the translation.
+/// A ring fills while the passages arrive.
 struct TranslateButton: View {
   let language: ArticleLanguage
   @Binding var mode: SubtitleMode
+  @Binding var order: SubtitleStyle.BilingualOrder
   let translate: () -> Void
   @Environment(\.openPlace) private var openPlace
   @State private var hovering = false
@@ -44,8 +46,9 @@ struct TranslateButton: View {
         .disabled(language.running)
       } else {
         Menu {
-          Picker(selection: $mode) {
-            ForEach(SubtitleMode.allCases, id: \.self) { Text($0.name).tag($0) }
+          Picker(selection: shown) {
+            Text(SubtitleMode.original.name).tag(Bilingual?.none)
+            ForEach(Bilingual.allCases, id: \.self) { Text($0.name).tag(Bilingual?.some($0)) }
           } label: {
             EmptyView()
           }
@@ -68,6 +71,15 @@ struct TranslateButton: View {
     .help(Text(help))
     .accessibilityLabel(Text(help))
     .subscribing(AvailableModels(), into: $options)
+  }
+
+  /// The original alone, or which of the two languages leads.
+  private var shown: Binding<Bilingual?> {
+    Binding {
+      mode == .original ? nil : Bilingual(mode: mode, order: order)
+    } set: { choice in
+      if let choice { choice.apply(to: &mode, &order) } else { mode = .original }
+    }
   }
 
   /// Whether a model is there to translate with; taken as so until the options have come.

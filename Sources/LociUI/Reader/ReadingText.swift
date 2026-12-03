@@ -164,11 +164,12 @@ struct MarkdownRenderer {
 
   @discardableResult func paragraph(
     _ text: NSAttributedString, in setting: Setting, before: CGFloat = 0, after: CGFloat? = nil,
-    as part: TranslationMap.Part = .original
+    lineSpacing: CGFloat = ReadingStyle.lineSpacing, as part: TranslationMap.Part = .original
   ) -> NSRange {
     let line = NSMutableAttributedString()
     let paragraphStyle = style(
-      in: setting, spacing: after ?? (setting.listed ? ReadingStyle.itemSpacing : ReadingStyle.paragraphSpacing))
+      in: setting, spacing: after ?? (setting.listed ? ReadingStyle.itemSpacing : ReadingStyle.paragraphSpacing),
+      lineSpacing: lineSpacing)
     paragraphStyle.paragraphSpacingBefore = before
     if let marker = setting.marker {
       paragraphStyle.firstLineHeadIndent = setting.indent - ReadingStyle.listIndent

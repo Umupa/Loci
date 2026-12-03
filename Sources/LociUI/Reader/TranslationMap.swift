@@ -14,7 +14,7 @@ struct ShownTranslation: Equatable {
 ///
 /// Quotes are always taken from and found in the original, so a highlight made while reading the translation
 /// is still found when the original is shown alone, and the other way round. A place inside a translation
-/// stands for the whole passage it translates.
+/// stands for the whole passage it translates; the words chosen there are kept as the highlight's excerpt.
 struct TranslationMap: Equatable {
   /// The text with no translation in it, as it reads when only the original is shown.
   let original: String
@@ -66,6 +66,19 @@ struct TranslationMap: Equatable {
     let start = original(range.location, end: false)
     let end = original(NSMaxRange(range), end: true)
     return NSRange(location: start, length: max(end - start, 0))
+  }
+
+  /// Where the translation of the passage at `source` in the original is shown, when it is.
+  func translation(of source: NSRange) -> NSRange? {
+    replacements.first { $0.source == source }?.shown
+  }
+
+  /// Whether `range` is all inside one translation.
+  func isInsideTranslation(_ range: NSRange) -> Bool {
+    range.length > 0
+      && replacements.contains {
+        $0.shown.location <= range.location && NSMaxRange(range) <= NSMaxRange($0.shown)
+      }
   }
 
   private func shown(_ location: Int, end: Bool) -> Int {
@@ -169,10 +182,26 @@ extension ReadingText {
   }
 
   /// The original words a shown range stands for, quoted with their context, and the pictures among them.
+  /// Words chosen inside a translation are the excerpt, so the highlight reads as they were read.
   func quote(_ range: NSRange) -> ReaderPassage? {
     quoteOriginal(map.original(range)).map {
-      ReaderPassage(quote: $0.quote, excerpt: $0.excerpt, pictures: pictures(in: range))
+      ReaderPassage(quote: $0.quote, excerpt: translatedWords(in: range) ?? $0.excerpt, pictures: pictures(in: range))
     }
+  }
+
+  /// Where a highlight on `original` is shown: on its `words` inside the passage's translation when they were
+  /// chosen there, otherwise where the original is shown.
+  func shown(_ original: NSRange, words: String?) -> NSRange {
+    if let words, let translation = map.translation(of: original) {
+      let found = (plain as NSString).range(of: words, range: translation)
+      if found.location != NSNotFound { return found }
+    }
+    return map.shown(original)
+  }
+
+  private func translatedWords(in range: NSRange) -> String? {
+    guard map.isInsideTranslation(range), NSMaxRange(range) <= string.length else { return nil }
+    return ReaderPassage.words((plain as NSString).substring(with: range))
   }
 
   func quoteOriginal(_ range: NSRange) -> ReaderPassage? {

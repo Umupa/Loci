@@ -15,7 +15,7 @@ struct TidySnapshots {
       TranslateButton(
         language: ArticleLanguage(
           translation: nil, progress: translating ? .running(Fraction(0.3)) : nil),
-        mode: .constant(.both)
+        mode: .constant(.both), order: .constant(.translationAbove)
       ) {}
       .disabled(tidy.map { if case .running = $0 { true } else { false } } ?? false)
     }

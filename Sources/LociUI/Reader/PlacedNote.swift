@@ -30,7 +30,7 @@ struct PlacedNote: Identifiable {
   static func place(_ notes: [Note], in text: ReadingText) -> [PlacedNote] {
     let placed = notes.filter { !$0.isWhole }.map { note in
       let original = note.locator.quote.flatMap { text.originalRange(of: $0) }
-      let range = original.map { text.map.shown($0) }
+      let range = original.map { text.shown($0, words: note.excerpt) }
       let pictures = note.pictures.isEmpty ? range.map { text.pictures(in: $0) } : nil
       return PlacedNote(note: note, range: range, original: original, pictures: pictures)
     }

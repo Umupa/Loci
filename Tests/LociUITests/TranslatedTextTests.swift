@@ -60,13 +60,44 @@ struct TranslatedTextTests {
     }
   }
 
-  @Test func choosingWordsOfATranslationQuotesThePassageItTranslates() throws {
+  @Test func choosingWordsOfATranslationKeepsThoseWordsAndQuotesThePassageItTranslates() throws {
     for mode in [SubtitleMode.both, .translation] {
       let text = Self.text(mode)
       let passage = try #require(text.quote(Self.range(of: "流畅", in: text)))
-      #expect(passage.excerpt == "Systems that respond quickly feel more fluid.")
-      #expect(try #require(Self.text(nil).range(of: passage.quote)).length == passage.excerpt?.utf16.count)
+      #expect(passage.excerpt == "流畅")
+      let found = try #require(Self.text(nil).range(of: passage.quote))
+      #expect(
+        (Self.text(nil).plain as NSString).substring(with: found) == "Systems that respond quickly feel more fluid.")
     }
+  }
+
+  @Test func aHighlightMadeOnATranslationMarksOnlyTheChosenWords() throws {
+    let text = Self.text(.both)
+    let passage = try #require(text.quote(Self.range(of: "流畅", in: text)))
+    let note = try Note(
+      id: EntityID(), locator: .item(EntityID(), .quote(passage.quote)), excerpt: passage.excerpt,
+      savedAt: Timestamp(millisecondsSince1970: 0))
+
+    for order in SubtitleStyle.BilingualOrder.allCases {
+      for mode in [SubtitleMode.both, .translation] {
+        let shown = ReadingText(
+          markdown: Self.markdown,
+          translation: ShownTranslation(passages: Self.translation.passages, mode: mode, order: order))
+        let range = try #require(PlacedNote.place([note], in: shown).first?.range)
+        #expect((shown.plain as NSString).substring(with: range) == "流畅")
+      }
+    }
+    let original = Self.text(.original)
+    let range = try #require(PlacedNote.place([note], in: original).first?.range)
+    #expect((original.plain as NSString).substring(with: range) == "Systems that respond quickly feel more fluid.")
+  }
+
+  @Test func wordsChosenAcrossATranslationAndItsOriginalQuoteTheOriginal() throws {
+    let text = Self.text(.both)
+    let start = Self.range(of: "fluid.", in: text).location
+    let passage = try #require(
+      text.quote(NSRange(location: start, length: Self.range(of: "响应", in: text).location + 2 - start)))
+    #expect(passage.excerpt == "fluid.")
   }
 
   @Test func wordsAfterATranslationKeepTheirPlace() throws {
@@ -96,7 +127,7 @@ struct TranslatedTextTests {
       #expect((text.plain as NSString).substring(with: found) == words)
     }
     let passage = try #require(text.quote(Self.range(of: "流畅", in: text)))
-    #expect(passage.excerpt == "Systems that respond quickly feel more fluid.")
+    #expect(passage.excerpt == "流畅")
   }
 
   private static func range(of words: String, in text: ReadingText) -> NSRange {
