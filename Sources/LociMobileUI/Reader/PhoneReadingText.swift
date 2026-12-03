@@ -18,12 +18,13 @@ struct PhoneReadingText {
   let string: NSAttributedString
 
   /// Pictures named in `images` by their address stand on lines of their own, no wider than `column`; the rest
-  /// show their description. An article reads in the serif. Formulas are drawn in the ink of `dark` or light.
+  /// show their description. An article reads in the serif, in the size and spacing of `look`. Formulas are drawn
+  /// in the ink of `dark` or light.
   init(
     markdown: String, images: [String: PlatformImage] = [:], serif: Bool = true, dark: Bool = false,
-    column: CGFloat = 340
+    column: CGFloat = 340, look: ReadingLook = .standard
   ) {
-    var renderer = PhoneMarkdown(images: images, serif: serif, dark: dark, column: column)
+    var renderer = PhoneMarkdown(images: images, serif: serif, dark: dark, column: column, look: look)
     renderer.render(Document(parsing: markdown))
     string = renderer.finished()
   }
@@ -37,9 +38,10 @@ private struct PhoneMarkdown {
   let serif: Bool
   let dark: Bool
   let column: CGFloat
+  let look: ReadingLook
   let output = NSMutableAttributedString()
 
-  var body: PlatformFont { ReadingFonts.body(serif: serif) }
+  var body: PlatformFont { ReadingFonts.body(serif: serif, look: look) }
 
   struct Setting {
     var indent: CGFloat = 0
@@ -50,11 +52,12 @@ private struct PhoneMarkdown {
     var quoteRule: CGFloat?
   }
 
-  init(images: [String: PlatformImage], serif: Bool, dark: Bool, column: CGFloat) {
+  init(images: [String: PlatformImage], serif: Bool, dark: Bool, column: CGFloat, look: ReadingLook) {
     self.images = images
     self.serif = serif
     self.dark = dark
     self.column = column
+    self.look = look
   }
 
   mutating func render(_ document: Document) {
@@ -71,7 +74,7 @@ private struct PhoneMarkdown {
     case let heading as Heading:
       let spacing = ReadingFonts.headingSpacing(heading.level)
       paragraph(
-        inline(heading.children, font: ReadingFonts.heading(heading.level, serif: serif)), in: setting,
+        inline(heading.children, font: ReadingFonts.heading(heading.level, serif: serif, look: look)), in: setting,
         before: output.length == 0 ? 0 : spacing.before, after: spacing.after)
     case let paragraph as Paragraph:
       if paragraph.childCount == 1, let picture = paragraph.child(at: 0) as? Markdown.Image,
@@ -183,7 +186,7 @@ private struct PhoneMarkdown {
   }
 
   private func formulaBlock(_ latex: String, in setting: Setting) -> Bool {
-    guard let formula = formula(latex, display: true, size: ReadingFonts.bodySize) else { return false }
+    guard let formula = formula(latex, display: true, size: CGFloat(look.size)) else { return false }
     let line = NSMutableAttributedString(attributedString: formula)
     line.append(NSAttributedString(string: "\n", attributes: attributes(font: body)))
     let paragraphStyle = style(in: setting)
@@ -332,10 +335,10 @@ private struct PhoneMarkdown {
 
   private func style(
     in setting: Setting, spacing: CGFloat = ReadingFonts.paragraphSpacing,
-    lineSpacing: CGFloat = ReadingFonts.lineSpacing
+    lineSpacing: CGFloat? = nil
   ) -> NSMutableParagraphStyle {
     let style = NSMutableParagraphStyle()
-    style.lineSpacing = lineSpacing
+    style.lineSpacing = lineSpacing ?? look.lineSpacing
     style.paragraphSpacing = spacing
     style.firstLineHeadIndent = setting.indent
     style.headIndent = setting.indent

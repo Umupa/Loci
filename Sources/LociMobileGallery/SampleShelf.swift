@@ -105,6 +105,12 @@ struct SampleShelf {
     ],
   ]
 
+  /// The book's parts as its contents list them, each opening the one chapter the gallery has.
+  static let parts = [
+    "自序", "狂人日記", "孔乙己", "藥", "明天", "一件小事", "頭髮的故事", "風波", "故鄉", "阿Q正傳", "第一章　序",
+    "第二章　優勝記略", "第三章　續優勝記略", "第四章　戀愛的悲劇", "端午節", "白光", "兔和貓", "鴨的喜劇", "社戲",
+  ]
+
   static let chapter = """
     <?xml version="1.0" encoding="utf-8"?>
     <html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><title>自序</title></head><body>
@@ -122,7 +128,7 @@ extension SampleShelf {
     return ItemPage(item: item, text: item.id == article.id ? Self.articleText : "# \(item.title)\n\n正文还在 Mac 上整理。")
   }
 
-  /// What the library's commands answer: what a search finds, a book's one chapter, the paper's pages, no place
+  /// What the library's commands answer: what a search finds, a book's contents over its one chapter, the paper's pages, no place
   /// left off yet.
   func reply<C: Command>(to command: C) -> C.Reply? {
     let reply: Any? =
@@ -131,8 +137,12 @@ extension SampleShelf {
       case is ReadReadingState: ReadingState?.none
       case let contents as ReadBookContents where contents.item == book.id:
         BookContents(
-          chapters: [BookContents.Chapter(path: "OEBPS/preface.xhtml", length: Self.chapter.count)],
-          toc: [BookContents.Entry(title: "自序", depth: 0, chapter: 0)], language: "zh")
+          chapters: Self.parts.indices.map { _ in
+            BookContents.Chapter(path: "OEBPS/preface.xhtml", length: Self.chapter.count)
+          },
+          toc: Self.parts.enumerated().map { index, title in
+            BookContents.Entry(title: title, depth: title.hasPrefix("第") ? 1 : 0, chapter: index)
+          }, language: "zh")
       case let file as ReadBookFile where file.path == "OEBPS/preface.xhtml": Data(Self.chapter.utf8)
       case let pdf as ReadItemPDF where pdf.item == paper.id: SamplePDF.pages(Self.paperPages)
       default: nil

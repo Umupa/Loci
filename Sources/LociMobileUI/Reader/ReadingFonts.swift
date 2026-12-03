@@ -13,10 +13,8 @@ import SwiftUI
   typealias PlatformImage = NSImage
 #endif
 
-/// The phone's reading type: the serif for articles, sizes a little smaller than the Mac's for a hand-held column.
+/// The phone's reading type: the serif for articles, at the size the reader chose, headings growing with it.
 enum ReadingFonts {
-  static let bodySize: CGFloat = 18
-  static let lineSpacing: CGFloat = 8
   static let paragraphSpacing: CGFloat = 16
   static let itemSpacing: CGFloat = 4
   static let listIndent: CGFloat = 22
@@ -24,18 +22,20 @@ enum ReadingFonts {
   static let codePadding: CGFloat = 12
   static let columnGap: CGFloat = 20
 
-  static func body(serif: Bool) -> PlatformFont {
-    serif ? serifFont(bodySize, bold: false) : .systemFont(ofSize: bodySize)
+  static func body(serif: Bool, look: ReadingLook) -> PlatformFont {
+    let size = CGFloat(look.size)
+    return serif ? serifFont(size, bold: false) : .systemFont(ofSize: size)
   }
 
-  static func heading(_ level: Int, serif: Bool) -> PlatformFont {
-    let size: CGFloat =
+  static func heading(_ level: Int, serif: Bool, look: ReadingLook) -> PlatformFont {
+    let standard: CGFloat =
       switch level {
       case 1: 28
       case 2: 23
       case 3: 20
       default: 18
       }
+    let size = (standard * look.scale).rounded()
     return serif && level <= 2 ? serifFont(size, bold: true) : .systemFont(ofSize: size, weight: .semibold)
   }
 

@@ -9,55 +9,79 @@ import SwiftUI
 #endif
 
 /// A book turned a page at a time, as on the Mac and with the Mac's own reader: a tap on the right of the page or
-/// a swipe to the left turns forward, the left the other way. Where the reader is is kept on the Mac as a place in
-/// the book, so either picks up where the other left off.
+/// a swipe to the left turns forward, the left the other way, and a tap in the middle brings the bars with the
+/// contents, the place in the whole book and Aa. Where the reader is is kept on the Mac as a place in the book, so
+/// either picks up where the other left off.
 struct BookPages: View {
   @Environment(MobileShell.self) private var shell
   @Environment(\.host) private var host
   @Environment(\.mac) private var mac
   @Environment(\.colorScheme) private var scheme
-  @Environment(\.chromeInsets) private var insets
+  @Environment(\.readerStart) private var opening
+  @AppStorage(ReadingLook.key) private var look = ReadingLook.standard
   let item: Item
   let start: Locator?
   @State private var reader: BookReader?
   @State private var saving: Task<Void, Never>?
   @State private var unreachable: Unreachable?
+  @State private var chrome = ReaderChrome()
+  @State private var contentsOpen = false
+  @State private var lookOpen = false
 
   var body: some View {
     GeometryReader { proxy in
       ZStack(alignment: .top) {
         Backdrop()
         if let reader {
-          VStack(spacing: 0) {
-            Color.clear.frame(height: insets.top + Metrics.chrome)
-            PageView(reader: reader)
-              .gesture(turning(width: proxy.size.width))
-            ProgressLine(fraction: reader.share.value)
-              .padding(.horizontal, 28)
-              .padding(.bottom, insets.bottom + 8)
-          }
-          .ignoresSafeArea()
+          PageView(reader: reader)
+            .gesture(turning(width: proxy.size.width))
         } else {
           ReaderNote(unreachable: unreachable)
         }
-        ReaderBar(item: item) { shell.reading = nil }
-          .padding(.horizontal, Metrics.gutter)
+        ReaderBars(chrome: chrome, title: item.title, back: { shell.reading = nil }, foot: reader.map(foot))
+      }
+      .sheet(isPresented: $contentsOpen) {
+        if let reader {
+          BookContentsSheet(reader: reader) { entry in
+            contentsOpen = false
+            chrome.moved()
+            Task { await reader.show(entry) }
+          }
+          .presentationDetents([.medium, .large])
+          .presentationDragIndicator(.visible)
+        }
+      }
+      .sheet(isPresented: $lookOpen) {
+        LookPanel(look: $look)
+          .presentationDetents([.height(164)])
+          .presentationDragIndicator(.visible)
       }
       .task(id: item.id) { await begin(width: proxy.size.width) }
+      .onChange(of: reader?.share, initial: true) { _, share in chrome.share = share?.value ?? 0 }
       .onChange(of: scheme) { Task { await reader?.relayout(style(width: proxy.size.width)) } }
+      .onChange(of: look) { Task { await reader?.relayout(style(width: proxy.size.width)) } }
       .onChange(of: proxy.size.width) { _, width in Task { await reader?.relayout(style(width: width)) } }
     }
   }
 
-  /// A tap on either side turns that way; a swipe turns against it.
+  private func foot(_ reader: BookReader) -> ReaderBars.Foot {
+    ReaderBars.Foot(
+      contents: { contentsOpen = true },
+      look: { lookOpen = true },
+      preview: { reader.contents.title(at: Fraction($0)) },
+      jump: { share in Task { await reader.show(share: Fraction(share)) } })
+  }
+
+  /// A tap on either side turns that way and one in the middle brings the bars; a swipe turns against it.
   private func turning(width: CGFloat) -> some Gesture {
     DragGesture(minimumDistance: 0).onEnded { value in
       let moved = value.translation.width
       let step: Int
       if abs(moved) > 40 {
+        chrome.moved()
         step = moved < 0 ? 1 : -1
       } else if abs(moved) < 8 {
-        step = value.location.x > width * 0.66 ? 1 : value.location.x < width * 0.34 ? -1 : 0
+        step = chrome.tap(at: value.location.x, in: width, turns: true)
       } else {
         step = 0
       }
@@ -85,8 +109,7 @@ struct BookPages: View {
     let paint = BookPageStyle.Paint(
       paper: "transparent", ink: Ink.ink.css(dark: dark) ?? "#1D1B18",
       muted: Ink.inkMuted.css(dark: dark) ?? "#6E6B66", well: Ink.nest.css(dark: dark) ?? "#F5F3EE", dark: dark)
-    return BookPageStyle(
-      paint: paint, face: #"ui-serif, "Songti SC", serif"#, size: 18, lineHeight: 1.75, width: width, margin: 24)
+    return look.book(paint: paint, width: width)
   }
 
   private func begin(width: CGFloat) async {
@@ -120,6 +143,9 @@ struct BookPages: View {
     } else {
       await reader.open(at: nil)
     }
+    if opening != .text { chrome.show() }
+    contentsOpen = opening == .contents
+    lookOpen = opening == .look
   }
 }
 

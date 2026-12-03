@@ -6,23 +6,34 @@ import SwiftUI
   import UIKit
 #endif
 
-/// What the person does in the text: highlights a passage, asks about one, taps a highlight, comes to rest at a
-/// place, reaches the end.
+/// What the person does in the text: highlights a passage, asks about one, taps a highlight or anywhere else,
+/// starts scrolling, scrolls through a share of it, comes to rest at a place, reaches the end.
 struct ReaderActions {
   var highlight: (NSRange) -> Void = { _ in }
   var ask: (NSRange) -> Void = { _ in }
   var tapped: (EntityID) -> Void = { _ in }
+  var touched: (CGFloat, CGFloat) -> Void = { _, _ in }
+  var began: () -> Void = {}
+  var scrolled: (Double) -> Void = { _ in }
   var rested: (Int) -> Void = { _ in }
   var ended: () -> Void = {}
 }
 
+/// A move to a share of the text, as the progress bar is let go; each has its own number, so going to the same
+/// share twice goes twice.
+struct ReadingJump: Equatable {
+  let share: Double
+  let number: Int
+}
+
 /// An article's text in the system's text view, so a passage can be chosen and kept: the system's menu over a
 /// choice gains 「划线」 and 「问 <伙伴名>」, a highlight is a tap away from its note, and the place the reader comes to
-/// rest at is reported by its first character. Opens at `start` once.
+/// rest at is reported by its first character. Opens at `start` once, and goes to each `jump`.
 struct ReaderTextView: View {
   let text: NSAttributedString
   let highlights: [(note: EntityID, range: NSRange)]
   let start: Int?
+  var jump: ReadingJump?
   let insets: EdgeInsets
   let actions: ReaderActions
   @Environment(\.companionName) private var companion
@@ -30,7 +41,7 @@ struct ReaderTextView: View {
   var body: some View {
     #if canImport(UIKit)
       TextHost(
-        text: shown, highlights: highlights, start: start, insets: insets, actions: actions,
+        text: shown, highlights: highlights, start: start, jump: jump, insets: insets, actions: actions,
         asking: String(localized: .mobile("reader.ask \(companion)")))
     #else
       ScrollView { Text(verbatim: text.string).padding(insets) }
@@ -52,6 +63,7 @@ struct ReaderTextView: View {
     let text: NSAttributedString
     let highlights: [(note: EntityID, range: NSRange)]
     let start: Int?
+    let jump: ReadingJump?
     let insets: EdgeInsets
     let actions: ReaderActions
     let asking: String
@@ -83,6 +95,10 @@ struct ReaderTextView: View {
       context.coordinator.actions = actions
       context.coordinator.asking = asking
       context.coordinator.highlights = highlights
+      if let jump, jump != context.coordinator.jumped {
+        context.coordinator.jumped = jump
+        context.coordinator.go(to: jump.share, in: view)
+      }
       let inset = UIEdgeInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
       let changed = !view.attributedText.isEqual(to: text)
       guard changed || view.textContainerInset != inset else { return }
@@ -97,6 +113,7 @@ struct ReaderTextView: View {
       var actions = ReaderActions()
       var asking = ""
       var highlights: [(note: EntityID, range: NSRange)] = []
+      var jumped: ReadingJump?
       let layout = ReadingLayout()
       private var finished = false
 
@@ -115,7 +132,29 @@ struct ReaderTextView: View {
           let position = view.closestPosition(to: recognizer.location(in: view))
         else { return }
         let offset = view.offset(from: view.beginningOfDocument, to: position)
-        if let note = ReadingMarks.note(at: offset, in: highlights) { actions.tapped(note) }
+        if let note = ReadingMarks.note(at: offset, in: highlights) {
+          actions.tapped(note)
+        } else if offset >= view.attributedText.length
+          || view.attributedText.attribute(.link, at: offset, effectiveRange: nil) == nil
+        {
+          actions.touched(recognizer.location(in: view).x, view.bounds.width)
+        }
+      }
+
+      func go(to share: Double, in view: UITextView) {
+        let top = -view.adjustedContentInset.top
+        let most = max(view.contentSize.height - view.bounds.height + view.adjustedContentInset.bottom, top)
+        view.setContentOffset(CGPoint(x: 0, y: top + (most - top) * min(max(share, 0), 1)), animated: false)
+        rest(view)
+      }
+
+      func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { actions.began() }
+
+      func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        let top = -scrollView.adjustedContentInset.top
+        let most = scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom
+        guard most > top else { return }
+        actions.scrolled(Double((scrollView.contentOffset.y - top) / (most - top)))
       }
 
       func gestureRecognizer(
@@ -128,7 +167,7 @@ struct ReaderTextView: View {
 
       func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { rest(scrollView) }
 
-      private func rest(_ scrollView: UIScrollView) {
+      func rest(_ scrollView: UIScrollView) {
         guard let view = scrollView as? UITextView else { return }
         let top = CGPoint(
           x: view.textContainerInset.left + 4, y: view.contentOffset.y + view.adjustedContentInset.top + 8)
