@@ -75,7 +75,7 @@
    2. 检查 secrets：tag 构建必须签名，缺签名的 secret 就失败，不会把 ad hoc 签名的包发给别人。
    3. 把 `MACOS_SIGNING_IDENTITY` 里的 `.p12` 导入一个临时钥匙串：有 Developer ID 就用它；否则信任其中的「Loci Signing」并用它。
    4. `script/release`：通用构建、签名并 `codesign --verify --strict`、Developer ID 时公证、写 dmg、zip 和校验和。
-   5. `brew install bsdiff`，`script/release-patches` 写清单，并从 `dl.umupa.fun` 取最近两个版本的 dmg，各生成一份补丁（见下面「补丁」）。主程序约 150 MB，bsdiff 每份要几分钟、约 3 GB 内存，所以只做两份。这一步**不卡发布**：取不到、打不开或补丁不比 zip 小很多的版本跳过，整步失败或超过 20 分钟也只是这一版没有补丁。
+   5. `brew install bsdiff`，`script/release-patches` 写清单，并从 `loci-dl.kumi.im` 取最近两个版本的 dmg，各生成一份补丁（见下面「补丁」）。主程序约 150 MB，bsdiff 每份要几分钟、约 3 GB 内存，所以只做两份。这一步**不卡发布**：取不到、打不开或补丁不比 zip 小很多的版本跳过，整步失败或超过 20 分钟也只是这一版没有补丁。
    6. `script/measure-launch`：记录 release 构建的冷启动，**只记录，不卡发布**。
    7. 把 dmg、zip、校验和、补丁、清单、发布说明留成 `release` artifact。
 
@@ -89,12 +89,12 @@
 
 ## 下载与更新源
 
-仓库是私有的，GitHub release 的附件匿名下载不到，所以下载和更新只走 Cloudflare R2：`loci-releases` 桶，自定义域名 `dl.umupa.fun`。应用读 `https://dl.umupa.fun/loci/latest.json`（`Sources/LociMedia/Updates/ReleaseFeed.swift`）。R2 上除 `latest.json` 外都永久缓存；`latest.json` 缓存五分钟，并且最后上传，所以它指向的文件都已经在了。
+仓库是私有的，GitHub release 的附件匿名下载不到，所以下载和更新只走 Cloudflare R2：`loci-releases` 桶，自定义域名 `loci-dl.kumi.im`。应用读 `https://loci-dl.kumi.im/loci/latest.json`（`Sources/LociMedia/Updates/ReleaseFeed.swift`）。R2 上除 `latest.json` 外都永久缓存；`latest.json` 缓存五分钟，并且最后上传，所以它指向的文件都已经在了。
 
 ### `latest.json`
 
 ```json
-{"version": "1.9.0", "sha256": "<dmg>", "downloads": ["https://dl.umupa.fun/loci/Loci-Beta-1.9.0.dmg"],
+{"version": "1.9.0", "sha256": "<dmg>", "downloads": ["https://loci-dl.kumi.im/loci/Loci-Beta-1.9.0.dmg"],
  "archive": {"sha256": "…", "size": 66046324, "downloads": ["…/Loci-Beta-1.9.0.zip"]},
  "manifest": {"sha256": "…", "size": 82011, "downloads": ["…/Loci-Beta-1.9.0.files.json"]},
  "patches": [{"from": "1.8.8", "sha256": "…", "size": 15061390, "downloads": ["…/Loci-Beta-1.9.0.from-1.8.8.patch"]}],

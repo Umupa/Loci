@@ -5,7 +5,7 @@ import Testing
 
 /// UP-S8 and UP-S9: `latest.json` keeps what earlier releases read and adds the zip, patches and notes.
 struct ReleaseFeedTests {
-  private static let dmg = "https://dl.umupa.fun/loci/Loci-Beta-1.9.0.dmg"
+  private static let dmg = "https://loci-dl.kumi.im/loci/Loci-Beta-1.9.0.dmg"
   private static let checksum = String(repeating: "a", count: 64)
 
   private static func latest(_ body: String) async throws -> AppRelease {
@@ -26,9 +26,9 @@ struct ReleaseFeedTests {
   }
 
   @Test func theFeedReadsTheArchivePatchesAndNotes() async throws {
-    let zip = "https://dl.umupa.fun/loci/Loci-Beta-1.9.0.zip"
-    let files = "https://dl.umupa.fun/loci/Loci-Beta-1.9.0.files.json"
-    let patch = "https://dl.umupa.fun/loci/Loci-Beta-1.9.0.from-1.8.8.patch"
+    let zip = "https://loci-dl.kumi.im/loci/Loci-Beta-1.9.0.zip"
+    let files = "https://loci-dl.kumi.im/loci/Loci-Beta-1.9.0.files.json"
+    let patch = "https://loci-dl.kumi.im/loci/Loci-Beta-1.9.0.from-1.8.8.patch"
     let release = try await Self.latest(
       """
       {"version": "1.9.0", "sha256": "\(Self.checksum)", "downloads": ["\(Self.dmg)"],

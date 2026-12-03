@@ -209,7 +209,7 @@ final class ReleaseNetwork: Network {
 
   var release: AppRelease {
     let version = ReleaseVersion(tag)!
-    let image = URL(string: "https://dl.umupa.fun/loci/Loci-Beta-\(version).dmg")!
+    let image = URL(string: "https://loci-dl.kumi.im/loci/Loci-Beta-\(version).dmg")!
     let mirror = URL(string: "https://github.com/Umupa/Loci/releases/download/\(tag)/Loci-Beta-\(version).dmg")!
     let offers = self.offers
     return AppRelease(
@@ -236,10 +236,10 @@ final class ReleaseNetwork: Network {
     set { offering.withLock { $0 = newValue } }
   }
 
-  var archiveURL: URL { URL(string: "https://dl.umupa.fun/loci/Loci-Beta-\(tag.dropFirst()).zip")! }
-  var manifestURL: URL { URL(string: "https://dl.umupa.fun/loci/Loci-Beta-\(tag.dropFirst()).files.json")! }
+  var archiveURL: URL { URL(string: "https://loci-dl.kumi.im/loci/Loci-Beta-\(tag.dropFirst()).zip")! }
+  var manifestURL: URL { URL(string: "https://loci-dl.kumi.im/loci/Loci-Beta-\(tag.dropFirst()).files.json")! }
   var patchURL: URL {
-    URL(string: "https://dl.umupa.fun/loci/Loci-Beta-\(tag.dropFirst()).from-\(offers.patch?.from ?? "").patch")!
+    URL(string: "https://loci-dl.kumi.im/loci/Loci-Beta-\(tag.dropFirst()).from-\(offers.patch?.from ?? "").patch")!
   }
 
   private static func file(_ data: Data, at address: URL) -> ReleaseFile {

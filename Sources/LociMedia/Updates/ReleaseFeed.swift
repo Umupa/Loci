@@ -4,7 +4,7 @@ import LociModel
 /// The newest published release of Loci, read from `latest.json`.
 public struct ReleaseFeed: Sendable {
   /// The feed on Cloudflare R2.
-  public static let loci = URL(string: "https://dl.umupa.fun/loci/latest.json")!
+  public static let loci = URL(string: "https://loci-dl.kumi.im/loci/latest.json")!
 
   private let network: any Network
   private let address: URL

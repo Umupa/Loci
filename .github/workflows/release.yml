@@ -6,7 +6,7 @@ name: Release
 # a patch from each of the last few releases, and the notes of the last few
 # versions; Publish attaches the dmg and zip to that tag's release, with the
 # version's CHANGELOG.md section as its notes, and puts everything with
-# latest.json on dl.umupa.fun (R2), where Loci downloads and updates from; the repository and its releases are
+# latest.json on loci-dl.kumi.im (R2), where Loci downloads and updates from; the repository and its releases are
 # private. It runs no check: script/check is run only when asked
 # for. `gh workflow run release` does the same without releasing anything, to
 # try the secrets; the dmg is kept as a workflow artifact. How the pieces fit:
@@ -188,7 +188,7 @@ jobs:
       contents: write
     env:
       R2_BUCKET: loci-releases
-      R2_ORIGIN: https://dl.umupa.fun/loci
+      R2_ORIGIN: https://loci-dl.kumi.im/loci
     steps:
       # Loci updates only from R2, so a release is not published
       # anywhere until it can be published there too.
