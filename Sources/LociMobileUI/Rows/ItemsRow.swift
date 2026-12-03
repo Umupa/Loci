@@ -71,7 +71,7 @@ struct ItemsRow: View {
         .sensoryFeedback(.success, trigger: item.done) { _, now in now }
       }
       VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: item.text).font(.system(size: 16))
+        Text(verbatim: item.text).font(.system(size: 15))
           .foregroundStyle(
             item.done ? AnyShapeStyle(Ink.inkFaint) : AnyShapeStyle(item.proposed ? Ink.inkMuted : Ink.ink)
           )
@@ -139,13 +139,13 @@ struct NewItemRow: View {
         .frame(width: 24, height: 24)
       if writing {
         TextField(text: $text) { Text(.mobile("item.add")) }
-          .font(.system(size: 16))
+          .font(.system(size: 15))
           .foregroundStyle(Ink.ink)
           .focused($focused)
           .submitLabel(.done)
           .onSubmit(add)
       } else {
-        Text(.mobile("item.add")).font(.system(size: 16)).foregroundStyle(Ink.inkFaint)
+        Text(.mobile("item.add")).font(.system(size: 15)).foregroundStyle(Ink.inkFaint)
       }
       Spacer(minLength: 0)
     }

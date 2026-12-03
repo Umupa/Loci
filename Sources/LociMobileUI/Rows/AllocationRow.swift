@@ -26,7 +26,7 @@ struct AllocationRow: View {
         VStack(spacing: 2) {
           if let total = context.number(allocation.total) {
             Text(verbatim: Figures.number(total, style: allocation.style, defaultDigits: 1))
-              .font(.system(size: 19, weight: .semibold)).foregroundStyle(Ink.ink)
+              .font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.ink)
           }
           if let change = context.number(allocation.change) {
             Text(verbatim: Figures.change(change)).font(Typeface.monoSmall).foregroundStyle(Figures.tone(change))
@@ -74,9 +74,9 @@ struct AllocationRow: View {
       Text(verbatim: slice.name).foregroundStyle(Ink.ink).lineLimit(1)
       Spacer(minLength: 4)
       Text(verbatim: Figures.number(actual, style: PanelStyle(format: .percent), defaultDigits: 0))
-        .font(.system(size: 14, weight: .medium, design: .monospaced))
+        .font(.system(size: 13, weight: .medium, design: .monospaced))
         .foregroundStyle(drifted ? Ink.accentInk : Ink.inkMuted)
     }
-    .font(.system(size: 15))
+    .font(.system(size: 14))
   }
 }

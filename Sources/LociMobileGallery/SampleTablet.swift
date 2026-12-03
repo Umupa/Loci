@@ -3,7 +3,7 @@ import LociModel
 import SwiftUI
 
 /// The interface on an iPad, at the widths an iPad's windows take: `ipad-home` and `ipad-quote` upright,
-/// `ipad-wide`, `ipad-projects`, `ipad-project`, `ipad-sheet`, `ipad-library`, `ipad-reading` and `ipad-listen`
+/// `ipad-wide`, `ipad-projects`, `ipad-project`, `ipad-opened`, `ipad-library`, `ipad-reading` and `ipad-listen`
 /// lying down, and `ipad-narrow` a narrow window.
 /// simctl cannot turn the simulator and the system turns a request to lie down into a smaller window, so the
 /// scenes lying down are laid out at the 13-inch iPad's landscape size and shrunk to fit the upright screen.
@@ -19,15 +19,16 @@ enum SampleTablet {
       case "ipad-projects": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects)
       case "ipad-project":
         MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.invest)
-      case "ipad-sheet":
+      case "ipad-opened":
         MobileRoot(
           host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.invest,
-          look: MobileLook(expanded: samples.trendPanel))
+          look: MobileLook(opened: samples.openedPanels))
       case "ipad-library":
         MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .library)
       case "ipad-reading":
         MobileRoot(
-          host: host, mac: mac, link: .connected(.direct), tab: .library, look: MobileLook(reading: samples.shelf?.article))
+          host: host, mac: mac, link: .connected(.direct), tab: .library,
+          look: MobileLook(reading: samples.shelf?.article))
       case "ipad-listen":
         MobileRoot(
           host: host, mac: mac, link: .connected(.direct), tab: .library,

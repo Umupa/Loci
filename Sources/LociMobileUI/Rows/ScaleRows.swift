@@ -13,10 +13,10 @@ struct RulerRow: View {
     let share = context.number(ruler.share)
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .firstTextBaseline) {
-        Text(verbatim: ruler.label).font(.system(size: 15)).foregroundStyle(Ink.inkMuted).lineLimit(1)
+        Text(verbatim: ruler.label).font(.system(size: 14)).foregroundStyle(Ink.inkMuted).lineLimit(1)
         Spacer(minLength: 8)
         Text(verbatim: Figures.number(context.number(ruler.value), style: ruler.style))
-          .font(.system(size: 22, weight: .semibold, design: .monospaced)).foregroundStyle(Ink.ink)
+          .font(.system(size: 20, weight: .semibold, design: .monospaced)).foregroundStyle(Ink.ink)
       }
       GeometryReader { track in
         Capsule()
@@ -70,7 +70,7 @@ struct ZonesRow: View {
         let value = context.number(row.value)
         VStack(alignment: .leading, spacing: 6) {
           HStack(alignment: .firstTextBaseline) {
-            Text(verbatim: row.name).font(.system(size: 15, weight: .medium)).foregroundStyle(Ink.ink)
+            Text(verbatim: row.name).font(.system(size: 14, weight: .medium)).foregroundStyle(Ink.ink)
             if let note = row.note { Text(verbatim: note).font(Typeface.small).foregroundStyle(Ink.inkFaint) }
             Spacer(minLength: 6)
             Text(verbatim: Figures.number(value, style: zones.style)).font(Typeface.mono).foregroundStyle(Ink.ink)

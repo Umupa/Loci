@@ -42,10 +42,3 @@ struct MobileLayoutTests {
     #expect(PanelColumns.assign([100, 100], columns: 1) == [0, 0])
   }
 }
-
-struct SheetPlaceTests {
-  @Test func inAWideWindowThePanelOpensAsASheetInTheMiddle() {
-    #expect(SheetClip.centered(in: CGSize(width: 1366, height: 1024)) == CGRect(x: 243, y: 28, width: 880, height: 968))
-    #expect(SheetClip.centered(in: CGSize(width: 834, height: 1210)) == CGRect(x: 40, y: 28, width: 754, height: 1154))
-  }
-}

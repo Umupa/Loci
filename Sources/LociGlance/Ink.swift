@@ -5,12 +5,24 @@ import SwiftUI
 public enum Ink {
   /// The page under everything.
   public static let paper = Tone(dark: 0x121110, light: 0xF3F1EC)
+  /// The foot of the app's page, the paper darkening toward it: coal to a deep amber brown.
+  public static let paperDeep = Tone(dark: 0x21180F, light: 0xEDE6DA)
+  /// The grain pressed into the app's paper.
+  public static let grain = Tone(dark: 0xFFF1DC, light: 0x3C2A0E, alpha: (0.035, 0.05))
   /// The page at the edges, where content fades under the bars.
   public static let paperVeil = Tone(dark: 0x121110, light: 0xF3F1EC, alpha: (0.86, 0.86))
   /// A panel, a card.
   public static let card = Tone(dark: 0x1E1C19, light: 0xFFFFFF)
   /// What sits inside a card: a cell, a list line.
   public static let nest = Tone(dark: 0x282521, light: 0xF5F3EE)
+  /// A panel or a card in the app, letting the paper's warmth show through; `card` where it must be solid.
+  public static let cardVeil = Tone(dark: 0x2B2621, light: 0xFFFFFF, alpha: (0.56, 0.74))
+  /// `cardVeil` as it looks over the paper, for a card over other cards, which must not show through.
+  public static let cardSolid = Tone(dark: 0x201C18, light: 0xFBFAF7)
+  /// What sits inside a veiled card.
+  public static let nestVeil = Tone(dark: 0xFFF5E6, light: 0x1D1B18, alpha: (0.055, 0.04))
+  /// The light along a veiled card's top edge.
+  public static let rim = Tone(dark: 0xFFF5E6, light: 0xFFFFFF, alpha: (0.13, 0.95))
   public static let ink = Tone(dark: 0xF2EEE6, light: 0x1D1B18)
   public static let inkMuted = Tone(dark: 0x9A968F, light: 0x6E6B66)
   /// Dates, codes and glyphs; never for words that must be read.

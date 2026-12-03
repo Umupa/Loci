@@ -17,16 +17,12 @@ final class MobileShell {
   var makingPanel = false
   /// Goes up each time the composer should take the keyboard.
   var focusRequest = 0
-  /// The panel opened full screen, growing out of its card.
-  var expanded: ExpandedPanel?
   /// What was just done to a next-up card, with a way to undo it, shown over the composer for a moment.
   var deckNotice: DeckNotice?
   /// Whether the window is wide enough for the conversation to stay beside the panels.
   var showsTalk = false
   /// Goes up each time the panels of the page shown should be refreshed.
   var refreshRequest = 0
-  /// Goes up each time the panel open full screen should shrink back into its card.
-  var closeRequest = 0
   /// An article or a book open over the pages.
   var reading: Opening?
   /// The podcast last asked for, for the player to start.
@@ -48,12 +44,11 @@ final class MobileShell {
 
   init(
     tab: MobileTab = .home, project: Project? = nil, projectSegment: ProjectSegment = .panels,
-    expanded: ExpandedPanel? = nil, deckNotice: DeckNotice? = nil
+    deckNotice: DeckNotice? = nil
   ) {
     self.tab = tab
     self.project = project
     self.projectSegment = projectSegment
-    self.expanded = expanded
     self.deckNotice = deckNotice
   }
 
@@ -70,7 +65,6 @@ final class MobileShell {
 
   /// Turns to `tab`. Beside the panels 「聊天」 is not a page: the conversation there takes the keyboard instead.
   func show(_ tab: MobileTab) {
-    expanded = nil
     project = nil
     if tab == .chat && showsTalk {
       self.tab = .home
@@ -80,12 +74,9 @@ final class MobileShell {
     }
   }
 
-  /// One step back: the panel open full screen shrinks into its card, the player closes, the reading closes,
-  /// otherwise the project page closes.
+  /// One step back: the player closes, the reading closes, otherwise the project page closes.
   func back() {
-    if expanded != nil {
-      closeRequest += 1
-    } else if listenOpen {
+    if listenOpen {
       listenOpen = false
     } else if reading != nil {
       reading = nil
@@ -94,12 +85,9 @@ final class MobileShell {
     }
   }
 
-  /// Escape: the panel open full screen shrinks into its card, the player closes, otherwise the quoted line goes.
-  /// It never closes a page the way going back does.
+  /// Escape: the player closes, otherwise the quoted line goes. It never closes a page the way going back does.
   func putAway() {
-    if expanded != nil {
-      closeRequest += 1
-    } else if listenOpen {
+    if listenOpen {
       listenOpen = false
     } else {
       quote = nil
@@ -108,7 +96,7 @@ final class MobileShell {
   }
 
   /// Whether Escape has anything to put away.
-  var canPutAway: Bool { expanded != nil || listenOpen || quote != nil || passage != nil }
+  var canPutAway: Bool { listenOpen || quote != nil || passage != nil }
 
   /// Opens an item: an article, a paper or a book over the pages, a podcast in the player.
   func open(_ opening: Opening) {
@@ -149,19 +137,6 @@ final class MobileShell {
     quote = nil
     focusRequest += 1
   }
-}
-
-/// A panel opened full screen: which panel, on which page's column it was found, and where its card was on the
-/// screen, for the sheet to grow out of and shrink back into.
-struct ExpandedPanel: Equatable {
-  let ref: PanelRef
-  /// How the column names it, to find it again as the column changes.
-  let key: String
-  /// The home whose column showed the card.
-  let page: Home
-  /// The panel as the card showed it, until the column gives it again.
-  let panel: Panel
-  let card: CGRect
 }
 
 /// What the person just did to a next-up card: put it off or declined it.

@@ -3,8 +3,9 @@ import LociModel
 import SwiftUI
 
 /// A home's deck of next-up cards on top, then its panels: 「首页」 for the chat, the 「面板」 half of a project.
-/// The panels follow this device's own order; holding one lifts it, to be dropped in front of another. In a wide
-/// window they take two columns, each panel going into the shorter one.
+/// The panels follow this device's own order; holding one lifts it, to be dropped in front of another. A panel
+/// opened out grows where it is, pushing those under it down; folding one that reaches above the screen brings
+/// its top back into view. In a wide window they take two columns, each panel going into the shorter one.
 struct PanelsPage<Header: View>: View {
   @Environment(MobileShell.self) private var shell
   @Environment(\.mobileLayout) private var layout
@@ -12,6 +13,7 @@ struct PanelsPage<Header: View>: View {
   @Environment(\.host) private var host
   @Environment(\.panelOrder) private var store
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.panelOpening) private var startOpening
   let home: Home
   let projects: ProjectBar?
   var top: CGFloat?
@@ -20,8 +22,16 @@ struct PanelsPage<Header: View>: View {
   @State private var column: Feed<PanelColumn>?
   @State private var kept: [PanelPlace]?
   @State private var heights: [PanelPlace: CGFloat] = [:]
+  @State private var opening: PanelOpening?
+  @State private var tops: [PanelPlace: CGFloat] = [:]
 
   var body: some View {
+    ScrollViewReader { reader in
+      page(reader)
+    }
+  }
+
+  private func page(_ reader: ScrollViewProxy) -> some View {
     ScrollView {
       LazyVStack(spacing: Metrics.gap) {
         header
@@ -33,10 +43,10 @@ struct PanelsPage<Header: View>: View {
           let slots = PanelOrder.arranged(column.slots, by: kept ?? [])
           Group {
             if layout.columns > 1 {
-              columns(of: slots, refreshing: column.refreshing)
+              columns(of: slots, refreshing: column.refreshing, reader: reader)
             } else {
               ForEach(slots, id: \.place) { slot in
-                card(slot, in: slots, refreshing: column.refreshing)
+                card(slot, in: slots, refreshing: column.refreshing, reader: reader)
               }
             }
           }
@@ -54,13 +64,13 @@ struct PanelsPage<Header: View>: View {
   }
 
   /// The panels side by side in `layout.columns` columns, each in the one shortest so far.
-  private func columns(of slots: [PanelSlot], refreshing: Set<String>) -> some View {
+  private func columns(of slots: [PanelSlot], refreshing: Set<String>, reader: ScrollViewProxy) -> some View {
     let placed = PanelColumns.assign(slots.map { heights[$0.place] }, columns: layout.columns)
     return HStack(alignment: .top, spacing: Metrics.gap) {
       ForEach(0..<layout.columns, id: \.self) { column in
         VStack(spacing: Metrics.gap) {
           ForEach(slots.indices.filter { placed[$0] == column }, id: \.self) { index in
-            card(slots[index], in: slots, refreshing: refreshing)
+            card(slots[index], in: slots, refreshing: refreshing, reader: reader)
               .onGeometryChange(for: CGFloat.self, of: \.size.height) { heights[slots[index].place] = $0 }
           }
         }
@@ -69,16 +79,36 @@ struct PanelsPage<Header: View>: View {
     }
   }
 
-  private func card(_ slot: PanelSlot, in slots: [PanelSlot], refreshing: Set<String>) -> some View {
-    PanelSlotView(slot: slot, home: home, refreshing: refreshing)
-      .draggable(PanelDrag(slot.place).text) {
-        PanelDragPreview(slot: slot)
-      }
-      .dropDestination(for: String.self) { dropped, _ in
-        guard let moved = dropped.first.flatMap(PanelDrag.init(text:)) else { return false }
-        move(moved.place, before: slot.place, in: slots.map(\.place))
-        return true
-      }
+  private func card(_ slot: PanelSlot, in slots: [PanelSlot], refreshing: Set<String>, reader: ScrollViewProxy)
+    -> some View
+  {
+    let place = slot.place
+    let open = (opening ?? startOpening).isOpen(place)
+    return PanelSlotView(slot: slot, home: home, refreshing: refreshing, open: open) {
+      toggle(place, folding: open, reader: reader)
+    }
+    .id(place)
+    .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .scrollView).minY }) { tops[place] = $0 }
+    .draggable(PanelDrag(slot.place).text) {
+      PanelDragPreview(slot: slot)
+    }
+    .dropDestination(for: String.self) { dropped, _ in
+      guard let moved = dropped.first.flatMap(PanelDrag.init(text:)) else { return false }
+      move(moved.place, before: slot.place, in: slots.map(\.place))
+      return true
+    }
+  }
+
+  /// Opens a panel out or folds it, springing the panels under it along. A panel folded while its top is above
+  /// the screen is scrolled back to its top, so the person is not left among the panels below it.
+  private func toggle(_ place: PanelPlace, folding: Bool, reader: ScrollViewProxy) {
+    var next = opening ?? startOpening
+    next.toggle(place)
+    let above = folding && (tops[place] ?? 0) < insets.contentTop
+    withAnimation(Motion.spring(reduced: reduceMotion)) {
+      opening = next
+      if above { reader.scrollTo(place, anchor: .top) }
+    }
   }
 
   /// Keeps the new order on this device; the Mac's order stays as it was.
@@ -111,10 +141,11 @@ extension PanelsPage where Header == EmptyView {
 
 /// One place on a page of panels: the app's own 「接着读」, or a panel Loci keeps.
 struct PanelSlotView: View {
-  @Environment(MobileShell.self) private var shell
   let slot: PanelSlot
   let home: Home
   let refreshing: Set<String>
+  let open: Bool
+  let toggle: () -> Void
 
   var body: some View {
     switch slot {
@@ -130,12 +161,10 @@ struct PanelSlotView: View {
 
   /// `key` is how the column names the panel in what is refreshing and in the person's marks.
   private func card(_ panel: Panel, ref: PanelRef, key: String) -> some View {
-    PanelCard(panel: panel, refreshing: refreshing.contains(key)) { frame in
-      shell.expanded = ExpandedPanel(ref: ref, key: key, page: home, panel: panel, card: frame)
-    }
-    .environment(\.panelRef, ref)
-    .environment(\.panelKey, key)
-    .transformEnvironment(\.panelContext) { $0.home = ref.home }
+    PanelCard(panel: panel, refreshing: refreshing.contains(key), open: open, toggle: toggle)
+      .environment(\.panelRef, ref)
+      .environment(\.panelKey, key)
+      .transformEnvironment(\.panelContext) { $0.home = ref.home }
   }
 }
 
@@ -173,7 +202,7 @@ private struct PanelDragPreview: View {
     .foregroundStyle(Ink.ink)
     .padding(.horizontal, 18)
     .frame(height: 56)
-    .cardFace(corner: Metrics.cardCorner)
+    .solidCardFace()
   }
 }
 

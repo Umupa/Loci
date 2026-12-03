@@ -56,11 +56,6 @@ struct BesideFrame: View {
           .transition(.move(edge: .trailing))
           .zIndex(1)
       }
-      if let expanded = shell.expanded {
-        PanelSheet(expanded: expanded)
-          .id(expanded.key)
-          .zIndex(2)
-      }
       if shell.listenOpen {
         ListenPage()
           .transition(.move(edge: .bottom))

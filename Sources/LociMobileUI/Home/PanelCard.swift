@@ -3,35 +3,36 @@ import LociModel
 import SwiftUI
 
 /// A panel as a full-width card: the sites it reads and its title, then its rows. A tall panel is folded at
-/// `Metrics.foldedPanel`, fading out at its foot. The button at its top right opens it full screen, growing out
-/// of the card.
+/// `Metrics.foldedPanel`, fading out at its foot. When it has more to show, the mark at its top right opens it
+/// out where it is: all its rows, its charts taller, the panels under it pushed down.
 struct PanelCard: View {
   let panel: Panel
   let refreshing: Bool
-  /// Opens the panel full screen from the card's frame on the screen.
-  let expand: (CGRect) -> Void
+  let open: Bool
+  let toggle: () -> Void
   @State private var height: CGFloat = 0
-  @State private var frame = CGRect.zero
 
-  private var folds: Bool { height > Metrics.foldedPanel + 1 }
+  private var long: Bool { height > Metrics.foldedPanel + 1 }
+  private var folds: Bool { long && !open }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       PanelHeader(panel: panel, refreshing: refreshing) {
-        Button {
-          expand(frame)
-        } label: {
-          Image(systemName: "arrow.up.left.and.arrow.down.right")
-            .font(.system(size: 15, weight: .medium))
-            .foregroundStyle(Ink.inkFaint)
-            .frame(width: 32, height: 32)
-            .contentShape(.rect)
+        if long || open || PanelOpening.grows(panel.body) {
+          Button(action: toggle) {
+            CornerMark(progress: open ? 1 : 0)
+              .stroke(Ink.inkMuted, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+              .frame(width: 13, height: 13)
+              .frame(width: 32, height: 32)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .pointerHighlight()
+          .accessibilityLabel(Text(.mobile(open ? "panel.fold" : "panel.open")))
         }
-        .buttonStyle(.plain)
-        .pointerHighlight()
-        .accessibilityLabel(Text(.mobile("panel.open")))
       }
       PanelBodyView(content: panel.body)
+        .transformEnvironment(\.chartHeight) { if open { $0 = Metrics.openChart } }
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         .frame(height: folds ? Metrics.foldedPanel : nil, alignment: .top)
         .clipped()
@@ -42,15 +43,10 @@ struct PanelCard: View {
         }
     }
     .padding(.horizontal, 16)
-    .padding(.top, 16)
-    .padding(.bottom, 18)
+    .padding(.top, 14)
+    .padding(.bottom, 16)
     .frame(maxWidth: .infinity, alignment: .leading)
     .cardFace()
-    .onGeometryChange(
-      for: CGRect.self,
-      of: { $0.frame(in: .global) },
-      action: { frame = $0 }
-    )
   }
 }
 
@@ -75,7 +71,7 @@ struct PanelHeader<Trailing: View>: View {
       Spacer(minLength: 0)
       trailing
     }
-    .frame(minHeight: 32)
+    .frame(minHeight: 30)
   }
 }
 
@@ -100,7 +96,7 @@ struct PanelPagesView: View {
   @State private var forward = true
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
+    VStack(alignment: .leading, spacing: 12) {
       Segments(names: pages.map(\.name), chosen: Binding(get: { chosen }, set: turn))
       if pages.indices.contains(chosen) {
         PanelRowsView(rows: pages[chosen].rows)
@@ -137,11 +133,17 @@ struct Segments: View {
             .foregroundStyle(index == chosen ? AnyShapeStyle(Ink.ink) : AnyShapeStyle(Ink.inkMuted))
             .lineLimit(1)
             .frame(maxWidth: .infinity)
-            .frame(height: 34)
+            .frame(height: 30)
             .background {
               if index == chosen {
-                RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Ink.segmentThumb)
-                  .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+                RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Ink.segmentThumb)
+                  .overlay {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                      .strokeBorder(
+                        LinearGradient(colors: [Ink.rim.dark, .clear], startPoint: .top, endPoint: .center),
+                        lineWidth: Metrics.hairline)
+                  }
+                  .shadow(color: .black.opacity(0.14), radius: 3, y: 1.5)
                   .matchedGeometryEffect(id: "thumb", in: thumb)
               }
             }
@@ -153,7 +155,7 @@ struct Segments: View {
       }
     }
     .padding(3)
-    .background(Ink.fill, in: .rect(cornerRadius: 16, style: .continuous))
+    .background(Ink.nestVeil, in: .rect(cornerRadius: 14, style: .continuous))
     .sensoryFeedback(.selection, trigger: chosen)
   }
 }

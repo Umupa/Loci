@@ -23,7 +23,7 @@ struct QuotesRow: View {
     let code = [quote.code, context.text(quote.asOf)].compactMap { $0 }.joined(separator: " · ")
     return HStack(spacing: 8) {
       VStack(alignment: .leading, spacing: 1) {
-        Text(verbatim: quote.name).font(.system(size: 16, weight: .medium)).foregroundStyle(Ink.ink)
+        Text(verbatim: quote.name).font(.system(size: 15, weight: .medium)).foregroundStyle(Ink.ink)
         if !code.isEmpty { Text(verbatim: code).font(Typeface.monoTiny).foregroundStyle(Ink.inkFaint) }
       }
       .lineLimit(1)

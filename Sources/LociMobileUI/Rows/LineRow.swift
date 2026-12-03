@@ -26,7 +26,7 @@ struct LineRow: View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(alignment: .firstTextBaseline, spacing: 10) {
         Text(verbatim: Figures.number(touched?.value ?? context.number(chart.value), style: chart.style))
-          .font(.system(size: 34, weight: .semibold)).monospacedDigit().kerning(-0.6)
+          .font(.system(size: 30, weight: .semibold)).monospacedDigit().kerning(-0.6)
           .foregroundStyle(Ink.ink)
           .contentTransition(.numericText())
         Text(verbatim: Figures.change(change)).font(Typeface.mono).foregroundStyle(Figures.tone(change))

@@ -11,7 +11,7 @@ struct NextUpDeck: View {
   @State private var order = DeckOrder(count: 0)
   @State private var drag: CGFloat = 0
 
-  static let cardHeight: CGFloat = 132
+  static let cardHeight: CGFloat = 116
   /// How many cards show behind the front one.
   static let peeking = 2
 
@@ -74,33 +74,33 @@ struct NextUpCard: View {
       HStack(spacing: 8) {
         Stamp(project)
         Text(project?.name.map { LocalizedStringResource(stringLiteral: $0) } ?? .mobile("tab.chat"))
-          .font(.system(size: 13)).foregroundStyle(Ink.inkMuted)
+          .font(.system(size: 12)).foregroundStyle(Ink.inkMuted)
         Spacer(minLength: 0)
         Text(verbatim: Self.time(card.shownAt.date)).font(Typeface.monoSmall).foregroundStyle(Ink.inkFaint)
       }
       .frame(height: 22)
       Text(verbatim: card.what)
-        .font(.system(size: 16)).foregroundStyle(Ink.ink)
+        .font(.system(size: 15)).foregroundStyle(Ink.ink)
         .lineSpacing(3)
         .lineLimit(3)
-        .padding(.trailing, startable ? 58 : 0)
+        .padding(.trailing, startable ? 52 : 0)
       Spacer(minLength: 0)
     }
     .padding(.horizontal, 18)
-    .padding(.vertical, 15)
+    .padding(.vertical, 14)
     .frame(maxWidth: .infinity, alignment: .leading)
     .frame(height: NextUpDeck.cardHeight)
-    .cardFace(corner: Metrics.cardCorner)
+    .solidCardFace()
     .overlay(alignment: .bottomTrailing) {
       if startable {
         Button(action: start) {
-          Image(systemName: "arrow.right").font(.system(size: 18, weight: .bold)).foregroundStyle(Ink.onAccent)
-            .frame(width: 44, height: 44)
+          Image(systemName: "arrow.right").font(.system(size: 16, weight: .bold)).foregroundStyle(Ink.onAccent)
+            .frame(width: 40, height: 40)
             .background(Ink.accent, in: .circle)
             .shadow(color: Ink.accent.dark.opacity(0.5), radius: 8, y: 6)
         }
         .buttonStyle(.plain)
-        .padding(14)
+        .padding(12)
         .disabled(mac?.isOffline == true)
         .pointerLift()
         .accessibilityLabel(Text(.mobile("nextUp.start")))

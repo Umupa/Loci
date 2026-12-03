@@ -1,13 +1,18 @@
 import LociGlance
 import SwiftUI
 
-/// The paper with a warm light in its top left and bottom right corners.
+/// The paper: deepening from top to foot, with a warm light in its top left and bottom right corners and a fine
+/// grain over all of it.
 struct Backdrop: View {
+  @Environment(\.colorScheme) private var scheme
+
   var body: some View {
     ZStack {
-      Rectangle().fill(Ink.paper)
+      LinearGradient(
+        colors: [Ink.paper.color(in: scheme), Ink.paperDeep.color(in: scheme)], startPoint: .top, endPoint: .bottom)
       Glow(tone: Ink.glowTop, center: UnitPoint(x: 0.1, y: -0.08))
       Glow(tone: Ink.glowBottom, center: UnitPoint(x: 1.1, y: 1.08))
+      GrainLayer()
     }
     .ignoresSafeArea()
   }

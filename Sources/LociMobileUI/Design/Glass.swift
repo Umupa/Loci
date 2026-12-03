@@ -17,7 +17,7 @@ struct GlassCircleButton: View {
   var body: some View {
     Button(action: action) {
       Image(systemName: symbol)
-        .font(.system(size: 20, weight: .regular))
+        .font(.system(size: 17, weight: .regular))
         .foregroundStyle(Ink.ink)
         .frame(width: Metrics.chrome, height: Metrics.chrome)
         .contentShape(.circle)

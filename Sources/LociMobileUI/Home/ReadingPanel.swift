@@ -38,11 +38,11 @@ private struct ReadingLine: View {
     HStack(spacing: 14) {
       ItemFace(item: reading.item)
       VStack(alignment: .leading, spacing: 4) {
-        Text(verbatim: reading.item.title).font(.system(size: 15, weight: .medium)).foregroundStyle(Ink.ink)
+        Text(verbatim: reading.item.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Ink.ink)
           .lineLimit(2)
         if let minutes = reading.minutesLeft {
           Text(.mobile("reading.left \(Self.duration(minutes: minutes, locale: locale))"))
-            .font(.system(size: 13)).foregroundStyle(Ink.inkFaint)
+            .font(.system(size: 12)).foregroundStyle(Ink.inkFaint)
         }
         ProgressLine(fraction: reading.progress).padding(.top, 4)
       }

@@ -69,7 +69,7 @@ private struct ListLine: View {
       }
     }
     .padding(.horizontal, 16)
-    .padding(.vertical, 13)
+    .padding(.vertical, 11)
     .frame(maxWidth: .infinity, alignment: .leading)
     .nestFace()
     .contentShape(.rect(cornerRadius: Metrics.nestCorner))

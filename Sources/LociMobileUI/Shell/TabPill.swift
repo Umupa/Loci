@@ -35,7 +35,7 @@ struct TabPill<Tab: Hashable>: View {
     }
     .background(alignment: .leading) {
       Capsule().fill(Ink.thumb)
-        .shadow(color: .black.opacity(0.22), radius: 7, y: 4)
+        .shadow(color: .black.opacity(0.16), radius: 4, y: 2)
         .frame(width: width, height: Metrics.tabHeight)
         .offset(x: track.offset(at: place))
         .animation(progress == nil ? Motion.spring(reduced: reduceMotion) : nil, value: place)

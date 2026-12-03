@@ -121,8 +121,8 @@ extension Samples {
     ].compactMap { $0 }
   }
 
-  /// The trend panel of the investing project, as the gallery opens it full screen.
-  var trendPanel: Panel { trend }
+  /// The panels of the investing project the gallery opens out: its holdings, and its trend under them.
+  var openedPanels: Set<String> { [holdings.name, trend.name] }
 
   private var trend: Panel {
     Panel(

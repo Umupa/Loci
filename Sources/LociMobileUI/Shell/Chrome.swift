@@ -6,7 +6,7 @@ struct ChromeInsets: Equatable {
   var bottom: CGFloat = 34
 
   /// Where a page's content starts, under the bar of tabs.
-  var contentTop: CGFloat { top + Metrics.chrome + 20 }
+  var contentTop: CGFloat { top + Metrics.chrome + 16 }
   /// Where a page's content ends, above the composer.
   var contentBottom: CGFloat { bottom + Metrics.bottomRoom }
 }

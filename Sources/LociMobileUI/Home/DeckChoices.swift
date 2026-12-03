@@ -53,12 +53,12 @@ struct DeckNoticeBar: View {
   var body: some View {
     HStack(spacing: 14) {
       Text(notice.later ? .mobile("deck.putOff") : .mobile("deck.declined"))
-        .font(.system(size: 15)).foregroundStyle(Ink.ink)
+        .font(.system(size: 14)).foregroundStyle(Ink.ink)
       Button(.mobile("deck.undo")) {
         shell.deckNotice = nil
         Task { _ = try? await host.run(SetNextUp(notice.card.id, .restore, version: notice.card.version)) }
       }
-      .font(.system(size: 15, weight: .semibold))
+      .font(.system(size: 14, weight: .semibold))
       .foregroundStyle(Ink.accentInk)
       .buttonStyle(.plain)
     }

@@ -48,13 +48,8 @@ public struct MobileRoot: View {
     control = MacControl(setReach: { _ in }, remove: {})
     panelOrder = nil
     self.look = look
-    let page = project.map { Home.project($0.id) } ?? .chat
-    let expanded = look.expanded.map { panel in
-      ExpandedPanel(
-        ref: PanelRef(panel.name, in: page), key: panel.name, page: page, panel: panel, card: MobileLook.card)
-    }
     let notice = look.declined.map { DeckNotice(card: $0, later: false) }
-    let shell = MobileShell(tab: tab, project: project, expanded: expanded, deckNotice: notice)
+    let shell = MobileShell(tab: tab, project: project, deckNotice: notice)
     shell.quote = look.quote
     shell.reading = look.reading.flatMap { Opening($0) }
     shell.listenOpen = look.listening != nil && look.listenOpen
@@ -90,6 +85,7 @@ public struct MobileRoot: View {
     .environment(\.host, host)
     .environment(\.panelOrder, panelOrder)
     .environment(\.itemsLook, ItemsLook(slid: look.slid, typed: look.typed))
+    .environment(\.panelOpening, PanelOpening(open: Set(look.opened.map(PanelPlace.panel))))
     .environment(\.mac, mac)
     .environment(\.macControl, control)
     .environment(\.listening, listening)
@@ -144,11 +140,6 @@ private struct MobileFrame: View {
           .transition(.move(edge: .trailing))
           .zIndex(1.5)
       }
-      if let expanded = shell.expanded {
-        PanelSheet(expanded: expanded)
-          .id(expanded.key)
-          .zIndex(2)
-      }
       if shell.listenOpen {
         ListenPage()
           .transition(.move(edge: .bottom))
@@ -186,11 +177,11 @@ private struct MobileFrame: View {
   }
 }
 
-/// How the interface starts in a gallery of its screens: a panel of the page shown open full screen, items
+/// How the interface starts in a gallery of its screens: panels of the page shown opened out, items
 /// slid partway, words typed at the foot of sections, a card just declined, a line asked about, the settings open.
 public struct MobileLook {
-  /// One of the page's own panels: the project's when a project is pushed, the chat's otherwise.
-  public var expanded: Panel?
+  /// The names of the page's own panels opened out: the project's when a project is pushed, the chat's otherwise.
+  public var opened: Set<String>
   /// How far items are slid, by their id: right to tick, left to pin.
   public var slid: [String: CGFloat]
   /// Words in the new-item row of sections, by the section's id.
@@ -215,13 +206,13 @@ public struct MobileLook {
   public var macOpen: Bool
 
   public init(
-    expanded: Panel? = nil, slid: [String: CGFloat] = [:], typed: [String: String] = [:], declined: NextUp? = nil,
+    opened: Set<String> = [], slid: [String: CGFloat] = [:], typed: [String: String] = [:], declined: NextUp? = nil,
     quote: String? = nil, reading: Item? = nil, listening: Item? = nil, listenedTo: Duration = .zero,
     listenOpen: Bool = false, listenWaiting: Bool = false, searching: String? = nil, openNote: EntityID? = nil,
     settingsOpen: Bool = false,
     macOpen: Bool = false
   ) {
-    self.expanded = expanded
+    self.opened = opened
     self.slid = slid
     self.typed = typed
     self.declined = declined
@@ -236,7 +227,4 @@ public struct MobileLook {
     self.settingsOpen = settingsOpen
     self.macOpen = macOpen
   }
-
-  /// Where the card of a panel opened in a gallery would have been.
-  static let card = CGRect(x: 16, y: 360, width: 370, height: 320)
 }
