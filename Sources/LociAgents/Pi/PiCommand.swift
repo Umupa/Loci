@@ -5,7 +5,7 @@ import LociModel
 enum PiCommand: Hashable, Sendable {
   case getState
   case getSessionStats
-  case prompt(String)
+  case prompt(String, [AgentPicture] = [])
   case abort
   case reply(dialog: String, PiDialog.Reply)
 
@@ -25,8 +25,16 @@ enum PiCommand: Hashable, Sendable {
     switch self {
     case .getState, .getSessionStats, .abort:
       break
-    case .prompt(let message):
+    case .prompt(let message, let pictures):
       members["message"] = .string(message)
+      if !pictures.isEmpty {
+        members["images"] = .array(
+          pictures.map { picture in
+            .object([
+              "type": .string("image"), "data": .string(picture.base64), "mimeType": .string(picture.mediaType),
+            ])
+          })
+      }
     case .reply(let dialog, let reply):
       members["id"] = .string(dialog)
       switch reply {

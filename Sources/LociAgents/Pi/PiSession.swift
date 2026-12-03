@@ -20,14 +20,14 @@ actor PiSession: AgentSession {
     Task { await self.listen() }
   }
 
-  func send(_ text: String) async throws(AgentError) -> Turn {
+  func send(_ text: String, pictures: [AgentPicture]) async throws(AgentError) -> Turn {
     guard !closed else { throw .rejected("Session closed") }
     guard running == nil else { throw .turnInProgress }
     let pipe = TurnPipe()
     running = (PiTurnState(), pipe)
     stopping = false
     do throws(AgentError) {
-      let accepted = try await channel.request(.prompt(text), within: .seconds(15))
+      let accepted = try await channel.request(.prompt(text, pictures), within: .seconds(15))
       if accepted["disposition"]?.string == "handled" || accepted["agentInvoked"]?.bool == false {
         finish(.completed)
       }

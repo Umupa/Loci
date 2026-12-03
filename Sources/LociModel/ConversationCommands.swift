@@ -1,5 +1,8 @@
 /// Says something to Loci in a conversation. The reply arrives through `OneConversation`.
 ///
+/// `pictures` are uploads of JPEG, PNG, GIF or WebP files, at most `ChatPicture.mostInAMessage`; with them the text
+/// may be empty. They are kept beside the conversation and shown to Loci. A course conversation takes none.
+///
 /// With a passage, the message is a question about it: the passage gets a note unless it has one, and
 /// when the turn ends with a reply, the question and the reply are saved in that note. A passage is
 /// taken only in the conversation of that item or course.
@@ -12,12 +15,39 @@ public struct SendMessage: RemoteCommand {
   public let text: String
   public let passage: Passage?
   public let lesson: Lesson.ID?
+  public let pictures: [Upload]
 
-  public init(to conversation: ConversationRef, text: String, passage: Passage? = nil, lesson: Lesson.ID? = nil) {
+  public init(
+    to conversation: ConversationRef, text: String, passage: Passage? = nil, lesson: Lesson.ID? = nil,
+    pictures: [Upload] = []
+  ) {
     self.conversation = conversation
     self.text = text
     self.passage = passage
     self.lesson = lesson
+    self.pictures = pictures
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case conversation, text, passage, lesson, pictures
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    conversation = try container.decode(ConversationRef.self, forKey: .conversation)
+    text = try container.decode(String.self, forKey: .text)
+    passage = try container.decodeIfPresent(Passage.self, forKey: .passage)
+    lesson = try container.decodeIfPresent(Lesson.ID.self, forKey: .lesson)
+    pictures = try container.decodeIfPresent([Upload].self, forKey: .pictures) ?? []
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(conversation, forKey: .conversation)
+    try container.encode(text, forKey: .text)
+    try container.encodeIfPresent(passage, forKey: .passage)
+    try container.encodeIfPresent(lesson, forKey: .lesson)
+    if !pictures.isEmpty { try container.encode(pictures, forKey: .pictures) }
   }
 
   public func run(on handler: any CommandHandler) async throws(HostError) -> Done {

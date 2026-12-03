@@ -59,7 +59,7 @@ struct ScreenSnapshots {
       content: .item(sample.borg.id), locator: sample.notes[0].locator, excerpt: sample.notes[0].excerpt ?? "")
     let view = ConversationView(
       conversation: try sample.conversation(), draft: .constant(draft), revealPassage: { _ in },
-      send: { (_: String, _: Passage?) async throws(HostError) -> Done in Done() }, stop: {}, scale: .companion
+      send: { (_: OutgoingMessage) async throws(HostError) -> Done in Done() }, stop: {}, scale: .companion
     )
     .lociHost(FakeHost(sample))
     try await Self.shoot("conversation", view, appearance: appearance, size: CGSize(width: 384, height: 900))
@@ -75,7 +75,7 @@ struct ScreenSnapshots {
     away.scrolled(to: 600)
     let view = ConversationView(
       conversation: try sample.chat(), draft: .constant(nil), revealPassage: { _ in },
-      send: { (_: String, _: Passage?) async throws(HostError) -> Done in Done() }, stop: {}, attach: {}, follow: away
+      send: { (_: OutgoingMessage) async throws(HostError) -> Done in Done() }, stop: {}, attach: {}, follow: away
     )
     .environment(\.showsCopyButtons, true)
     .lociHost(FakeHost(sample))
@@ -101,7 +101,7 @@ struct ScreenSnapshots {
     away.scrolled(to: 600)
     let view = ConversationView(
       conversation: conversation, draft: .constant(nil), revealPassage: { _ in },
-      send: { (_: String, _: Passage?) async throws(HostError) -> Done in Done() }, stop: {}, attach: {}, follow: away
+      send: { (_: OutgoingMessage) async throws(HostError) -> Done in Done() }, stop: {}, attach: {}, follow: away
     )
     .environment(\.standIns, StandIns(conversationAt: start.date.addingTimeInterval(5)))
     .lociHost(FakeHost(sample))

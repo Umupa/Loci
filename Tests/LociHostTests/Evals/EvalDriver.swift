@@ -49,7 +49,7 @@ private final class EvalSession: AgentSession, Sendable {
 
   var handle: SessionHandle { inner.handle }
 
-  func send(_ text: String) async throws(AgentError) -> Turn {
+  func send(_ text: String, pictures: [AgentPicture]) async throws(AgentError) -> Turn {
     let started = ContinuousClock.now
     record { if $0.prompt == nil { $0.prompt = text } }
     let turn = try await inner.send(text)

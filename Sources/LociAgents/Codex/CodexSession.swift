@@ -17,7 +17,7 @@ actor CodexSession: AgentSession {
     Task { await self.listen() }
   }
 
-  func send(_ text: String) async throws(AgentError) -> Turn {
+  func send(_ text: String, pictures: [AgentPicture]) async throws(AgentError) -> Turn {
     guard running == nil else { throw .turnInProgress }
     guard !closing else { throw .rejected("Session closed") }
     let pipe = TurnPipe()
@@ -30,7 +30,7 @@ actor CodexSession: AgentSession {
         "turn/start",
         params: .object([
           "threadId": .string(handle.value),
-          "input": .array([.object(["type": .string("text"), "text": .string(text)])]),
+          "input": Self.input(text, pictures: pictures),
         ]), within: .seconds(45))
       if generation == sent, running != nil {
         guard let id = accepted["turn"]?["id"]?.string else { throw .rejected("turn/start") }
@@ -163,4 +163,13 @@ actor CodexSession: AgentSession {
     turn.pipe.end(end)
     running = nil
   }
+
+  /// The turn's input: each picture by its path, which Codex reads itself, then the text.
+  static func input(_ text: String, pictures: [AgentPicture]) -> JSONValue {
+    let images = pictures.map { picture in
+      JSONValue.object(["type": .string("localImage"), "path": .string(picture.file.path(percentEncoded: false))])
+    }
+    return .array(images + [.object(["type": .string("text"), "text": .string(text)])])
+  }
+
 }

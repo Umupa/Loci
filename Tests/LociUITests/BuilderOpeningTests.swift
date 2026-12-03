@@ -62,7 +62,7 @@ private struct ShelfWithBuilder: View {
       builder: { _ in
         CourseBuilder(shown: shown, actions: BuilderActions()) {
           ConversationView(
-            conversation: arrived, draft: $draft, revealPassage: { _ in }, send: { _, _ in Done() }, stop: {},
+            conversation: arrived, draft: $draft, revealPassage: { _ in }, send: { _ in Done() }, stop: {},
             scale: .companion
           ) {
             if let question = shown.question { QuestionTail(question: question) }

@@ -143,6 +143,13 @@ struct Prompts: Sendable {
 
   /// A question about a passage, with the passage quoted so Loci sees what the person sees, and where each
   /// picture in it is so Loci can look at it.
+  /// The text the person sent, then where each picture they sent with it is.
+  static func showing(_ pictures: [String], after text: String) -> String {
+    guard !pictures.isEmpty else { return text }
+    let lines = pictures.map { "[picture: \($0)]" }.joined(separator: "\n")
+    return text.isEmpty ? lines : text + "\n\n" + lines
+  }
+
   static func ask(_ question: String, about passage: Passage, pictures: [String] = []) -> String {
     let lines = (passage.excerpt.isEmpty ? [] : [passage.excerpt]) + pictures.map { "[picture: \($0)]" }
     let quoted = "> " + lines.joined(separator: "\n").replacing("\n", with: "\n> ")

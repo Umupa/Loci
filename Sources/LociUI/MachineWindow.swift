@@ -96,6 +96,7 @@ struct MachineWindow: View {
   /// The layout with what floats over it and the window's own buttons and keys.
   private var windowed: some View {
     layout
+      .showingPictures()
       .overlay { FlightLayer() }
       .overlay { WindowFloating(dialogs: $dialogs) { window = window.opening(.item($0)) } }
       .animation(Motion.standard, value: dialogs.intake)

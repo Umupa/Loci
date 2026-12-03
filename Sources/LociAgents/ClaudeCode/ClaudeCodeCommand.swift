@@ -3,7 +3,7 @@ import LociModel
 
 enum ClaudeCodeCommand: Hashable, Sendable {
   case control(String)
-  case prompt(String)
+  case prompt(String, [AgentPicture] = [])
   case refuse(String)
   case reply(ClaudeCodeDialog, allow: Bool)
 
@@ -22,11 +22,20 @@ enum ClaudeCodeCommand: Hashable, Sendable {
         "type": .string("control_request"), "request_id": .string(id),
         "request": .object(["subtype": .string(subtype)]),
       ])
-    case .prompt(let text):
+    case .prompt(let text, let pictures):
+      let images = pictures.map { picture in
+        JSONValue.object([
+          "type": .string("image"),
+          "source": .object([
+            "type": .string("base64"), "media_type": .string(picture.mediaType), "data": .string(picture.base64),
+          ]),
+        ])
+      }
       return .object([
         "type": .string("user"), "session_id": .string(""), "parent_tool_use_id": .null,
         "message": .object([
-          "role": .string("user"), "content": .array([.object(["type": .string("text"), "text": .string(text)])]),
+          "role": .string("user"),
+          "content": .array(images + [.object(["type": .string("text"), "text": .string(text)])]),
         ]),
       ])
     case .refuse(let request):

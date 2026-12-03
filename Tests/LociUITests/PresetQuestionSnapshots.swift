@@ -35,7 +35,7 @@ struct PresetQuestionSnapshots {
   {
     ConversationView(
       conversation: conversation, draft: .constant(draft), revealPassage: { _ in },
-      send: { (_: String, _: Passage?) async throws(HostError) -> Done in Done() }, stop: {}, scale: .companion,
+      send: { (_: OutgoingMessage) async throws(HostError) -> Done in Done() }, stop: {}, scale: .companion,
       scene: scene
     )
     .frame(width: 360)

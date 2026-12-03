@@ -106,7 +106,7 @@ struct RuntimeSnapshots {
     let sample = try Self.sample()
     let view = ConversationView(
       conversation: try sample.conversation(), draft: .constant(nil), revealPassage: { _ in },
-      send: { (_: String, _: Passage?) async throws(HostError) -> Done in Done() }, stop: {}, scale: scale
+      send: { (_: OutgoingMessage) async throws(HostError) -> Done in Done() }, stop: {}, scale: scale
     )
     .environment(\.standIns, StandIns(runtimeIsland: .model))
     .lociHost(FakeHost(sample))

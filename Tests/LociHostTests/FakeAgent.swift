@@ -72,7 +72,7 @@ private actor FakeSession: AgentSession {
     self.agent = agent
   }
 
-  func send(_ text: String) async throws(AgentError) -> Turn {
+  func send(_ text: String, pictures: [AgentPicture]) async throws(AgentError) -> Turn {
     guard !busy else { throw .turnInProgress }
     busy = true
     wasInterrupted = false

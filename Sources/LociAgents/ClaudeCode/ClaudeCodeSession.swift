@@ -16,14 +16,14 @@ actor ClaudeCodeSession: AgentSession {
     Task { await self.listen() }
   }
 
-  func send(_ text: String) async throws(AgentError) -> Turn {
+  func send(_ text: String, pictures: [AgentPicture]) async throws(AgentError) -> Turn {
     guard !closed else { throw .rejected("Session closed") }
     guard running == nil else { throw .turnInProgress }
     let pipe = TurnPipe()
     running = (ClaudeCodeTurnState(), pipe)
     stopping = false
     do throws(AgentError) {
-      try await channel.send(.prompt(text))
+      try await channel.send(.prompt(text, pictures))
     } catch {
       finish(.failed(error))
       throw error

@@ -198,6 +198,23 @@ struct RemoteHostScenarioTests {
     }
   }
 
+  /// PI-S7: a picture pasted on this Mac is sent to the other with the message, and read back from there.
+  @Test func aPicturePastedHereIsSentToTheOtherMacAndShownFromThere() async throws {
+    try await TwoMacs.with { macs in
+      try await macs.pair()
+      let remote = macs.laptop.service.open(macs.studio.machine.id)
+
+      let upload = try await remote.upload(ChatPictureScenarioTests.png, named: "pasted.png")
+      _ = try await remote.run(SendMessage(to: .main, text: "看看这张", pictures: [upload]))
+
+      let conversation = try #require(await Self.settled(remote, prompts: 1))
+      let pictures = conversation.messages.compactMap { if case .prompt(let prompt) = $0.body { prompt.pictures } else { nil } }
+      let picture = try #require(pictures.first?.first)
+      #expect(picture.id == upload.id)
+      #expect(try await remote.run(ReadChatPicture(in: .main, named: picture.name)) == ChatPictureScenarioTests.png)
+    }
+  }
+
   /// R-S6: bytes go on their own connection (after the invite and the control connection), so a large
   /// reply does not hold up the conversation.
   @Test func bytesAndCommandsTravelOnSeparateConnections() async throws {

@@ -21,7 +21,7 @@ struct ConversationArrivalTests {
     var body: some View {
       ConversationView(
         conversation: feed.conversation, draft: .constant(nil), revealPassage: { _ in },
-        send: { (_: String, _: Passage?) async throws(HostError) -> Done in Done() }, stop: {},
+        send: { (_: OutgoingMessage) async throws(HostError) -> Done in Done() }, stop: {},
         tail: { Color(red: 1, green: 0, blue: 0).frame(height: 24) })
     }
   }

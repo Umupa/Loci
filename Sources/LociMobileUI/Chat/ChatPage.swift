@@ -14,7 +14,7 @@ struct ChatPage: View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 8) {
         ForEach(rows) { row in
-          ChatRowView(row: row)
+          ChatRowView(row: row, conversation: conversation?.value?.ref)
         }
       }
     }
@@ -27,14 +27,21 @@ struct ChatPage: View {
 
 private struct ChatRowView: View {
   let row: ChatRow
+  let conversation: ConversationRef?
 
   var body: some View {
     switch row {
     case .when(let date):
       Text(verbatim: ChatTime.text(date)).font(Typeface.monoSmall).foregroundStyle(Ink.inkFaint)
         .frame(maxWidth: .infinity).padding(.top, 4).padding(.bottom, 10)
-    case .asked(_, let quoted, let text):
-      YourMessage(quote: quoted?.quote, text: quoted?.question ?? text)
+    case .asked(_, let quoted, let text, let pictures):
+      VStack(alignment: .trailing, spacing: 6) {
+        if let conversation, !pictures.isEmpty {
+          SentPictureRow(pictures: pictures, conversation: conversation).padding(.top, 10)
+        }
+        if !text.isEmpty { YourMessage(quote: quoted?.quote, text: quoted?.question ?? text) }
+      }
+      .frame(maxWidth: .infinity, alignment: .trailing)
     case .reply(_, let text, let streaming):
       ReplyMessage(text: text, streaming: streaming)
     case .aside(_, let ending):

@@ -23,7 +23,7 @@ struct ChatLayoutTests {
     rows.compactMap { row in
       switch row {
       case .when: "when"
-      case .asked(_, _, let text): "you: \(text)"
+      case .asked(_, _, let text, _): "you: \(text)"
       case .reply(_, let text, let streaming): streaming ? "loci…: \(text)" : "loci: \(text)"
       case .aside: "aside"
       case .waiting: "waiting"
@@ -34,7 +34,7 @@ struct ChatLayoutTests {
   @Test func aQuestionAboutAPanelLineShowsTheLineAboveTheQuestion() throws {
     let message = QuotedQuestion(quote: "红利低波 1.284 +1.12%", question: "为什么跑赢？").message
     let rows = ChatLayout.rows(of: Conversation(ref: .main, entries: [said(message)], turn: nil))
-    guard case .asked(_, let quoted, _) = try #require(rows.last) else {
+    guard case .asked(_, let quoted, _, _) = try #require(rows.last) else {
       Issue.record("the question is not shown as asked")
       return
     }

@@ -76,8 +76,10 @@ actor AgentRun {
 
   /// Starts a turn and returns at once; the turn goes on in the background. Loci is told `text`, which
   /// adds to what the person wrote when they asked about a passage. The person's message is kept as `id` when
-  /// given, so whoever asked can tell later whether it was.
-  func send(_ prompt: Prompt, saying text: String, as id: EntityID? = nil) async throws(HostError) {
+  /// given, so whoever asked can tell later whether it was. `pictures` are shown to Loci beside the text.
+  func send(_ prompt: Prompt, saying text: String, pictures: [AgentPicture] = [], as id: EntityID? = nil)
+    async throws(HostError)
+  {
     guard turn == nil else { throw .invalidRequest(Self.busy) }
     let started = TurnRecord(
       prompt: prompt, at: context.environment.now(), id: id ?? context.environment.newID(),
@@ -85,7 +87,7 @@ actor AgentRun {
     try attempt { try context.database.append(started.messages, to: try holdingSession().id) }
     turn = started
     stopping = false
-    running = Task { await self.run(text) }
+    running = Task { await self.run(text, pictures: pictures) }
     await changed(ended: false)
   }
 
@@ -169,13 +171,15 @@ actor AgentRun {
     changedSoon()
   }
 
-  private func run(_ text: String) async {
+  private func run(_ text: String, pictures: [AgentPicture]) async {
     do throws(TurnFailure) {
       let (agent, opening) = try await openSession()
       if !stopping {
         let said = try await compose(text, opening: opening)
         wear.characters += said.count
-        let started = try await TurnFailure.awaiting { () async throws(AgentError) in try await agent.send(said) }
+        let started = try await TurnFailure.awaiting { () async throws(AgentError) in
+          try await agent.send(said, pictures: pictures)
+        }
         if stopping { Task { await agent.interrupt() } }
         for await event in started.events {
           if case .permission(let request) = event {

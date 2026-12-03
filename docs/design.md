@@ -159,6 +159,7 @@
 │     ├─ content.md           文章正文；论文是 content.pdf
 │     ├─ book.epub            书：拖进来的 EPUB 原样保存，读时直接从压缩包里取章节和图；TXT 书是 book.txt
 │     ├─ images/              正文里的图
+│     ├─ pictures/            在这份资料的对话里发的图片
 │     ├─ cover.*              封面
 │     ├─ media.*              音视频
 │     ├─ transcript.json      文稿：句、起止时间、说话人

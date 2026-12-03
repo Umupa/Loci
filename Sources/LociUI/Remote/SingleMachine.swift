@@ -74,5 +74,9 @@ struct UnreachableHost: LociModel.Host {
     throw .offline
   }
 
+  func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload {
+    throw .offline
+  }
+
   func localFile(_ place: LocalPlace) async -> LocalFile? { nil }
 }

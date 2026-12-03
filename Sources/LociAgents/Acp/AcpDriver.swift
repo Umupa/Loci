@@ -134,7 +134,8 @@ public struct AcpDriver: AgentDriver {
       return AcpSession(
         handle: SessionHandle(provider: provider, value: id), channel: channel,
         window: Self.window(in: setup, model: setModel == .preferConfigOption ? configuration.model : nil),
-        clock: clock, replyFailure: replyFailure)
+        clock: clock, replyFailure: replyFailure,
+        takesPictures: initialized["agentCapabilities"]?["promptCapabilities"]?["image"]?.bool == true)
     } catch {
       await channel.connection.shutDown(patience: .zero)
       throw error

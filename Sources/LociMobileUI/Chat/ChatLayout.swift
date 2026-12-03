@@ -5,8 +5,8 @@ import LociModel
 /// turn ended.
 enum ChatRow: Equatable, Identifiable {
   case when(Date)
-  /// What the person said; a question about a panel's line carries the line.
-  case asked(EntityID, QuotedQuestion?, String)
+  /// What the person said, and the pictures they sent with it; a question about a panel's line carries the line.
+  case asked(EntityID, QuotedQuestion?, String, [ChatPicture] = [])
   /// A reply of the companion's, still growing while `streaming`.
   case reply(EntityID, String, streaming: Bool)
   /// A turn that was stopped or failed, or where the conversation started over.
@@ -17,7 +17,7 @@ enum ChatRow: Equatable, Identifiable {
   var id: String {
     switch self {
     case .when(let date): "when-\(date.timeIntervalSince1970)"
-    case .asked(let id, _, _), .reply(let id, _, _), .aside(let id, _): id.description
+    case .asked(let id, _, _, _), .reply(let id, _, _), .aside(let id, _): id.description
     case .waiting: "waiting"
     }
   }
@@ -53,7 +53,7 @@ enum ChatLayout {
       case .prompt(let prompt):
         stamp(message.at.date)
         reply = nil
-        rows.append(.asked(message.id, QuotedQuestion(message: prompt.text), prompt.text))
+        rows.append(.asked(message.id, QuotedQuestion(message: prompt.text), prompt.text, prompt.pictures))
       case .reply(let text):
         if let earlier = reply { rows.remove(at: earlier) }
         stamp(message.at.date)

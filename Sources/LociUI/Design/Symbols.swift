@@ -28,6 +28,7 @@ enum Symbols {
   static let ask = "bubble.left"
   static let delete = "trash"
   static let picture = "photo"
+  static let file = "doc"
   static let panel = "sidebar.right"
   static let contents = "list.bullet"
   static let followedBack = "arrow.uturn.backward"

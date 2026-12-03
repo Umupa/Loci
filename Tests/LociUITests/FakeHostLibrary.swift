@@ -109,6 +109,13 @@ extension FakeHost {
   }
   func itemPDF(_ item: EntityID) async throws(HostError) -> Data { throw .notFound("content.pdf") }
 
+  func chatPicture(_ command: ReadChatPicture) async throws(HostError) -> Data {
+    guard let data = SampleLibrary.picture(SampleChatPictures.cover(named: command.picture)) else {
+      throw .notFound(command.picture)
+    }
+    return data
+  }
+
   func itemImage(_ command: ReadItemImage) async throws(HostError) -> Data {
     guard library != nil, let data = SampleLibrary.picture("pingora") else { throw .notFound(command.name) }
     return data

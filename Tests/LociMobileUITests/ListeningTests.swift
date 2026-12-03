@@ -47,6 +47,7 @@ private final class SlowPlaceHost: LociModel.Host {
   }
   func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>> { AsyncStream { $0.finish() } }
   func upload(_ file: LocalFile) async throws(HostError) -> Upload { throw .offline }
+  func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload { throw .offline }
   func localFile(_ place: LocalPlace) async -> LocalFile? { nil }
   func modelSettingsAccess() async -> (any ModelSettingsAccess)? { nil }
 }
@@ -56,6 +57,7 @@ private struct UnreachableEpisodeHost: LociModel.Host {
   func run<C: Command>(_ command: C) async throws(HostError) -> C.Reply { throw .offline }
   func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>> { AsyncStream { $0.finish() } }
   func upload(_ file: LocalFile) async throws(HostError) -> Upload { throw .offline }
+  func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload { throw .offline }
   func localFile(_ place: LocalPlace) async -> LocalFile? { nil }
   func modelSettingsAccess() async -> (any ModelSettingsAccess)? { nil }
 }

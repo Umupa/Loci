@@ -110,6 +110,7 @@ final class FakeHost: LociModel.Host, CommandHandler {
   }
 
   func upload(_ file: LocalFile) async throws(HostError) -> Upload { Upload(id: sample.items[0].id) }
+  func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload { Upload(id: sample.items[0].id) }
   func localFile(_ place: LocalPlace) async -> LocalFile? { nil }
   func modelSettingsAccess() async -> (any ModelSettingsAccess)? { modelSettings }
   func modelOptions() async throws(HostError) -> ModelOptions { modelOptions }

@@ -16,6 +16,8 @@ struct AbsentHost: LociModel.Host {
 
   func upload(_ file: LocalFile) async throws(HostError) -> Upload { throw .offline }
 
+  func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload { throw .offline }
+
   func localFile(_ place: LocalPlace) async -> LocalFile? { nil }
 
   func modelSettingsAccess() async -> (any ModelSettingsAccess)? { nil }

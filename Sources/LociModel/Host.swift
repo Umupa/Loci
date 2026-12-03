@@ -10,6 +10,9 @@ public protocol Host: Sendable {
   func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>>
   /// Makes a file on this Mac available to the host's commands; a remote host receives its bytes.
   func upload(_ file: LocalFile) async throws(HostError) -> Upload
+  /// Makes bytes made on this device, such as a pasted picture, available to the host's commands as a file named
+  /// `name`.
+  func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload
   /// `nil` unless the host is this Mac and the place exists.
   func localFile(_ place: LocalPlace) async -> LocalFile?
   func modelSettingsAccess() async -> (any ModelSettingsAccess)?
@@ -158,6 +161,7 @@ public protocol CommandHandler: Sendable {
   func cover(of item: EntityID) async throws(HostError) -> Data?
   func itemPDF(_ item: EntityID) async throws(HostError) -> Data
   func itemImage(_ command: ReadItemImage) async throws(HostError) -> Data
+  func chatPicture(_ command: ReadChatPicture) async throws(HostError) -> Data
   func linkPreview(of url: URL) async throws(HostError) -> LinkPreview
   func linkImage(of url: URL) async throws(HostError) -> Data?
   func webPicture(at url: URL) async throws(HostError) -> Data?

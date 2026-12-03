@@ -158,6 +158,7 @@ public final class LocalHost: LociModel.Host, CommandHandler {
     do {
       prompts = try Prompts.bundled()
       try store.prepareAgent(soul: prompts.soul, replacing: prompts.previousSoul)
+      store.clearHeldUploads()
       try store.migrateWatch(in: database)
     } catch {
       throw .storage(String(describing: error))
@@ -252,6 +253,13 @@ public final class LocalHost: LociModel.Host, CommandHandler {
   public func upload(_ file: LocalFile) async throws(HostError) -> Upload {
     let upload = Upload(id: environment.newID())
     await hub.keep(file.url, as: upload.id)
+    return upload
+  }
+
+  public func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload {
+    let upload = Upload(id: environment.newID())
+    let file = try attempt { try store.holdUpload(bytes, named: name, id: upload.id) }
+    await hub.keep(file, as: upload.id)
     return upload
   }
 

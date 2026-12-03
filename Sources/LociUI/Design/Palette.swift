@@ -121,6 +121,8 @@ enum Palette {
   static let accentLine = Color(nsColor: Tones.accentLine)
   /// A faint amber glow: the ring around a new project's field, and the heart of the light under the bar.
   static let glow = Color(nsColor: Tones.glow)
+  /// The bright point of the arc running round a composer that a drag of pictures is over.
+  static let accentGlint = Color(dark: 0xFFE2A8, light: 0xFFD27A)
   /// Work that failed.
   static let failure = Color(nsColor: Tones.failure)
   /// Paper and ink for the cover of an item without a picture.

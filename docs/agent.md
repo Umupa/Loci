@@ -56,11 +56,12 @@ Loci/
 │  ├─ sources/<名字>/     聊天的数据源：`source.json`（设置和脚本）与 `samples/`（最近 5 份样例），只由应用写；伙伴用 `loci source save` 存，格式见 `loci help sources`
 │  ├─ feelings.json      情绪与疲劳，只由应用写；伙伴用 `loci mood`、`loci sleep`、`loci wake` 改
 │  ├─ conversations/     对话原文的只读镜像，按天按会话，供它查原话
+│  ├─ pictures/          你在主对话里发的图片，名字是上传时的 id；消息里写着路径，只由应用写
 │  ├─ runs/<日期>/<id>.md  后台每个 run 的记录：做了哪些 event、看了哪些来源、找到了什么、小结；只由应用写
 │  ├─ .claude/skills/loci/、.agents/skills/loci/   应用生成的 `loci` skill，正文就是 `loci help`
 │  ├─ workspace/         它的工作目录：下载、clone、实验
 │  └─ projects/<id>/     一个项目：自己的 AGENTS.md、skill、WATCH.md、MEMORY.md、memory/、notes/、panels/、
-│                        conversations/、runs/、workspace/；数据源放在 sources/
+│                        conversations/、pictures/、runs/、workspace/；数据源放在 sources/
 ├─ run/loci.sock         应用听 `loci` 命令的 socket；`run/` 只有本用户能进
 └─ library/
 ```

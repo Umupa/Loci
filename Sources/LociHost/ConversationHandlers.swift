@@ -5,26 +5,35 @@ import LociStore
 extension LocalHost {
   public func sendMessage(_ command: SendMessage) async throws(HostError) -> Done {
     let text = command.text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !text.isEmpty else { throw .invalidRequest("the message is empty") }
+    guard !text.isEmpty || !command.pictures.isEmpty else { throw .invalidRequest("the message is empty") }
     if case .course(let id) = command.conversation {
+      guard command.pictures.isEmpty else { throw .invalidRequest("a course conversation takes no pictures") }
+      guard !text.isEmpty else { throw .invalidRequest("the message is empty") }
       return try await sendCourseMessage(command, text: text, course: id)
     }
     guard command.lesson == nil else { throw .invalidRequest("a lesson belongs to a course conversation") }
     let run = try await loci.run(of: command.conversation)
-    guard let passage = command.passage else {
-      try await run.send(Prompt(text: text, purpose: .chat), saying: saying(text, in: command.conversation))
-      return Done()
-    }
-    guard case .item(let item) = command.conversation, passage.locator.content == .item(item) else {
-      throw .invalidRequest("the passage is not in this item")
+    if let passage = command.passage {
+      guard case .item(let item) = command.conversation, passage.locator.content == .item(item) else {
+        throw .invalidRequest("the passage is not in this item")
+      }
     }
     guard await run.isIdle else { throw .invalidRequest(AgentRun.busy) }
+    let sent = try await keepPictures(command.pictures, in: command.conversation)
+    guard let passage = command.passage, case .item(let item) = command.conversation else {
+      try await run.send(
+        Prompt(text: text, purpose: .chat, pictures: sent.shown),
+        saying: Prompts.showing(sent.paths, after: saying(text, in: command.conversation)), pictures: sent.handed)
+      return Done()
+    }
     let quoted = QuotedPassage(
       locator: passage.locator, excerpt: passage.excerpt, pictures: passage.pictures,
       note: try await note(on: passage).id)
     try await run.send(
-      Prompt(text: text, purpose: .chat, passage: quoted),
-      saying: Prompts.ask(text, about: passage, pictures: picturePaths(passage.pictures, in: item)))
+      Prompt(text: text, purpose: .chat, passage: quoted, pictures: sent.shown),
+      saying: Prompts.showing(
+        sent.paths, after: Prompts.ask(text, about: passage, pictures: picturePaths(passage.pictures, in: item))),
+      pictures: sent.handed)
     return Done()
   }
 

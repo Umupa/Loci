@@ -39,7 +39,7 @@ struct SavedItemsSnapshots {
     let view = ConversationView(
       conversation: Conversation(ref: .main, entries: messages.map { .message($0) }, turn: nil),
       draft: .constant(nil), revealPassage: { _ in },
-      send: { (_: String, _: Passage?) async throws(HostError) -> Done in Done() }, stop: {}
+      send: { (_: OutgoingMessage) async throws(HostError) -> Done in Done() }, stop: {}
     )
     .environment(\.covers, covers)
     .environment(\.standIns, StandIns(conversationAt: Date(timeIntervalSince1970: TimeInterval(start / 1000) + 60)))

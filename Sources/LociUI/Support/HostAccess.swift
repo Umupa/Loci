@@ -41,6 +41,10 @@ public final class DeferredHost: LociModel.Host {
     try await ready.host().upload(file)
   }
 
+  public func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload {
+    try await ready.host().upload(bytes, named: name)
+  }
+
   public func localFile(_ place: LocalPlace) async -> LocalFile? {
     await ready.host().localFile(place)
   }

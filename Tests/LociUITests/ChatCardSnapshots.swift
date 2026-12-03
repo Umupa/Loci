@@ -77,7 +77,7 @@ struct ChatCardSnapshots {
     let opened = ReplyPiece.pieces(in: document).compactMap { if case .document(let shown) = $0 { shown } else { nil } }
     return ConversationView(
       conversation: conversation, draft: .constant(nil), revealPassage: { _ in },
-      send: { (_: String, _: Passage?) async throws(HostError) -> Done in Done() }, stop: {}
+      send: { (_: OutgoingMessage) async throws(HostError) -> Done in Done() }, stop: {}
     )
     .showingDocuments(opened: open ? opened.first.map { (row, $0) } : nil)
   }
@@ -125,7 +125,7 @@ struct ChatCardSnapshots {
     ]
     let view = ConversationView(
       conversation: Conversation(ref: .main, entries: messages.map { .message($0) }, turn: nil), draft: .constant(nil),
-      revealPassage: { _ in }, send: { (_: String, _: Passage?) async throws(HostError) -> Done in Done() }, stop: {})
+      revealPassage: { _ in }, send: { (_: OutgoingMessage) async throws(HostError) -> Done in Done() }, stop: {})
     try await Self.shoot(
       "chat-line-question", view, library, appearance, size: CGSize(width: 760, height: 420), waitsForPreviews: false)
   }

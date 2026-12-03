@@ -16,6 +16,10 @@ enum FlightMark: Hashable {
   case category(LibraryCategory)
   /// The link field at the top of a library page, which the follow card hangs under.
   case linkField
+  /// A picture waiting in a composer's tray.
+  case trayPicture(UUID)
+  /// A picture sent in a conversation, by the upload it came in.
+  case chatPicture(EntityID)
 
   /// Whether the target icon remains underneath and absorbs the picture as it lands.
   var fadesOnLanding: Bool {

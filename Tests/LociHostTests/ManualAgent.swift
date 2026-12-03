@@ -49,6 +49,7 @@ actor ManualSession: AgentSession {
   nonisolated let handle: SessionHandle
   private var output: AsyncStream<AgentEvent>.Continuation?
   private(set) var prompts: [String] = []
+  private(set) var pictures: [[AgentPicture]] = []
   private(set) var answers: [PermissionAnswer] = []
   private(set) var closed = false
 
@@ -56,9 +57,10 @@ actor ManualSession: AgentSession {
     handle = SessionHandle(provider: provider, value: "manual-\(number)")
   }
 
-  func send(_ text: String) async throws(AgentError) -> Turn {
+  func send(_ text: String, pictures: [AgentPicture]) async throws(AgentError) -> Turn {
     guard output == nil else { throw .turnInProgress }
     prompts.append(text)
+    self.pictures.append(pictures)
     let (stream, continuation) = AsyncStream.makeStream(of: AgentEvent.self)
     output = continuation
     continuation.yield(.text("Waiting"))

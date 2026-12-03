@@ -158,12 +158,40 @@ public struct Prompt: Hashable, Codable, Sendable {
   public let passage: QuotedPassage?
   /// The title of the lesson when the person asked for it to be written.
   public let lessonTitle: String?
+  /// What the person sent with the text, in the order they added them.
+  public let pictures: [ChatPicture]
 
-  public init(text: String, purpose: Purpose, passage: QuotedPassage? = nil, lessonTitle: String? = nil) {
+  public init(
+    text: String, purpose: Purpose, passage: QuotedPassage? = nil, lessonTitle: String? = nil,
+    pictures: [ChatPicture] = []
+  ) {
     self.text = text
     self.purpose = purpose
     self.passage = passage
     self.lessonTitle = lessonTitle
+    self.pictures = pictures
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case text, purpose, passage, lessonTitle, pictures
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    text = try container.decode(String.self, forKey: .text)
+    purpose = try container.decode(Purpose.self, forKey: .purpose)
+    passage = try container.decodeIfPresent(QuotedPassage.self, forKey: .passage)
+    lessonTitle = try container.decodeIfPresent(String.self, forKey: .lessonTitle)
+    pictures = try container.decodeIfPresent([ChatPicture].self, forKey: .pictures) ?? []
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(text, forKey: .text)
+    try container.encode(purpose, forKey: .purpose)
+    try container.encodeIfPresent(passage, forKey: .passage)
+    try container.encodeIfPresent(lessonTitle, forKey: .lessonTitle)
+    if !pictures.isEmpty { try container.encode(pictures, forKey: .pictures) }
   }
 
   /// Why the prompt was sent.

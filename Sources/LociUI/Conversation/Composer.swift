@@ -14,7 +14,7 @@ struct Composer: View {
   let conversation: ConversationRef?
   let busy: Bool
   @Binding var draft: PassageDraft?
-  let send: (String, Passage?) async throws(HostError) -> Done
+  let send: (OutgoingMessage) async throws(HostError) -> Done
   let stop: () async -> Void
   /// What `/new` does: start the conversation over. Without it, `/new` is sent like any message.
   var startOver: (() async throws(HostError) -> Done)?
@@ -37,10 +37,15 @@ struct Composer: View {
   var scene: ReadingScene?
   @Environment(\.locale) private var locale
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.pictureTray) private var tray
+  @Environment(\.host) private var host
+  @Environment(\.flights) private var flights
+  @Environment(\.chatPictures) private var chatPictures
   @State private var example = 0
   @State private var text = ""
   @State private var selection: TextSelection?
   @State private var stopping = false
+  @State private var choosingPictures = false
   @FocusState private var focused: Bool
 
   var body: some View {
@@ -95,6 +100,9 @@ struct Composer: View {
     let shape = RoundedRectangle(cornerRadius: Radius.composer, style: .circular)
     let inset = (Size.composerHeight - Size.composerButton) / 2
     return VStack(alignment: .leading, spacing: 0) {
+      if let tray, !tray.pictures.isEmpty {
+        TrayStrip(tray: tray, side: style == .talk ? 64 : 56).padding(.top, inset).padding(.leading, inset - 18)
+      }
       if let draft { quoted(draft).padding(.top, 14).padding(.trailing, inset) }
       HStack(alignment: .bottom, spacing: 0) {
         if making.wrappedValue, text.isEmpty {
@@ -109,7 +117,7 @@ struct Composer: View {
               .frame(height: Size.composerButton)
               .padding(.trailing, style == .companion ? 5 : 2)
           }
-          if let attach { AttachButton(attach: attach) }
+          if let attach { AttachButton(attach: attach, pictures: tray == nil ? nil : { choosingPictures = true }) }
           sendOrStop
         }
         .padding(.bottom, inset)
@@ -124,6 +132,14 @@ struct Composer: View {
     }
     .overlay(shape.strokeBorder(Palette.composerEdge, lineWidth: Size.hairline))
     .shadow(color: .black.opacity(0.18), radius: 15, y: 8)
+    .modifier(PictureDropGlow(lit: tray?.dragging == true, cornerRadius: Radius.composer))
+    .animation(reduceMotion ? nil : Motion.standard, value: tray?.pictures.isEmpty)
+    .background(WindowKeys(whileTyping: true) { event in pasted(event) })
+    .fileImporter(isPresented: $choosingPictures, allowedContentTypes: [.image], allowsMultipleSelection: true) {
+      guard let tray, case .success(let urls) = $0 else { return }
+      withAnimation(reduceMotion ? nil : Motion.land) { urls.compactMap(PictureTray.file).forEach(tray.add) }
+      focused = true
+    }
     .onChange(of: draft) { if draft != nil { focused = true } }
     .onChange(of: focusRequest) { focused = true }
     .onAppear { if style == .talk { focused = true } }
@@ -197,7 +213,7 @@ struct Composer: View {
         .disabled(stopping)
     } else {
       RoundButton(symbol: Symbols.send, glyphSize: 13, label: .loci("conversation.send"), action: submit)
-        .disabled(trimmed.isEmpty)
+        .disabled(trimmed.isEmpty && !hasPictures)
     }
   }
 
@@ -205,8 +221,20 @@ struct Composer: View {
     text.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
+  private var hasPictures: Bool { tray?.pictures.isEmpty == false }
+
+  /// ⌘V with pictures on the clipboard, while this field has the keyboard, puts them in the tray.
+  private func pasted(_ event: NSEvent) -> Bool {
+    guard focused, let tray, event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "v"
+    else { return false }
+    let pictures = PictureTray.pasted(from: .general)
+    guard !pictures.isEmpty else { return false }
+    withAnimation(reduceMotion ? nil : Motion.land) { pictures.forEach(tray.add) }
+    return true
+  }
+
   private func submit() {
-    guard !busy, !trimmed.isEmpty else { return }
+    guard !busy, !trimmed.isEmpty || hasPictures, tray?.sending != true else { return }
     if let startOver, !making.wrappedValue, ComposerKey.isStartOver(trimmed) {
       text = ""
       Task {
@@ -221,24 +249,49 @@ struct Composer: View {
     deliver(trimmed)
   }
 
-  /// Sends `typed` with the passage being asked about, putting both back if it does not go.
+  /// Sends `typed` with the passage being asked about and the pictures in the tray, putting them all back if it
+  /// does not go. The pictures are handed to the host first, then fly from the tray into the message.
   private func deliver(_ typed: String) {
     guard !busy else { return }
     let asked = draft
     let request = making.wrappedValue
+    let pictures = request ? [] : tray?.pictures ?? []
     text = ""
     draft = nil
     making.wrappedValue = false
+    tray?.sending = !pictures.isEmpty
     Task {
       do throws(HostError) {
-        _ = try await send(request ? NewPanel.request(typed, locale: locale) : typed, asked?.passage)
+        let uploads = try await upload(pictures)
+        for (picture, upload) in zip(pictures, uploads) {
+          chatPictures?.keep(picture.preview, as: upload.id)
+          flights?.launch(
+            picture.preview, from: .trayPicture(picture.id), to: .chatPicture(upload.id), rounding: (0.22, 0.07))
+        }
+        tray?.sending = false
+        if !pictures.isEmpty { tray?.clear() }
+        let words = request ? NewPanel.request(typed, locale: locale) : typed
+        _ = try await send(OutgoingMessage(text: words, passage: asked?.passage, pictures: uploads))
         if request { made(typed) }
       } catch {
+        tray?.sending = false
+        if let tray, tray.pictures.isEmpty { pictures.forEach(tray.add) }
         if text.isEmpty { text = typed }
         if draft == nil { draft = asked }
         if request { making.wrappedValue = true }
       }
     }
+  }
+
+  private func upload(_ pictures: [PictureTray.Picture]) async throws(HostError) -> [Upload] {
+    var uploads: [Upload] = []
+    for picture in pictures {
+      switch picture.source {
+      case .file(let url): uploads.append(try await host.upload(LocalFile(url)))
+      case .bytes(let png): uploads.append(try await host.upload(png, named: "picture.png"))
+      }
+    }
+    return uploads
   }
 
   private func halt() {

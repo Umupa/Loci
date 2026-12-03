@@ -44,6 +44,7 @@ struct SharedLinkTests {
 
     func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>> { AsyncStream { $0.finish() } }
     func upload(_ file: LocalFile) async throws(HostError) -> Upload { throw .offline }
+    func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload { throw .offline }
     func localFile(_ place: LocalPlace) async -> LocalFile? { nil }
     func modelSettingsAccess() async -> (any ModelSettingsAccess)? { nil }
   }

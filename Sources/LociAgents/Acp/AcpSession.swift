@@ -9,6 +9,8 @@ actor AcpSession: AgentSession {
   private let session: String
   private let window: Int?
   private let replyFailure: (@Sendable (String) -> String?)?
+  /// Whether the agent said it takes pictures in a prompt.
+  private let takesPictures: Bool
   private var running: (state: AcpTurnState, pipe: TurnPipe)?
   /// The caller asked the running turn, or the whole session, to stop.
   private var stopping = false
@@ -16,8 +18,9 @@ actor AcpSession: AgentSession {
 
   init(
     handle: SessionHandle, channel: AcpChannel, window: Int?, clock: any Clock<Duration>,
-    replyFailure: (@Sendable (String) -> String?)? = nil
+    replyFailure: (@Sendable (String) -> String?)? = nil, takesPictures: Bool = false
   ) {
+    self.takesPictures = takesPictures
     self.handle = handle
     self.session = handle.value
     self.channel = channel
@@ -27,7 +30,7 @@ actor AcpSession: AgentSession {
     Task { await self.listen() }
   }
 
-  func send(_ text: String) async throws(AgentError) -> Turn {
+  func send(_ text: String, pictures: [AgentPicture]) async throws(AgentError) -> Turn {
     guard !closed else { throw .rejected("Session closed") }
     guard running == nil else { throw .turnInProgress }
     if let ended = await channel.connection.ended { throw ended }
@@ -36,7 +39,7 @@ actor AcpSession: AgentSession {
     stopping = false
     let params = JSONValue.object([
       "sessionId": .string(session),
-      "prompt": .array([.object(["type": .string("text"), "text": .string(text)])]),
+      "prompt": Self.prompt(text, pictures: takesPictures ? pictures : []),
     ])
     do {
       try await channel.prompt(params)
@@ -170,4 +173,15 @@ actor AcpSession: AgentSession {
     if case .rejected(let words) = error { return .provider(words) }
     return error
   }
+
+  /// The prompt's content blocks: each picture inline, then the text.
+  static func prompt(_ text: String, pictures: [AgentPicture]) -> JSONValue {
+    let images = pictures.map { picture in
+      JSONValue.object([
+        "type": .string("image"), "data": .string(picture.base64), "mimeType": .string(picture.mediaType),
+      ])
+    }
+    return .array(images + [.object(["type": .string("text"), "text": .string(text)])])
+  }
+
 }

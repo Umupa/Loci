@@ -114,5 +114,8 @@ private final class DelayedCoverHost: LociModel.Host {
   }
 
   func upload(_ file: LocalFile) async throws(HostError) -> Upload { try await base.upload(file) }
+  func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload {
+    try await base.upload(bytes, named: name)
+  }
   func localFile(_ place: LocalPlace) async -> LocalFile? { await base.localFile(place) }
 }

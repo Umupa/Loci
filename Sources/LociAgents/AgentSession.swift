@@ -2,8 +2,9 @@
 public protocol AgentSession: Sendable {
   var handle: SessionHandle { get }
 
-  /// Starts a turn. Throws `.turnInProgress` while another one is running.
-  func send(_ text: String) async throws(AgentError) -> Turn
+  /// Starts a turn with `pictures` shown to the model beside `text`. An agent that cannot take pictures inline
+  /// gets `text` alone, which names where each picture is. Throws `.turnInProgress` while another one is running.
+  func send(_ text: String, pictures: [AgentPicture]) async throws(AgentError) -> Turn
 
   /// Ends the running turn and returns within 30 seconds, terminating the program if needed.
   /// Does nothing when no turn is running.
@@ -14,6 +15,12 @@ public protocol AgentSession: Sendable {
 
   /// Ends the program. The handle stays valid for `SessionConfiguration.resume`.
   func close() async
+}
+
+extension AgentSession {
+  public func send(_ text: String) async throws(AgentError) -> Turn {
+    try await send(text, pictures: [])
+  }
 }
 
 public struct Turn: Sendable {

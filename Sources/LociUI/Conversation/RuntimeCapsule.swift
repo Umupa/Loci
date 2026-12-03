@@ -205,16 +205,46 @@ struct RuntimeLabel: View {
   }
 }
 
-/// Adds a file to what is about to be sent.
+/// Adds a file to the library, or, when the conversation takes them, pictures to what is about to be sent.
 struct AttachButton: View {
   let attach: () -> Void
+  var pictures: (() -> Void)?
 
   var body: some View {
-    Button(action: attach) {
-      Image(systemName: Symbols.add).font(.system(size: 17, weight: .regular)).foregroundStyle(Palette.inkMuted)
+    if let pictures {
+      Menu {
+        Button(action: pictures) {
+          Label {
+            Text(.loci("talk.addPictures"))
+          } icon: {
+            Image(systemName: Symbols.picture)
+          }
+        }
+        Button(action: attach) {
+          Label {
+            Text(.loci("talk.addFile"))
+          } icon: {
+            Image(systemName: Symbols.file)
+          }
+        }
+      } label: {
+        glyph
+      }
+      .menuStyle(.button)
+      .menuIndicator(.hidden)
+      .buttonStyle(RoundGlyphStyle())
+      .fixedSize()
+      .help(Text(.loci("talk.add")))
+      .accessibilityLabel(Text(.loci("talk.add")))
+    } else {
+      Button(action: attach) { glyph }
+        .buttonStyle(RoundGlyphStyle())
+        .help(Text(.loci("talk.addFile")))
+        .accessibilityLabel(Text(.loci("talk.addFile")))
     }
-    .buttonStyle(RoundGlyphStyle())
-    .help(Text(.loci("talk.addFile")))
-    .accessibilityLabel(Text(.loci("talk.addFile")))
+  }
+
+  private var glyph: some View {
+    Image(systemName: Symbols.add).font(.system(size: 17, weight: .regular)).foregroundStyle(Palette.inkMuted)
   }
 }

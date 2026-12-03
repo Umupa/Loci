@@ -22,6 +22,7 @@ struct ConversationScreen<Tail: View>: View {
   var scene: ReadingScene?
   @ViewBuilder var tail: () -> Tail
   @State private var conversation: Feed<Conversation>?
+  @State private var tray = PictureTray()
 
   var body: some View {
     Group {
@@ -31,6 +32,9 @@ struct ConversationScreen<Tail: View>: View {
         view
       }
     }
+    .acceptingPictures()
+    .environment(\.pictureTray, ref.kind == .course ? nil : tray)
+    .onChange(of: ref) { tray.clear() }
     .id(ref)
     .modifier(FollowingLinks(ref: ref, revealPassage: revealPassage))
     .subscribing(OneConversation(ref), into: $conversation)
@@ -43,8 +47,10 @@ struct ConversationScreen<Tail: View>: View {
     ConversationView(
       conversation: conversation?.value, ref: ref, draft: $draft,
       revealPassage: { openPage.follow($0, in: ref, reveal: revealPassage) },
-      send: { (text: String, passage: Passage?) async throws(HostError) -> Done in
-        try await host.run(SendMessage(to: ref, text: text, passage: passage, lesson: lesson))
+      send: { (message: OutgoingMessage) async throws(HostError) -> Done in
+        try await host.run(
+          SendMessage(
+            to: ref, text: message.text, passage: message.passage, lesson: lesson, pictures: message.pictures))
       },
       stop: { _ = try? await host.run(StopTurn(in: ref)) },
       startOver: { () async throws(HostError) -> Done in try await host.run(StartOver(in: ref)) },
@@ -108,7 +114,7 @@ struct ConversationView<Tail: View>: View {
   var ref: ConversationRef?
   @Binding var draft: PassageDraft?
   let revealPassage: @MainActor (Locator) -> Void
-  let send: (String, Passage?) async throws(HostError) -> Done
+  let send: (OutgoingMessage) async throws(HostError) -> Done
   let stop: () async -> Void
   /// What `/new` in the composer does; without it, `/new` is sent like any message.
   var startOver: (() async throws(HostError) -> Done)?
@@ -230,6 +236,7 @@ struct ConversationView<Tail: View>: View {
       scrollToLatest(using: proxy)
     }
     .scrollIndicators(.never)
+    .dimmedWhilePicturesAreDragged()
     .blur(radius: panelRequest.making.wrappedValue ? 16 : 0)
     .opacity(panelRequest.making.wrappedValue ? 0.55 : 1)
     .animation(reduceMotion ? nil : Motion.arrive, value: panelRequest.making.wrappedValue)
@@ -278,6 +285,14 @@ struct ConversationView<Tail: View>: View {
     .background(Palette.canvas)
   }
 
+  /// The message Loci is looking at the pictures of: the one it is answering, until it replies.
+  private var lookedAt: EntityID? {
+    guard let turn = conversation?.turn,
+      !turn.messages.contains(where: { if case .reply = $0.body { true } else { false } })
+    else { return nil }
+    return turn.messages.first?.id
+  }
+
   private var said: [TalkRow] {
     settled(SaidSoFar(conversation?.entries ?? [], turn: conversation?.turn))
   }
@@ -313,9 +328,9 @@ struct ConversationView<Tail: View>: View {
     case .day(let day):
       DayDivider(label: Sitting.label(day, now: Date()))
     case .asked(let prompt):
-      BubbleRow(speaker: .person, scale: scale) {
-        AskedMessage(prompt: prompt, courseLessons: courseLessons, revealPassage: revealPassage)
-      }
+      AskedRow(
+        prompt: prompt, in: ref ?? conversation?.ref, scale: scale, courseLessons: courseLessons,
+        revealPassage: revealPassage, looking: lookedAt != nil && lookedAt == row.id.message)
     case .said(let words, let answer):
       BubbleRow(
         speaker: .loci, scale: scale,
@@ -348,7 +363,7 @@ struct ConversationView<Tail: View>: View {
 extension ConversationView where Tail == EmptyView {
   init(
     conversation: Conversation?, draft: Binding<PassageDraft?>, revealPassage: @escaping @MainActor (Locator) -> Void,
-    send: @escaping (String, Passage?) async throws(HostError) -> Done, stop: @escaping () async -> Void,
+    send: @escaping (OutgoingMessage) async throws(HostError) -> Done, stop: @escaping () async -> Void,
     startOver: (() async throws(HostError) -> Done)? = nil, scale: TalkScale = .main, attach: (() -> Void)? = nil,
     focusRequest: Int = 0, panelRequest: PanelRequest = PanelRequest(), replyHold: Duration = Motion.replyHold,
     follow: Following = Following(), courseLessons: [Lesson] = [], scene: ReadingScene? = nil
@@ -357,39 +372,5 @@ extension ConversationView where Tail == EmptyView {
       conversation: conversation, draft: draft, revealPassage: revealPassage, send: send, stop: stop,
       startOver: startOver, scale: scale, attach: attach, focusRequest: focusRequest, panelRequest: panelRequest,
       replyHold: replyHold, courseLessons: courseLessons, scene: scene, tail: { EmptyView() }, follow: follow)
-  }
-}
-
-/// Messages more than an hour apart belong to different sittings, each headed by when it began.
-enum Sitting {
-  static let gap: TimeInterval = 3600
-
-  static func start(of entry: ConversationEntry, after earlier: ConversationEntry?) -> Date? {
-    let at = entry.at.date
-    guard let earlier else { return at }
-    return at.timeIntervalSince(earlier.at.date) > gap ? at : nil
-  }
-
-  /// `今天 21:04`, `昨天 22:30`, or the date for anything older.
-  static func label(_ date: Date, now: Date, calendar: Calendar = .current) -> Text {
-    let time = Text(date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-    if calendar.isDate(date, inSameDayAs: now) {
-      return Text(joining: Text(.loci("day.today")), Text(verbatim: " "), time)
-    }
-    if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday)
-    {
-      return Text(joining: Text(.loci("day.yesterday")), Text(verbatim: " "), time)
-    }
-    return Text(joining: Text(date, format: .dateTime.month().day()), Text(verbatim: " "), time)
-  }
-}
-
-extension ConversationEntry {
-  /// When the message it begins with was said.
-  var at: Timestamp {
-    switch self {
-    case .asked(let message, _), .aside(let message), .reply(let message, _, _), .saved(let message, _): message.at
-    case .savedItems(let messages): messages[0].at
-    }
   }
 }

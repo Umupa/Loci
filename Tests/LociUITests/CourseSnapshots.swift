@@ -139,7 +139,7 @@ struct CourseSnapshots {
     let entries = prompts.map { Conversation.Entry.message(Message(id: EntityID(), at: at, body: .prompt($0))) }
     let conversation = Conversation(ref: .course(BuilderSamples.raft), entries: entries, turn: nil)
     let view = ConversationView(
-      conversation: conversation, draft: .constant(nil), revealPassage: { _ in }, send: { _, _ in Done() }, stop: {},
+      conversation: conversation, draft: .constant(nil), revealPassage: { _ in }, send: { _ in Done() }, stop: {},
       scale: .companion)
     try await Self.shoot(
       english ? "course-action-echoes-en" : "course-action-echoes", view,
@@ -343,7 +343,7 @@ private struct PageStage: View {
         CourseBuilder(shown: shown, actions: BuilderActions(), moment: moment) {
           ConversationView(
             conversation: CourseConversation.of(Array(BuilderSamples.said.prefix(said)), thinking: thinking),
-            draft: $draft, revealPassage: { _ in }, send: { _, _ in Done() }, stop: {}, scale: .companion
+            draft: $draft, revealPassage: { _ in }, send: { _ in Done() }, stop: {}, scale: .companion
           ) {
             if let question = shown.question { QuestionTail(question: question) }
           }
@@ -362,7 +362,7 @@ struct ReadingStage: View {
   var body: some View {
     CourseReader(shown: shown, actions: ReadingActions(), pointedSource: pointedSource) {
       ConversationView(
-        conversation: CourseConversation.sample, draft: $draft, revealPassage: { _ in }, send: { _, _ in Done() },
+        conversation: CourseConversation.sample, draft: $draft, revealPassage: { _ in }, send: { _ in Done() },
         stop: {}, scale: .companion)
     }
     .defaultAppStorage(LibrarySnapshots.defaults(panel: panel))

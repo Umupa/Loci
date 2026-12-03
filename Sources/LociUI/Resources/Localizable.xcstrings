@@ -2075,6 +2075,23 @@
         }
       }
     },
+    "conversation.closePicture": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
     "conversation.copied": {
       "extractionState": "manual",
       "localizations": {
@@ -2126,6 +2143,40 @@
         }
       }
     },
+    "conversation.previousPicture": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Picture"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一张"
+          }
+        }
+      }
+    },
+    "conversation.nextPicture": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Picture"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一张"
+          }
+        }
+      }
+    },
     "conversation.removePassage": {
       "extractionState": "manual",
       "localizations": {
@@ -2139,6 +2190,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除引文"
+          }
+        }
+      }
+    },
+    "conversation.removePicture": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Picture"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除图片"
           }
         }
       }
@@ -5668,6 +5736,23 @@
         }
       }
     },
+    "talk.addPictures": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pictures…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片…"
+          }
+        }
+      }
+    },
     "talk.conversationAlone": {
       "extractionState": "manual",
       "localizations": {
@@ -9115,6 +9200,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "译文"
+          }
+        }
+      }
+    },
+    "talk.add": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加"
           }
         }
       }

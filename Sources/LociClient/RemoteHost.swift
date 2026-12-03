@@ -133,6 +133,21 @@ public struct RemoteHost: LociModel.Host {
     }
   }
 
+  public func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload {
+    guard let session = await link()?.session(for: .data) else { throw .offline }
+    let size = 256 << 10
+    let pieces = AsyncThrowingStream<Data, any Error> { continuation in
+      for start in stride(from: 0, to: bytes.count, by: size) {
+        continuation.yield(bytes.subdata(in: start..<min(start + size, bytes.count)))
+      }
+      continuation.finish()
+    }
+    switch await session.upload(pieces, named: name) {
+    case .success(let body): return try WireCodec.decode(Upload.self, from: body)
+    case .failure(let error): throw error
+    }
+  }
+
   /// Only media kept on this device for reading offline; everything else is on the other Mac.
   public func localFile(_ place: LocalPlace) async -> LocalFile? {
     guard case .media(let item) = place else { return nil }
