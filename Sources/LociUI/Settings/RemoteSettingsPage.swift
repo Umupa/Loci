@@ -109,8 +109,8 @@ private struct PairedRow: View {
           Color.clear.frame(width: Self.reachWidth, height: 1)
           if let reach {
             Picker(selection: reach) {
-              Text(.loci("remote.reach.automatic")).tag(Reach.automatic)
-              Text(.loci("remote.reach.localOnly")).tag(Reach.localOnly)
+              Text(.loci("remote.reachAutomatic")).tag(Reach.automatic)
+              Text(.loci("remote.reachLocalOnly")).tag(Reach.localOnly)
             } label: {
               Text(.loci("remote.reach"))
             }

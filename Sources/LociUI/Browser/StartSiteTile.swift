@@ -35,16 +35,16 @@ struct StartSiteTile: View {
         name = site.name ?? ""
         naming = true
       } label: {
-        Text(.loci("browser.site.rename"))
+        Text(.loci("browser.renameSite"))
       }
       Button(role: .destructive) {
         withAnimation(Motion.quick) { sites.remove(site.address) }
       } label: {
-        Text(.loci("browser.site.remove"))
+        Text(.loci("browser.removeSite"))
       }
     }
     .popover(isPresented: $naming, arrowEdge: .bottom) {
-      StartSiteField(text: $name, prompt: .loci("browser.site.namePrompt")) {
+      StartSiteField(text: $name, prompt: .loci("browser.siteName")) {
         sites.rename(site.address, to: name)
         naming = false
       }
@@ -73,8 +73,8 @@ struct AddStartSite: View {
     }
     .buttonStyle(PressStyle())
     .onHover { hovering = $0 }
-    .help(Text(.loci("browser.site.add")))
-    .accessibilityLabel(Text(.loci("browser.site.add")))
+    .help(Text(.loci("browser.addSite")))
+    .accessibilityLabel(Text(.loci("browser.addSite")))
     .dropDestination(for: URL.self) { urls, _ in
       withAnimation(Motion.quick) { for url in urls { sites.add(url) } }
       return !urls.isEmpty
@@ -82,7 +82,7 @@ struct AddStartSite: View {
       targeted = $0
     }
     .popover(isPresented: $adding, arrowEdge: .bottom) {
-      StartSiteField(text: $text, prompt: .loci("browser.site.addressPrompt")) {
+      StartSiteField(text: $text, prompt: .loci("browser.siteAddress")) {
         guard let url = BrowserSession.address(of: text) else { return }
         withAnimation(Motion.quick) { sites.add(url) }
         adding = false

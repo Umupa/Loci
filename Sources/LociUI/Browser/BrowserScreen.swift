@@ -103,7 +103,7 @@ struct BrowserScreen: View {
     let pinned = sites.has(address)
     return IconButton(
       symbol: pinned ? Symbols.startPinned : Symbols.startPin,
-      title: pinned ? .loci("browser.site.remove") : .loci("browser.pin"),
+      title: pinned ? .loci("browser.removeSite") : .loci("browser.pin"),
       tint: pinned ? Palette.ink : Palette.inkMuted
     ) {
       if pinned {

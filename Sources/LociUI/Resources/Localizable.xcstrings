@@ -1412,7 +1412,7 @@
         }
       }
     },
-    "browser.site.add": {
+    "browser.addSite": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1429,7 +1429,7 @@
         }
       }
     },
-    "browser.site.addressPrompt": {
+    "browser.siteAddress": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1446,7 +1446,7 @@
         }
       }
     },
-    "browser.site.namePrompt": {
+    "browser.siteName": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1463,7 +1463,7 @@
         }
       }
     },
-    "browser.site.remove": {
+    "browser.removeSite": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1480,7 +1480,7 @@
         }
       }
     },
-    "browser.site.rename": {
+    "browser.renameSite": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -13280,7 +13280,7 @@
         }
       }
     },
-    "remote.reach.automatic": {
+    "remote.reachAutomatic": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -13297,7 +13297,7 @@
         }
       }
     },
-    "remote.reach.localOnly": {
+    "remote.reachLocalOnly": {
       "extractionState": "manual",
       "localizations": {
         "en": {
