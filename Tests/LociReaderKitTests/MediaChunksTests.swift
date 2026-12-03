@@ -19,8 +19,8 @@ struct MediaChunksTests {
     }
 
     @MainActor func chunks() -> MediaChunks {
-      MediaChunks(size: 4, byteCount: 8, wait: { [self] duration in waited.withLock { $0.append(duration) } }) {
-        [self] _, length throws(HostError) in
+      let wait: @Sendable (Duration) async -> Void = { [self] duration in waited.withLock { $0.append(duration) } }
+      return MediaChunks(size: 4, byteCount: 8, wait: wait) { [self] _, length throws(HostError) in
         tries.withLock { $0 += 1 }
         if let failure = failures.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) { throw failure }
         return Data(repeating: 7, count: length)

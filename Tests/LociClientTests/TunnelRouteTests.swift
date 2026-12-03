@@ -34,6 +34,8 @@ struct TunnelRouteTests {
 
   /// The phone off the studio's network; `tunnel` puts them on one tunnel. `remembered` is what the roster holds of
   /// the studio's addresses before the phone starts, made from the studio's real tunnel address.
+  static let itsOwn: @Sendable (DirectAddress) -> [DirectAddress] = { [$0] }
+
   static func with(
     tunnel: Bool = true, reach: Reach = .automatic, givesAddresses: Bool = true,
     capabilities: WireCapabilities? = Wire.capabilities,
@@ -87,7 +89,7 @@ struct TunnelRouteTests {
   }
 
   @Test func rememberedAddressesOpenTheMacWithoutTheRelay() async throws {
-    try await Self.with(remembered: { [$0] }) { scene in
+    try await Self.with(remembered: Self.itsOwn) { scene in
       #expect(await scene.link { $0 == .connected(.tunnel) } != nil)
       await scene.relay.fallSilent()
 
@@ -123,14 +125,14 @@ struct TunnelRouteTests {
   }
 
   @Test func directOnlyReachesTheMacThroughItsTunnelAndNeverDialsTheRelay() async throws {
-    try await Self.with(reach: .localOnly, remembered: { [$0] }) { scene in
+    try await Self.with(reach: .localOnly, remembered: Self.itsOwn) { scene in
       #expect(await scene.link { $0 == .connected(.tunnel) } != nil)
       #expect(await scene.relayDials == 0)
     }
   }
 
   @Test func directOnlyIsAwayWhileTheTunnelIsDownAndConnectsOnceItIsUp() async throws {
-    try await Self.with(tunnel: false, reach: .localOnly, remembered: { [$0] }) { scene in
+    try await Self.with(tunnel: false, reach: .localOnly, remembered: Self.itsOwn) { scene in
       #expect(await scene.link { $0 == .away } != nil)
 
       await scene.lan.tunnel(scene.member, scene.studioMember)
@@ -142,7 +144,7 @@ struct TunnelRouteTests {
   }
 
   @Test func onATunnelTheLinkMovesToDirectWhenTheMacIsSeenNearby() async throws {
-    try await Self.with(remembered: { [$0] }) { scene in
+    try await Self.with(remembered: Self.itsOwn) { scene in
       #expect(await scene.link { $0 == .connected(.tunnel) } != nil)
 
       await scene.lan.join(scene.member)

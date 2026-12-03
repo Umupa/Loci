@@ -38,12 +38,11 @@ struct DirectSocketTests {
   @Test func aMacIsDialedAtAnAddressItGaveAndTheConnectionCountsAsTheSameNetwork() async throws {
     let key = try DeviceKey()
     let mac = NearbyMac(name: "Mac Studio", model: .studio, address: key.address)
-    try await Self.connected(
-      dial: { port in
-        try await BonjourDiscovery().dial(
-          Sighting(mac, at: DirectAddress(host: "127.0.0.1", port: port.rawValue, kind: .lan)))
-      }
-    ) { client, server in
+    let dial: @Sendable (NWEndpoint.Port) async throws -> any LociRemote.WebSocket = { port in
+      try await BonjourDiscovery().dial(
+        Sighting(mac, at: DirectAddress(host: "127.0.0.1", port: port.rawValue, kind: .lan)))
+    }
+    try await Self.connected(dial: dial) { client, server in
       try await client.send(.text("hello"))
       #expect(try await server.receive() == .text("hello"))
     }

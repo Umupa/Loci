@@ -112,10 +112,11 @@ public actor MachinesService: Machines {
     let hooks = PhoneHooks(
       registered: { [weak self] phone, registration in await self?.register(registration, for: phone) },
       asked: { phone, conversation in await delivery.asked(by: phone, in: conversation) })
-    let gateway = Gateway(
-      host: local, uploads: uploads, newID: newID, phones: hooks,
-      addresses: { [weak self] in self?.directAddresses() ?? AsyncStream { $0.finish() } }
-    ) { [weak self] caller in
+    let addresses: @Sendable () -> AsyncStream<[DirectAddress]> = { [weak self] in
+      self?.directAddresses() ?? AsyncStream { $0.finish() }
+    }
+    let gateway = Gateway(host: local, uploads: uploads, newID: newID, phones: hooks, addresses: addresses) {
+      [weak self] caller in
       switch caller {
       case .mac(let machine): await paired.forget(machine, telling: false)
       case .phone(let phone): await self?.forget(phone)

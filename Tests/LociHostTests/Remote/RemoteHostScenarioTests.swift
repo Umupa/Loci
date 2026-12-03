@@ -208,7 +208,9 @@ struct RemoteHostScenarioTests {
       _ = try await remote.run(SendMessage(to: .main, text: "看看这张", pictures: [upload]))
 
       let conversation = try #require(await Self.settled(remote, prompts: 1))
-      let pictures = conversation.messages.compactMap { if case .prompt(let prompt) = $0.body { prompt.pictures } else { nil } }
+      let pictures = conversation.messages.compactMap {
+        if case .prompt(let prompt) = $0.body { prompt.pictures } else { nil }
+      }
       let picture = try #require(pictures.first?.first)
       #expect(picture.id == upload.id)
       #expect(try await remote.run(ReadChatPicture(in: .main, named: picture.name)) == ChatPictureScenarioTests.png)
