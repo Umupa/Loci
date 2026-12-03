@@ -25,6 +25,7 @@ struct BrowserScreen: View {
     VStack(spacing: 0) {
       if session.tabs.count > 1 { TabStrip(session: session) }
       AddressBar(session: session, tab: tab) {
+        if !tab.atStart, let address = tab.address { pin(address) }
         if let finds {
           KeepButton(finds: finds, choosing: choosing, keeping: keepingState) { click(finds) }.changesData()
         }
@@ -93,6 +94,23 @@ struct BrowserScreen: View {
         .clipped()
     } else {
       WebPage(view: session.webView(for: tab))
+    }
+  }
+
+  /// Pins the page to the start page, or takes it off again.
+  private func pin(_ address: URL) -> some View {
+    let sites = session.startSites
+    let pinned = sites.has(address)
+    return IconButton(
+      symbol: pinned ? Symbols.startPinned : Symbols.startPin,
+      title: pinned ? .loci("browser.site.remove") : .loci("browser.pin"),
+      tint: pinned ? Palette.ink : Palette.inkMuted
+    ) {
+      if pinned {
+        sites.remove(address)
+      } else {
+        sites.add(address, named: tab.title.isEmpty ? nil : tab.title)
+      }
     }
   }
 

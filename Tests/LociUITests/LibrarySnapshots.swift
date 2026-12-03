@@ -268,6 +268,19 @@ struct LibrarySnapshots {
     try await Self.shoot("browser-start", try SampleLibrary(), at: WindowState(place: .browser), appearance: appearance)
   }
 
+  /// B-S9: sites the reader added sit after the given ones, each under the first letter of its name.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func browserStartSites(appearance: Snapshot.Appearance) async throws {
+    let sites = StartSites()
+    sites.remove(try #require(URL(string: "https://www.xiaoyuzhoufm.com")))
+    sites.add(try #require(URL(string: "https://news.ycombinator.com")), named: "Hacker News")
+    sites.add(try #require(URL(string: "https://lwn.net")))
+    sites.add(try #require(URL(string: "https://blog.cloudflare.com")), named: "Cloudflare")
+    try await Self.shoot(
+      "browser-start-sites", try SampleLibrary(), at: WindowState(place: .browser), appearance: appearance,
+      browser: BrowserSession(startSites: sites))
+  }
+
   /// H-S7: a channel page offers its videos, picked in the list under the library button.
   @Test(arguments: Snapshot.Appearance.allCases)
   func browserChannel(appearance: Snapshot.Appearance) async throws {
@@ -300,6 +313,7 @@ struct LibrarySnapshots {
       URL(string: "https://blog.cloudflare.com/how-we-built-pingora-the-proxy-that-connects-cloudflare-to-the-internet")
     )
     browser.current.learn(PageFacts(hasArticle: true))
+    browser.startSites.add(try #require(browser.current.address))
     try await Self.shoot(
       "browser-article", try SampleLibrary(empty: true), at: WindowState(place: .browser), appearance: appearance,
       standIns: StandIns(webPage: Self.webPage("article", appearance)), browser: browser)

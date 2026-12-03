@@ -37,7 +37,9 @@ public struct RootView: View {
       machines: machines,
       memory: { machine in
         machine.map { .preferences(.standard, remote: $0) } ?? .preferences(.standard, folder: folder)
-      }, updates: updates, talkShown: talkShown, browser: BrowserSession(signIns: signIns), signIns: signIns,
+      }, updates: updates, talkShown: talkShown,
+      browser: BrowserSession(signIns: signIns, startSites: StartSites(defaults: .standard)),
+      signIns: signIns,
       reset: reset, feedback: FeedbackSession(desk: feedback, defaults: .standard))
   }
 

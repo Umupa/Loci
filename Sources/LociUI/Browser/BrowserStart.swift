@@ -8,6 +8,11 @@ struct BrowserStart: View {
   @State private var text = ""
   @FocusState private var focused: Bool
 
+  private var columns: [GridItem] {
+    let count = min(session.startSites.all.count + 1, 6)
+    return Array(repeating: GridItem(.fixed(Size.siteTile + 30), spacing: 12, alignment: .top), count: count)
+  }
+
   var body: some View {
     VStack(spacing: 34) {
       HStack(spacing: Spacing.s) {
@@ -31,28 +36,14 @@ struct BrowserStart: View {
           .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
       )
       .overlay(Capsule(style: .circular).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
-      HStack(spacing: 30) {
-        ForEach(StartSite.all, id: \.address) { site in
-          Button {
-            session.go(to: site.address)
-          } label: {
-            VStack(spacing: Spacing.xs) {
-              let tile = RoundedRectangle(cornerRadius: 15, style: .continuous)
-              Image(systemName: site.symbol)
-                .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(site.ink)
-                .frame(width: Size.siteTile, height: Size.siteTile)
-                .background(Palette.surface, in: tile)
-                .overlay(
-                  tile.strokeBorder(Palette.lineStrong, lineWidth: Size.hairline)
-                )
-                .accessibilityHidden(true)
-              Text(site.name).font(.system(size: 12)).foregroundStyle(Palette.inkMuted)
-            }
-          }
-          .buttonStyle(PressStyle())
+      LazyVGrid(columns: columns, alignment: .center, spacing: 22) {
+        ForEach(session.startSites.all, id: \.address) { site in
+          StartSiteTile(site: site, sites: session.startSites) { session.go(to: site.address.absoluteString) }
+            .transition(.scale(scale: 0.8).combined(with: .opacity))
         }
+        AddStartSite(sites: session.startSites)
       }
+      .fixedSize()
       if let browser = session.signInOffer {
         SignInOffer(browser: browser) {
           Task { await session.acceptSignIns(from: browser) }
@@ -65,6 +56,7 @@ struct BrowserStart: View {
     .padding(.bottom, 80)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .animation(Motion.quick, value: session.signInOffer)
+    .animation(Motion.quick, value: session.startSites.all)
     .onChange(of: session.addressFocus, initial: true) { focused = true }
   }
 }
@@ -98,26 +90,4 @@ private struct SignInOffer: View {
     .background(Capsule().fill(Palette.surface))
     .overlay(Capsule(style: .circular).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
   }
-}
-
-/// A site the browser's start page offers.
-private struct StartSite {
-  let name: LocalizedStringResource
-  let address: String
-  let symbol: String
-  var ink = Palette.inkMuted
-
-  static let all = [
-    StartSite(
-      name: .loci("site.youtube"), address: "https://www.youtube.com", symbol: "play.rectangle.fill",
-      ink: Color(dark: 0xFF7973, light: 0xCA211F)),
-    StartSite(
-      name: .loci("site.bilibili"), address: "https://www.bilibili.com", symbol: "tv",
-      ink: Color(dark: 0x7DCAEB, light: 0x16749F)),
-    StartSite(
-      name: .loci("site.xiaoyuzhou"), address: "https://www.xiaoyuzhoufm.com", symbol: "circle.circle"),
-    StartSite(
-      name: .loci("site.arxiv"), address: "https://arxiv.org", symbol: "text.book.closed",
-      ink: Color(dark: 0xE49283, light: 0xA83C2F)),
-  ]
 }

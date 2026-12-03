@@ -18,15 +18,18 @@ final class BrowserSession {
   private(set) var signInOffer: SignInBrowser?
   /// Goes up each time the address field should take the cursor.
   private(set) var addressFocus = 0
+  /// The sites the start page offers.
+  let startSites: StartSites
   @ObservationIgnored private let signIns: (any BrowserSignIns)?
   @ObservationIgnored private var watcher: PageWatcher?
   @ObservationIgnored private var configuration: WKWebViewConfiguration?
 
-  init(signIns: (any BrowserSignIns)? = nil) {
+  init(signIns: (any BrowserSignIns)? = nil, startSites: StartSites = StartSites()) {
     let first = BrowserTab()
     tabs = [first]
     current = first
     self.signIns = signIns
+    self.startSites = startSites
   }
 
   /// The tab's web view, made the first time it is shown.
@@ -198,13 +201,20 @@ final class BrowserSession {
   static func destination(of typed: String) -> URL? {
     let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return nil }
+    if let url = address(of: text) { return url }
+    var search = URLComponents(string: "https://www.google.com/search")
+    search?.queryItems = [URLQueryItem(name: "q", value: text)]
+    return search?.url
+  }
+
+  /// What was typed as a web address: as it is, or a bare domain over https. `nil` for anything else.
+  static func address(of typed: String) -> URL? {
+    let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
     if let url = URL(webLinkText: text) { return url }
     if !text.contains(" "), text.contains("."), let url = URL(string: "https://" + text), url.host() != nil {
       return url
     }
-    var search = URLComponents(string: "https://www.google.com/search")
-    search?.queryItems = [URLQueryItem(name: "q", value: text)]
-    return search?.url
+    return nil
   }
 
   /// The last two labels of a host name, such as `youtube.com`.

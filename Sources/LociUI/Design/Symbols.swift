@@ -80,6 +80,8 @@ enum Symbols {
   static let undo = "arrow.counterclockwise"
   static let cancel = "xmark"
   static let pin = "pin.fill"
+  static let startPin = "pin"
+  static let startPinned = "pin.fill"
   static let recognizing = "waveform"
   static let copy = "doc.on.doc"
   static let latest = "arrow.down"
