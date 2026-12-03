@@ -12,7 +12,10 @@ struct FolderPanelOrderTests {
     try MachineFolderTests.withFolder { folder in
       try folder.panelOrder(on: Self.mac).keep([.panel("b"), .reading, .panel("a")], of: .chat)
 
-      #expect(MachineFolder(root: folder.root).panelOrder(on: Self.mac).order(of: .chat) == [.panel("b"), .reading, .panel("a")])
+      #expect(
+        MachineFolder(root: folder.root).panelOrder(on: Self.mac).order(of: .chat) == [
+          .panel("b"), .reading, .panel("a"),
+        ])
     }
   }
 

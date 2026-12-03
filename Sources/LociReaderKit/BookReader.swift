@@ -198,7 +198,9 @@ public final class BookReader: NSObject, WKNavigationDelegate, WKScriptMessageHa
 
   public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finish(true) }
 
-  public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { finish(false) }
+  public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+    finish(false)
+  }
 
   public func webView(
     _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error
@@ -206,7 +208,9 @@ public final class BookReader: NSObject, WKNavigationDelegate, WKScriptMessageHa
     finish(false)
   }
 
-  public func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+  public func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async
+    -> WKNavigationActionPolicy
+  {
     guard let url = action.request.url else { return .cancel }
     if action.navigationType == .linkActivated {
       await follow(url)

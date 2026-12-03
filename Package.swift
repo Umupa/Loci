@@ -98,7 +98,8 @@ let package = Package(
       ],
       exclude: ["Evals/judge.md"], swiftSettings: strict),
     .testTarget(
-      name: "LociUITests", dependencies: ["LociUI", "LociMobileUI"], resources: [.copy("Fixtures")], swiftSettings: strict),
+      name: "LociUITests", dependencies: ["LociUI", "LociMobileUI"], resources: [.copy("Fixtures")],
+      swiftSettings: strict),
     .testTarget(name: "LociMobileUITests", dependencies: ["LociMobileUI"], swiftSettings: strict),
     .testTarget(name: "LociGlanceTests", dependencies: ["LociGlance"], swiftSettings: strict),
     .testTarget(name: "LociToolTests", dependencies: ["LociTool"], swiftSettings: strict),

@@ -52,10 +52,14 @@ struct PlayBar: View {
   @ViewBuilder private var head: some View {
     if place == .corner && !opened {
       HStack(spacing: Spacing.xxs) {
-        Button { opened = true } label: { RingedCover(episode: episode, share: timeline.share(player.time)) }
-          .buttonStyle(PressStyle())
-          .help(Text(verbatim: episode.title))
-          .accessibilityLabel(Text(.loci("player.showControls")))
+        Button {
+          opened = true
+        } label: {
+          RingedCover(episode: episode, share: timeline.share(player.time))
+        }
+        .buttonStyle(PressStyle())
+        .help(Text(verbatim: episode.title))
+        .accessibilityLabel(Text(.loci("player.showControls")))
         if hovering {
           Text(verbatim: episode.title)
             .font(Typography.caption.weight(.semibold))
@@ -73,15 +77,20 @@ struct PlayBar: View {
             .frame(width: coverSide, height: coverSide)
             .overlay(
               RoundedRectangle(cornerRadius: opened ? Radius.cover : Radius.small, style: .continuous)
-                .strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
+                .strokeBorder(Palette.lineStrong, lineWidth: Size.hairline)
+            )
             .opacity(player.playing ? 1 : 0.7)
         }
         .buttonStyle(PressStyle())
         .help(Text(.loci("player.openEpisode")))
         .accessibilityLabel(Text(.loci("player.openEpisode")))
-        Button { opened.toggle() } label: { titles.contentShape(Rectangle()) }
-          .buttonStyle(.plain)
-          .accessibilityLabel(Text(opened ? .loci("player.hideControls") : .loci("player.showControls")))
+        Button {
+          opened.toggle()
+        } label: {
+          titles.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(opened ? .loci("player.hideControls") : .loci("player.showControls")))
         if opened {
           RoundIconButton(symbol: Symbols.cancel, title: .loci("player.close"), size: 24, symbolSize: 10, action: stop)
             .foregroundStyle(Palette.inkMuted)
@@ -200,7 +209,9 @@ private struct MainPlayButton: View {
   let player: Player
 
   var body: some View {
-    Button { player.toggle() } label: {
+    Button {
+      player.toggle()
+    } label: {
       Image(systemName: player.playing ? Symbols.pause : Symbols.play)
         .font(.system(size: 15, weight: .semibold))
         .foregroundStyle(Palette.onAccent)

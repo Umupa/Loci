@@ -88,7 +88,8 @@ private final class Recorder: Network {
 
   func data(for request: URLRequest) async throws(FetchError) -> (Data, HTTPURLResponse) {
     requests.withLock { $0.append(request) }
-    guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+    guard let url = request.url,
+      let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
     else { throw FetchError(reason: "no address") }
     return (answer, response)
   }

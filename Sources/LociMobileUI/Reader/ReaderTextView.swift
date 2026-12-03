@@ -121,7 +121,8 @@ struct ReaderTextView: View {
 
       private func rest(_ scrollView: UIScrollView) {
         guard let view = scrollView as? UITextView else { return }
-        let top = CGPoint(x: view.textContainerInset.left + 4, y: view.contentOffset.y + view.adjustedContentInset.top + 8)
+        let top = CGPoint(
+          x: view.textContainerInset.left + 4, y: view.contentOffset.y + view.adjustedContentInset.top + 8)
         if let position = view.closestPosition(to: top) {
           actions.rested(view.offset(from: view.beginningOfDocument, to: position))
         }

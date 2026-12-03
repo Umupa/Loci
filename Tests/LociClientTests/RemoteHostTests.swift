@@ -36,7 +36,12 @@ struct RemoteHostTests {
       let episode = EntityID()
       #expect(await host.localFile(.media(episode)) == nil)
       try await folder.offline(on: studio)
-        .keepMedia(episode, fileExtension: "m4a", pieces: AsyncThrowingStream { $0.yield(Data("ab".utf8)); $0.finish() })
+        .keepMedia(
+          episode, fileExtension: "m4a",
+          pieces: AsyncThrowingStream {
+            $0.yield(Data("ab".utf8))
+            $0.finish()
+          })
 
       #expect(await host.localFile(.media(episode))?.url.pathExtension == "m4a")
       #expect(await host.localFile(.item(episode)) == nil)

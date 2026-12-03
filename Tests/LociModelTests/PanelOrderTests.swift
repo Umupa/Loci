@@ -41,7 +41,9 @@ struct PanelOrderTests {
     let places: [PanelPlace] = [.reading, .panel("a"), .panel("b"), .panel("c")]
 
     #expect(
-      PanelOrder.moving(.panel("c"), before: .panel("a"), in: places) == [.reading, .panel("c"), .panel("a"), .panel("b")])
+      PanelOrder.moving(.panel("c"), before: .panel("a"), in: places) == [
+        .reading, .panel("c"), .panel("a"), .panel("b"),
+      ])
     #expect(
       PanelOrder.moving(.reading, before: nil, in: places) == [.panel("a"), .panel("b"), .panel("c"), .reading])
     #expect(PanelOrder.moving(.panel("a"), before: .panel("a"), in: places) == places)

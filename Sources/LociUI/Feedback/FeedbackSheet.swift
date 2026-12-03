@@ -244,7 +244,11 @@ struct FeedbackSheet: View {
   private var started: Bool { !form.isBlank || !boxes.isEmpty || !keepsScreen }
 
   private func escape() {
-    marking ? (marking = false) : cancel()
+    if marking {
+      marking = false
+    } else {
+      cancel()
+    }
   }
 
   private func startOver() {

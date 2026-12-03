@@ -51,7 +51,8 @@ final class DeckTouchTests: TouchCase {
     while Date().timeIntervalSince(start) < 40 {
       if let shown = card.allElementsBoundByIndex.first(where: { self.canTap($0) }) { return shown }
       if Date().timeIntervalSince(start) > 5 {
-        deck.press(forDuration: 0.05, thenDragTo: deck.withOffset(CGVector(dx: -220, dy: 0)), withVelocity: 1_200,
+        deck.press(
+          forDuration: 0.05, thenDragTo: deck.withOffset(CGVector(dx: -220, dy: 0)), withVelocity: 1_200,
           thenHoldForDuration: 0)
       }
       Thread.sleep(forTimeInterval: 0.8)

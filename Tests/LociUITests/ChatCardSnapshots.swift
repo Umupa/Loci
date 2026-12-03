@@ -146,7 +146,8 @@ struct ChatCardSnapshots {
     let quiet = Quiet(activity)
     let file = try await Snapshot.render(
       shown, named: name, size: size, appearance: appearance,
-      until: { _ in quiet.settled() && (!waitsForPreviews || previews.image(of: SampleLinks.firecracker) != nil) }, steady: true)
+      until: { _ in quiet.settled() && (!waitsForPreviews || previews.image(of: SampleLinks.firecracker) != nil) },
+      steady: true)
     #expect(try Data(contentsOf: file).count > 10_000)
   }
 }

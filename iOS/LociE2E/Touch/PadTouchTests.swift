@@ -106,7 +106,8 @@ final class PadTouchTests: TouchCase {
     app.typeText("第一行")
     app.typeKey("\n", modifierFlags: .shift)
 
-    XCTAssertTrue(waitUntil { (self.focusedField.value as? String ?? "").contains("第一行\n") }, "Shift-Return breaks the line")
+    XCTAssertTrue(
+      waitUntil { (self.focusedField.value as? String ?? "").contains("第一行\n") }, "Shift-Return breaks the line")
     XCTAssertFalse(json(try harness.send("conversation")).contains("第一行"), "and nothing is sent")
   }
 
@@ -166,7 +167,8 @@ final class PadTouchTests: TouchCase {
     XCTAssertLessThan(text.frame.minX, app.frame.width * 0.5, "the article opens in the left column")
     XCTAssertGreaterThan(try XCTUnwrap(composer()).frame.minX, app.frame.width * 0.5)
     app.coordinate(withNormalizedOffset: .zero)
-      .withOffset(CGVector(dx: max(text.frame.minX, 0) + 140, dy: max(text.frame.minY, 0) + 140)).press(forDuration: 1.2)
+      .withOffset(CGVector(dx: max(text.frame.minX, 0) + 140, dy: max(text.frame.minY, 0) + 140)).press(
+        forDuration: 1.2)
     tapVisible(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "问 \(Seed.companion)")))
 
     let drop = app.buttons["去掉引用"]

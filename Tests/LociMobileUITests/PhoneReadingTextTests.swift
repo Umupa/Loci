@@ -1,13 +1,13 @@
 import Foundation
 import Testing
 
+@testable import LociMobileUI
+
 #if canImport(UIKit)
   import UIKit
 #else
   import AppKit
 #endif
-
-@testable import LociMobileUI
 
 struct PhoneReadingTextTests {
   static func attribute<T>(_ key: NSAttributedString.Key, at words: String, in text: NSAttributedString) throws -> T? {

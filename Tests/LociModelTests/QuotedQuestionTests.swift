@@ -1,6 +1,5 @@
-import Testing
-
 import LociModel
+import Testing
 
 struct QuotedQuestionTests {
   @Test func aQuestionAboutALineIsSentWithTheLineQuotedAboveIt() {

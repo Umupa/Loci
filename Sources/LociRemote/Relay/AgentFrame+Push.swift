@@ -94,7 +94,8 @@ enum PushAnswer: Hashable, Sendable {
     let results = frame["results"] as? [[String: Any]] ?? []
     self = .results(
       results.map {
-        PushResult(token: $0["token"] as? String ?? "", status: $0["status"] as? Int ?? 0, reason: $0["reason"] as? String)
+        PushResult(
+          token: $0["token"] as? String ?? "", status: $0["status"] as? Int ?? 0, reason: $0["reason"] as? String)
       })
   }
 

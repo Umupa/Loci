@@ -29,7 +29,7 @@ struct ComposerBar: View {
             shell.passage = nil
           }
         }
-          .transition(.move(edge: .bottom).combined(with: .opacity))
+        .transition(.move(edge: .bottom).combined(with: .opacity))
       }
       HStack(spacing: 4) {
         ComposerField(text: $text, focused: $focused, placeholder: String(localized: placeholder), send: send)

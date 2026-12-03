@@ -101,7 +101,9 @@ class TouchCase: ScenarioCase {
   /// The tab named `name` of the capsule in the bar at the top; cards lower down may carry the same word.
   func tab(_ name: String) -> XCUIElement {
     let top = app.frame.height * 0.12
-    return app.buttons.matching(identifier: name).allElementsBoundByIndex.first { $0.frame.midY < top && self.canTap($0) }
+    return app.buttons.matching(identifier: name).allElementsBoundByIndex.first {
+      $0.frame.midY < top && self.canTap($0)
+    }
       ?? app.buttons[name].firstMatch
   }
 

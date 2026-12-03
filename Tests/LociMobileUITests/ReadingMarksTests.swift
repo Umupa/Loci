@@ -33,7 +33,9 @@ struct ReadingMarksTests {
   @Test func theReadingPlaceIsTheLineAtTheTopOfTheScreenAndComesBackThere() throws {
     let offset = (Self.text as NSString).range(of: "第二段落").location + 2
     let place = try #require(ReadingMarks.place(at: offset, of: Self.item, in: Self.text))
-    #expect(ReadingMarks.offset(of: place, of: Self.item, in: Self.text) == (Self.text as NSString).range(of: "第二段落").location)
+    #expect(
+      ReadingMarks.offset(of: place, of: Self.item, in: Self.text) == (Self.text as NSString).range(of: "第二段落").location
+    )
     #expect(ReadingMarks.offset(of: place, of: EntityID(), in: Self.text) == nil)
   }
 
@@ -50,6 +52,9 @@ struct ReadingMarksTests {
   }
 
   @Test func thePicturesAnArticleShowsAreFetchedForReadingOffline() {
-    #expect(Downloads.pictures(in: "a ![x](images/a.png) b\n\n![y](https://e.com/b.png)\n\n![z](c.png)") == ["images/a.png", "c.png"])
+    #expect(
+      Downloads.pictures(in: "a ![x](images/a.png) b\n\n![y](https://e.com/b.png)\n\n![z](c.png)") == [
+        "images/a.png", "c.png",
+      ])
   }
 }

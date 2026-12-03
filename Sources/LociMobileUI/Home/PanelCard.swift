@@ -46,7 +46,11 @@ struct PanelCard: View {
     .padding(.bottom, 18)
     .frame(maxWidth: .infinity, alignment: .leading)
     .cardFace()
-    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame = $0 }
+    .onGeometryChange(
+      for: CGRect.self,
+      of: { $0.frame(in: .global) },
+      action: { frame = $0 }
+    )
   }
 }
 

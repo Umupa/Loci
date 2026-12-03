@@ -38,7 +38,8 @@ final class ChatTouchTests: TouchCase {
     let keys = app.keyboards.firstMatch
     XCTAssertTrue(keys.waitForExistence(timeout: 5))
     for letter in ["n", "i", "h", "a", "o"] { keys.keys[letter].tap() }
-    XCTAssertTrue(waitUntil { (self.focusedField.value as? String ?? "").contains("ni") }, "the pinyin is being composed")
+    XCTAssertTrue(
+      waitUntil { (self.focusedField.value as? String ?? "").contains("ni") }, "the pinyin is being composed")
 
     keys.buttons.matching(NSPredicate(format: "identifier == %@ OR label IN %@", "Return", ["确认", "换行", "发送", "send"]))
       .firstMatch.tap()
