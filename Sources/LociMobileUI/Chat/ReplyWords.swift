@@ -4,7 +4,7 @@ import SwiftUI
 import Textual
 
 /// The companion's Markdown as the phone sets it: headings in the serif, ordered lists numbered in amber, code on
-/// a block of paper that wraps rather than scrolls sideways under the finger that turns the pages, quotes behind
+/// a block of paper that scrolls sideways within itself, quotes behind
 /// an amber rule, tables with one line under their header, and formulas typeset. It is drawn a piece at a time,
 /// so while a reply streams only its last heading or paragraph is laid out again.
 struct ReplyWords: View {
@@ -76,19 +76,27 @@ private struct AmberNumber: StructuredText.OrderedListMarker {
   }
 }
 
-/// Code on a block of paper that wraps at the bubble's edge.
+/// Code on a block of paper, set at 13 points and never wrapped, so a diagram drawn in characters keeps its
+/// shape. A line wider than the block scrolls sideways inside it; outside it the finger still turns the pages.
 private struct PaperCode: StructuredText.CodeBlockStyle {
+  static let scale: CGFloat = 13 / 17
+
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .textual.lineSpacing(.fontScaled(0.35))
-      .textual.fontScale(0.8)
-      .monospaced()
-      .fixedSize(horizontal: false, vertical: true)
-      .padding(.horizontal, 12)
-      .padding(.vertical, 10)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(Ink.nest, in: .rect(cornerRadius: 12, style: .continuous))
-      .textual.blockSpacing(.fontScaled(top: 0.7, bottom: 0))
+    Overflow {
+      configuration.label
+        .textual.lineSpacing(.fontScaled(0.35))
+        .textual.fontScale(Self.scale)
+        .monospaced()
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+    .scrollIndicators(.hidden)
+    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    .textual.overflowMode(.scroll)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Ink.nest, in: .rect(cornerRadius: 12, style: .continuous))
+    .textual.blockSpacing(.fontScaled(top: 0.7, bottom: 0))
   }
 }
 

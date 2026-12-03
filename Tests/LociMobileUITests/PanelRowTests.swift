@@ -43,16 +43,6 @@ struct PanelRowTests {
     #expect(HeatRow.Words(CGSize(width: 18, height: 40)) == .none)
   }
 
-  @Test func aReplysDocumentAndLinksOnTheirOwnLinesBecomeCards() throws {
-    let pieces = ReplyPiece.pieces(
-      in: "看这个\n\nhttps://github.com/a/b\n\n```loci-doc\n# 计划\n先读\n```\n就这样")
-    let link = try #require(URL(string: "https://github.com/a/b"))
-    #expect(
-      pieces == [
-        .words("看这个"), .links([link]), .document(ReplyDocument(block: "# 计划\n先读")), .words("就这样"),
-      ])
-  }
-
   @Test func aSentenceBoldsWhatMatters() {
     #expect(
       BoldSpans("**红利低波**回到均线上方").spans == [

@@ -1,62 +1,14 @@
 import Foundation
 import LociModel
+import LociReaderKit
 import Testing
 
 @testable import LociUI
 
-/// C-S3, C-S5, C-S6: what of a reply becomes a document card or a link card, and what stays in the bubbles.
+/// C-S3, C-S5, C-S6: a reply's documents and links as rows of cards between its bubbles.
 struct ReplyCardsTests {
   private static let kata = URL(string: "https://github.com/kata-containers/kata-containers")!
   private static let e2b = URL(string: "https://github.com/e2b-dev/infra")!
-
-  @Test func aDocumentBlockBecomesADocumentWithItsTitleAndBody() {
-    let bubble = """
-      ```loci-doc
-      # jailer 隔离了什么
-
-      | | 没有 jailer | 有 jailer |
-      |---|---|---|
-      | 文件 | 宿主整个根目录 | chroot |
-      ```
-      """
-
-    let pieces = ReplyPiece.pieces(in: bubble)
-
-    #expect(
-      pieces == [
-        .document(
-          LociDocument(
-            title: "jailer 隔离了什么", body: "| | 没有 jailer | 有 jailer |\n|---|---|---|\n| 文件 | 宿主整个根目录 | chroot |"))
-      ])
-  }
-
-  @Test func aDocumentFencedWithFourBackticksKeepsTheCodeInside() {
-    let pieces = ReplyPiece.pieces(in: "````loci-doc\n# 启动\n\n```sh\njailer --id vm-42\n```\n````")
-
-    #expect(pieces == [.document(LociDocument(title: "启动", body: "```sh\njailer --id vm-42\n```"))])
-  }
-
-  @Test func aDocumentStillBeingWrittenIsADocumentAlready() {
-    let pieces = ReplyPiece.pieces(in: "就是这样：\n```loci-doc\n# 标题\n\n第一段")
-
-    #expect(pieces == [.words("就是这样："), .document(LociDocument(title: "标题", body: "第一段"))])
-  }
-
-  @Test func aLinkOnALineOfItsOwnBecomesALinkAndTheWordsAroundItStay() {
-    let pieces = ReplyPiece.pieces(
-      in: "挑了两个：\n\(Self.kata.absoluteString)\n[e2b](\(Self.e2b.absoluteString))\n都是 microVM。")
-
-    #expect(pieces == [.words("挑了两个："), .links([Self.kata, Self.e2b]), .words("都是 microVM。")])
-  }
-
-  @Test func aLinkInsideASentenceOrACodeBlockStaysInTheWords() {
-    let sentence = "看 \(Self.kata.absoluteString) 这个"
-    let code = "```\n\(Self.kata.absoluteString)\n```"
-
-    #expect(ReplyPiece.pieces(in: sentence) == [.words(sentence)])
-    #expect(ReplyPiece.pieces(in: code) == [.words(code)])
-    #expect(ReplyPiece.pieces(in: "[两个](\(Self.kata.absoluteString)) 和 [另一个](\(Self.e2b.absoluteString))").count == 1)
-  }
 
   @Test func aReplyWithADocumentIsABubbleAndThenACard() {
     let reply = "一句结论。\n\n```loci-doc\n# 对照\n\n正文\n```"

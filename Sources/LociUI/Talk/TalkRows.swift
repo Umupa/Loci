@@ -1,5 +1,6 @@
 import Foundation
 import LociModel
+import LociReaderKit
 
 /// One line of a conversation as it is drawn: a bubble, or something between the bubbles.
 struct TalkRow: Identifiable {

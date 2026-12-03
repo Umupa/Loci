@@ -1,4 +1,5 @@
 import LociModel
+import LociReaderKit
 import SwiftUI
 
 /// Where document cards open: the conversation they sit in, which the open document covers.

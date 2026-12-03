@@ -30,7 +30,7 @@ struct ComposerField: View {
       ComposerTextHost(text: $text, focused: $focused, placeholder: placeholder, send: send)
     #else
       TextField(placeholder, text: $text, axis: .vertical)
-        .font(Typeface.body)
+        .font(.system(size: 16))
         .lineLimit(1...5)
         .onSubmit(send)
     #endif
@@ -44,7 +44,7 @@ struct ComposerField: View {
     let placeholder: String
     let send: () -> Void
 
-    static let font = UIFont.systemFont(ofSize: 17)
+    static let font = UIFont.systemFont(ofSize: 16)
     static let lines: CGFloat = 5
 
     func makeCoordinator() -> Coordinator { Coordinator() }

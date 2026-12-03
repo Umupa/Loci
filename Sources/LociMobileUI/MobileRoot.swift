@@ -86,6 +86,7 @@ public struct MobileRoot: View {
       .environment(\.mobileLayout, layout)
       .onChange(of: layout.showsTalk, initial: true) { _, wide in shell.showsTalk = wide }
     }
+    .showingDocuments()
     .focusedSceneValue(\.mobileTarget, MobileTarget(shell: shell, host: host, offline: mac.isOffline))
     .environment(shell)
     .environment(\.host, host)

@@ -14,6 +14,8 @@ ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 
 LOCI_RELAY_URL =
 INFOPLIST_KEY_NSCameraUsageDescription = Loci scans the QR code your Mac shows to pair with it.
+INFOPLIST_KEY_NSMicrophoneUsageDescription = Loci hears what you say to your companion and writes it into the message.
+INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = Loci turns what you say into words on this iPhone, for the message you are writing.
 INFOPLIST_KEY_NSLocalNetworkUsageDescription = Loci finds your Mac on the same network and connects to it directly.
 LOCI_APP_ENTITLEMENTS = Config/Loci.entitlements
 CODE_SIGN_ENTITLEMENTS = $(LOCI_APP_ENTITLEMENTS)

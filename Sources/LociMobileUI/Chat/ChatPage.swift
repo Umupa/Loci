@@ -42,8 +42,8 @@ private struct ChatRowView: View {
         if !text.isEmpty { YourMessage(quote: quoted?.quote, text: quoted?.question ?? text) }
       }
       .frame(maxWidth: .infinity, alignment: .trailing)
-    case .reply(_, let text, let streaming):
-      ReplyMessage(text: text, streaming: streaming)
+    case .reply(let id, let text, let streaming):
+      ReplyMessage(id: id, text: text, streaming: streaming)
     case .aside(_, let ending):
       Aside(ending: ending)
     case .waiting:

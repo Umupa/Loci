@@ -1,10 +1,12 @@
 import LociGlance
 import LociModel
+import LociReaderKit
 import SwiftUI
 
 /// A reply of the companion's: its words in bubbles drawn by Textual, as on the Mac, and its documents and links
 /// as cards between them. While it streams it grows a sentence at a time, with a breathing dot at its end.
 struct ReplyMessage: View {
+  let id: EntityID
   let text: String
   let streaming: Bool
 
@@ -17,7 +19,7 @@ struct ReplyMessage: View {
         case .words(let words):
           ReplyBubble(markdown: words, going: streaming && index == pieces.count - 1)
         case .document(let document):
-          DocumentCard(document: document)
+          DocumentCard(id: "\(id)-\(index)", document: document)
         case .links(let links):
           ForEach(links, id: \.self) { LinkCard(url: $0) }
         }

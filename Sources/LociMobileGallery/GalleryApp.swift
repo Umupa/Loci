@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The phone's interface on made-up data, opened on the scene named after `--scene`: `home`, `chat`, `projects`,
 /// `project`, `trends`, `board`, `desk`, `tokyo`, `offline`, `away`, `hub`, `mac-direct`, `mac-relay`, `mac-away`,
-/// `opened`, `swipe`, `declined`, `find`, `found`, `code`, `paired`, `scan`, `scan-failed`, `no-camera`, `widgets-home`, `widgets-lock`, `island`, `share`, `share-unpaired`, `waiting`, `waiting-list`,
+/// `opened`, `swipe`, `declined`, `find`, `found`, `code`, `paired`, `scan`, `scan-failed`, `no-camera`, `widgets-home`, `widgets-lock`, `island`, `share`, `share-unpaired`, `waiting`, `waiting-list`, `chat-document`, `chat-float`,
 /// `push-lock`, `push-expanded`, or one of the iPad's in `SampleTablet`. Only for looking at it;
 /// `script/ios-snapshots` photographs each scene.
 @main
@@ -62,6 +62,7 @@ struct GalleryApp: App {
     case "share", "share-unpaired", "waiting", "waiting-list":
       SampleShare.screen(scene, root: MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .home))
     case let tablet where tablet.hasPrefix("ipad-"): SampleTablet.screen(tablet, samples: samples, host: host, mac: mac)
+    case let chat where SampleChat.scenes.contains(chat): SampleChat.screen(chat, samples: samples, mac: mac)
     case let reading where SampleReading.scenes.contains(reading):
       SampleReading.screen(reading, samples: samples, host: host, mac: mac)
     case "opened":
