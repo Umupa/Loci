@@ -33,6 +33,8 @@ struct PanelItemsView: View {
   @Environment(\.itemCarry) private var carry
   @Environment(\.panelItemsLook) private var look
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.panelPointed) private var pointed
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @State private var lingering: Set<String> = []
   @State private var opened: Bool?
   /// How long a ticked item stays in place, struck through, before it sinks into the dots.
@@ -51,6 +53,8 @@ struct PanelItemsView: View {
     VStack(alignment: .leading, spacing: 0) {
       if let name = section.name {
         Text(verbatim: name).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.inkMuted)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .overlay(alignment: .trailing) { if !shape.done.isEmpty { doneDots(shape.done.count) } }
           .padding(.horizontal, Spacing.xs).padding(.bottom, Spacing.xxs)
           .panelRow()
       }
@@ -71,9 +75,11 @@ struct PanelItemsView: View {
           hollow
         }
       }
-      if (section.adds && editing != nil) || !shape.done.isEmpty {
+      let slotDone = section.name == nil ? shape.done.count : 0
+      if (section.adds && editing != nil) || slotDone > 0 {
         NewItemSlot(
-          adds: section.adds && editing != nil, done: shape.done.count,
+          adds: section.adds && editing != nil, invited: pointed || voiceOver || shape.active.isEmpty,
+          done: slotDone,
           opened: Binding(get: { isOpen }, set: { opened = $0 }),
           typed: look.typed[section.id] ?? "", pointed: look.pointed.contains(section.id)
         ) { text in
@@ -102,6 +108,13 @@ struct PanelItemsView: View {
   }
 
   private var isOpen: Bool { opened ?? look.opened.contains(section.id) }
+
+  private func doneDots(_ count: Int) -> some View {
+    DoneDots(count: count, opened: isOpen)
+      .onTapGesture { opened = !isOpen }
+      .accessibilityAddTraits(.isButton)
+      .accessibilityLabel(Text(.loci("panels.doneItems \(count)")))
+  }
 
   private var hollow: some View {
     ItemHollow(height: carry?.carried?.size.height ?? 36)
@@ -157,10 +170,14 @@ struct PanelItemsView: View {
 }
 
 /// The empty row at a section's foot: a dashed circle that turns solid and shows a plus under the pointer.
+/// It is there while it is `invited` or typed into, and folds away otherwise, leaving only the done dots of a
+/// section without a name; a named section carries its dots beside its name.
 /// Clicking it puts the cursor in the row; Return adds the item and leaves a new empty row ready, Escape
 /// clears it. At its end, the section's done items as dots.
 struct NewItemSlot: View {
   let adds: Bool
+  /// Whether the row is wanted now: the pointer is on the panel, or the section has nothing left to do.
+  var invited = true
   let done: Int
   @Binding var opened: Bool
   let add: (String) -> Void
@@ -170,10 +187,11 @@ struct NewItemSlot: View {
   @FocusState private var focused: Bool
 
   init(
-    adds: Bool, done: Int, opened: Binding<Bool>, typed: String = "", pointed: Bool = false,
+    adds: Bool, invited: Bool = true, done: Int, opened: Binding<Bool>, typed: String = "", pointed: Bool = false,
     add: @escaping (String) -> Void
   ) {
     self.adds = adds
+    self.invited = invited
     self.done = done
     _opened = opened
     self.add = add
@@ -182,8 +200,10 @@ struct NewItemSlot: View {
   }
 
   var body: some View {
+    let open = adds && (invited || pointed || focused || !text.isEmpty)
+    let shown = open || done > 0
     HStack(alignment: .top, spacing: 10) {
-      if adds {
+      if open {
         AddRing(pointed: pointed, typing: focused || !text.isEmpty).padding(.top, 2)
         TextField("", text: $text, axis: .vertical)
           .textFieldStyle(.plain)
@@ -209,10 +229,13 @@ struct NewItemSlot: View {
     .padding(.vertical, 7)
     .padding(.horizontal, Spacing.xs)
     .frame(minHeight: 36)
+    .frame(height: shown ? nil : 0, alignment: .top)
+    .clipped()
+    .opacity(shown ? 1 : 0)
     .contentShape(Rectangle())
-    .onTapGesture { if adds { focused = true } }
+    .onTapGesture { if open { focused = true } }
     .onHover { hovering in withAnimation(reduceMotion ? nil : Motion.quick) { pointed = hovering } }
-    .pointerStyle(adds ? .horizontalText : nil)
+    .pointerStyle(open ? .horizontalText : nil)
   }
 
   private func commit() {

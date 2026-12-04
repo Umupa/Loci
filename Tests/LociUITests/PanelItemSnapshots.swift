@@ -14,7 +14,7 @@ struct PanelItemSnapshots {
 
   static func shoot(
     _ name: String, look: PanelItemsLook = PanelItemsLook(), allDone: Bool = false, arrived: Set<String> = [],
-    open: Bool = true, appearance: Snapshot.Appearance
+    open: Bool = true, height: CGFloat? = nil, appearance: Snapshot.Appearance
   ) async throws {
     let view = VStack(spacing: Spacing.s) {
       ForEach(SampleItemPanels.slots(allDone: allDone), id: \.key) { slot in
@@ -28,6 +28,7 @@ struct PanelItemSnapshots {
     .padding(Spacing.s)
     .frame(maxHeight: .infinity, alignment: .top)
     .environment(\.panelItemsLook, look)
+    .environment(\.panelSizing, height.map { PanelSizing(height: $0, resize: { _ in }) })
     try await ScreenSnapshots.shoot(
       name, try PanelSnapshots.alone(view), appearance: appearance, size: size)
   }
@@ -59,6 +60,12 @@ struct PanelItemSnapshots {
   func cut(appearance: Snapshot.Appearance) async throws {
     let look = PanelItemsLook(opened: ["today"])
     try await Self.shoot("panel-items-cut", look: look, open: false, appearance: appearance)
+  }
+
+  /// P-S2: each panel dragged shorter, cut after the last whole row above its bottom edge.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func short(appearance: Snapshot.Appearance) async throws {
+    try await Self.shoot("panel-items-short", open: false, height: 160, appearance: appearance)
   }
 
   /// P-S23: an item Loci just added, ringed in amber.

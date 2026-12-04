@@ -9,12 +9,16 @@ struct TalkLayout: Codable, Equatable {
   var conversationWidth: CGFloat
   /// Lanes right of the conversation, nearest first.
   var trailing: [PanelLane]
+  /// How tall each panel the person dragged shorter or taller stands before it is opened out, by key; the
+  /// rest stand at `Size.panelTallest`.
+  var panelHeights: [String: CGFloat] = [:]
 
   /// Where this Mac keeps the layout.
   static let key = "talkLayout"
   static let gutter: CGFloat = 24
   static let conversationWidths: ClosedRange<CGFloat> = 440...760
   static let panelWidths: ClosedRange<CGFloat> = 300...520
+  static let panelHeights: ClosedRange<CGFloat> = 80...1600
   /// A lane folded to its panels' marks where the window has no room for it.
   static let rail: CGFloat = 52
   /// The narrowest the conversation gets before lanes fold away.
@@ -35,6 +39,7 @@ struct TalkLayout: Codable, Equatable {
   func holding(_ keys: [String]) -> TalkLayout {
     let wanted = Set(keys)
     var next = self
+    next.panelHeights = panelHeights.filter { wanted.contains($0.key) }
     next.leading = leading.map { $0.keeping(wanted) }
     next.trailing = trailing.map { $0.keeping(wanted) }
     let placed = Set(next.panelLanes.flatMap(\.keys))
@@ -90,7 +95,9 @@ struct TalkLayout: Codable, Equatable {
   func movingConversation(to place: Int) -> TalkLayout {
     let all = panelLanes
     let cut = min(max(place, 0), all.count)
-    return TalkLayout(leading: Array(all[..<cut]), conversationWidth: conversationWidth, trailing: Array(all[cut...]))
+    return TalkLayout(
+      leading: Array(all[..<cut]), conversationWidth: conversationWidth, trailing: Array(all[cut...]),
+      panelHeights: panelHeights)
   }
 
   /// Where the conversation is among the lanes, counted from the left.
@@ -107,12 +114,26 @@ struct TalkLayout: Codable, Equatable {
     return next
   }
 
+  /// The layout with panel `key` standing `height` tall before it is opened out, kept within what panels allow;
+  /// `nil` stands it back at the usual height.
+  func sizing(_ key: String, to height: CGFloat?) -> TalkLayout {
+    var next = self
+    next.panelHeights[key] = height.map { Self.clamp($0, to: Self.panelHeights) }
+    return next
+  }
+
   /// The arrangements the layout button offers. Each keeps the panels in their order.
   enum Arrangement: CaseIterable, Equatable {
     case panelsRight, panelsLeft, panelsBothSides
   }
 
   func arranged(_ arrangement: Arrangement) -> TalkLayout {
+    var next = lanesArranged(arrangement)
+    next.panelHeights = panelHeights
+    return next
+  }
+
+  private func lanesArranged(_ arrangement: Arrangement) -> TalkLayout {
     let keys = panelLanes.flatMap(\.keys)
     switch arrangement {
     case .panelsRight:
@@ -160,6 +181,21 @@ struct TalkLayout: Codable, Equatable {
 
   static func clamp(_ value: CGFloat, to range: ClosedRange<CGFloat>) -> CGFloat {
     min(max(value, range.lowerBound), range.upperBound)
+  }
+}
+
+extension TalkLayout {
+  private enum CodingKeys: String, CodingKey {
+    case leading, conversationWidth, trailing, panelHeights
+  }
+
+  /// Opens a layout kept before panels had heights as one where every panel stands at the usual height.
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    leading = try container.decode([PanelLane].self, forKey: .leading)
+    conversationWidth = try container.decode(CGFloat.self, forKey: .conversationWidth)
+    trailing = try container.decode([PanelLane].self, forKey: .trailing)
+    panelHeights = try container.decodeIfPresent([String: CGFloat].self, forKey: .panelHeights) ?? [:]
   }
 }
 

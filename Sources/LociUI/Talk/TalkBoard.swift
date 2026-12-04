@@ -81,11 +81,18 @@ struct TalkBoard<Conversation: View>: View {
     }
     .coordinateSpace(.named(Board.space))
     .environment(\.boardFrames, reports)
+    .environment(\.panelHeights, heights)
     .environment(\.panelLineMarks, column?.marks ?? [:])
     .environment(\.panelData, PanelData(readings: column?.readings ?? PanelReadings(), home: panelHome))
     .callsOffOnEscape(while: dragging) { callOff() }
     .onChange(of: activeState) {
       if activeState == .inactive { callOff() }
+    }
+  }
+
+  private var heights: PanelHeights {
+    PanelHeights(heights: layout.panelHeights) { key, height in
+      withAnimation(reduceMotion ? nil : Motion.standard) { layout = layout.sizing(key, to: height) }
     }
   }
 

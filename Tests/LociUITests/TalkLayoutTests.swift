@@ -225,4 +225,28 @@ struct TalkLayoutTests {
     let data = try JSONEncoder().encode(Self.twoSides)
     #expect(try JSONDecoder().decode(TalkLayout.self, from: data) == Self.twoSides)
   }
+  @Test func aPanelKeepsTheHeightItIsDraggedToWithinWhatPanelsAllow() {
+    let sized = Self.twoSides.sizing("radar", to: 180)
+    #expect(sized.panelHeights == ["radar": 180])
+    #expect(Self.twoSides.sizing("radar", to: 10).panelHeights["radar"] == TalkLayout.panelHeights.lowerBound)
+    #expect(sized.sizing("radar", to: nil).panelHeights.isEmpty)
+  }
+
+  @Test func aPanelsHeightGoesWhereverThePanelGoesAndLeavesWithIt() {
+    let sized = Self.twoSides.sizing("radar", to: 180)
+    #expect(sized.moving("radar", to: .lane("right", at: 0)).panelHeights == ["radar": 180])
+    #expect(sized.arranged(.panelsRight).panelHeights == ["radar": 180])
+    #expect(sized.movingConversation(to: 0).panelHeights == ["radar": 180])
+    #expect(sized.holding(["/reading", "follow"]).panelHeights.isEmpty)
+  }
+
+  @Test func aLayoutKeptBeforePanelsHadHeightsStillOpens() throws {
+    let kept = Data(
+      #"{"leading":[],"conversationWidth":600,"trailing":[{"id":"right","width":360,"keys":["radar"]}]}"#.utf8)
+    let layout = try JSONDecoder().decode(TalkLayout.self, from: kept)
+    #expect(layout.trailing.map(\.keys) == [["radar"]])
+    #expect(layout.panelHeights.isEmpty)
+    let sized = layout.sizing("radar", to: 200)
+    #expect(try JSONDecoder().decode(TalkLayout.self, from: JSONEncoder().encode(sized)) == sized)
+  }
 }

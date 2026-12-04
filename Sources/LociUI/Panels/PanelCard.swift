@@ -12,9 +12,13 @@ struct PanelFrame<Marks: View, Content: View>: View {
   @ViewBuilder var marks: Marks
   @ViewBuilder var content: Content
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.panelSizing) private var sizing
   @State private var open: Bool
   @State private var height: CGFloat = 0
   @State private var rows: [ClosedRange<CGFloat>] = []
+  @State private var pointed = false
+  /// The height the bottom edge is being dragged to, while it is.
+  @State private var reaching: CGFloat?
 
   /// `open` starts the panel opened out, for a snapshot.
   init(
@@ -32,12 +36,13 @@ struct PanelFrame<Marks: View, Content: View>: View {
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
-    let overflow = PanelPreview(height: height, rows: rows)
-    let preview = open ? nil : overflow
+    let overflow = PanelPreview(height: height, rows: rows, tallest: reaching ?? sizing?.height)
+    let preview = open && reaching == nil ? nil : overflow
     VStack(alignment: .leading, spacing: 0) {
       header.padding(.bottom, 14)
       content
         .environment(\.panelPreview, preview)
+        .environment(\.panelPointed, pointed)
         .fixedSize(horizontal: false, vertical: true)
         .coordinateSpace(.named(PanelRowBounds.space))
         .onPreferenceChange(PanelRowBounds.self) { rows = $0 }
@@ -72,6 +77,17 @@ struct PanelFrame<Marks: View, Content: View>: View {
     .clipShape(shape)
     .overlay(shape.strokeBorder(Palette.bubbleEdge, lineWidth: Size.hairline))
     .contentShape(shape)
+    .onHover { hovering in withAnimation(reduceMotion ? nil : Motion.quick) { pointed = hovering } }
+    .overlay(alignment: .bottom) {
+      if let sizing {
+        PanelBottomEdge(
+          reaching: $reaching, from: { preview?.height ?? height },
+          settle: { reached in
+            if open { open = false }
+            sizing.resize(reached)
+          })
+      }
+    }
     .contextMenu {
       ForEach(menu, id: \.self) { entry in
         if entry == .moveToTop, menu.count > 1 { Divider() }
@@ -127,10 +143,13 @@ struct PanelPreview: Equatable {
   let height: CGFloat
   let fadeHeight: CGFloat
 
-  init?(height: CGFloat, rows: [ClosedRange<CGFloat>]) {
+  /// `tallest` is the height the person dragged the panel to; without one the panel stands at about
+  /// `Size.panelTallest`, letting a little more through rather than hiding a sliver.
+  init?(height: CGFloat, rows: [ClosedRange<CGFloat>], tallest: CGFloat? = nil) {
     let rowEnds = rows.map(\.upperBound)
-    guard height > Size.panelTallest + Self.slack, let first = rowEnds.min() else { return nil }
-    let clearHeight = rowEnds.filter { $0 <= Size.panelTallest }.max() ?? first
+    let reach = tallest ?? Size.panelTallest
+    guard height > reach + (tallest == nil ? Self.slack : 0), let first = rowEnds.min() else { return nil }
+    let clearHeight = rowEnds.filter { $0 <= reach }.max() ?? first
     let hidden = rows.filter { $0.upperBound > clearHeight }
     guard let next = hidden.min(by: { $0.lowerBound < $1.lowerBound }) else { return nil }
     let previewTop = max(clearHeight, next.lowerBound)

@@ -91,8 +91,13 @@ struct PanelSlotView: View {
   @Environment(\.panelLineMarks) private var marks
   @Environment(\.projectsByID) private var projectsByID
   @Environment(\.freshPanels) private var fresh
+  @Environment(\.panelHeights) private var heights
 
   var body: some View {
+    card.environment(\.panelSizing, heights?.sizing(for: slot.key))
+  }
+
+  @ViewBuilder private var card: some View {
     switch slot {
     case .reading(let readings):
       ReadingPanel(readings: readings, actions: actions)
