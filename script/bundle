@@ -46,6 +46,8 @@ cp "$bin/Loci" "$app/Contents/MacOS/Loci"
 mkdir -p "$app/Contents/Helpers"
 cp "$bin/LociTool" "$app/Contents/Helpers/loci"
 cp script/resources/Loci.icns "$app/Contents/Resources/Loci.icns"
+# What each released version changed, for Help › What’s New in Loci.
+cp CHANGELOG.md "$app/Contents/Resources/CHANGELOG.md"
 # What macOS says when it asks for the calendars and reminders, in Chinese; English is in Info.plist.
 mkdir -p "$app/Contents/Resources/zh-Hans.lproj"
 cp script/resources/zh-Hans.lproj/InfoPlist.strings "$app/Contents/Resources/zh-Hans.lproj/InfoPlist.strings"

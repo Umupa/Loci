@@ -1,3 +1,5 @@
+import Foundation
+import LociModel
 import LociUI
 import SwiftUI
 
@@ -50,5 +52,20 @@ struct LociApp: App {
     .restorationBehavior(.disabled)
     .windowResizability(.contentSize)
     .commandsRemoved()
+
+    Window(Text(ReleasesWindow.title), id: ReleasesWindow.id) {
+      ReleasesWindow(read: Self.releases)
+    }
+    .defaultLaunchBehavior(.suppressed)
+    .restorationBehavior(.disabled)
+    .commandsRemoved()
+  }
+
+  /// The released versions in the changelog the app was bundled with; none in a build without one.
+  private static func releases() -> [ReleaseNotes] {
+    guard let changelog = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md"),
+      let text = try? String(contentsOf: changelog, encoding: .utf8)
+    else { return [] }
+    return ReleaseNotes.releases(in: text)
   }
 }

@@ -5,7 +5,7 @@ import Testing
 
 @testable import LociUI
 
-/// UI-S23: checking by hand finds a new release already downloading and shows how far it has got.
+/// UI-S23, UI-S30: checking by hand finds a new release already downloading and shows how far it has got.
 @MainActor
 @Suite(.onStage)
 struct AppUpdateWindowTests {
@@ -56,9 +56,9 @@ struct AppUpdateWindowTests {
     defer { window.orderOut(nil) }
 
     let wide = AppUpdateWindow.wide
-    let inner = wide - 2 * Spacing.l - 2 * ReleaseChanges.inset
+    let inner = wide - 2 * Spacing.l
     let list = NSHostingController(rootView: ReleaseChanges.Rows(notes: notes).frame(width: inner))
-    let listHeight = list.sizeThatFits(in: CGSize(width: inner, height: 10_000)).height + 2 * ReleaseChanges.inset
+    let listHeight = list.sizeThatFits(in: CGSize(width: inner, height: 10_000)).height
     try await eventually("the window to hold every change and the button", within: .seconds(10)) {
       let squeezed = controller.sizeThatFits(in: CGSize(width: wide, height: 0)).height
       let roomy = controller.sizeThatFits(in: CGSize(width: wide, height: 10_000)).height
@@ -68,16 +68,28 @@ struct AppUpdateWindowTests {
     }
   }
 
-  @Test func aChangeLeadsWithItsShortPhraseBeforeTheColonInBold() {
-    func lead(_ change: String) -> String? {
-      let text = ReleaseChanges.inline(change)
-      return ReleaseChanges.lead(of: text).map { String(text[$0].characters) }
-    }
+  @Test func aChangeLeadsWithTheBoldSentenceItOpensWith() {
+    #expect(lead("**对话里能发图片**。⌘V 粘贴截图、拖进来或从加号选图。") == "对话里能发图片")
+    #expect(lead("**Pictures in the chat.** Paste or drop them.") == "Pictures in the chat.")
+    #expect(lead("切换 **项目栏** 更顺。") == nil)
+    #expect(lead("**整条都是粗体**") == nil)
+  }
 
+  @Test func aChangeWrittenBeforeLeadsWithItsShortPhraseBeforeTheColon() {
     #expect(lead("返回更可靠：从页面里跳到设置，左上角都有返回。") == "返回更可靠：")
-    #expect(lead("**Play bar**: back along the bottom.") == "Play bar:")
     #expect(lead("输入框里的模型按钮只写模型名，不再写思考程度：卡片里看。") == nil)
     #expect(lead("没有冒号的一条变化。") == nil)
+  }
+
+  @Test func aReleaseDayIsTheSameDayInEveryTimeZone() throws {
+    let day = try Date("2026-12-03", strategy: .iso8601.year().month().day())
+    #expect(ReleasesWindow.day(day, locale: Locale(identifier: "en_US")) == "December 3, 2026")
+    #expect(ReleasesWindow.day(day, locale: Locale(identifier: "zh-Hans")) == "2026年12月3日")
+  }
+
+  private func lead(_ change: String) -> String? {
+    let text = ReleaseChanges.inline(change)
+    return ReleaseChanges.lead(of: text).map { String(text[$0].characters) }
   }
 
   @Test func theButtonSaysWhenTheNewVersionDidNotStartOrLociMustMoveFirst() {

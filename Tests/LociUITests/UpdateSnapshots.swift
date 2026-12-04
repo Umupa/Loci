@@ -49,8 +49,10 @@ struct UpdateSnapshots {
       ReleaseNotes(
         version: ReleaseVersion(version)!,
         changes: [
+          "**对话里能发图片**。⌘V 粘贴截图、拖进来或从加号选图，只发图不写字也行；点开在窗口中间放大。",
+          "**同一个 Tailscale 里直连**。手机和 Mac 不在一个网络、但在同一个隧道里时，不再绕中继。",
           "更新只下补丁：从上一版升级通常十几 MB，打好后逐个文件核对，再验整包签名。",
-          "**项目栏**切换更顺，`检查更新` 窗口列出跨版本的变化。",
+          "`检查更新` 窗口列出跨版本的变化。",
           "返回更可靠：从页面里跳到设置、浏览器、伙伴主页或一门课，左上角都有返回，回到刚才那一页，连跳几次就一步步退回去。",
         ])
     }
@@ -77,6 +79,32 @@ struct UpdateSnapshots {
       return next == size
     }
     return size
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func theReleasesWindowListsEveryVersionWithItsDay(appearance: Snapshot.Appearance) async throws {
+    let changelog = """
+      ## 1.8.23 — 2026-12-03
+
+      - **对话里能发图片**。⌘V 粘贴截图、拖进来或从加号选图，只发图不写字也行。一张按原比例，两张并排，更多叠成一摞。
+      - **同一个 Tailscale 里直连**。手机和 Mac 不在一个网络、但在同一个隧道里时，不再绕中继；几秒内换成直连。
+      - 浏览器起始页的常用站点可以自己定。
+      - 四个反引号包住的文档不再被里面的代码块截断。
+
+      ## 1.8.22 — 2026-12-02
+
+      - **默契**。你纠正它、说「以后……」，它当场记下，当晚整理成规则。
+      - 返回更可靠：从页面里跳到设置，左上角都有返回。
+      """
+    let window = ReleasesWindow { ReleaseNotes.releases(in: changelog) }
+    try await Snapshot.render(
+      window, named: "releases", size: CGSize(width: 820, height: 560), appearance: appearance)
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func aCopyWithoutAChangelogSaysSo(appearance: Snapshot.Appearance) async throws {
+    try await Snapshot.render(
+      ReleasesWindow { [] }, named: "releases-none", size: CGSize(width: 600, height: 420), appearance: appearance)
   }
 
   @Test(arguments: Snapshot.Appearance.allCases)

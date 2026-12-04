@@ -70,6 +70,11 @@ public struct LociCommands: Commands {
     }
     CommandGroup(after: .help) {
       Button {
+        openWindow(id: ReleasesWindow.id)
+      } label: {
+        Text(.loci("releases.menu"))
+      }
+      Button {
         feedback?.begin()
       } label: {
         Text(.loci("feedback.menu"))
