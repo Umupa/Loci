@@ -11,40 +11,57 @@ extension EnvironmentValues {
 /// A panel's own height as the page keeps it.
 struct PanelSizing {
   let height: CGFloat?
-  /// Keeps the height the bottom edge was dragged to; `nil` stands the panel back at the usual height.
+  /// Keeps the height the bottom edge was dragged to, whatever each page holds; `nil` stands the panel back
+  /// at the usual height.
   let resize: (CGFloat?) -> Void
 }
 
-/// The bottom edge of a panel, dragged up or down to cut the panel shorter or let it stand taller; the cut
-/// still falls after a whole row. A double click stands it back at the usual height.
+/// The bottom edge of a panel. Pointing at it shows a short grip; dragging lengthens it, turns it amber and
+/// takes the panel's foot with the pointer, the same on every page of the panel. A double click stands the
+/// panel back at the usual height.
 struct PanelBottomEdge: View {
   @Binding var reaching: CGFloat?
-  /// How tall the content stands as the drag starts.
-  let from: () -> CGFloat
-  let settle: (CGFloat?) -> Void
+  /// Starts a drag and says how tall the panel's content stands as it starts.
+  let begin: () -> CGFloat
+  let settle: (CGFloat) -> Void
+  let reset: () -> Void
+  @Environment(\.reducesMotion) private var reduceMotion
   @State private var start: CGFloat?
+  @State private var pointed = false
 
   var body: some View {
+    let dragging = start != nil
     Color.clear
-      .frame(height: 10)
+      .frame(height: 12)
       .contentShape(Rectangle())
-      .offset(y: 5)
+      .overlay {
+        Capsule()
+          .fill(dragging ? Palette.accent : Palette.lineStrong)
+          .frame(width: dragging ? 56 : 36, height: 4)
+          .opacity(pointed || dragging ? 1 : 0)
+          .scaleEffect(x: pointed || dragging ? 1 : 0.6)
+          .animation(reduceMotion ? nil : Motion.standard, value: pointed)
+          .animation(reduceMotion ? nil : Motion.standard, value: dragging)
+      }
+      .offset(y: 6)
       .pointerStyle(.rowResize)
+      .onHover { pointed = $0 }
       .gesture(
         DragGesture(minimumDistance: 1, coordinateSpace: .global)
           .onChanged { value in
-            let start = start ?? from()
-            self.start = start
+            let start = start ?? begin()
+            if self.start == nil { self.start = start }
             reaching = TalkLayout.clamp(start + value.translation.height, to: TalkLayout.panelHeights)
           }
           .onEnded { _ in
-            let reached = reaching
+            guard let reached = reaching else { return }
+            settle(reached)
             start = nil
             reaching = nil
-            settle(reached)
           }
       )
-      .simultaneousGesture(TapGesture(count: 2).onEnded { settle(nil) })
+      .simultaneousGesture(TapGesture(count: 2).onEnded(reset))
+      .accessibilityHidden(true)
   }
 }
 

@@ -2,7 +2,8 @@ import AppKit
 import LociModel
 import SwiftUI
 
-/// A panel's frame keeps whole rows readable and previews the overflow until the panel is opened out.
+/// A panel's frame keeps whole rows readable and previews the overflow until the panel is opened out. A panel
+/// the person stood at a height of their own is that tall on every page, whatever the page holds.
 struct PanelFrame<Marks: View, Content: View>: View {
   let title: Text
   /// When the numbers in it were got, for a panel whose rows point at sources.
@@ -36,12 +37,16 @@ struct PanelFrame<Marks: View, Content: View>: View {
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
-    let overflow = PanelPreview(height: height, rows: rows, tallest: reaching ?? sizing?.height)
-    let preview = open && reaching == nil ? nil : overflow
+    let standing = reaching ?? sizing?.height
+    let overflow =
+      standing.flatMap { PanelPreview(height: height, standing: $0) } ?? PanelPreview(height: height, rows: rows)
+    let shut = !open || reaching != nil
+    let preview = shut ? overflow : nil
+    let frameHeight = shut ? standing ?? preview?.height : nil
     VStack(alignment: .leading, spacing: 0) {
       header.padding(.bottom, 14)
       content
-        .environment(\.panelPreview, preview)
+        .environment(\.panelPreview, reaching == nil ? preview : nil)
         .environment(\.panelPointed, pointed)
         .fixedSize(horizontal: false, vertical: true)
         .coordinateSpace(.named(PanelRowBounds.space))
@@ -51,8 +56,8 @@ struct PanelFrame<Marks: View, Content: View>: View {
         } action: {
           height = $0
         }
-        .frame(height: preview?.height, alignment: .top)
-        .clipShape(Rectangle().inset(by: preview == nil ? -Spacing.s : 0))
+        .frame(height: frameHeight, alignment: .top)
+        .clipShape(Rectangle().inset(by: frameHeight == nil ? -Spacing.s : 0))
         .mask(alignment: .bottom) { PanelFade(height: preview?.fadeHeight) }
         .overlay(alignment: .bottom) {
           if let preview {
@@ -62,11 +67,14 @@ struct PanelFrame<Marks: View, Content: View>: View {
               .onTapGesture(perform: toggle)
           }
         }
-      if overflow != nil {
+      if overflow != nil || sizing?.height != nil {
         OpenOutButton(open: open, action: toggle)
           .frame(maxWidth: .infinity)
           .padding(.top, open ? Spacing.xs : Spacing.xxs)
           .padding(.bottom, Spacing.s - Spacing.xxs)
+          .opacity(overflow == nil ? 0 : 1)
+          .disabled(overflow == nil)
+          .accessibilityHidden(overflow == nil)
           .transition(.opacity)
       }
     }
@@ -81,11 +89,14 @@ struct PanelFrame<Marks: View, Content: View>: View {
     .overlay(alignment: .bottom) {
       if let sizing {
         PanelBottomEdge(
-          reaching: $reaching, from: { preview?.height ?? height },
-          settle: { reached in
-            if open { open = false }
-            sizing.resize(reached)
-          })
+          reaching: $reaching,
+          begin: {
+            let from = frameHeight ?? height
+            open = false
+            return from
+          },
+          settle: { sizing.resize($0) },
+          reset: { withAnimation(reduceMotion ? nil : Motion.standard) { sizing.resize(nil) } })
       }
     }
     .contextMenu {
@@ -143,19 +154,26 @@ struct PanelPreview: Equatable {
   let height: CGFloat
   let fadeHeight: CGFloat
 
-  /// `tallest` is the height the person dragged the panel to; without one the panel stands at about
-  /// `Size.panelTallest`, letting a little more through rather than hiding a sliver.
-  init?(height: CGFloat, rows: [ClosedRange<CGFloat>], tallest: CGFloat? = nil) {
+  /// A panel at the usual height stands at about `Size.panelTallest`, letting a little more through rather
+  /// than hiding a sliver, and is cut after a whole row.
+  init?(height: CGFloat, rows: [ClosedRange<CGFloat>]) {
     let rowEnds = rows.map(\.upperBound)
-    let reach = tallest ?? Size.panelTallest
-    guard height > reach + (tallest == nil ? Self.slack : 0), let first = rowEnds.min() else { return nil }
-    let clearHeight = rowEnds.filter { $0 <= reach }.max() ?? first
+    guard height > Size.panelTallest + Self.slack, let first = rowEnds.min() else { return nil }
+    let clearHeight = rowEnds.filter { $0 <= Size.panelTallest }.max() ?? first
     let hidden = rows.filter { $0.upperBound > clearHeight }
     guard let next = hidden.min(by: { $0.lowerBound < $1.lowerBound }) else { return nil }
     let previewTop = max(clearHeight, next.lowerBound)
     self.clearHeight = clearHeight
     self.height = min(previewTop + Self.rowPreviewHeight, next.upperBound)
     fadeHeight = self.height - previewTop
+  }
+
+  /// A panel the person stood at `standing` is that tall, and what runs past it fades out over its foot.
+  init?(height: CGFloat, standing: CGFloat) {
+    guard height > standing else { return nil }
+    self.height = standing
+    fadeHeight = min(Self.rowPreviewHeight, standing / 3)
+    clearHeight = standing - fadeHeight
   }
 
   func showsRow(endingAt end: CGFloat) -> Bool {

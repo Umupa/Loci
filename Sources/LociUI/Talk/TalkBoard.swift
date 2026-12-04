@@ -92,7 +92,7 @@ struct TalkBoard<Conversation: View>: View {
 
   private var heights: PanelHeights {
     PanelHeights(heights: layout.panelHeights) { key, height in
-      withAnimation(reduceMotion ? nil : Motion.standard) { layout = layout.sizing(key, to: height) }
+      layout = layout.sizing(key, to: height)
     }
   }
 

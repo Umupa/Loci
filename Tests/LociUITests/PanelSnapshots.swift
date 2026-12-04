@@ -158,6 +158,21 @@ struct PanelSnapshots {
       "panels-overflow", try Self.alone(view), appearance: appearance, size: CGSize(width: 760, height: 780))
   }
 
+  /// P-S2: a paging panel the person stood at 220 is that tall on each of its pages, the longer one fading at
+  /// its foot.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func pagesStandAtTheHeightTheyWereGiven(appearance: Snapshot.Appearance) async throws {
+    let view = HStack(alignment: .top, spacing: Spacing.s) {
+      PanelCard(panel: SamplePanels.radar, actions: Self.actions, page: 0)
+      PanelCard(panel: SamplePanels.radar, actions: Self.actions, page: 1)
+    }
+    .environment(\.panelSizing, PanelSizing(height: 220, resize: { _ in }))
+    .padding(Spacing.s)
+    .frame(maxHeight: .infinity, alignment: .top)
+    try await ScreenSnapshots.shoot(
+      "panels-stood", try Self.alone(view), appearance: appearance, size: CGSize(width: 760, height: 520))
+  }
+
   /// P-S6: the composer asking for a new panel over the blurred conversation.
   @Test(arguments: Snapshot.Appearance.allCases)
   func asking(appearance: Snapshot.Appearance) async throws {

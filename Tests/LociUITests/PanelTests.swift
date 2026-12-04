@@ -125,13 +125,12 @@ struct PanelTests {
     #expect(preview.height == 412)
   }
 
-  @Test func aPanelDraggedShorterCutsAtTheLastWholeRowAboveTheEdge() throws {
-    let rows: [ClosedRange<CGFloat>] = [0...52, 60...117, 125...199, 207...278]
-    #expect(PanelPreview(height: 278, rows: rows) == nil)
-    let preview = try #require(PanelPreview(height: 278, rows: rows, tallest: 130))
-    #expect(preview.showsRow(endingAt: 117))
-    #expect(!preview.showsRow(endingAt: 199))
-    #expect(PanelPreview(height: 278, rows: rows, tallest: 600) == nil)
+  @Test func aPanelStoodAtItsOwnHeightIsThatTallAndFadesWhatRunsPast() throws {
+    let preview = try #require(PanelPreview(height: 278, standing: 150))
+    #expect(preview.height == 150)
+    #expect(preview.showsRow(endingAt: 100))
+    #expect(!preview.showsRow(endingAt: 140))
+    #expect(PanelPreview(height: 120, standing: 150) == nil)
   }
 
   @Test func aRequestIsMarkedWithTheSitesItNames() {
