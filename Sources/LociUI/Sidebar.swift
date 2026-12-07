@@ -64,6 +64,7 @@ struct Sidebar: View {
       }
     }
     .padding(.horizontal, 10)
+    .padding(.bottom, Spacing.xs)
   }
 
   private func row(_ target: Place, _ title: Text, symbol: String, mark: FlightMark? = nil) -> some View {

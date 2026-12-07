@@ -125,6 +125,9 @@ struct MachineWindow: View {
       ) { window = window.opening($0) }
       .showingDocuments(coversPanels: true)
     }
+    .playCard(nowPlaying: nowPlaying, front: window.pages.last?.itemID) {
+      window = window.opening($0)
+    }
     .onGeometryChange(for: CGFloat.self) {
       $0.size.width
     } action: {
@@ -259,27 +262,9 @@ struct MachineWindow: View {
       )
       .environment(\.sidebarShown, sidebarShown)
     } else {
-      switch window.place {
-      case .talk, .loci, .connector, .watch:
-        EmptyView()
-      case .library(let category):
-        LibraryScreen(
-          category: category, chooseFiles: { dialogs.importing = true }, failed: { dialogs.failure = $0 })
-      case .browser:
-        BrowserScreen(session: browser)
-      case .courses(let open):
-        CoursesScreen(open: open)
-      case .settings(.general):
-        GeneralSettingsPage()
-      case .settings(.agents):
-        AgentSettingsPage()
-      case .settings(.models):
-        ModelServicesPage()
-      case .settings(.media):
-        MediaSettingsPage()
-      case .settings(.remote):
-        RemoteSettingsPage()
-      }
+      PlaceScreen(
+        place: window.place, browser: browser, chooseFiles: { dialogs.importing = true },
+        failed: { dialogs.failure = $0 })
     }
   }
 

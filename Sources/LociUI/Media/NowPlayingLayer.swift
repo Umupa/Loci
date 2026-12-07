@@ -78,12 +78,15 @@ struct PlayingBar: View {
     let presentation = nowPlaying.presentation(front: front)
     Group {
       if presentation == .bar, let item = nowPlaying.item, let player = nowPlaying.player {
-        PlayBar(episode: item, player: player, place: place, open: { open(item.id) }, stop: nowPlaying.stop)
-          .id(item.id)
-          .transition(
-            place == .corner
-              ? .scale(scale: 0.8, anchor: .bottomLeading).combined(with: .opacity)
-              : .opacity.combined(with: .offset(y: 8)))
+        PlayBar(
+          episode: item, player: player, place: place, opened: nowPlaying.barOpen, toggleOpen: nowPlaying.toggleBar,
+          open: { open(item.id) }
+        )
+        .id(item.id)
+        .transition(
+          place == .corner
+            ? .scale(scale: 0.8, anchor: .bottomLeading).combined(with: .opacity)
+            : .opacity.combined(with: .offset(y: 8)))
       }
     }
     .animation(Motion.standard, value: presentation)

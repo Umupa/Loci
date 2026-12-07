@@ -7,6 +7,8 @@ struct EpisodeModel {
   let item: Item
   let player: Player
   let length: Duration
+  let timeline: Timeline
+  let onlyKeyPoints: Binding<Bool>?
   let transcript: ReadableTranscript?
   let chapters: [Outline.Chapter]
   let notes: [Note]
@@ -18,15 +20,17 @@ struct EpisodeModel {
   let fix: (JobLine.Fix) -> Void
 }
 
-/// A podcast episode: the head with a small cover and the play button, the chapters, then the transcript in
-/// paragraphs of talk. The sentence playing is washed in amber and kept in view until the reader scrolls; a
-/// click plays from a sentence; a drag across sentences chooses them for a highlight or a question. Without a
-/// transcript the page offers to recognize one, shows recognition growing it, or says what stopped it.
+/// A podcast episode: the head with a small cover and the play button, full-width progress controls, the
+/// chapters, then the transcript in paragraphs of talk. The sentence playing is washed in amber and kept in
+/// view until the reader scrolls; a click plays from a sentence; a drag across sentences chooses them for a
+/// highlight or a question. Without a transcript the page offers to recognize one, shows recognition growing
+/// it, or says what stopped it.
 struct EpisodePage: View {
   @Environment(\.host) private var host
   @Environment(\.showFailure) private var showFailure
   @Environment(\.reducesMotion) private var reduceMotion
   @Environment(\.changesAllowed) private var changesAllowed
+  @Environment(\.nowPlaying) private var nowPlaying
   let model: EpisodeModel
   @Binding var follow: TranscriptFollow
   @Binding var chosen: ClosedRange<Int>?
@@ -34,6 +38,8 @@ struct EpisodePage: View {
   @State private var visible = CGRect.zero
   @State private var dragStart: Int?
   @State private var position = ScrollPosition(idType: String.self)
+  @State private var controlsHeight: CGFloat = 0
+  @State private var controlsVisible = true
 
   private static var space: String { "episode" }
 
@@ -42,10 +48,14 @@ struct EpisodePage: View {
     let playing = playingSentence
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
-        EpisodeHead(
-          item: model.item, length: model.length, playing: model.player.playing, canPlay: model.player.canPlay,
-          language: model.state.language, mode: model.mode, toggle: model.toggle,
-          translate: { run(TranslateTranscript(item: model.item.id)) })
+        VStack(alignment: .leading, spacing: Spacing.m) {
+          EpisodeHead(
+            item: model.item, length: model.length, playing: model.player.playing, canPlay: model.player.canPlay,
+            language: model.state.language, mode: model.mode, toggle: model.toggle,
+            translate: { run(TranslateTranscript(item: model.item.id)) })
+          EpisodeControls(player: model.player, timeline: model.timeline, onlyKeyPoints: model.onlyKeyPoints)
+        }
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { controlsHeight = $0 }
         if !model.chapters.isEmpty {
           EpisodeChapters(
             chapters: model.chapters, current: model.chapters.last { $0.start <= model.player.time },
@@ -73,6 +83,12 @@ struct EpisodePage: View {
     .onScrollGeometryChange(for: CGRect.self, of: { $0.visibleRect.integral }) { _, rect in
       visible = rect
     }
+    .onScrollGeometryChange(for: Bool.self) {
+      guard controlsHeight > 0 else { return true }
+      return $0.contentOffset.y + $0.contentInsets.top <= max(60 + controlsHeight - 28, 1)
+    } action: { _, shown in
+      controlsVisible = shown
+    }
     .onPreferenceChange(SentenceLines.self) { found in
       lines = found
       keepInView(paragraphs)
@@ -80,6 +96,14 @@ struct EpisodePage: View {
     .onChange(of: playing) { keepInView(paragraphs) }
     .onChange(of: follow) { keepInView(paragraphs) }
     .onChange(of: model.player.playing) { keepInView(paragraphs) }
+    .onAppear { nowPlaying?.setEpisodeControlsVisible(controlsVisible, for: model.item.id) }
+    .onChange(of: controlsVisible) { nowPlaying?.setEpisodeControlsVisible(controlsVisible, for: model.item.id) }
+    .onChange(of: model.item.id) { old, new in
+      nowPlaying?.setEpisodeControlsVisible(false, for: old)
+      controlsVisible = true
+      nowPlaying?.setEpisodeControlsVisible(true, for: new)
+    }
+    .onDisappear { nowPlaying?.setEpisodeControlsVisible(false, for: model.item.id) }
     .overlay(alignment: .bottom) {
       if !follow.following, playing != nil {
         BackToPlaying { follow.resume() }.padding(.bottom, Spacing.m).transition(.opacity)

@@ -130,15 +130,13 @@ enum Size {
   /// The column an episode's page reads in.
   static let episodeColumn: CGFloat = 620
   static let episodePlay: CGFloat = 36
-  /// The play bar's cover as a sidebar row, opened, and round in the window's corner; how wide it opens in the
-  /// corner, and how much of the title shows there under the pointer.
+  /// The play bar's cover as a sidebar row and round in the window's corner; how wide the floating play card
+  /// opens, and how much of the title shows next to the corner pill under the pointer.
   static let playBarCover: CGFloat = 32
-  static let playBarOpenCover: CGFloat = 52
   static let playBarCornerCover: CGFloat = 34
-  static let playBarCard: CGFloat = 264
+  static let playBarCard: CGFloat = 320
+  static let playBarCardCover: CGFloat = 52
   static let playBarHoverTitle: CGFloat = 150
-  /// The room kept for the speed beside a player's controls.
-  static let speedChip: CGFloat = 40
   /// A video left while playing, in a corner of the window.
   static let videoCorner = CGSize(width: 320, height: 180)
   /// The column a transcript keeps for the time of each sentence.

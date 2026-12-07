@@ -1,4 +1,5 @@
 import LociModel
+import LociReaderKit
 import SwiftUI
 
 /// The top of an episode's page: a small cover beside the show, the title, the date and length, and the
@@ -129,5 +130,51 @@ private struct ChapterRow: View {
     }
     .buttonStyle(.plain)
     .onHover { hovering = $0 }
+  }
+}
+
+/// The scrubber, skips, chapter title, key-point toggle and speed directly under an episode's head.
+struct EpisodeControls: View {
+  let player: Player
+  let timeline: Timeline
+  let onlyKeyPoints: Binding<Bool>?
+
+  var body: some View {
+    VStack(spacing: 2) {
+      Scrubber(
+        timeline: timeline, time: player.time, onlyKeyPoints: onlyKeyPoints?.wrappedValue == true,
+        seek: player.seek)
+      HStack(spacing: Spacing.xxs) {
+        Text(verbatim: MediaTime.text(player.time))
+          .font(Typography.clock)
+          .foregroundStyle(Palette.inkMuted)
+          .fixedSize()
+        RoundIconButton(symbol: Symbols.back15, title: .loci("player.skipBack"), size: 28, symbolSize: 14) {
+          player.skip(by: .seconds(-15))
+        }
+        .padding(.leading, Spacing.xxs)
+        RoundIconButton(symbol: Symbols.forward30, title: .loci("player.skipForward"), size: 28, symbolSize: 14) {
+          player.skip(by: .seconds(30))
+        }
+        if let chapter = timeline.chapter(at: player.time) {
+          Text(verbatim: "·")
+            .font(.system(size: 12))
+            .foregroundStyle(Palette.inkFaint)
+            .padding(.leading, 2)
+          Text(verbatim: chapter.title)
+            .font(.system(size: 12))
+            .foregroundStyle(Palette.inkFaint)
+            .lineLimit(1)
+        }
+        Spacer(minLength: Spacing.xs)
+        if let onlyKeyPoints { OnlyKeyPointsButton(on: onlyKeyPoints) }
+        SpeedChip(player: player)
+        Text(verbatim: MediaTime.remaining(at: player.time, of: timeline.length))
+          .font(Typography.clock)
+          .foregroundStyle(Palette.inkFaint)
+          .padding(.leading, Spacing.xxs)
+          .fixedSize()
+      }
+    }
   }
 }

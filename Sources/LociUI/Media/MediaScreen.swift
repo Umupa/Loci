@@ -243,7 +243,9 @@ struct MediaScreen: View {
   private var episode: some View {
     EpisodePage(
       model: EpisodeModel(
-        item: item, player: player, length: length, transcript: readable,
+        item: item, player: player, length: length,
+        timeline: Timeline(length: length, outline: media?.value?.outline, keyPoints: points),
+        onlyKeyPoints: points.isEmpty ? nil : $onlyKeyPoints, transcript: readable,
         chapters: media?.value?.outline?.chapters ?? [], notes: notes?.value ?? [], mode: $subtitles,
         state: EpisodeState(
           transcript: readable != nil, translated: readable?.complete ?? false,

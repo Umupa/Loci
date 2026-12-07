@@ -13,6 +13,7 @@ struct SidebarCorner: View {
     VStack(spacing: Spacing.xxs) {
       PlayingBar(nowPlaying: nowPlaying, front: front, place: .sidebar, open: open)
         .padding(.horizontal, Spacing.xs)
+        .padding(.top, Spacing.xxs)
       HStack {
         HealthIndicator(health: health)
         Spacer(minLength: 0)

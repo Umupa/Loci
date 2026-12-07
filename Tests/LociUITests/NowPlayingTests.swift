@@ -58,10 +58,34 @@ import Testing
     #expect(now.presentation(front: other.id) == .bar)
   }
 
-  @Test func anEpisodeKeepsItsBarOnItsOwnPageToo() {
+  @Test func anEpisodeHidesTheBarWhileItsControlsAreInView() {
     let now = NowPlaying()
     now.play(episode, on: Player(start: .zero, length: .seconds(600)))
+    now.setEpisodeControlsVisible(true, for: episode.id)
+    #expect(now.presentation(front: episode.id) == .none)
+    #expect(now.presentation(front: other.id) == .bar)
+  }
+
+  @Test func scrollingPastAnEpisodesControlsBringsTheBarBack() {
+    let now = NowPlaying()
+    now.play(episode, on: Player(start: .zero, length: .seconds(600)))
+    now.setEpisodeControlsVisible(true, for: episode.id)
+    #expect(now.presentation(front: episode.id) == .none)
+    now.setEpisodeControlsVisible(false, for: episode.id)
     #expect(now.presentation(front: episode.id) == .bar)
+  }
+
+  @Test func switchingEpisodesOrStoppingClosesThePlayCard() {
+    let now = NowPlaying()
+    now.play(episode, on: Player(start: .zero, length: .seconds(600)))
+    now.toggleBar()
+    #expect(now.barOpen)
+    now.play(other, on: Player(start: .zero, length: .seconds(900)))
+    #expect(!now.barOpen)
+    now.toggleBar()
+    #expect(now.barOpen)
+    now.stop()
+    #expect(!now.barOpen)
   }
 
   @Test func aVideoLeftWhilePlayingGoesOnInTheCorner() {
