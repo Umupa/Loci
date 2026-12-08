@@ -2,14 +2,15 @@ import AppKit
 import LociReaderKit
 import SwiftUI
 
-/// How books are set: size, line spacing and face. One setting for every book, kept in the app's preferences.
+/// How books are set: size, line spacing, face and whether pages turn or scroll. One setting for every book, kept in the app's preferences.
 struct BookSettings: Hashable {
   var size: Int
   var spacing: Spacing
   var face: Face
+  var flow: BookFlow
 
   static let sizes = 14...28
-  static let standard = BookSettings(size: 18, spacing: .normal, face: .serif)
+  static let standard = BookSettings(size: 18, spacing: .normal, face: .serif, flow: .auto)
 
   enum Spacing: String, CaseIterable {
     case tight, normal, loose
@@ -52,6 +53,17 @@ struct BookSettings: Hashable {
   static let sizeKey = "bookSize"
   static let spacingKey = "bookSpacing"
   static let faceKey = "bookFace"
+  static let flowKey = "bookFlow"
+}
+
+extension BookFlow {
+  var name: LocalizedStringResource {
+    switch self {
+    case .auto: .loci("book.flowAuto")
+    case .onePage: .loci("book.flowOnePage")
+    case .scroll: .loci("book.flowScroll")
+    }
+  }
 }
 
 /// Everything that decides where the lines of a book fall on its pages.
@@ -66,7 +78,8 @@ struct BookLayout: Hashable {
       paint: BookPageStyle.Paint(
         paper: Self.hex(Tones.canvas, dark: dark), ink: Self.hex(Tones.ink, dark: dark),
         muted: Self.hex(Tones.inkMuted, dark: dark), well: Self.hex(Tones.well, dark: dark), dark: dark),
-      face: settings.face.family, size: settings.size, lineHeight: settings.spacing.lineHeight, width: width)
+      face: settings.face.family, size: settings.size, lineHeight: settings.spacing.lineHeight, width: width,
+      flow: settings.flow)
   }
 
   static func hex(_ color: NSColor, dark: Bool) -> String {

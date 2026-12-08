@@ -9,6 +9,7 @@ struct BookChrome: View {
   @Binding var size: Int
   @Binding var spacing: BookSettings.Spacing
   @Binding var face: BookSettings.Face
+  @Binding var flow: BookFlow
   @State private var showingContents = false
   @State private var showingSettings = false
 
@@ -38,7 +39,7 @@ struct BookChrome: View {
           showingSettings.toggle()
         }
         .popover(isPresented: $showingSettings, arrowEdge: .bottom) {
-          BookSettingsForm(size: $size, spacing: $spacing, face: $face)
+          BookSettingsForm(size: $size, spacing: $spacing, face: $face, flow: $flow)
         }
       }
       .padding(.horizontal, Spacing.m)
@@ -92,11 +93,12 @@ struct BookContentsList: View {
   }
 }
 
-/// Size, line spacing and face, for every book.
+/// Size, line spacing, face and flow, for every book.
 struct BookSettingsForm: View {
   @Binding var size: Int
   @Binding var spacing: BookSettings.Spacing
   @Binding var face: BookSettings.Face
+  @Binding var flow: BookFlow
 
   var body: some View {
     VStack(alignment: .leading, spacing: Spacing.m) {
@@ -123,6 +125,13 @@ struct BookSettingsForm: View {
       .labelsHidden()
       Picker(selection: $face) {
         ForEach(BookSettings.Face.allCases, id: \.self) { Text($0.name).tag($0) }
+      } label: {
+        EmptyView()
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      Picker(selection: $flow) {
+        ForEach(BookFlow.allCases, id: \.self) { Text($0.name).tag($0) }
       } label: {
         EmptyView()
       }

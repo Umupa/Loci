@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import LociModel
+import LociReaderKit
 import SwiftUI
 import Testing
 import WebKit
@@ -13,8 +14,10 @@ import WebKit
 struct BookSnapshots {
   static func shoot(
     _ name: String, at place: WindowState, appearance: Snapshot.Appearance,
-    size: CGSize = LibrarySnapshots.window, english: Bool = false
+    size: CGSize = LibrarySnapshots.window, english: Bool = false, flow: BookFlow = .auto
   ) async throws {
+    let defaults = LibrarySnapshots.defaults(panel: false)
+    defaults.set(flow.rawValue, forKey: BookSettings.flowKey)
     let books = try SampleBooks()
     let activity = Activity()
     let view = MachineWindow(memory: WindowMemory(recall: { place }, remember: { _ in }))
@@ -23,7 +26,7 @@ struct BookSnapshots {
           try Sample(problems: false), library: try SampleLibrary().withBooks(books), activity: activity,
           books: books)
       )
-      .defaultAppStorage(LibrarySnapshots.defaults(panel: false))
+      .defaultAppStorage(defaults)
     let quiet = Quiet(activity)
     let file = try await Snapshot.render(
       view, named: name, size: size, appearance: appearance, locale: Locale(identifier: english ? "en" : "zh-Hans"),
@@ -58,19 +61,35 @@ struct BookSnapshots {
       size: CGSize(width: 820, height: 760), english: true)
   }
 
+  /// BK-S14: 孔乙己 on one page in the same wide window, its lines kept to a comfortable length.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func onePageInAWideWindow(appearance: Snapshot.Appearance) async throws {
+    try await Self.shoot(
+      "book-one-page-wide", at: Self.reading(try SampleBooks().nahan.id), appearance: appearance, flow: .onePage)
+  }
+
+  /// BK-S15: 孔乙己 as one column that scrolls between the bars.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func scrolled(appearance: Snapshot.Appearance) async throws {
+    try await Self.shoot(
+      "book-scroll", at: Self.reading(try SampleBooks().nahan.id), appearance: appearance, flow: .scroll)
+  }
+
   /// BK-S11: the library's books, read most recently first, with covers, authors and how far in.
   @Test(arguments: Snapshot.Appearance.allCases)
   func library(appearance: Snapshot.Appearance) async throws {
     try await Self.shoot("book-library", at: WindowState(place: .library(.book)), appearance: appearance)
   }
 
-  /// BK-S9: the reading settings, their size glyphs drawn as aA in Chinese too.
+  /// BK-S9, BK-S14, BK-S15: the reading settings, their size glyphs drawn as aA in Chinese too.
   @Test(arguments: Snapshot.Appearance.allCases)
   func settings(appearance: Snapshot.Appearance) async throws {
-    let form = BookSettingsForm(size: .constant(18), spacing: .constant(.normal), face: .constant(.serif))
-      .background(Palette.surface)
+    let form = BookSettingsForm(
+      size: .constant(18), spacing: .constant(.normal), face: .constant(.serif), flow: .constant(.auto)
+    )
+    .background(Palette.surface)
     let file = try await Snapshot.render(
-      form, named: "book-settings", size: CGSize(width: 240, height: 150), appearance: appearance)
+      form, named: "book-settings", size: CGSize(width: 240, height: 190), appearance: appearance)
     #expect(try Data(contentsOf: file).count > 1_000)
   }
 }

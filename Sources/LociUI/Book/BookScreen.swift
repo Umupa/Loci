@@ -3,8 +3,8 @@ import LociModel
 import LociReaderKit
 import SwiftUI
 
-/// A book, page by page: two pages side by side in a wide window, one in a narrow one, with its table of
-/// contents, reading settings and a bar across the whole book. No panel, no conversation.
+/// A book, page by page or scrolled as its reader chooses, with its table of contents, reading settings and a
+/// bar across the whole book. No panel, no conversation.
 struct BookScreen: View {
   @Environment(\.host) private var host
   let item: Item
@@ -53,6 +53,7 @@ struct BookPages: View {
   @AppStorage(BookSettings.sizeKey) private var size = BookSettings.standard.size
   @AppStorage(BookSettings.spacingKey) private var spacing = BookSettings.standard.spacing
   @AppStorage(BookSettings.faceKey) private var face = BookSettings.standard.face
+  @AppStorage(BookSettings.flowKey) private var flow = BookSettings.standard.flow
   let item: Item
   let contents: BookContents
   let start: BookSpot?
@@ -61,14 +62,14 @@ struct BookPages: View {
   @State private var width: Double = 0
   @State private var saving: Task<Void, Never>?
 
-  var settings: BookSettings { BookSettings(size: size, spacing: spacing, face: face) }
+  var settings: BookSettings { BookSettings(size: size, spacing: spacing, face: face, flow: flow) }
 
   var body: some View {
     GeometryReader { frame in
       ZStack {
         if let reader {
           BookWebView(webView: reader.webView)
-          BookChrome(reader: reader, size: $size, spacing: $spacing, face: $face)
+          BookChrome(reader: reader, size: $size, spacing: $spacing, face: $face, flow: $flow)
         }
       }
       .onChange(of: frame.size.width, initial: true) { width = frame.size.width }

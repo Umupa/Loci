@@ -52,9 +52,9 @@ struct BookReaderTests {
 
     func isShowing(_ spot: BookSpot) async throws -> Bool {
       guard spot.chapter == reader.chapter else { return false }
-      let page = try await reader.webView.evaluateJavaScript(
-        "loci.pageOf(\(BookReader.json(spot.node)), \(spot.character))")
-      return page as? Int == reader.page
+      let shown = try await reader.webView.evaluateJavaScript(
+        "loci.shows(\(BookReader.json(spot.node)), \(spot.character))")
+      return shown as? Bool == true
     }
 
     func script(_ source: String) async throws -> Any? {
@@ -94,7 +94,7 @@ struct BookReaderTests {
     let wide = bench.reader.pages
 
     await bench.resize(to: 700)
-    #expect(bench.reader.style.columns == 1)
+    #expect(bench.reader.style.shape == .pages(columns: 1))
     #expect(bench.reader.pages > wide)
     #expect(try await bench.isShowing(spot))
 
@@ -103,6 +103,73 @@ struct BookReaderTests {
     larger.spacing = .loose
     await bench.resize(to: 700, settings: larger)
     #expect(try await bench.isShowing(spot))
+  }
+
+  /// BK-S14: one page in a wide window, its lines no longer than the measure and the page centred.
+  @Test func onePageStaysOneColumnInAWideWindow() async throws {
+    let books = try SampleBooks()
+    var settings = BookSettings.standard
+    settings.flow = .onePage
+    let bench = Bench(books.nahan.id, books: books, width: 1400, settings: settings)
+    await bench.reader.show(books.contents[books.nahan.id]!.toc[2])
+
+    let line = try #require(
+      try await bench.script("document.querySelector('p').getBoundingClientRect().width") as? Double)
+    let left = try #require(
+      try await bench.script("document.querySelector('p').getBoundingClientRect().left") as? Double)
+    #expect(bench.reader.style.shape == .pages(columns: 1))
+    #expect(line <= Double(settings.size) * BookPageStyle.measure)
+    #expect(abs(left - (1400 - line) / 2) < 2)
+  }
+
+  /// BK-S15: a scrolled chapter moves a screen at a time and, past its end, goes on into the next; back past the
+  /// next one's top lands at the end of the one before.
+  @Test func aScrolledChapterGoesOnPastItsEndIntoTheNext() async throws {
+    let books = try SampleBooks()
+    var settings = BookSettings.standard
+    settings.flow = .scroll
+    let bench = Bench(books.nahan.id, books: books, settings: settings)
+    await bench.reader.open(at: nil)
+    #expect(bench.reader.style.shape == .scroll)
+    #expect(bench.reader.pages >= 2)
+
+    await bench.reader.turn(1)
+    try await eventually("a screen further down") { bench.reader.page > 0 }
+    #expect(bench.reader.chapter == 0)
+
+    _ = try await bench.script("document.body.scrollTop = document.body.scrollHeight")
+    try await eventually("at the chapter's end") { bench.reader.page == bench.reader.pages - 1 }
+    await bench.reader.turn(1)
+    #expect(bench.reader.chapter == 1)
+    #expect(bench.reader.page == 0)
+
+    await bench.reader.turn(-1)
+    #expect(bench.reader.chapter == 0)
+    #expect(bench.reader.page == bench.reader.pages - 1)
+    #expect(try await bench.script("document.body.scrollTop > 0") as? Bool == true)
+  }
+
+  /// BK-S15, BK-S8: turning pages into scrolling and back keeps the sentence that opened the page in view, and a
+  /// scrolled book reopens at its sentence.
+  @Test func switchingBetweenPagesAndScrollKeepsThePlace() async throws {
+    let books = try SampleBooks()
+    var scroll = BookSettings.standard
+    scroll.flow = .scroll
+    let bench = Bench(books.nahan.id, books: books)
+    await bench.reader.show(books.contents[books.nahan.id]!.toc[2])
+    await bench.reader.turn(1)
+    let spot = try #require(bench.reader.spot)
+
+    await bench.resize(to: 1200, settings: scroll)
+    #expect(bench.reader.style.shape == .scroll)
+    #expect(try await bench.isShowing(spot))
+
+    await bench.resize(to: 1200)
+    #expect(try await bench.isShowing(spot))
+
+    let again = Bench(books.nahan.id, books: books, settings: scroll)
+    await again.reader.open(at: spot)
+    #expect(try await again.isShowing(spot))
   }
 
   /// BK-S8: a book opened again at its saved place shows the page that place is on.
