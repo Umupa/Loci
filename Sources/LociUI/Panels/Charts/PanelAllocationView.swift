@@ -9,7 +9,6 @@ struct PanelAllocationView: View, Equatable {
   @Environment(\.panelReadingsHome) private var readingsHome
   @Environment(\.panelData) private var fallbackData
   @Environment(\.reducesMotion) private var reduceMotion
-  @State private var grown = false
   private static let tones = [Palette.ink, Palette.inkMuted, Palette.accent, Palette.inkFaint]
 
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -21,8 +20,12 @@ struct PanelAllocationView: View, Equatable {
     let slices = allocation.slices.map { (slice: $0, actual: data.number($0.actual), target: data.number($0.target)) }
     HStack(spacing: Spacing.m) {
       ZStack {
-        ring(slices.map { $0.actual ?? 0 }, width: 12, inset: 6)
-        ring(slices.map { $0.target ?? 0 }, width: 2.5, inset: 0)
+        PanelGrowRing(
+          shares: slices.map { $0.actual ?? 0 }, lineWidth: 12, inset: 6, colors: Self.tones,
+          reduceMotion: reduceMotion)
+        PanelGrowRing(
+          shares: slices.map { $0.target ?? 0 }, lineWidth: 2.5, inset: 0, colors: Self.tones,
+          reduceMotion: reduceMotion)
         VStack(spacing: 1) {
           if let total = data.number(allocation.total) {
             Text(verbatim: PanelFigures.number(total, style: allocation.style, defaultDigits: 1))
@@ -47,29 +50,6 @@ struct PanelAllocationView: View, Equatable {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .padding(.bottom, Spacing.xxs)
-    .onAppear {
-      withAnimation(reduceMotion ? nil : .timingCurve(0.2, 0.9, 0.3, 1, duration: 1.1)) { grown = true }
-    }
-  }
-
-  private func ring(_ shares: [Double], width: CGFloat, inset: CGFloat) -> some View {
-    let total = max(shares.reduce(0, +), 1)
-    let gap = 0.012
-    var running = 0.0
-    let segments = shares.map { share -> (start: Double, end: Double) in
-      let start = running / total
-      running += share
-      return (start, start + max(share / total - gap, 0))
-    }
-    return ZStack {
-      ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
-        Circle()
-          .inset(by: inset + width / 2)
-          .trim(from: segment.start, to: grown || reduceMotion ? segment.end : segment.start)
-          .stroke(Self.tones[index % Self.tones.count], style: StrokeStyle(lineWidth: width, lineCap: .butt))
-          .rotationEffect(.degrees(-90))
-      }
-    }
   }
 
   private func legend(_ slice: PanelSlice, actual: Double?, target: Double?, tone: Color) -> some View {

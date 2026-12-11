@@ -1,8 +1,8 @@
 import LociModel
 import SwiftUI
 
-/// Pages turned with the arrows either side of the page's name; visited pages stay mounted so turning back
-/// never tears down charts, row measurements, or source history subscriptions.
+/// Pages turned with the arrows either side of the page's name; visited pages stay mounted behind an `Equatable`
+/// boundary so turning pages skips diffing inactive rows and never tears down charts or history subscriptions.
 struct PanelPager: View, Equatable {
   let pages: [PanelPage]
   let actions: PanelActions
@@ -11,6 +11,7 @@ struct PanelPager: View, Equatable {
   @State private var index: Int
   @State private var visited: Set<Int>
   @State private var slideOffset: CGFloat = 0
+  @State private var pageReport = PanelPageReport()
 
   /// Fixed vertical space taken by the `‹ name ›` bar above the active page's rows.
   static let headerHeight: CGFloat = Spacing.l + Spacing.s - 2
@@ -30,6 +31,7 @@ struct PanelPager: View, Equatable {
   var body: some View {
     let shown = pages.isEmpty ? 0 : min(index, pages.count - 1)
     let mounted = visited.union(pages.indices.contains(shown) ? [shown] : [])
+    let _ = clip.map { pageReport.configure(activePage: shown, metrics: $0.metrics, carry: $0.carry) }
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         arrow(Symbols.back, label: "panels.previous", to: shown - 1)
@@ -43,13 +45,23 @@ struct PanelPager: View, Equatable {
       .frame(height: Spacing.l)
       .padding(.top, -2)
       .padding(.bottom, Spacing.s)
-      PanelPageLayout(activeIndex: shown) {
+      PanelPageLayout(activeIndex: shown, report: clip == nil ? nil : pageReport) {
         ForEach(pages.indices, id: \.self) { pageIndex in
           if mounted.contains(pageIndex) {
-            pageBody(at: pageIndex, active: pageIndex == shown)
+            let active = pageIndex == shown
+            PanelPagerPage(
+              pageIndex: pageIndex, rows: pages[pageIndex].rows, actions: actions,
+              clip: clip, report: pageReport
+            )
+            .equatable()
+            .opacity(active ? 1 : 0)
+            .allowsHitTesting(active)
+            .accessibilityHidden(!active)
+            .layoutValue(key: PanelPageIndexKey.self, value: pageIndex)
           }
         }
       }
+      .offset(x: slideOffset)
     }
     .onChange(of: pages.count) { _, count in
       let valid = Set(0..<count)
@@ -60,37 +72,6 @@ struct PanelPager: View, Equatable {
         visited.insert(clamped)
       }
     }
-  }
-
-  @ViewBuilder private func pageBody(at pageIndex: Int, active: Bool) -> some View {
-    Group {
-      if let clip {
-        PanelClipLayout(
-          open: clip.open, shut: clip.shut, standing: clip.standing, headerOffset: Self.headerHeight,
-          metrics: active ? clip.metrics : nil, carry: active ? clip.carry : nil
-        ) {
-          PanelRows(rows: pages[pageIndex].rows, actions: actions)
-          PanelFadeStrip()
-            .layoutValue(key: PanelClipRoleKey.self, value: .fadeOverlay)
-          Color.clear
-            .contentShape(Rectangle())
-            .onTapGesture(perform: clip.toggle)
-            .layoutValue(key: PanelClipRoleKey.self, value: .tapOverlay)
-        }
-        .clipShape(PanelVerticalClip(clipVertically: clip.shut))
-        .contentShape(PanelVerticalClip(clipVertically: clip.shut))
-      } else {
-        VStack(alignment: .leading, spacing: 0) {
-          PanelRows(rows: pages[pageIndex].rows, actions: actions).equatable()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
-    }
-    .offset(x: active ? slideOffset : 0)
-    .opacity(active ? 1 : 0)
-    .allowsHitTesting(active)
-    .accessibilityHidden(!active)
-    .layoutValue(key: PanelPageIndexKey.self, value: pageIndex)
   }
 
   private func arrow(_ symbol: String, label: String.LocalizationValue, to page: Int) -> some View {
@@ -113,6 +94,7 @@ struct PanelPager: View, Equatable {
   private func turn(to page: Int) {
     guard pages.indices.contains(page), page != index else { return }
     let direction = PageTurn(from: index, to: page)
+    pageReport.setActivePage(page)
     visited.insert(page)
     index = page
     guard !reduceMotion else {
@@ -122,6 +104,45 @@ struct PanelPager: View, Equatable {
     slideOffset = direction == .forward ? 24 : -24
     withAnimation(.timingCurve(0.28, 0.67, 0.32, 1, duration: 0.38)) {
       slideOffset = 0
+    }
+  }
+}
+
+/// Equatable wrapper around one `PanelPager` page's `PanelClipLayout` so turning pages never re-evaluates
+/// `PanelRows` while keeping individual rows flattened directly into `PanelClipLayout`.
+private struct PanelPagerPage: View, Equatable {
+  let pageIndex: Int
+  let rows: [PanelRow]
+  let actions: PanelActions
+  let clip: PanelClipSpec?
+  let report: PanelPageReport
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.pageIndex == rhs.pageIndex && lhs.rows == rhs.rows && lhs.actions == rhs.actions
+      && lhs.clip == rhs.clip && lhs.report == rhs.report
+  }
+
+  var body: some View {
+    if let clip {
+      PanelClipLayout(
+        open: clip.open, shut: clip.shut, standing: clip.standing, headerOffset: PanelPager.headerHeight,
+        metrics: nil, carry: nil, pageIndex: pageIndex, pageReport: report
+      ) {
+        PanelRows(rows: rows, actions: actions)
+        PanelFadeStrip()
+          .layoutValue(key: PanelClipRoleKey.self, value: .fadeOverlay)
+        Color.clear
+          .contentShape(Rectangle())
+          .onTapGesture { clip.toggle.invoke() }
+          .layoutValue(key: PanelClipRoleKey.self, value: .tapOverlay)
+      }
+      .clipShape(PanelVerticalClip(clipVertically: clip.shut))
+      .contentShape(PanelVerticalClip(clipVertically: clip.shut))
+    } else {
+      VStack(alignment: .leading, spacing: 0) {
+        PanelRows(rows: rows, actions: actions).equatable()
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 }

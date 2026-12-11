@@ -59,7 +59,7 @@ struct TalkBoard<Conversation: View>: View {
       let activeFit = active.fit(in: page.size.width)
       let slots = self.slots
       let keepPanels = (showsPanels || panelsMounted) && content != nil
-      let mounted = keepPanels ? active.lanes : shown.lanes
+      let mounted = (keepPanels ? active.lanes : shown.lanes).sorted { $0.id < $1.id }
       let shownPositions = fit.positions(of: shown.lanes)
       let activePositions = activeFit.positions(of: active.lanes)
       let animatePosition: Animation? = reduceMotion || widthDrag != nil ? nil : Motion.standard
@@ -68,12 +68,13 @@ struct TalkBoard<Conversation: View>: View {
           let visible = lane == .conversation || (showsPanels && content != nil)
           let laneFit = visible ? fit : activeFit
           let x = (visible ? shownPositions.lanes[lane.id] : activePositions.lanes[lane.id]) ?? 0
+          let zOrder: Double = lane == .conversation && conversationDrag != nil ? 2 : visible ? 0 : -1
           view(of: lane, in: visible ? shown : active, fit: laneFit, height: page.size.height, slots: slots)
             .offset(x: x)
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(visible)
             .accessibilityHidden(!visible)
-            .zIndex(visible ? 0 : -1)
+            .zIndex(zOrder)
             .animation(animatePosition, value: x)
             .animation(animatePosition, value: visible)
         }
@@ -212,7 +213,7 @@ struct TalkBoard<Conversation: View>: View {
         )
         .equatable()
         .frame(width: laneWidth, height: height + panelRise)
-        .animation(nil, value: laneWidth)
+        .transaction(value: laneWidth) { $0.animation = nil }
         .boardFrame(lane: panels.id)
         .gesture(carry(in: panels))
         .offset(y: -panelRise)
@@ -225,6 +226,7 @@ struct TalkBoard<Conversation: View>: View {
     let shape = RoundedRectangle(cornerRadius: Radius.lane, style: .continuous)
     return Color.clear
       .frame(width: width, height: height)
+      .transaction(value: width) { $0.animation = nil }
       .boardFrame(lane: TalkLayout.Lane.conversation.id)
       .overlay {
         conversation
@@ -246,7 +248,6 @@ struct TalkBoard<Conversation: View>: View {
       .onHover { pointed in
         withAnimation(reduceMotion ? nil : Motion.quick) { pointedAtConversation = pointed }
       }
-      .zIndex(lifted ? 1 : 0)
   }
 
   private var moveConversation: some Gesture {

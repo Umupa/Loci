@@ -1,4 +1,3 @@
-import Charts
 import LociModel
 import SwiftUI
 
@@ -15,18 +14,12 @@ struct PanelLineView: View, Equatable {
   @Environment(\.sourceHistoryCache) private var injectedHistoryCache
   @Environment(\.reducesMotion) private var reduceMotion
   @State private var chosen = 0
-  @State private var delivered: DeliveredSeries?
-  @State private var live = LiveSubscription()
+  @State private var sink = HistorySink()
   @State private var pointed: SourcePoint?
 
-  private struct DeliveredSeries: Equatable {
+  private struct WatchRequest: Equatable {
     let key: SourceHistoryCache.Key
-    let points: [SourcePoint]
-  }
-
-  @MainActor
-  private final class LiveSubscription {
-    var key: SourceHistoryCache.Key?
+    let fetched: Timestamp?
   }
 
   /// `nil` for a chart with no span to draw.
@@ -65,121 +58,199 @@ struct PanelLineView: View, Equatable {
       }
       .lineLimit(1)
       .animation(reduceMotion ? nil : Motion.quick, value: pointed == nil)
-      PanelLineChartView(points: points, pointed: $pointed, style: chart.style)
-        .frame(height: 150)
+      ZStack {
+        PanelLineCanvas(points: points).equatable()
+        PanelLineHoverOverlay(points: points, pointed: $pointed, style: chart.style)
+      }
+      .frame(height: 150)
       if fields.count > 1 {
         PanelSpans(spans: fields.map(\.span), chosen: $chosen)
       }
     }
     .onChange(of: chosen) { pointed = nil }
-    .task(id: resolved.subscription) {
-      guard let subscription = resolved.subscription else {
-        live.key = nil
-        return
+    .task(id: resolved.request) {
+      let targetCache = injectedHistoryCache ?? SourceHistoryCache.shared
+      if let request = resolved.request {
+        let store = readingsStore
+        let fallback = fallbackData
+        targetCache.attach(sink, to: request.key, fetched: request.fetched, host: host) {
+          store?.fetched(of: request.key.source) ?? fallback.readings.snapshots[request.key.source]?.fetched
+        }
+      } else {
+        targetCache.detach(sink, allowBackgroundFill: true)
       }
-      let subscriptionKey = SourceHistoryCache.Key(
-        source: subscription.source, field: subscription.field, range: subscription.range ?? .day)
-      live.key = subscriptionKey
-      defer { if live.key == subscriptionKey { live.key = nil } }
-      for await value in host.subscribe(subscription) {
-        guard case .value(.points(let incoming)?) = value else { continue }
-        let targetCache = injectedHistoryCache ?? SourceHistoryCache.shared
-        let currentFetched =
-          readingsStore?.fetched(of: subscriptionKey.source)
-          ?? fallbackData.readings.snapshots[subscriptionKey.source]?.fetched
-        targetCache.store(incoming, fetched: currentFetched, for: subscriptionKey)
-        let next = DeliveredSeries(key: subscriptionKey, points: incoming)
-        if delivered != next { delivered = next }
-      }
+    }
+    .onDisappear {
+      (injectedHistoryCache ?? SourceHistoryCache.shared).detach(sink, allowBackgroundFill: false)
     }
     .padding(.bottom, Spacing.xs)
   }
 
   private func resolveSeries(
     key: SourceHistoryCache.Key, fetched: Timestamp?, cache: SourceHistoryCache
-  ) -> (points: [SourcePoint], subscription: WatchSourceHistory?) {
+  ) -> (points: [SourcePoint], request: WatchRequest?) {
+    let deliveredPoints = sink.key == key ? sink.points : nil
     let cached = cache.entry(for: key)
-    let points = cached?.points ?? (delivered?.key == key ? delivered?.points : nil) ?? []
+    let points = cached?.points ?? deliveredPoints ?? []
     let isFresh = cached != nil && cached?.fetched == fetched
-    if live.key != key, isFresh {
+    if !cache.isWatching(sink, key: key), isFresh {
       return (points, nil)
     }
-    return (points, WatchSourceHistory(key.source, field: key.field, range: key.range))
+    return (points, WatchRequest(key: key, fetched: fetched))
   }
 }
 
-private struct PanelLineChartView: View {
+/// Geometry helper shared by `PanelLineCanvas` and `PanelLineHoverOverlay` for consistent point placement.
+private struct LineMetrics {
+  let yMin: Double
+  let ySpan: Double
+  let startMs: Double
+  let msSpan: Double
+  let tone: Color
+
+  init(points: [SourcePoint]) {
+    if let first = points.first {
+      var low = first.value
+      var high = first.value
+      for point in points.dropFirst() {
+        if point.value < low { low = point.value }
+        if point.value > high { high = point.value }
+      }
+      let pad = max((high - low) * 0.08, abs(high) * 0.0005)
+      yMin = low - pad
+      ySpan = max((high + pad) - yMin, 0.0001)
+      startMs = Double(first.at.millisecondsSince1970)
+      let endMs = Double((points.last ?? first).at.millisecondsSince1970)
+      msSpan = endMs - startMs
+      tone = PanelFigures.tone(points.last.map { $0.value - first.value })
+    } else {
+      yMin = 0
+      ySpan = 1
+      startMs = 0
+      msSpan = 0
+      tone = Palette.ink
+    }
+  }
+
+  func pointPosition(for point: SourcePoint, in size: CGSize) -> CGPoint {
+    let x: CGFloat =
+      msSpan > 0
+      ? size.width * CGFloat((Double(point.at.millisecondsSince1970) - startMs) / msSpan)
+      : size.width / 2
+    let y = yPosition(for: point.value, in: size)
+    return CGPoint(x: x, y: y)
+  }
+
+  func yPosition(for value: Double, in size: CGSize) -> CGFloat {
+    let normalized = (value - yMin) / ySpan
+    return size.height * (1 - CGFloat(normalized))
+  }
+}
+
+/// Direct `Canvas` renderer for the line curve, gradient fill, and dashed start baseline; avoids rebuilding
+/// SwiftUI `Charts.Chart` on range switches and skips redraws completely while scrubbing the hover crosshair.
+private struct PanelLineCanvas: View, Equatable {
+  let points: [SourcePoint]
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.points == rhs.points
+  }
+
+  var body: some View {
+    Canvas { context, size in
+      guard let first = points.first, size.width > 0, size.height > 0 else { return }
+      let metrics = LineMetrics(points: points)
+      let startY = metrics.yPosition(for: first.value, in: size)
+      var baseline = Path()
+      baseline.move(to: CGPoint(x: 0, y: startY))
+      baseline.addLine(to: CGPoint(x: size.width, y: startY))
+      context.stroke(baseline, with: .color(Palette.inkFaint), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+
+      guard points.count > 1 else { return }
+      var line = Path()
+      var area = Path()
+      var minY = size.height
+      for (index, point) in points.enumerated() {
+        let location = metrics.pointPosition(for: point, in: size)
+        if location.y < minY { minY = location.y }
+        if index == 0 {
+          line.move(to: location)
+          area.move(to: CGPoint(x: location.x, y: size.height))
+          area.addLine(to: location)
+        } else {
+          line.addLine(to: location)
+          area.addLine(to: location)
+        }
+      }
+      if let last = points.last {
+        let endX = metrics.pointPosition(for: last, in: size).x
+        area.addLine(to: CGPoint(x: endX, y: size.height))
+        area.closeSubpath()
+      }
+      context.fill(
+        area,
+        with: .linearGradient(
+          Gradient(colors: [metrics.tone.opacity(0.22), metrics.tone.opacity(0)]),
+          startPoint: CGPoint(x: 0, y: minY), endPoint: CGPoint(x: 0, y: size.height)))
+      context.stroke(
+        line, with: .color(metrics.tone), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+    }
+  }
+}
+
+/// Interactive hover crosshair, highlight dot, and value pill overlaid over `PanelLineCanvas`.
+private struct PanelLineHoverOverlay: View {
   let points: [SourcePoint]
   @Binding var pointed: SourcePoint?
   let style: PanelStyle
 
   var body: some View {
-    let first = points.first?.value
-    let tone = PanelFigures.tone(first.flatMap { start in points.last.map { $0.value - start } })
-    let extrema = Self.extrema(of: points)
-    let low = extrema.low
-    let high = extrema.high
-    let pad = max((high - low) * 0.08, abs(high) * 0.0005)
-    Chart {
-      if let first {
-        RuleMark(y: .value("start", first))
-          .foregroundStyle(Palette.inkFaint)
-          .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
-      }
-      ForEach(points, id: \.at) { point in
-        AreaMark(x: .value("at", point.at.date), yStart: .value("low", low - pad), yEnd: .value("value", point.value))
-          .foregroundStyle(
-            LinearGradient(colors: [tone.opacity(0.22), tone.opacity(0)], startPoint: .top, endPoint: .bottom))
-        LineMark(x: .value("at", point.at.date), y: .value("value", point.value))
-          .foregroundStyle(tone)
-          .lineStyle(StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
-      }
-      if let pointed {
-        RuleMark(x: .value("at", pointed.at.date)).foregroundStyle(Palette.lineStrong)
-        PointMark(x: .value("at", pointed.at.date), y: .value("value", pointed.value))
-          .symbol { Circle().fill(Palette.surface).stroke(tone, lineWidth: 2).frame(width: 9, height: 9) }
-          .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-            Text(verbatim: PanelFigures.number(pointed.value, style: style))
-              .font(.system(size: 11.5, weight: .semibold)).monospacedDigit()
-              .foregroundStyle(Palette.canvas)
-              .padding(.horizontal, 8).padding(.vertical, 3)
-              .background(Palette.ink, in: .rect(cornerRadius: 7, style: .continuous))
+    GeometryReader { proxy in
+      let size = proxy.size
+      ZStack(alignment: .topLeading) {
+        Rectangle().fill(.clear).contentShape(Rectangle())
+          .onContinuousHover { phase in
+            switch phase {
+            case .active(let location):
+              let nearest = nearestPoint(atX: location.x, width: size.width)
+              if pointed != nearest { pointed = nearest }
+            case .ended:
+              if pointed != nil { pointed = nil }
+            }
           }
-      }
-    }
-    .chartXAxis(.hidden)
-    .chartYAxis(.hidden)
-    .chartLegend(.hidden)
-    .chartYScale(domain: (low - pad)...(high + pad))
-    .chartOverlay { proxy in
-      Rectangle().fill(.clear).contentShape(Rectangle())
-        .onContinuousHover { phase in
-          switch phase {
-          case .active(let location):
-            guard let date: Date = proxy.value(atX: location.x) else { return }
-            let nearest = nearestPoint(to: date)
-            if pointed != nearest { pointed = nearest }
-          case .ended:
-            if pointed != nil { pointed = nil }
-          }
+        if let pointed, !points.isEmpty, size.width > 0, size.height > 0 {
+          let metrics = LineMetrics(points: points)
+          let position = metrics.pointPosition(for: pointed, in: size)
+          Rectangle().fill(Palette.lineStrong)
+            .frame(width: 1, height: size.height)
+            .position(x: position.x, y: size.height / 2)
+            .allowsHitTesting(false)
+          Circle().fill(Palette.surface).stroke(metrics.tone, lineWidth: 2)
+            .frame(width: 9, height: 9)
+            .position(position)
+            .allowsHitTesting(false)
+          let pillX = min(max(position.x, 36), max(36, size.width - 36))
+          let pillY = position.y > 28 ? position.y - 18 : position.y + 18
+          Text(verbatim: PanelFigures.number(pointed.value, style: style))
+            .font(.system(size: 11.5, weight: .semibold)).monospacedDigit()
+            .foregroundStyle(Palette.canvas)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Palette.ink, in: .rect(cornerRadius: 7, style: .continuous))
+            .fixedSize()
+            .position(x: pillX, y: pillY)
+            .allowsHitTesting(false)
         }
+      }
     }
   }
 
-  private static func extrema(of points: [SourcePoint]) -> (low: Double, high: Double) {
-    guard let first = points.first else { return (0, 1) }
-    var low = first.value
-    var high = first.value
-    for point in points.dropFirst() {
-      if point.value < low { low = point.value }
-      if point.value > high { high = point.value }
-    }
-    return (low, high)
-  }
-
-  private func nearestPoint(to date: Date) -> SourcePoint? {
-    guard !points.isEmpty else { return nil }
-    let target = date.timeIntervalSince1970 * 1000
+  private func nearestPoint(atX x: CGFloat, width: CGFloat) -> SourcePoint? {
+    guard !points.isEmpty, width > 0 else { return nil }
+    guard points.count > 1 else { return points[0] }
+    let clamped = min(max(Double(x / width), 0), 1)
+    let startMs = Double(points[0].at.millisecondsSince1970)
+    let endMs = Double(points[points.count - 1].at.millisecondsSince1970)
+    let target = startMs + clamped * (endMs - startMs)
     var low = 0
     var high = points.count - 1
     while low < high {
@@ -199,7 +270,7 @@ private struct PanelLineChartView: View {
   }
 }
 
-/// The spans a line switches between, as a row of tabs.
+/// The spans a line switches between, as a row of tabs; animates only the selection thumb locally.
 private struct PanelSpans: View {
   let spans: [PanelRange]
   /// The index of the span shown.
@@ -212,7 +283,7 @@ private struct PanelSpans: View {
       ForEach(Array(spans.enumerated()), id: \.offset) { index, span in
         let on = index == chosen
         Button {
-          withAnimation(reduceMotion ? nil : Motion.quick) { chosen = index }
+          chosen = index
         } label: {
           Text(.loci(span.label))
             .font(.system(size: 12))
@@ -233,6 +304,7 @@ private struct PanelSpans: View {
     }
     .padding(2)
     .background(Palette.fillStrong, in: .rect(cornerRadius: 10, style: .continuous))
+    .animation(reduceMotion ? nil : Motion.quick, value: chosen)
   }
 }
 

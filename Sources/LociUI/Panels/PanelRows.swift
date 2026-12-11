@@ -28,7 +28,7 @@ struct PanelRows: View, Equatable {
     case .prominent(let title, let subtitle):
       PanelProminent(title: title, subtitle: subtitle).padding(.bottom, Spacing.xs)
     case .bars(let bars):
-      PanelBars(bars: bars).padding(.bottom, Spacing.m)
+      PanelBars(bars: bars).equatable().padding(.bottom, Spacing.m)
     case .picture(let url, let link):
       PanelPicture(url: url, link: link, open: actions.open).padding(.bottom, Spacing.m)
     case .items(let section):
@@ -121,11 +121,14 @@ private struct PanelProminent: View {
   }
 }
 
-/// Bars that grow from the left when they first show.
-private struct PanelBars: View {
+/// Bars that grow from the left in Core Animation when they first show.
+private struct PanelBars: View, Equatable {
   let bars: [PanelBar]
   @Environment(\.reducesMotion) private var reduceMotion
-  @State private var grown = false
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.bars == rhs.bars
+  }
 
   var body: some View {
     VStack(spacing: 9) {
@@ -134,14 +137,7 @@ private struct PanelBars: View {
           Text(verbatim: bar.name).font(.system(size: 13)).foregroundStyle(Palette.ink.opacity(0.8))
             .lineLimit(1).truncationMode(.tail)
             .frame(width: 112, alignment: .leading)
-          Capsule().fill(Palette.ink.opacity(0.06))
-            .overlay(alignment: .leading) {
-              GeometryReader { track in
-                Capsule().fill(Palette.ink.opacity(0.75))
-                  .frame(width: track.size.width * min(max(bar.fraction, 0), 1))
-                  .scaleEffect(x: shown ? 1 : 0, anchor: .leading)
-              }
-            }
+          PanelGrowBar(fraction: bar.fraction, reduceMotion: reduceMotion)
             .frame(height: Spacing.xs)
           Text(verbatim: bar.value).font(.system(size: 12)).monospacedDigit()
             .foregroundStyle(Palette.ink.opacity(0.55))
@@ -149,12 +145,7 @@ private struct PanelBars: View {
         }
       }
     }
-    .onAppear {
-      withAnimation(reduceMotion ? nil : .timingCurve(0.28, 0.67, 0.32, 1, duration: 0.8)) { grown = true }
-    }
   }
-
-  private var shown: Bool { grown || reduceMotion }
 }
 
 private struct PanelPicture: View {

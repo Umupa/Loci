@@ -79,24 +79,28 @@ struct PanelEnginePerfTests {
 
   @Test func layoutCacheDecodesOncePerPayloadAndSkipsDecodeAfterEncode() throws {
     let cache = TalkLayoutCache()
-    let key = TalkLayoutCache.key(for: .chat)
     let saved = TalkLayout.standard.holding(["a", "b"]).sizing("a", to: 220)
+    let other = saved.arranged(.panelsBothSides)
     let raw = try JSONEncoder().encode(saved)
+    let otherRaw = try JSONEncoder().encode(other)
 
-    let first = cache.decode(raw, for: key)
+    let first = cache.decode(raw)
     #expect(first == saved)
     #expect(cache.decodeCount == 1)
 
     for _ in 0..<25 {
-      #expect(cache.decode(raw, for: key) == saved)
+      #expect(cache.decode(raw) == saved)
     }
     #expect(cache.decodeCount == 1)
-    #expect(cache.cached(for: key) == saved)
+
+    #expect(cache.decode(otherRaw) == other)
+    #expect(cache.decode(raw) == saved)
+    #expect(cache.decodeCount == 2)
 
     let updated = saved.arranged(.panelsLeft)
-    let encoded = try #require(cache.encode(updated, for: key))
-    #expect(cache.decode(encoded, for: key) == updated)
-    #expect(cache.decodeCount == 1)
+    let encoded = try #require(cache.encode(updated))
+    #expect(cache.decode(encoded) == updated)
+    #expect(cache.decodeCount == 2)
   }
 
   @Test func sourceHistoryCacheServesHitsInOrderAndInvalidatesWhenFetchedChanges() {
@@ -319,6 +323,123 @@ struct PanelEnginePerfTests {
     }
     #expect(streamHost.subscriptionCount == 1)
   }
+
+  @Test func historyCacheFinishesFirstFillAfterRapidSpanSwitchAndClosesStream() async throws {
+    let now = SampleChartPanels.now
+    let source = SourceKey(.chat, "ndx")
+    let dayField = SampleChartPanels.field("ndx.ndx.day")
+    let weekField = SampleChartPanels.field("ndx.ndx.week")
+    let dayKey = SourceHistoryCache.Key(source: source, field: dayField, range: .day)
+    let weekKey = SourceHistoryCache.Key(source: source, field: weekField, range: .fiveDays)
+    let dayPoints = [SourcePoint(at: now, value: 100)]
+    let weekPoints = [SourcePoint(at: now, value: 200)]
+
+    let host = MultiKeyHistoryHost()
+    let cache = SourceHistoryCache()
+    let sink = HistorySink()
+
+    cache.attach(sink, to: dayKey, fetched: now, host: host) { now }
+    try await eventually("day stream to start") { host.subscriptionCount(for: dayKey) == 1 }
+
+    cache.attach(sink, to: weekKey, fetched: now, host: host) { now }
+    try await eventually("week stream to start") { host.subscriptionCount(for: weekKey) == 1 }
+
+    host.emit(.points(dayPoints), for: dayKey)
+    try await eventually("detached day stream to finish first cache fill and terminate") {
+      cache.entry(for: dayKey)?.points == dayPoints && host.isTerminated(for: dayKey)
+    }
+    #expect(!host.isTerminated(for: weekKey))
+
+    host.emit(.points(weekPoints), for: weekKey)
+    try await eventually("active week stream to populate cache and deliver to sink") {
+      cache.entry(for: weekKey)?.points == weekPoints && sink.points == weekPoints
+    }
+
+    cache.detach(sink, allowBackgroundFill: false)
+    try await eventually("week stream to terminate after consumer detaches") {
+      host.isTerminated(for: weekKey)
+    }
+  }
+
+  @Test func pageReportPublishesPerPageMetricsWithoutMutatingInactivePages() {
+    let metrics = PanelLayoutMetrics()
+    let report = PanelPageReport()
+    report.configure(activePage: 0, metrics: metrics, carry: nil)
+    report.record(page: 0, displayedHeight: 320, hasOverflow: true)
+    #expect(metrics.displayedHeight == 320)
+    #expect(metrics.hasOverflow)
+
+    report.record(page: 1, displayedHeight: 180, hasOverflow: false)
+    #expect(metrics.displayedHeight == 320)
+    #expect(metrics.hasOverflow)
+
+    report.setActivePage(1)
+    #expect(metrics.displayedHeight == 180)
+    #expect(!metrics.hasOverflow)
+
+    report.setActivePage(0)
+    #expect(metrics.displayedHeight == 320)
+    #expect(metrics.hasOverflow)
+  }
+}
+
+private final class MultiKeyHistoryHost: LociModel.Host {
+  private struct Entry {
+    var count = 0
+    var yield: (@Sendable (SourceHistory?) -> Void)?
+    var terminated = false
+  }
+
+  private let entries = OSAllocatedUnfairLock(initialState: [SourceHistoryCache.Key: Entry]())
+
+  func subscriptionCount(for key: SourceHistoryCache.Key) -> Int {
+    entries.withLock { $0[key]?.count ?? 0 }
+  }
+
+  func isTerminated(for key: SourceHistoryCache.Key) -> Bool {
+    entries.withLock { $0[key]?.terminated ?? false }
+  }
+
+  func emit(_ history: SourceHistory?, for key: SourceHistoryCache.Key) {
+    let yield = entries.withLock { $0[key]?.yield }
+    yield?(history)
+  }
+
+  func run<C: Command>(_ command: C) async throws(HostError) -> C.Reply {
+    throw .invalidRequest("unused")
+  }
+
+  func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>> {
+    AsyncStream { continuation in
+      if let watch = subscription as? WatchSourceHistory {
+        let key = SourceHistoryCache.Key(source: watch.source, field: watch.field, range: watch.range ?? .day)
+        entries.withLock { map in
+          var entry = map[key] ?? Entry()
+          entry.count += 1
+          entry.terminated = false
+          entry.yield = { history in
+            if let value = history as? S.Value {
+              continuation.yield(.value(value))
+            }
+          }
+          map[key] = entry
+        }
+        continuation.onTermination = { [entries] _ in
+          entries.withLock { map in
+            map[key]?.yield = nil
+            map[key]?.terminated = true
+          }
+        }
+      } else {
+        continuation.finish()
+      }
+    }
+  }
+
+  func upload(_ file: LocalFile) async throws(HostError) -> Upload { throw .invalidRequest("unused") }
+  func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload { throw .invalidRequest("unused") }
+  func localFile(_ place: LocalPlace) async -> LocalFile? { nil }
+  func modelSettingsAccess() async -> (any ModelSettingsAccess)? { nil }
 }
 
 private final class StreamingHistoryHost: LociModel.Host {

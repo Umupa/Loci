@@ -9,7 +9,6 @@ struct PanelRulerView: View, Equatable {
   @Environment(\.panelReadingsHome) private var readingsHome
   @Environment(\.panelData) private var fallbackData
   @Environment(\.reducesMotion) private var reduceMotion
-  @State private var shown = false
 
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.ruler == rhs.ruler
@@ -31,26 +30,22 @@ struct PanelRulerView: View, Equatable {
         .font(.system(size: 12.5))
       }
       .monospacedDigit()
-      GeometryReader { track in
-        ZStack(alignment: .leading) {
-          Capsule().fill(
-            LinearGradient(
-              stops: [
-                .init(color: Palette.fall.opacity(0.14), location: 0), .init(color: Palette.fill, location: 0.45),
-                .init(color: Palette.fill, location: 0.55), .init(color: Palette.rise.opacity(0.14), location: 1),
-              ], startPoint: .leading, endPoint: .trailing))
-          ForEach([0.2, 0.4, 0.6, 0.8], id: \.self) { tick in
-            Rectangle().fill(Palette.lineStrong).frame(width: 1, height: 4).offset(x: track.size.width * tick)
-          }
-          if let share {
-            Circle().fill(Palette.surface)
-              .overlay(Circle().strokeBorder(Palette.ink, lineWidth: 3))
-              .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
-              .frame(width: 16, height: 16)
-              .offset(x: track.size.width * (shown ? min(max(share, 0), 1) : 0) - 8)
+      ZStack {
+        Capsule().fill(
+          LinearGradient(
+            stops: [
+              .init(color: Palette.fall.opacity(0.14), location: 0), .init(color: Palette.fill, location: 0.45),
+              .init(color: Palette.fill, location: 0.55), .init(color: Palette.rise.opacity(0.14), location: 1),
+            ], startPoint: .leading, endPoint: .trailing))
+        Canvas { context, size in
+          for tick in [0.2, 0.4, 0.6, 0.8] {
+            let rect = CGRect(x: size.width * tick, y: (size.height - 4) / 2, width: 1, height: 4)
+            context.fill(Path(rect), with: .color(Palette.lineStrong))
           }
         }
-        .frame(height: 16)
+        PanelGrowThumb(
+          share: share, diameter: 16, borderWidth: 3, borderColor: Palette.ink, shadowRadius: 3,
+          reduceMotion: reduceMotion)
       }
       .frame(height: 16)
       HStack {
@@ -59,9 +54,6 @@ struct PanelRulerView: View, Equatable {
         Text(verbatim: PanelFigures.number(data.number(ruler.high), style: ruler.style))
       }
       .font(.system(size: 11.5)).monospacedDigit().foregroundStyle(Palette.inkFaint)
-    }
-    .onAppear {
-      withAnimation(reduceMotion ? nil : .timingCurve(0.2, 0.9, 0.3, 1, duration: 1.1)) { shown = true }
     }
   }
 }
@@ -73,7 +65,6 @@ struct PanelZonesView: View, Equatable {
   @Environment(\.panelReadingsHome) private var readingsHome
   @Environment(\.panelData) private var fallbackData
   @Environment(\.reducesMotion) private var reduceMotion
-  @State private var shown = false
   private static let name: CGFloat = 64
   private static let value: CGFloat = 60
   nonisolated private static let widthCache = OSAllocatedUnfairLock(initialState: [String: CGFloat]())
@@ -90,7 +81,7 @@ struct PanelZonesView: View, Equatable {
     let stopPositions = zones.stops.map { position(of: $0) }
     VStack(spacing: 0) {
       ForEach(Array(zones.rows.enumerated()), id: \.offset) { _, row in
-        line(row, data: data).padding(.vertical, 7)
+        line(row, data: data, stopPositions: stopPositions).padding(.vertical, 7)
       }
       HStack(spacing: 10) {
         Color.clear.frame(width: Self.name, height: 1)
@@ -109,12 +100,9 @@ struct PanelZonesView: View, Equatable {
       }
       .font(.system(size: 10.5)).monospacedDigit().foregroundStyle(Palette.inkFaint)
     }
-    .onAppear {
-      withAnimation(reduceMotion ? nil : .timingCurve(0.2, 0.9, 0.3, 1, duration: 1.1)) { shown = true }
-    }
   }
 
-  private func line(_ row: PanelZoneRow, data: PanelDataAccess) -> some View {
+  private func line(_ row: PanelZoneRow, data: PanelDataAccess, stopPositions: [Double]) -> some View {
     let value = data.number(row.value)
     let tone = tone(of: value)
     return HStack(spacing: 10) {
@@ -124,32 +112,27 @@ struct PanelZonesView: View, Equatable {
       }
       .lineLimit(1)
       .frame(width: Self.name, alignment: .leading)
-      GeometryReader { bar in
-        ZStack(alignment: .leading) {
-          HStack(spacing: 0) {
-            ForEach(Array(zip(zones.stops, zones.stops.dropFirst()).enumerated()), id: \.offset) { index, span in
-              Rectangle().fill(fill(zone: index))
-                .frame(width: bar.size.width * (position(of: span.1) - position(of: span.0)))
-            }
-          }
-          .clipShape(Capsule())
-          if let value {
-            Circle().fill(Palette.surface)
-              .overlay(Circle().strokeBorder(tone, lineWidth: 2.5))
-              .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
-              .frame(width: 13, height: 13)
-              .offset(x: bar.size.width * (shown ? position(of: value) : 0) - 6.5)
+      ZStack {
+        Canvas { context, size in
+          for index in 0..<max(0, stopPositions.count - 1) {
+            let x0 = size.width * stopPositions[index]
+            let x1 = size.width * stopPositions[index + 1]
+            context.fill(
+              Path(CGRect(x: x0, y: 0, width: max(0, x1 - x0), height: size.height)), with: .color(fill(zone: index)))
           }
         }
-        .frame(height: 13)
+        .clipShape(Capsule())
+        PanelGrowThumb(
+          share: value.map { position(of: $0) }, diameter: 13, borderWidth: 2.5, borderColor: tone, shadowRadius: 2,
+          reduceMotion: reduceMotion)
       }
       .frame(height: 13)
       Text(verbatim: PanelFigures.number(value, style: zones.style))
         .font(.system(size: 12.5, weight: .semibold)).monospacedDigit().foregroundStyle(tone)
         .contentTransition(.numericText())
         .frame(width: Self.value, alignment: .trailing)
+        .animation(reduceMotion ? nil : .default, value: value)
     }
-    .animation(reduceMotion ? nil : .default, value: value)
   }
 
   private func position(of value: Double) -> Double {

@@ -21,9 +21,7 @@ struct TalkScreen: View {
   let visit: ConversationVisit
   /// Whether the person left the panels showing.
   @Binding var columnPreferred: Bool
-  private let layoutKey: String
   @AppStorage private var storedLayout: Data
-  @State private var cachedLayout: TalkLayout
   @State private var draft: PassageDraft?
   @State private var newPanel: NewPanel?
   @State private var fill: ComposerFill?
@@ -35,6 +33,7 @@ struct TalkScreen: View {
   /// The panels that came after the column was first shown, by name.
   @State private var freshPanels: Set<String> = []
   @State private var panelActions = PanelActions.placeholder()
+  @State private var conversationBridge = ConversationBridge()
   @State private var readingsStore = PanelReadingsStore()
   @State private var marksStore = PanelMarksStore()
   @State private var historyCache = SourceHistoryCache()
@@ -53,38 +52,39 @@ struct TalkScreen: View {
     self.failed = failed
     self.visit = visit
     _columnPreferred = columnPreferred
-    let key = TalkLayoutCache.key(for: home)
-    layoutKey = key
-    _storedLayout = AppStorage(wrappedValue: Data(), key)
-    _cachedLayout = State(initialValue: TalkLayoutCache.shared.cached(for: key))
+    _storedLayout = AppStorage(wrappedValue: Data(), TalkLayoutCache.key(for: home))
   }
 
   var body: some View {
     let _ = syncActions()
+    let currentLayout = TalkLayoutCache.shared.decode(storedLayout)
+    let layoutBinding = Binding(
+      get: { currentLayout },
+      set: { next in
+        if let encoded = TalkLayoutCache.shared.encode(next) {
+          storedLayout = encoded
+        }
+      })
     TalkBoard(
-      layout: layout, content: boardContent, showsPanels: columnPreferred, building: building,
+      layout: layoutBinding, content: boardContent, showsPanels: columnPreferred, building: building,
       making: newPanel == .asking, panelRise: Size.projectBarRoom - Size.panelRoom, actions: panelActions
     ) {
-      ConversationScreen(
-        ref: home.conversation, draft: $draft, revealPassage: { if let page = Page($0.content) { openPage(page) } },
-        attach: attach,
-        focusRequest: focusRequest, panelRequest: panelRequest, visit: visit
+      IsolatedConversation(
+        ref: home.conversation, focusRequest: focusRequest, visit: visit, making: newPanel == .asking,
+        fill: fill, bridge: conversationBridge, draft: $draft
       )
+      .equatable()
     }
     .padding(.top, Size.projectBarRoom)
     .padding(.horizontal, Spacing.m)
     .padding(.bottom, Spacing.s)
     .overlay(alignment: .topTrailing) {
-      if boardContent != nil { CornerButtons(layout: layout, panelsShown: $columnPreferred) }
+      if boardContent != nil { CornerButtons(layout: layoutBinding, panelsShown: $columnPreferred) }
     }
     .onChange(of: boardContent != nil, initial: true) {
       if boardContent != nil { homeSwitch?.arrived(.panels, in: home) }
     }
     .onChange(of: working) { settle() }
-    .onChange(of: storedLayout, initial: true) { _, data in
-      let decoded = TalkLayoutCache.shared.decode(data, for: layoutKey)
-      if cachedLayout != decoded { cachedLayout = decoded }
-    }
     .acceptingDrops()
     .environment(\.panelHome, home)
     .environment(\.panelReadingsStore, readingsStore)
@@ -117,18 +117,6 @@ struct TalkScreen: View {
     }
   }
 
-  /// The layout this Mac keeps, as JSON in its preferences; the standard one until the person changes it.
-  private var layout: Binding<TalkLayout> {
-    Binding(
-      get: { cachedLayout },
-      set: { next in
-        cachedLayout = next
-        if let encoded = TalkLayoutCache.shared.encode(next, for: layoutKey) {
-          storedLayout = encoded
-        }
-      })
-  }
-
   /// What marks the skeleton of the panel being made, while one is.
   private var building: PanelSources? {
     if case .building(_, _, let sources) = newPanel { sources } else { nil }
@@ -138,27 +126,23 @@ struct TalkScreen: View {
     newPanel = newPanel?.settled(names: panelNames ?? [], working: working)
   }
 
-  private var panelRequest: PanelRequest {
-    PanelRequest(
-      making: Binding(
-        get: { newPanel == .asking },
-        set: { asking in
-          if asking {
-            newPanel = .asking
-          } else if newPanel == .asking {
-            newPanel = nil
-          }
-        }),
+  private func syncActions() {
+    conversationBridge.update(
+      revealPassage: { if let page = Page($0.content) { openPage(page) } },
+      attach: attach,
+      setMaking: { asking in
+        if asking {
+          newPanel = .asking
+        } else if newPanel == .asking {
+          newPanel = nil
+        }
+      },
       made: { typed in
         newPanel = .building(
           known: panelNames ?? [], started: working,
           sources: PanelSources.named(in: typed, locale: locale))
       },
-      fill: fill,
       working: { working = $0 })
-  }
-
-  private func syncActions() {
     panelActions.update(
       open: open, openItem: { openPage(.item($0)) },
       ask: ask,
@@ -166,8 +150,12 @@ struct TalkScreen: View {
       revise: { panel in fill = .revising(panel, serial: (fill?.serial ?? 0) + 1, locale: locale) },
       refresh: { panel in send(RefreshPanel(panel)) },
       moveToTop: { slot in
+        let current = TalkLayoutCache.shared.decode(storedLayout)
+        let raised = current.raising(slot.key)
         withAnimation(reduceMotion ? nil : Motion.standard) {
-          layout.wrappedValue = layout.wrappedValue.raising(slot.key)
+          if let encoded = TalkLayoutCache.shared.encode(raised) {
+            storedLayout = encoded
+          }
         }
         send(MovePanelToTop(slot, in: home))
       },
@@ -223,17 +211,75 @@ struct TalkScreen: View {
   }
 }
 
+/// Identity-stable closure bridge for `ConversationScreen` so toggling panels or switching layouts never
+/// invalidates `ConversationScreen`'s SwiftUI subtree.
+@MainActor
+private final class ConversationBridge: Equatable {
+  var revealPassage: (Locator) -> Void = { _ in }
+  var attach: () -> Void = {}
+  var setMaking: (Bool) -> Void = { _ in }
+  var made: (String) -> Void = { _ in }
+  var working: (Bool) -> Void = { _ in }
+
+  func update(
+    revealPassage: @escaping (Locator) -> Void, attach: @escaping () -> Void, setMaking: @escaping (Bool) -> Void,
+    made: @escaping (String) -> Void, working: @escaping (Bool) -> Void
+  ) {
+    self.revealPassage = revealPassage
+    self.attach = attach
+    self.setMaking = setMaking
+    self.made = made
+    self.working = working
+  }
+
+  nonisolated static func == (lhs: ConversationBridge, rhs: ConversationBridge) -> Bool {
+    lhs === rhs
+  }
+}
+
+/// `Equatable` isolation boundary around `ConversationScreen` so `TalkScreen` / `TalkBoard` panel toggles and
+/// layout swaps skip re-evaluating messages and `Composer`.
+private struct IsolatedConversation: View, Equatable {
+  let ref: ConversationRef
+  let focusRequest: Int
+  let visit: ConversationVisit
+  let making: Bool
+  let fill: ComposerFill?
+  let bridge: ConversationBridge
+  @Binding var draft: PassageDraft?
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.ref == rhs.ref && lhs.focusRequest == rhs.focusRequest && lhs.visit === rhs.visit
+      && lhs.making == rhs.making && lhs.fill == rhs.fill && lhs.bridge == rhs.bridge
+      && lhs.draft == rhs.draft
+  }
+
+  var body: some View {
+    ConversationScreen(
+      ref: ref, draft: $draft,
+      revealPassage: { bridge.revealPassage($0) },
+      attach: { bridge.attach() },
+      focusRequest: focusRequest,
+      panelRequest: PanelRequest(
+        making: Binding(get: { making }, set: { bridge.setMaking($0) }),
+        made: { bridge.made($0) },
+        fill: fill,
+        working: { bridge.working($0) }),
+      visit: visit
+    )
+  }
+}
+
 /// The layout button and the one that shows or hides the panels, in the top right corner of the companion's page.
 struct CornerButtons: View {
   @Binding var layout: TalkLayout
   @Binding var panelsShown: Bool
-  @Environment(\.reducesMotion) private var reduceMotion
 
   var body: some View {
     HStack(spacing: Spacing.xxs) {
       LayoutButton(layout: $layout, panelsShown: $panelsShown)
       PanelButton(title: .loci(panelsShown ? "panels.hideColumn" : "panels.showColumn")) {
-        withAnimation(reduceMotion ? nil : Motion.standard) { panelsShown.toggle() }
+        panelsShown.toggle()
       }
       .glassEffect(panelsShown ? .identity : .regular, in: .capsule)
     }

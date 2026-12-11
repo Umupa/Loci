@@ -28,6 +28,7 @@ struct PanelFrame<Marks: View, Content: View>: View {
   @State private var open: Bool
   @State private var hover = PanelHover()
   @State private var layoutMetrics = PanelLayoutMetrics()
+  @State private var toggleBox = PanelToggleBox()
   /// The height the bottom edge is being dragged to, while it is.
   @State private var reaching: CGFloat?
 
@@ -58,8 +59,9 @@ struct PanelFrame<Marks: View, Content: View>: View {
     let standing = reaching ?? keptHeight
     let shut = !open || reaching != nil
     let hasSizing = heightSlot != nil || sizing != nil
+    let _ = { toggleBox.action = toggle }()
     let clipSpec = PanelClipSpec(
-      open: open, shut: shut, standing: standing, metrics: layoutMetrics, carry: carry, toggle: toggle)
+      open: open, shut: shut, standing: standing, metrics: layoutMetrics, carry: carry, toggle: toggleBox)
     VStack(alignment: .leading, spacing: 0) {
       header.padding(.bottom, 14)
       PanelBodyAndButtonLayout(

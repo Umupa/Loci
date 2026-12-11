@@ -18,57 +18,83 @@ struct PanelBoardContent: Equatable {
   let refreshing: Set<String>
 }
 
-/// Decodes and caches each home's `TalkLayout` once per serialized payload, avoiding repeated `UserDefaults`
-/// reads and `JSONDecoder` allocations when SwiftUI re-instantiates `TalkScreen`.
+/// Pure payload-keyed LRU cache for `TalkLayout` JSON decoding so repeated renders never allocate `JSONDecoder`
+/// and distinct `UserDefaults` suites can never cross-contaminate.
 @MainActor
 final class TalkLayoutCache {
   static let shared = TalkLayoutCache()
 
-  private struct Entry {
-    let data: Data
-    let layout: TalkLayout
-  }
-
-  private var entries: [String: Entry] = [:]
+  private let capacity: Int
+  private var entries: [Data: TalkLayout] = [:]
+  private var order: [Data] = []
+  private var lastData: Data?
+  private var lastLayout: TalkLayout?
   private let decoder = JSONDecoder()
   private let encoder = JSONEncoder()
   private(set) var decodeCount = 0
+
+  init(capacity: Int = 64) {
+    self.capacity = max(capacity, 1)
+  }
 
   /// Storage key for `home`'s layout preferences.
   static func key(for home: Home) -> String {
     TalkLayout.key + (home.project.map { " \($0)" } ?? "")
   }
 
-  /// Returns the cached layout for `key` without touching storage or decoding JSON.
-  func cached(for key: String) -> TalkLayout {
-    entries[key]?.layout ?? .standard
-  }
-
-  /// Decodes `data` for `key`, hitting the in-memory cache whenever the raw bytes match.
-  func decode(_ data: Data, for key: String) -> TalkLayout {
-    guard !data.isEmpty else {
-      entries[key] = Entry(data: data, layout: .standard)
-      return .standard
+  /// Decodes `data`, hitting the in-memory payload cache whenever identical bytes were seen or just encoded.
+  func decode(_ data: Data) -> TalkLayout {
+    guard !data.isEmpty else { return .standard }
+    if lastData == data, let lastLayout {
+      return lastLayout
     }
-    if let entry = entries[key], entry.data == data {
-      return entry.layout
+    if let cached = entries[data] {
+      lastData = data
+      lastLayout = cached
+      touch(data)
+      return cached
     }
     decodeCount += 1
     let layout = (try? decoder.decode(TalkLayout.self, from: data)) ?? .standard
-    entries[key] = Entry(data: data, layout: layout)
+    store(layout, for: data)
     return layout
   }
 
-  /// Encodes `layout` and updates the cache so the matching storage change skips decoding.
-  func encode(_ layout: TalkLayout, for key: String) -> Data? {
+  /// Encodes `layout` and seeds the payload cache so reading back the saved bytes skips decoding.
+  func encode(_ layout: TalkLayout) -> Data? {
     guard let data = try? encoder.encode(layout) else { return nil }
-    entries[key] = Entry(data: data, layout: layout)
+    store(layout, for: data)
     return data
   }
 
   /// Clears all cached entries.
   func reset() {
     entries.removeAll()
+    order.removeAll()
+    lastData = nil
+    lastLayout = nil
     decodeCount = 0
+  }
+
+  private func store(_ layout: TalkLayout, for data: Data) {
+    entries[data] = layout
+    lastData = data
+    lastLayout = layout
+    touch(data)
+    while order.count > capacity {
+      let evicted = order.removeFirst()
+      entries.removeValue(forKey: evicted)
+      if lastData == evicted {
+        lastData = nil
+        lastLayout = nil
+      }
+    }
+  }
+
+  private func touch(_ data: Data) {
+    if let index = order.firstIndex(of: data) {
+      order.remove(at: index)
+    }
+    order.append(data)
   }
 }
