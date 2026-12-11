@@ -24,16 +24,23 @@ struct PanelFadeOverlay: View {
 
   var body: some View {
     if let height {
-      LinearGradient(
-        stops: [
-          .init(color: Palette.surface.opacity(0.3), location: 0),
-          .init(color: Palette.surface, location: 0.9),
-        ],
-        startPoint: .top, endPoint: .bottom
-      )
-      .frame(height: height)
-      .allowsHitTesting(false)
+      PanelFadeStrip()
+        .frame(height: height)
     }
+  }
+}
+
+/// Fills its proposed frame with the panel bottom fade gradient so `PanelClipLayout` can size it in one pass.
+struct PanelFadeStrip: View {
+  var body: some View {
+    LinearGradient(
+      stops: [
+        .init(color: Palette.surface.opacity(0.3), location: 0),
+        .init(color: Palette.surface, location: 0.9),
+      ],
+      startPoint: .top, endPoint: .bottom
+    )
+    .allowsHitTesting(false)
   }
 }
 
@@ -123,17 +130,121 @@ struct PanelBottomEdge: View {
   }
 }
 
-/// The heights the page keeps for its panels, by key, and how to keep a new one.
-struct PanelHeights {
-  let heights: [String: CGFloat]
-  let resize: (String, CGFloat?) -> Void
+/// Per-panel observable standing height so resizing one panel never invalidates sibling panels.
+@MainActor
+@Observable
+final class PanelHeightSlot: Equatable {
+  var height: CGFloat?
+  @ObservationIgnored var resize: (CGFloat?) -> Void = { _ in }
+
+  init(height: CGFloat? = nil) {
+    self.height = height
+  }
+
+  nonisolated static func == (lhs: PanelHeightSlot, rhs: PanelHeightSlot) -> Bool {
+    lhs === rhs
+  }
+}
+
+/// The heights the page keeps for its panels, by key, backed by per-key observable slots so syncing heights
+/// invalidates only panels whose standing height actually changed.
+@MainActor
+final class PanelHeights: Equatable {
+  private var slots: [String: PanelHeightSlot] = [:]
+  private var latest: [String: CGFloat] = [:]
+  private var onResize: (String, CGFloat?) -> Void = { _, _ in }
+
+  init() {}
+
+  init(heights: [String: CGFloat], resize: @escaping (String, CGFloat?) -> Void) {
+    sync(heights: heights, resize: resize)
+  }
+
+  /// Updates stored heights and the resize callback, mutating only slots whose height changed.
+  func sync(heights: [String: CGFloat], resize: @escaping (String, CGFloat?) -> Void) {
+    onResize = resize
+    latest = heights
+    for (key, height) in heights {
+      let entry = slot(for: key)
+      if entry.height != height { entry.height = height }
+    }
+    for (key, entry) in slots where heights[key] == nil && entry.height != nil {
+      entry.height = nil
+    }
+  }
+
+  /// Returns the stable observable slot for `key`.
+  func slot(for key: String) -> PanelHeightSlot {
+    if let existing = slots[key] { return existing }
+    let created = PanelHeightSlot(height: latest[key])
+    created.resize = { [weak self] next in self?.onResize(key, next) }
+    slots[key] = created
+    return created
+  }
 
   func sizing(for key: String) -> PanelSizing {
-    PanelSizing(height: heights[key]) { resize(key, $0) }
+    let entry = slot(for: key)
+    return PanelSizing(height: entry.height, resize: entry.resize)
+  }
+
+  nonisolated static func == (lhs: PanelHeights, rhs: PanelHeights) -> Bool {
+    lhs === rhs
+  }
+}
+
+/// Per-panel observable line marks so marking a line in one panel never invalidates sibling panels.
+@MainActor
+@Observable
+final class PanelMarkSlot: Equatable {
+  var marks: [PanelLineKey: PanelLineMark]
+
+  init(marks: [PanelLineKey: PanelLineMark] = [:]) {
+    self.marks = marks
+  }
+
+  nonisolated static func == (lhs: PanelMarkSlot, rhs: PanelMarkSlot) -> Bool {
+    lhs === rhs
+  }
+}
+
+/// Per-panel store for user line marks across a column, keyed by panel slot key.
+@MainActor
+final class PanelMarksStore: Equatable {
+  private var slots: [String: PanelMarkSlot] = [:]
+  private var latest: [String: [PanelLineKey: PanelLineMark]] = [:]
+
+  /// Updates only slots whose marks dictionary changed.
+  func update(with marks: [String: [PanelLineKey: PanelLineMark]]) {
+    latest = marks
+    for (key, value) in marks {
+      let entry = slot(for: key)
+      if entry.marks != value { entry.marks = value }
+    }
+    for (key, entry) in slots where marks[key] == nil && !entry.marks.isEmpty {
+      entry.marks = [:]
+    }
+  }
+
+  /// Returns the stable observable slot for `key`.
+  func slot(for key: String) -> PanelMarkSlot {
+    if let existing = slots[key] { return existing }
+    let created = PanelMarkSlot(marks: latest[key] ?? [:])
+    slots[key] = created
+    return created
+  }
+
+  nonisolated static func == (lhs: PanelMarksStore, rhs: PanelMarksStore) -> Bool {
+    lhs === rhs
   }
 }
 
 extension EnvironmentValues {
   /// Where the main page keeps its panels' heights; elsewhere panels stand at the usual height.
   @Entry var panelHeights: PanelHeights?
+  /// Per-panel observable height slot read directly by `PanelFrame`.
+  @Entry var panelHeightSlot: PanelHeightSlot?
+  /// Per-panel store for line marks across a column.
+  @Entry var panelMarksStore: PanelMarksStore?
+  /// Per-panel observable line marks slot read directly by `PanelList`.
+  @Entry var panelMarkSlot: PanelMarkSlot?
 }

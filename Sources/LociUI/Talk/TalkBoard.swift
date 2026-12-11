@@ -2,23 +2,14 @@ import AppKit
 import LociModel
 import SwiftUI
 
-/// Names the main page's own coordinates, which its lanes and panels report their frames in.
-enum Board {
-  static let space = "talkBoard"
-  /// Escape calls a drag off, a panel's or an item's; `callsOffOnEscape` asks the keyboard this often while one
-  /// lasts.
-  static let escape: CGKeyCode = 53
-  static let listening = Duration.milliseconds(20)
-}
-
 /// The main page's lanes: the conversation and the panel lanes around it, kept together in the middle of the
 /// page. A panel moves by dragging it, the conversation by the grip above it, and a lane's width by the gap
 /// beside it or the row's outer edge. What is dragged shows in place at once; the layout is kept when the drag
-/// ends.
+/// ends. Panel lanes stay mounted across column toggles so hiding and showing them never rebuilds panels or charts.
 struct TalkBoard<Conversation: View>: View {
   @Binding var layout: TalkLayout
   /// The panels, once the host has them; without them the conversation has the page to itself.
-  let column: PanelColumn?
+  let content: PanelBoardContent?
   let showsPanels: Bool
   var building: PanelSources?
   var making = false
@@ -29,6 +20,8 @@ struct TalkBoard<Conversation: View>: View {
   @Environment(\.reducesMotion) private var reduceMotion
   @State private var reports = BoardFrameReports()
   @State private var pointer = BoardPointer()
+  @State private var panelHeights = PanelHeights()
+  @State private var panelsMounted = false
   @State private var preview: TalkLayout?
   @State private var carried: Carried?
   @State private var conversationDrag: ConversationDrag?
@@ -40,7 +33,6 @@ struct TalkBoard<Conversation: View>: View {
   @State private var dragStart: CGPoint?
   @State private var calledOff: CGPoint?
   @Environment(\.controlActiveState) private var activeState
-  @Environment(\.panelHome) private var panelHome
 
   /// A panel being dragged: where it was grabbed, how large it is, the layout the drag started from, and the
   /// new lane it would open.
@@ -61,38 +53,73 @@ struct TalkBoard<Conversation: View>: View {
 
   var body: some View {
     GeometryReader { page in
-      let shown = shownLayout
+      let active = activePanelLayout
+      let shown = showsPanels && content != nil ? active : soloLayout(from: active)
       let fit = shown.fit(in: page.size.width)
+      let activeFit = active.fit(in: page.size.width)
       let slots = self.slots
-      HStack(spacing: 0) {
-        ForEach(Array(shown.lanes.enumerated()), id: \.element.id) { index, lane in
-          if index > 0 {
-            gap(between: shown.lanes[index - 1], and: lane, fit: fit)
-          }
-          view(of: lane, in: shown, fit: fit, height: page.size.height, slots: slots)
+      let keepPanels = (showsPanels || panelsMounted) && content != nil
+      let mounted = keepPanels ? active.lanes : shown.lanes
+      let shownPositions = fit.positions(of: shown.lanes)
+      let activePositions = activeFit.positions(of: active.lanes)
+      let animatePosition: Animation? = reduceMotion || widthDrag != nil ? nil : Motion.standard
+      ZStack(alignment: .topLeading) {
+        ForEach(mounted, id: \.id) { lane in
+          let visible = lane == .conversation || (showsPanels && content != nil)
+          let laneFit = visible ? fit : activeFit
+          let x = (visible ? shownPositions.lanes[lane.id] : activePositions.lanes[lane.id]) ?? 0
+          view(of: lane, in: visible ? shown : active, fit: laneFit, height: page.size.height, slots: slots)
+            .offset(x: x)
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
+            .accessibilityHidden(!visible)
+            .zIndex(visible ? 0 : -1)
+            .animation(animatePosition, value: x)
+            .animation(animatePosition, value: visible)
+        }
+        ForEach(Array(shown.lanes.indices.dropFirst()), id: \.self) { index in
+          let left = shown.lanes[index - 1]
+          let right = shown.lanes[index]
+          let gapX = shownPositions.gaps[index - 1]
+          gap(between: left, and: right, fit: fit)
+            .frame(height: page.size.height)
+            .offset(x: gapX)
+            .animation(animatePosition, value: gapX)
+        }
+        if let first = shown.lanes.first, !fit.folds(first) {
+          edge(.leading, of: first, fit: fit)
+            .frame(height: page.size.height)
+            .offset(x: fit.inset - TalkLayout.gutter)
+            .animation(animatePosition, value: fit.inset)
+        }
+        if let last = shown.lanes.last, !fit.folds(last) {
+          edge(.trailing, of: last, fit: fit)
+            .frame(height: page.size.height)
+            .offset(x: shownPositions.end)
+            .animation(animatePosition, value: shownPositions.end)
         }
       }
-      .overlay(alignment: .leading) { edge(.leading, of: shown, fit: fit) }
-      .overlay(alignment: .trailing) { edge(.trailing, of: shown, fit: fit) }
-      .padding(.leading, fit.inset)
-      .frame(width: page.size.width, height: page.size.height, alignment: .leading)
+      .frame(width: page.size.width, height: page.size.height, alignment: .topLeading)
       .overlay(alignment: .topLeading) { dropLine(over: shown, height: page.size.height) }
       .overlay(alignment: .topLeading) { ghost(slots: slots) }
-      .animation(reduceMotion || widthDrag != nil ? nil : Motion.standard, value: fit)
     }
     .coordinateSpace(.named(Board.space))
     .environment(\.boardFrames, reports)
-    .environment(\.panelHeights, heights)
-    .environment(\.panelLineMarks, column?.marks ?? [:])
-    .environment(\.panelData, PanelData(readings: column?.readings ?? PanelReadings(), home: panelHome))
+    .environment(\.panelHeights, panelHeights)
     .callsOffOnEscape(while: dragging) { callOff() }
     .onChange(of: activeState) {
       if activeState == .inactive { callOff() }
     }
+    .onChange(of: showsPanels && content != nil, initial: true) { _, visible in
+      if visible, !panelsMounted { panelsMounted = true }
+    }
+    .onChange(of: layout.panelHeights, initial: true) { _, heights in
+      syncPanelHeights(heights)
+    }
   }
 
-  private var heights: PanelHeights {
-    PanelHeights(heights: layout.panelHeights) { key, height in
+  private func syncPanelHeights(_ heights: [String: CGFloat]) {
+    panelHeights.sync(heights: heights) { key, height in
       layout = layout.sizing(key, to: height)
     }
   }
@@ -130,23 +157,27 @@ struct TalkBoard<Conversation: View>: View {
     }
   }
 
-  private var keys: [String] { column?.slots.map(\.key) ?? [] }
+  private var keys: [String] { content?.slots.map(\.key) ?? [] }
   private var slots: [String: PanelSlot] {
-    Dictionary(column?.slots.map { ($0.key, $0) } ?? [], uniquingKeysWith: { first, _ in first })
+    Dictionary(content?.slots.map { ($0.key, $0) } ?? [], uniquingKeysWith: { first, _ in first })
   }
 
-  /// The layout as it is drawn: the one being dragged into shape, or the kept one holding today's panels. With
-  /// panels hidden, or none yet, the conversation stands alone; with no panels at all, one empty lane offers to
-  /// make the first.
-  private var shownLayout: TalkLayout {
+  /// The layout with all panel lanes present, including one empty lane when no panels exist yet.
+  private var activePanelLayout: TalkLayout {
     let held = widthDrag?.preview ?? preview ?? layout.holding(keys)
-    guard showsPanels, column != nil else {
-      return TalkLayout(leading: [], conversationWidth: held.conversationWidth, trailing: [])
-    }
     guard held.panelLanes.isEmpty else { return held }
     return TalkLayout(
       leading: [], conversationWidth: held.conversationWidth,
       trailing: [PanelLane(id: "right", width: TalkLayout.standard.trailing[0].width, keys: [])])
+  }
+
+  private func soloLayout(from held: TalkLayout) -> TalkLayout {
+    TalkLayout(leading: [], conversationWidth: held.conversationWidth, trailing: [])
+  }
+
+  private var shownLayout: TalkLayout {
+    let active = activePanelLayout
+    return showsPanels && content != nil ? active : soloLayout(from: active)
   }
 
   /// The lane that holds the new-panel button: the nearest on the right, else the nearest on the left.
@@ -161,11 +192,11 @@ struct TalkBoard<Conversation: View>: View {
   {
     switch lane {
     case .conversation:
-      conversationLane(width: fit.width(of: lane))
+      conversationLane(width: fit.width(of: lane), height: height)
     case .panels(let panels):
       if fit.folds(lane) {
         RailLane(
-          lane: panels, slots: panels.keys.compactMap { slots[$0] }, refreshing: column?.refreshing ?? [],
+          lane: panels, slots: panels.keys.compactMap { slots[$0] }, refreshing: content?.refreshing ?? [],
           actions: actions, side: shown.leading.contains(panels) ? .leading : .trailing,
           deck: panels.id == foot(in: shown),
           open: Binding(get: { openRail == panels.id }, set: { openRail = $0 ? panels.id : nil })
@@ -173,12 +204,15 @@ struct TalkBoard<Conversation: View>: View {
         .frame(height: height + panelRise)
         .offset(y: -panelRise)
       } else {
+        let laneWidth = fit.width(of: lane)
         PanelLaneView(
-          slots: panels.keys.compactMap { slots[$0] }, refreshing: column?.refreshing ?? [],
+          slots: panels.keys.compactMap { slots[$0] }, refreshing: content?.refreshing ?? [],
           foot: panels.id == foot(in: shown), building: building, making: making, actions: actions,
-          hollow: carried.map { ($0.key, $0.size.height) }
+          hollow: carried.map { HollowSlot(key: $0.key, height: $0.size.height) }
         )
-        .frame(width: fit.width(of: lane), height: height + panelRise)
+        .equatable()
+        .frame(width: laneWidth, height: height + panelRise)
+        .animation(nil, value: laneWidth)
         .boardFrame(lane: panels.id)
         .gesture(carry(in: panels))
         .offset(y: -panelRise)
@@ -186,11 +220,11 @@ struct TalkBoard<Conversation: View>: View {
     }
   }
 
-  private func conversationLane(width: CGFloat) -> some View {
+  private func conversationLane(width: CGFloat, height: CGFloat) -> some View {
     let lifted = conversationDrag != nil
     let shape = RoundedRectangle(cornerRadius: Radius.lane, style: .continuous)
     return Color.clear
-      .frame(width: width)
+      .frame(width: width, height: height)
       .boardFrame(lane: TalkLayout.Lane.conversation.id)
       .overlay {
         conversation
@@ -288,7 +322,7 @@ struct TalkBoard<Conversation: View>: View {
   /// The panel being dragged, lifted and tilted under the pointer.
   @ViewBuilder private func ghost(slots: [String: PanelSlot]) -> some View {
     if let carried, let slot = slots[carried.key] {
-      PanelSlotView(slot: slot, refreshing: column?.refreshing ?? [], actions: actions)
+      PanelSlotView(slot: slot, refreshing: content?.refreshing ?? [], actions: actions)
         .frame(width: carried.size.width)
         .rotationEffect(.degrees(reduceMotion ? 0 : 1.2))
         .scaleEffect(reduceMotion ? 1 : 1.02)
@@ -322,15 +356,11 @@ struct TalkBoard<Conversation: View>: View {
     }
   }
 
-  @ViewBuilder private func edge(_ side: TalkLayout.Side, of shown: TalkLayout, fit: TalkLayout.Fit) -> some View {
-    let lanes = shown.lanes
-    if let lane = side == .leading ? lanes.first : lanes.last, !fit.folds(lane) {
-      LaneGap(enabled: true, outer: true) { distance, start in
-        resize(.edge(side, lane), fit: fit, by: distance, from: start)
-      } ended: { distance, start in
-        settleWidths(at: distance, from: start)
-      }
-      .offset(x: side == .leading ? -TalkLayout.gutter : TalkLayout.gutter)
+  private func edge(_ side: TalkLayout.Side, of lane: TalkLayout.Lane, fit: TalkLayout.Fit) -> some View {
+    LaneGap(enabled: true, outer: true) { distance, start in
+      resize(.edge(side, lane), fit: fit, by: distance, from: start)
+    } ended: { distance, start in
+      settleWidths(at: distance, from: start)
     }
   }
 

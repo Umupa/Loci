@@ -1,22 +1,35 @@
 import LociModel
 import SwiftUI
 
-/// Pages turned with the arrows either side of the page's name; the new page slides in from the side turned to.
-struct PanelPager: View {
+/// Pages turned with the arrows either side of the page's name; visited pages stay mounted so turning back
+/// never tears down charts, row measurements, or source history subscriptions.
+struct PanelPager: View, Equatable {
   let pages: [PanelPage]
   let actions: PanelActions
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.panelClipSpec) private var clip
   @State private var index: Int
-  @State private var turn = PageTurn.forward
+  @State private var visited: Set<Int>
+  @State private var slideOffset: CGFloat = 0
+
+  /// Fixed vertical space taken by the `‹ name ›` bar above the active page's rows.
+  static let headerHeight: CGFloat = Spacing.l + Spacing.s - 2
 
   init(pages: [PanelPage], actions: PanelActions, page: Int = 0) {
     self.pages = pages
     self.actions = actions
-    _index = State(initialValue: page)
+    let start = pages.isEmpty ? 0 : min(max(page, 0), pages.count - 1)
+    _index = State(initialValue: start)
+    _visited = State(initialValue: [start])
+  }
+
+  nonisolated static func == (lhs: PanelPager, rhs: PanelPager) -> Bool {
+    lhs.pages == rhs.pages && lhs.actions == rhs.actions
   }
 
   var body: some View {
-    let shown = min(index, max(pages.count - 1, 0))
+    let shown = pages.isEmpty ? 0 : min(index, pages.count - 1)
+    let mounted = visited.union(pages.indices.contains(shown) ? [shown] : [])
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         arrow(Symbols.back, label: "panels.previous", to: shown - 1)
@@ -27,23 +40,62 @@ struct PanelPager: View {
         Spacer(minLength: Spacing.xs)
         arrow(Symbols.forward, label: "panels.next", to: shown + 1)
       }
+      .frame(height: Spacing.l)
       .padding(.top, -2)
       .padding(.bottom, Spacing.s)
-      .panelRow()
-      if pages.indices.contains(shown) {
-        PanelRows(rows: pages[shown].rows, actions: actions)
-          .id(shown)
-          .transition(
-            .asymmetric(
-              insertion: .offset(x: turn == .forward ? 24 : -24).combined(with: .opacity), removal: .identity))
+      PanelPageLayout(activeIndex: shown) {
+        ForEach(pages.indices, id: \.self) { pageIndex in
+          if mounted.contains(pageIndex) {
+            pageBody(at: pageIndex, active: pageIndex == shown)
+          }
+        }
+      }
+    }
+    .onChange(of: pages.count) { _, count in
+      let valid = Set(0..<count)
+      visited = visited.intersection(valid)
+      if count > 0 {
+        let clamped = min(index, count - 1)
+        if clamped != index { index = clamped }
+        visited.insert(clamped)
       }
     }
   }
 
+  @ViewBuilder private func pageBody(at pageIndex: Int, active: Bool) -> some View {
+    Group {
+      if let clip {
+        PanelClipLayout(
+          open: clip.open, shut: clip.shut, standing: clip.standing, headerOffset: Self.headerHeight,
+          metrics: active ? clip.metrics : nil, carry: active ? clip.carry : nil
+        ) {
+          PanelRows(rows: pages[pageIndex].rows, actions: actions)
+          PanelFadeStrip()
+            .layoutValue(key: PanelClipRoleKey.self, value: .fadeOverlay)
+          Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture(perform: clip.toggle)
+            .layoutValue(key: PanelClipRoleKey.self, value: .tapOverlay)
+        }
+        .clipShape(PanelVerticalClip(clipVertically: clip.shut))
+        .contentShape(PanelVerticalClip(clipVertically: clip.shut))
+      } else {
+        VStack(alignment: .leading, spacing: 0) {
+          PanelRows(rows: pages[pageIndex].rows, actions: actions).equatable()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+    }
+    .offset(x: active ? slideOffset : 0)
+    .opacity(active ? 1 : 0)
+    .allowsHitTesting(active)
+    .accessibilityHidden(!active)
+    .layoutValue(key: PanelPageIndexKey.self, value: pageIndex)
+  }
+
   private func arrow(_ symbol: String, label: String.LocalizationValue, to page: Int) -> some View {
     Button {
-      turn = PageTurn(from: index, to: page)
-      withAnimation(reduceMotion ? nil : .timingCurve(0.28, 0.67, 0.32, 1, duration: 0.38)) { index = page }
+      turn(to: page)
     } label: {
       Image(systemName: symbol)
         .font(.system(size: 9, weight: .bold))
@@ -56,5 +108,20 @@ struct PanelPager: View {
     .disabled(!pages.indices.contains(page))
     .opacity(pages.indices.contains(page) ? 1 : 0.35)
     .accessibilityLabel(Text(.loci(label)))
+  }
+
+  private func turn(to page: Int) {
+    guard pages.indices.contains(page), page != index else { return }
+    let direction = PageTurn(from: index, to: page)
+    visited.insert(page)
+    index = page
+    guard !reduceMotion else {
+      slideOffset = 0
+      return
+    }
+    slideOffset = direction == .forward ? 24 : -24
+    withAnimation(.timingCurve(0.28, 0.67, 0.32, 1, duration: 0.38)) {
+      slideOffset = 0
+    }
   }
 }

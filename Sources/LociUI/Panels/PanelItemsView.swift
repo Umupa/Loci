@@ -46,64 +46,94 @@ struct PanelItemsView: View {
   static let bleed = Spacing.xs - (Size.siteMark - PanelItemRow.tick) / 2
 
   var body: some View {
+    let canEdit = editing?.enabled == true
     let shape = SectionShape(section, lingering: lingering)
     let target = carry?.carried?.target.flatMap { $0.section == section.id ? $0 : nil }
     let rows = SectionRows(shape, carrying: carry?.carried?.item.id, hollow: target?.index)
-    VStack(alignment: .leading, spacing: 0) {
+    let slotDone = section.name == nil ? shape.done.count : 0
+    let hasHeader = section.name != nil
+    let hasRows = !rows.rows.isEmpty
+    let hasAddSlot = (section.adds && canEdit) || slotDone > 0
+    let hasDone = isOpen && !shape.done.isEmpty
+    let topPadding = section.name == nil ? Self.unnamedTop : Spacing.xxs
+    let rowAnimation: Animation? = reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.42)
+    let openAnimation: Animation? = reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.35)
+    Group {
       if let name = section.name {
+        let isLast = !hasRows && !hasAddSlot && !hasDone
         Text(verbatim: name).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.inkMuted)
           .frame(maxWidth: .infinity, alignment: .leading)
           .overlay(alignment: .trailing) { if !shape.done.isEmpty { doneDots(shape.done.count) } }
           .padding(.horizontal, Spacing.xs).padding(.bottom, Spacing.xxs)
-          .panelRow()
+          .layoutValue(
+            key: PanelRowSpacingKey.self,
+            value: PanelRowSpacing(topGap: topPadding, bottomGap: isLast ? Spacing.s : 0, horizontalBleed: Self.bleed)
+          )
+          .layoutValue(
+            key: PanelRowCarryKey.self, value: PanelRowCarryTag(section: section.id, item: nil, carried: false))
       }
-      ForEach(rows.rows, id: \.id) { row in
+      ForEach(Array(rows.rows.enumerated()), id: \.element.id) { index, row in
+        let isFirst = !hasHeader && index == 0
+        let isLast = !hasAddSlot && !hasDone && index == rows.rows.count - 1
+        let spacing = PanelRowSpacing(
+          topGap: isFirst ? topPadding : 0, bottomGap: isLast ? Spacing.s : 0, horizontalBleed: Self.bleed)
         if let item = row.item {
           let carried = row == .carried(item)
-          self.row(item)
+          self.row(item, canEdit: canEdit)
             .frame(height: carried ? 0 : nil, alignment: .top)
             .opacity(carried ? 0 : 1)
             .accessibilityHidden(carried)
-            .panelRow()
-            .onGeometryChange(for: CGRect.self) {
-              $0.frame(in: .named(PanelRowBounds.space))
-            } action: { frame in
-              if !carried { carry?.report(row: item.id, in: section.id, at: frame) }
-            }
+            .animation(rowAnimation, value: rows)
+            .layoutValue(key: PanelRowSpacingKey.self, value: spacing)
+            .layoutValue(
+              key: PanelRowCarryKey.self,
+              value: PanelRowCarryTag(section: section.id, item: item.id, carried: carried))
         } else {
           hollow
+            .animation(rowAnimation, value: rows)
+            .layoutValue(key: PanelRowSpacingKey.self, value: spacing)
+            .layoutValue(
+              key: PanelRowCarryKey.self, value: PanelRowCarryTag(section: section.id, item: nil, carried: false))
         }
       }
-      let slotDone = section.name == nil ? shape.done.count : 0
-      if (section.adds && editing != nil) || slotDone > 0 {
+      if hasAddSlot {
+        let isFirst = !hasHeader && !hasRows
+        let isLast = !hasDone
         PanelAddSlot(
-          adds: section.adds && editing != nil, alwaysInvited: voiceOver || shape.active.isEmpty,
+          adds: section.adds && canEdit, alwaysInvited: voiceOver || shape.active.isEmpty,
           done: slotDone,
           opened: Binding(get: { isOpen }, set: { opened = $0 }),
           typed: look.typed[section.id] ?? "", pointed: look.pointed.contains(section.id)
         ) { text in
-          guard let editing else { return }
+          guard let editing, editing.enabled else { return }
           editing.make(.put(.yours(id: editing.newID(), text: text), section: section.id, at: nil))
         }
-        .panelRow()
+        .animation(rowAnimation, value: rows)
+        .layoutValue(
+          key: PanelRowSpacingKey.self,
+          value: PanelRowSpacing(
+            topGap: isFirst ? topPadding : 0, bottomGap: isLast ? Spacing.s : 0, horizontalBleed: Self.bleed)
+        )
+        .layoutValue(
+          key: PanelRowCarryKey.self, value: PanelRowCarryTag(section: section.id, item: nil, carried: false))
       }
-      if isOpen {
-        ForEach(shape.done) { item in
-          row(item).panelRow()
+      if hasDone {
+        ForEach(Array(shape.done.enumerated()), id: \.element.id) { index, item in
+          let isFirst = !hasHeader && !hasRows && !hasAddSlot && index == 0
+          let isLast = index == shape.done.count - 1
+          row(item, canEdit: canEdit)
             .transition(reduceMotion ? .identity : .offset(y: -8).combined(with: .opacity))
+            .animation(openAnimation, value: isOpen)
+            .layoutValue(
+              key: PanelRowSpacingKey.self,
+              value: PanelRowSpacing(
+                topGap: isFirst ? topPadding : 0, bottomGap: isLast ? Spacing.s : 0, horizontalBleed: Self.bleed)
+            )
+            .layoutValue(
+              key: PanelRowCarryKey.self, value: PanelRowCarryTag(section: section.id, item: nil, carried: false))
         }
       }
     }
-    .padding(.horizontal, -Self.bleed)
-    .padding(.top, section.name == nil ? Self.unnamedTop : Spacing.xxs)
-    .padding(.bottom, Spacing.s)
-    .onGeometryChange(for: CGRect.self) {
-      $0.frame(in: .named(PanelRowBounds.space))
-    } action: { frame in
-      carry?.report(section: section.id, at: frame)
-    }
-    .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.42), value: rows)
-    .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.35), value: isOpen)
   }
 
   private var isOpen: Bool { opened ?? look.opened.contains(section.id) }
@@ -119,15 +149,18 @@ struct PanelItemsView: View {
     ItemHollow(height: carry?.carried?.size.height ?? 36)
   }
 
-  @ViewBuilder private func row(_ item: PanelItem) -> some View {
-    let actions = editing.map { editing in
-      ItemRowActions(
-        tick: { tick(item, editing: editing) },
-        replace: { changed in editing.make(.put(changed, section: section.id, at: index(of: item))) },
-        remove: { editing.make(.remove(item.id)) })
-    }
+  @ViewBuilder private func row(_ item: PanelItem, canEdit: Bool) -> some View {
+    let actions =
+      canEdit
+      ? editing.map { editing in
+        ItemRowActions(
+          tick: { tick(item, editing: editing) },
+          replace: { changed in editing.make(.put(changed, section: section.id, at: index(of: item))) },
+          remove: { editing.make(.remove(item.id)) })
+      }
+      : nil
     let dragging = carry.flatMap { carry in
-      editing == nil || item.done
+      !canEdit || item.done
         ? nil
         : ItemDragging(
           moved: { value in carry.move(item, checks: section.checks, from: value.startLocation, to: value.location) },
@@ -160,7 +193,7 @@ struct PanelItemsView: View {
   }
 
   private func drop(_ landing: ItemCarry.Landing?) {
-    guard let landing, let editing,
+    guard let landing, let editing, editing.enabled,
       let into = editing.panel.sections.first(where: { $0.id == landing.target.section })
     else { return }
     let edit = ItemDrop.edit(landing.item, into: into, at: landing.target.index)

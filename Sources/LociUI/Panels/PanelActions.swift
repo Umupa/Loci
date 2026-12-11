@@ -2,28 +2,84 @@ import AppKit
 import LociModel
 import SwiftUI
 
-/// What the panel column asks of the screen around it.
-struct PanelActions {
+/// What the panel column asks of the screen around it. Kept as a reference controller so updating handler
+/// closures in place preserves object identity and avoids invalidating panel subtrees.
+@MainActor
+final class PanelActions: Equatable {
   /// Opens a list line's link: a web page in the built-in browser, or a `loci://` place.
-  let open: (URL) -> Void
+  var open: (URL) -> Void
   /// Opens an item read partway, where it was left.
-  let openItem: (EntityID) -> Void
+  var openItem: (EntityID) -> Void
   /// Says something in the main conversation, as the person.
-  let ask: (String) -> Void
+  var ask: (String) -> Void
   /// Puts the composer to asking for a new panel.
-  let create: () -> Void
+  var create: () -> Void
   /// Fills the composer to ask Loci to change a panel.
-  let revise: (Panel) -> Void
-  let refresh: (PanelRef) -> Void
-  let moveToTop: (PanelSlot) -> Void
+  var revise: (Panel) -> Void
+  var refresh: (PanelRef) -> Void
+  var moveToTop: (PanelSlot) -> Void
   /// Removes the panel and its file.
-  let remove: (PanelRef) -> Void
+  var remove: (PanelRef) -> Void
   /// Makes the person's edit to a panel's items; `false` when the host refused it.
-  let edit: @MainActor (EditPanel) async -> Bool
+  var edit: @MainActor (EditPanel) async -> Bool
   /// Keeps the person's take on a list line; `false` when the host refused it.
-  let mark: @MainActor (MarkPanelLine) async -> Bool
+  var mark: @MainActor (MarkPanelLine) async -> Bool
   /// Shows a project's panel in the chat's column too, or stops.
-  let pin: (PanelRef, Bool) -> Void
+  var pin: (PanelRef, Bool) -> Void
+
+  init(
+    open: @escaping (URL) -> Void, openItem: @escaping (EntityID) -> Void, ask: @escaping (String) -> Void,
+    create: @escaping () -> Void, revise: @escaping (Panel) -> Void, refresh: @escaping (PanelRef) -> Void,
+    moveToTop: @escaping (PanelSlot) -> Void, remove: @escaping (PanelRef) -> Void,
+    edit: @escaping @MainActor (EditPanel) async -> Bool,
+    mark: @escaping @MainActor (MarkPanelLine) async -> Bool,
+    pin: @escaping (PanelRef, Bool) -> Void
+  ) {
+    self.open = open
+    self.openItem = openItem
+    self.ask = ask
+    self.create = create
+    self.revise = revise
+    self.refresh = refresh
+    self.moveToTop = moveToTop
+    self.remove = remove
+    self.edit = edit
+    self.mark = mark
+    self.pin = pin
+  }
+
+  /// An inert controller allocated once in `@State` and wired up on each pass without changing identity.
+  static func placeholder() -> PanelActions {
+    PanelActions(
+      open: { _ in }, openItem: { _ in }, ask: { _ in }, create: {}, revise: { _ in }, refresh: { _ in },
+      moveToTop: { _ in }, remove: { _ in }, edit: { _ in false }, mark: { _ in false }, pin: { _, _ in })
+  }
+
+  /// Replaces all handler closures in place while preserving object identity.
+  func update(
+    open: @escaping (URL) -> Void, openItem: @escaping (EntityID) -> Void, ask: @escaping (String) -> Void,
+    create: @escaping () -> Void, revise: @escaping (Panel) -> Void, refresh: @escaping (PanelRef) -> Void,
+    moveToTop: @escaping (PanelSlot) -> Void, remove: @escaping (PanelRef) -> Void,
+    edit: @escaping @MainActor (EditPanel) async -> Bool,
+    mark: @escaping @MainActor (MarkPanelLine) async -> Bool,
+    pin: @escaping (PanelRef, Bool) -> Void
+  ) {
+    self.open = open
+    self.openItem = openItem
+    self.ask = ask
+    self.create = create
+    self.revise = revise
+    self.refresh = refresh
+    self.moveToTop = moveToTop
+    self.remove = remove
+    self.edit = edit
+    self.mark = mark
+    self.pin = pin
+  }
+
+  nonisolated static func == (lhs: PanelActions, rhs: PanelActions) -> Bool {
+    lhs === rhs
+  }
 }
 
 /// What right-clicking a panel offers. 「接着读」 belongs to the app, so it can only be moved. A project's

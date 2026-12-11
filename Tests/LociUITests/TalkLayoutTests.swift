@@ -249,4 +249,22 @@ struct TalkLayoutTests {
     let sized = layout.sizing("radar", to: 200)
     #expect(try JSONDecoder().decode(TalkLayout.self, from: JSONEncoder().encode(sized)) == sized)
   }
+
+  @Test func switchingPanelArrangementPreservesLaneIdentities() {
+    let start = TalkLayout.standard.holding(["a", "b", "c", "d"])
+    let primaryID = start.trailing[0].id
+
+    let left = start.arranged(.panelsLeft)
+    #expect(left.leading.map(\.id) == [primaryID])
+    #expect(left.trailing.isEmpty)
+
+    let both = left.arranged(.panelsBothSides)
+    #expect(both.leading.map(\.id) == [primaryID])
+    let secondaryID = both.trailing[0].id
+    #expect(secondaryID != primaryID)
+
+    let backRight = both.arranged(.panelsRight)
+    #expect(backRight.trailing.map(\.id) == [primaryID])
+    #expect(backRight.leading.isEmpty)
+  }
 }

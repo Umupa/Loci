@@ -4,15 +4,25 @@ import SwiftUI
 
 /// A large number over a line, with spans to switch between. Hovering puts a crosshair on the nearest
 /// point and the large number follows it.
-struct PanelLineView: View {
+struct PanelLineView: View, Equatable {
   let chart: PanelLineChart
   /// What each span draws, never empty.
   private let fields: [(span: PanelRange, field: SourceField)]
-  @Environment(\.panelData) private var data
+  @Environment(\.host) private var host
+  @Environment(\.panelReadingsStore) private var readingsStore
+  @Environment(\.panelReadingsHome) private var readingsHome
+  @Environment(\.panelData) private var fallbackData
+  @Environment(\.sourceHistoryCache) private var injectedHistoryCache
   @Environment(\.reducesMotion) private var reduceMotion
   @State private var chosen = 0
-  @State private var history: Feed<SourceHistory?>?
+  @State private var delivered: DeliveredSeries?
   @State private var pointed: SourcePoint?
+
+  private struct DeliveredSeries: Equatable {
+    let key: SourceHistoryCache.Key
+    let fetched: Timestamp?
+    let points: [SourcePoint]
+  }
 
   /// `nil` for a chart with no span to draw.
   init?(chart: PanelLineChart) {
@@ -22,8 +32,18 @@ struct PanelLineView: View {
     self.fields = fields
   }
 
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.chart == rhs.chart
+  }
+
   var body: some View {
-    let points = self.points
+    let data = PanelDataAccess(store: readingsStore, home: readingsHome, fallback: fallbackData)
+    let (span, field) = fields[min(chosen, fields.count - 1)]
+    let key = SourceHistoryCache.Key(source: data.key(field), field: field, range: span)
+    let fetched = data.fetched(of: key.source)
+    let cache = injectedHistoryCache ?? SourceHistoryCache.shared
+    let resolved = resolveSeries(data: data, key: key, fetched: fetched, cache: cache)
+    let points = resolved.points
     let change =
       pointed.flatMap { point in points.first.map { (point.value - $0.value) / $0.value } }
       ?? data.number(chart.change)
@@ -42,24 +62,39 @@ struct PanelLineView: View {
       .animation(reduceMotion ? nil : Motion.quick, value: pointed == nil)
       PanelLineChartView(points: points, pointed: $pointed, style: chart.style)
         .frame(height: 150)
-        .id(chosen)
-        .transition(reduceMotion ? .identity : .opacity)
       if fields.count > 1 {
         PanelSpans(spans: fields.map(\.span), chosen: $chosen)
       }
     }
-    .subscribing(subscription, into: $history)
+    .onChange(of: chosen) { pointed = nil }
+    .task(id: resolved.subscription) {
+      guard let subscription = resolved.subscription else { return }
+      let subscriptionKey = SourceHistoryCache.Key(
+        source: subscription.source, field: subscription.field, range: subscription.range ?? .day)
+      for await value in host.subscribe(subscription) {
+        guard case .value(.points(let incoming)?) = value else { continue }
+        let targetCache = injectedHistoryCache ?? SourceHistoryCache.shared
+        targetCache.store(incoming, fetched: fetched, for: subscriptionKey)
+        delivered = DeliveredSeries(key: subscriptionKey, fetched: fetched, points: incoming)
+      }
+    }
     .padding(.bottom, Spacing.xs)
   }
 
-  private var subscription: WatchSourceHistory {
-    let (span, field) = fields[min(chosen, fields.count - 1)]
-    return WatchSourceHistory(data.key(field), field: field, range: span)
-  }
-
-  private var points: [SourcePoint] {
-    guard case .value(.points(let points)?) = history else { return [] }
-    return points
+  private func resolveSeries(
+    data: PanelDataAccess, key: SourceHistoryCache.Key, fetched: Timestamp?, cache: SourceHistoryCache
+  ) -> (points: [SourcePoint], subscription: WatchSourceHistory?) {
+    if case .points(let raw) = data.value(key.field) {
+      return (cache.cutPoints(raw, for: key, fetched: fetched), nil)
+    }
+    if let entry = cache.entry(for: key), entry.fetched == fetched {
+      return (entry.points, nil)
+    }
+    if let delivered, delivered.key == key, delivered.fetched == fetched {
+      return (delivered.points, nil)
+    }
+    let stalePoints = cache.entry(for: key)?.points ?? []
+    return (stalePoints, WatchSourceHistory(key.source, field: key.field, range: key.range))
   }
 }
 
@@ -71,9 +106,9 @@ private struct PanelLineChartView: View {
   var body: some View {
     let first = points.first?.value
     let tone = PanelFigures.tone(first.flatMap { start in points.last.map { $0.value - start } })
-    let values = points.map(\.value)
-    let low = values.min() ?? 0
-    let high = values.max() ?? 1
+    let extrema = Self.extrema(of: points)
+    let low = extrema.low
+    let high = extrema.high
     let pad = max((high - low) * 0.08, abs(high) * 0.0005)
     Chart {
       if let first {
@@ -112,12 +147,45 @@ private struct PanelLineChartView: View {
           switch phase {
           case .active(let location):
             guard let date: Date = proxy.value(atX: location.x) else { return }
-            pointed = points.min { abs($0.at.date.timeIntervalSince(date)) < abs($1.at.date.timeIntervalSince(date)) }
+            let nearest = nearestPoint(to: date)
+            if pointed != nearest { pointed = nearest }
           case .ended:
-            pointed = nil
+            if pointed != nil { pointed = nil }
           }
         }
     }
+  }
+
+  private static func extrema(of points: [SourcePoint]) -> (low: Double, high: Double) {
+    guard let first = points.first else { return (0, 1) }
+    var low = first.value
+    var high = first.value
+    for point in points.dropFirst() {
+      if point.value < low { low = point.value }
+      if point.value > high { high = point.value }
+    }
+    return (low, high)
+  }
+
+  private func nearestPoint(to date: Date) -> SourcePoint? {
+    guard !points.isEmpty else { return nil }
+    let target = date.timeIntervalSince1970 * 1000
+    var low = 0
+    var high = points.count - 1
+    while low < high {
+      let mid = low + (high - low) / 2
+      if Double(points[mid].at.millisecondsSince1970) < target {
+        low = mid + 1
+      } else {
+        high = mid
+      }
+    }
+    guard low > 0 else { return points[0] }
+    let before = points[low - 1]
+    let after = points[low]
+    let distBefore = abs(Double(before.at.millisecondsSince1970) - target)
+    let distAfter = abs(Double(after.at.millisecondsSince1970) - target)
+    return distBefore < distAfter ? before : after
   }
 }
 

@@ -133,21 +133,33 @@ struct TalkLayout: Codable, Equatable {
     return next
   }
 
+  private static let primaryLaneID = "right"
+  private static let secondaryLaneID = "left"
+
   private func lanesArranged(_ arrangement: Arrangement) -> TalkLayout {
     let keys = panelLanes.flatMap(\.keys)
+    let firstID = panelLanes.first?.id ?? Self.primaryLaneID
+    let secondID =
+      panelLanes.dropFirst().first?.id
+      ?? (firstID == Self.secondaryLaneID ? Self.primaryLaneID : Self.secondaryLaneID)
     switch arrangement {
     case .panelsRight:
-      return TalkLayout(leading: [], conversationWidth: 600, trailing: [PanelLane(id: "right", width: 360, keys: keys)])
-        .withoutEmptyLanes()
+      return TalkLayout(
+        leading: [], conversationWidth: 600, trailing: [PanelLane(id: firstID, width: 360, keys: keys)]
+      )
+      .withoutEmptyLanes()
     case .panelsLeft:
-      return TalkLayout(leading: [PanelLane(id: "left", width: 360, keys: keys)], conversationWidth: 600, trailing: [])
-        .withoutEmptyLanes()
+      return TalkLayout(
+        leading: [PanelLane(id: firstID, width: 360, keys: keys)], conversationWidth: 600, trailing: []
+      )
+      .withoutEmptyLanes()
     case .panelsBothSides:
       let half = (keys.count + 1) / 2
       return TalkLayout(
-        leading: [PanelLane(id: "left", width: 340, keys: Array(keys[..<half]))], conversationWidth: 580,
-        trailing: [PanelLane(id: "right", width: 340, keys: Array(keys[half...]))]
-      ).withoutEmptyLanes()
+        leading: [PanelLane(id: firstID, width: 340, keys: Array(keys[..<half]))], conversationWidth: 580,
+        trailing: [PanelLane(id: secondID, width: 340, keys: Array(keys[half...]))]
+      )
+      .withoutEmptyLanes()
     }
   }
 
@@ -344,5 +356,30 @@ extension TalkLayout {
     case .conversation: clamp(layout.conversationWidth, to: conversationWidths)
     case .panels(let panels): clamp(panels.width, to: panelWidths)
     }
+  }
+}
+
+extension TalkLayout.Fit {
+  /// Horizontal positions of lanes, inter-lane gaps, and the row's trailing edge in board coordinates.
+  struct Positions {
+    var lanes: [String: CGFloat] = [:]
+    var gaps: [CGFloat] = []
+    var end: CGFloat = 0
+  }
+
+  func positions(of lanes: [TalkLayout.Lane]) -> Positions {
+    var result = Positions()
+    result.gaps.reserveCapacity(max(0, lanes.count - 1))
+    var cursor = inset
+    for (index, lane) in lanes.enumerated() {
+      if index > 0 {
+        result.gaps.append(cursor)
+        cursor += TalkLayout.gutter
+      }
+      result.lanes[lane.id] = cursor
+      cursor += folds(lane) ? TalkLayout.rail : width(of: lane)
+    }
+    result.end = cursor
+    return result
   }
 }

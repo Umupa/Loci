@@ -46,9 +46,12 @@ final class PanelEditor {
   private(set) var pending = PendingEdits()
   /// Loci's items that just came in.
   private(set) var arrived: Set<String>
+  /// Increments only when the non-item body shape of the panel changes, giving `.id(...)` an O(1) integer key.
+  private(set) var faceGeneration = 0
   /// How long an item that came in stays ringed.
   static let ringed = Duration.milliseconds(2400)
   @ObservationIgnored private var latest: Panel?
+  @ObservationIgnored private var latestFace: PanelBody?
   @ObservationIgnored private weak var undoManager: UndoManager?
 
   init(arrived: Set<String> = []) {
@@ -61,7 +64,15 @@ final class PanelEditor {
 
   /// Takes in the host's panel as it is now.
   func settle(on panel: Panel) {
-    let new = Arrivals.new(in: panel, since: latest)
+    let previous = latest
+    let new = Arrivals.new(in: panel, since: previous)
+    if previous != panel {
+      let nextFace = panel.body.face
+      if let latestFace, latestFace != nextFace {
+        faceGeneration += 1
+      }
+      latestFace = nextFace
+    }
     latest = panel
     pending.settle(on: panel)
     guard !new.isEmpty else { return }
@@ -100,18 +111,60 @@ final class PanelEditor {
   }
 }
 
-/// What a panel's rows can do to the panel they are in; without it, they only show.
-struct PanelEditing {
-  /// The panel as shown, with the edits on their way made on it.
-  let panel: Panel
-  let make: (PanelEdit) -> Void
-  let mark: (PanelLineKey, PanelLineMark) -> Void
-  /// The id of an item the person adds.
-  let newID: () -> String
+/// What a panel's rows can do to the panel they are in; kept as a stable observable controller so passing it
+/// through the environment never invalidates descendants unless the fields they read actually change.
+@MainActor
+@Observable
+final class PanelEditing: Equatable {
+  /// Whether edits are currently allowed (false when viewing an offline remote Mac).
+  var enabled: Bool
   /// Loci's items that just came in, ringed in amber for a moment.
-  var arrived: Set<String> = []
+  var arrived: Set<String>
   /// The person's take on the lines of the panel's lists.
-  var marks: [PanelLineKey: PanelLineMark] = [:]
+  var marks: [PanelLineKey: PanelLineMark]
+  /// The panel as shown, with the edits on their way made on it.
+  @ObservationIgnored var panel: Panel
+  @ObservationIgnored var make: (PanelEdit) -> Void
+  @ObservationIgnored var mark: (PanelLineKey, PanelLineMark) -> Void
+  /// The id of an item the person adds.
+  @ObservationIgnored var newID: () -> String
+
+  init(
+    panel: Panel, enabled: Bool = true, make: @escaping (PanelEdit) -> Void = { _ in },
+    mark: @escaping (PanelLineKey, PanelLineMark) -> Void = { _, _ in },
+    newID: @escaping () -> String = PanelItemIDs.random.make,
+    arrived: Set<String> = [], marks: [PanelLineKey: PanelLineMark] = [:]
+  ) {
+    self.panel = panel
+    self.enabled = enabled
+    self.make = make
+    self.mark = mark
+    self.newID = newID
+    self.arrived = arrived
+    self.marks = marks
+  }
+
+  /// Updates non-observed handlers and panel snapshot in place without touching observed state.
+  func updateHandlers(
+    panel: Panel, make: @escaping (PanelEdit) -> Void, mark: @escaping (PanelLineKey, PanelLineMark) -> Void,
+    newID: @escaping () -> String
+  ) {
+    self.panel = panel
+    self.make = make
+    self.mark = mark
+    self.newID = newID
+  }
+
+  /// Updates observed state outside `body` (e.g. in `onChange`), mutating only when values differ.
+  func syncState(enabled: Bool, arrived: Set<String>, marks: [PanelLineKey: PanelLineMark]) {
+    if self.enabled != enabled { self.enabled = enabled }
+    if self.arrived != arrived { self.arrived = arrived }
+    if self.marks != marks { self.marks = marks }
+  }
+
+  nonisolated static func == (lhs: PanelEditing, rhs: PanelEditing) -> Bool {
+    lhs === rhs
+  }
 }
 
 extension EnvironmentValues {

@@ -1,11 +1,17 @@
 import LociModel
 import SwiftUI
 
+/// The panel being dragged and the height of the hollow space it leaves behind.
+struct HollowSlot: Equatable {
+  let key: String
+  let height: CGFloat
+}
+
 /// One lane of panels beside the main conversation, top to bottom on the page itself. The lane nearest
 /// the conversation also holds the deck of next-up cards over its panels, and the skeleton of a panel being
 /// made and the button that asks for a new one under them. A panel being dragged leaves a hollow where it
 /// would land.
-struct PanelLaneView: View {
+struct PanelLaneView: View, Equatable {
   let slots: [PanelSlot]
   var refreshing: Set<String> = []
   /// Whether this lane holds the skeleton and the button for a new panel.
@@ -16,12 +22,18 @@ struct PanelLaneView: View {
   var making = false
   let actions: PanelActions
   /// The panel being dragged, by key, and how tall its hollow is.
-  var hollow: (key: String, height: CGFloat)?
+  var hollow: HollowSlot?
   /// Panels that start opened out, and the page a paging panel starts on, by name, for a snapshot.
   var opened: Set<String> = []
   var pages: [String: Int] = [:]
   @Environment(\.reducesMotion) private var reduceMotion
   @State private var position = ScrollPosition(edge: .top)
+
+  nonisolated static func == (lhs: PanelLaneView, rhs: PanelLaneView) -> Bool {
+    lhs.slots == rhs.slots && lhs.refreshing == rhs.refreshing && lhs.foot == rhs.foot
+      && lhs.building == rhs.building && lhs.making == rhs.making && lhs.actions == rhs.actions
+      && lhs.hollow == rhs.hollow && lhs.opened == rhs.opened && lhs.pages == rhs.pages
+  }
 
   var body: some View {
     if slots.isEmpty, building == nil {
@@ -45,6 +57,7 @@ struct PanelLaneView: View {
             Hollow(height: hollow.height).boardFrame(panel: slot.key)
           } else {
             PanelSlotView(slot: slot, refreshing: refreshing, actions: actions, opened: opened, pages: pages)
+              .equatable()
               .boardFrame(panel: slot.key)
               .transition(arrival)
           }
@@ -84,37 +97,60 @@ struct PanelLaneView: View {
 }
 
 /// One panel as a lane draws it: 「接着读」 or one of Loci's.
-struct PanelSlotView: View {
+struct PanelSlotView: View, Equatable {
   let slot: PanelSlot
-  var refreshing: Set<String> = []
+  let isRefreshing: Bool
   let actions: PanelActions
-  var opened: Set<String> = []
-  var pages: [String: Int] = [:]
-  @Environment(\.panelLineMarks) private var marks
+  let isOpen: Bool
+  let initialPage: Int
+  @Environment(\.panelLineMarks) private var legacyMarks
+  @Environment(\.panelMarksStore) private var marksStore
   @Environment(\.projectsByID) private var projectsByID
   @Environment(\.freshPanels) private var fresh
   @Environment(\.panelHeights) private var heights
 
+  init(
+    slot: PanelSlot, refreshing: Set<String> = [], actions: PanelActions,
+    opened: Set<String> = [], pages: [String: Int] = [:]
+  ) {
+    self.slot = slot
+    isRefreshing = refreshing.contains(slot.key)
+    self.actions = actions
+    isOpen = opened.contains(slot.key)
+    initialPage = pages[slot.key] ?? 0
+  }
+
+  nonisolated static func == (lhs: PanelSlotView, rhs: PanelSlotView) -> Bool {
+    lhs.slot == rhs.slot && lhs.isRefreshing == rhs.isRefreshing && lhs.actions == rhs.actions
+      && lhs.isOpen == rhs.isOpen && lhs.initialPage == rhs.initialPage
+  }
+
   var body: some View {
-    card.environment(\.panelSizing, heights?.sizing(for: slot.key))
+    card
+      .environment(\.panelHeightSlot, heights?.slot(for: slot.key))
+      .environment(\.panelMarkSlot, marksStore?.slot(for: slot.key))
   }
 
   @ViewBuilder private var card: some View {
+    let fallbackMarks = marksStore == nil ? (legacyMarks[slot.key] ?? [:]) : [:]
     switch slot {
     case .reading(let readings):
-      ReadingPanel(readings: readings, actions: actions)
+      ReadingPanel(readings: readings, actions: actions).equatable()
     case .panel(let panel):
       PanelCard(
-        panel: panel, refreshing: refreshing.contains(slot.key), actions: actions, marks: marks[slot.key] ?? [:],
-        open: opened.contains(slot.key), page: pages[slot.key] ?? 0
+        panel: panel, refreshing: isRefreshing, actions: actions, marks: fallbackMarks,
+        open: isOpen, page: initialPage
       )
+      .equatable()
       .overlay { if fresh.contains(panel.name) { FreshEdge() } }
     case .pinned(let project, let panel):
       PanelCard(
-        panel: panel, refreshing: refreshing.contains(slot.key), actions: actions, marks: marks[slot.key] ?? [:],
-        open: opened.contains(slot.key), page: pages[slot.key] ?? 0
+        panel: panel, refreshing: isRefreshing, actions: actions, marks: fallbackMarks,
+        open: isOpen, page: initialPage
       )
+      .equatable()
       .environment(\.panelHome, .project(project))
+      .environment(\.panelReadingsHome, .project(project))
       .environment(\.pinnedHere, true)
       .environment(\.pinnedProject, projectsByID[project])
       .transformEnvironment(\.panelData) { $0.home = .project(project) }

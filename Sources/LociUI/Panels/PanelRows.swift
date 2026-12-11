@@ -1,54 +1,52 @@
 import LociModel
 import SwiftUI
 
-/// A panel's rows, each a fixed component Loci only fills.
-struct PanelRows: View {
+/// A panel's rows, each a fixed component Loci only fills. Emits rows directly into `PanelClipLayout` so all
+/// rows across nested lists and item sections lay out in a single pass.
+struct PanelRows: View, Equatable {
   let rows: [PanelRow]
   let actions: PanelActions
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-        view(of: row)
-      }
+    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+      view(of: row)
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   @ViewBuilder private func view(of row: PanelRow) -> some View {
     switch row {
     case .sentence(let text):
-      PanelSentence(text: text).padding(.bottom, 14).panelRow()
+      PanelSentence(text: text).padding(.bottom, 14)
     case .cells(let cells):
-      PanelCells(cells: cells).padding(.bottom, Spacing.m).panelRow()
+      PanelCells(cells: cells).padding(.bottom, Spacing.m)
     case .label(let text):
       Text(verbatim: text).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.ink)
         .padding(.top, Spacing.xxs).padding(.bottom, 10)
-        .panelRow()
+        .frame(maxWidth: .infinity, alignment: .leading)
     case .list(let items):
-      PanelList(items: items, actions: actions).padding(.bottom, Spacing.m)
+      PanelList(items: items, actions: actions)
     case .prominent(let title, let subtitle):
-      PanelProminent(title: title, subtitle: subtitle).padding(.bottom, Spacing.xs).panelRow()
+      PanelProminent(title: title, subtitle: subtitle).padding(.bottom, Spacing.xs)
     case .bars(let bars):
-      PanelBars(bars: bars).padding(.bottom, Spacing.m).panelRow()
+      PanelBars(bars: bars).padding(.bottom, Spacing.m)
     case .picture(let url, let link):
-      PanelPicture(url: url, link: link, open: actions.open).padding(.bottom, Spacing.m).panelRow()
+      PanelPicture(url: url, link: link, open: actions.open).padding(.bottom, Spacing.m)
     case .items(let section):
       PanelItemsView(section: section)
     case .quotes(let quotes):
-      PanelQuotes(quotes: quotes).padding(.bottom, Spacing.s).panelRow()
+      PanelQuotes(quotes: quotes).equatable().padding(.bottom, Spacing.s)
     case .line(let chart):
-      if let line = PanelLineView(chart: chart) { line.padding(.bottom, Spacing.s).panelRow() }
+      if let line = PanelLineView(chart: chart) { line.equatable().padding(.bottom, Spacing.s) }
     case .ruler(let ruler):
-      PanelRulerView(ruler: ruler).padding(.bottom, Spacing.m).panelRow()
+      PanelRulerView(ruler: ruler).equatable().padding(.bottom, Spacing.m)
     case .allocation(let allocation):
-      PanelAllocationView(allocation: allocation).padding(.bottom, Spacing.s).panelRow()
+      PanelAllocationView(allocation: allocation).equatable().padding(.bottom, Spacing.s)
     case .heat(let tiles):
-      PanelHeat(tiles: tiles).padding(.bottom, Spacing.s).panelRow()
+      PanelHeat(tiles: tiles).equatable().padding(.bottom, Spacing.s)
     case .candles(let candles):
-      PanelCandlesView(candles: candles).padding(.bottom, Spacing.s).panelRow()
+      PanelCandlesView(candles: candles).equatable().padding(.bottom, Spacing.s)
     case .zones(let zones):
-      PanelZonesView(zones: zones).padding(.bottom, Spacing.s).panelRow()
+      PanelZonesView(zones: zones).equatable().padding(.bottom, Spacing.s)
     }
   }
 }

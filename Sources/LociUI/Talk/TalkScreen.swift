@@ -21,6 +21,7 @@ struct TalkScreen: View {
   let visit: ConversationVisit
   /// Whether the person left the panels showing.
   @Binding var columnPreferred: Bool
+  private let layoutKey: String
   @AppStorage private var storedLayout: Data
   @State private var cachedLayout: TalkLayout
   @State private var draft: PassageDraft?
@@ -31,6 +32,10 @@ struct TalkScreen: View {
   @State private var panelColumn: Feed<PanelColumn>?
   /// The panels that came after the column was first shown, by name.
   @State private var freshPanels: Set<String> = []
+  @State private var panelActions = PanelActions.placeholder()
+  @State private var readingsStore = PanelReadingsStore()
+  @State private var marksStore = PanelMarksStore()
+  @State private var historyCache = SourceHistoryCache()
 
   /// The chat keeps its layout as it always did; each project keeps its own.
   init(
@@ -46,17 +51,17 @@ struct TalkScreen: View {
     self.failed = failed
     self.visit = visit
     _columnPreferred = columnPreferred
-    let key = TalkLayout.key + (home.project.map { " \($0)" } ?? "")
-    let storage = AppStorage(wrappedValue: Data(), key)
-    _storedLayout = storage
-    _cachedLayout = State(
-      initialValue: (try? JSONDecoder().decode(TalkLayout.self, from: storage.wrappedValue)) ?? .standard)
+    let key = TalkLayoutCache.key(for: home)
+    layoutKey = key
+    _storedLayout = AppStorage(wrappedValue: Data(), key)
+    _cachedLayout = State(initialValue: TalkLayoutCache.shared.cached(for: key))
   }
 
   var body: some View {
+    let _ = syncActions()
     TalkBoard(
-      layout: layout, column: column, showsPanels: columnPreferred, building: building, making: newPanel == .asking,
-      panelRise: Size.projectBarRoom - Size.panelRoom, actions: actions
+      layout: layout, content: boardContent, showsPanels: columnPreferred, building: building,
+      making: newPanel == .asking, panelRise: Size.projectBarRoom - Size.panelRoom, actions: panelActions
     ) {
       ConversationScreen(
         ref: home.conversation, draft: $draft, revealPassage: { if let page = Page($0.content) { openPage(page) } },
@@ -70,17 +75,27 @@ struct TalkScreen: View {
     .overlay(alignment: .topTrailing) {
       if column != nil { CornerButtons(layout: layout, panelsShown: $columnPreferred) }
     }
+    .onChange(of: panelColumn?.value, initial: true) { _, latest in
+      guard let latest else { return }
+      readingsStore.update(with: latest.readings)
+      marksStore.update(with: latest.marks)
+    }
     .onChange(of: column?.panelNames) { before, after in
       settle()
       if let before, let after { freshPanels = after.subtracting(before) }
     }
     .onChange(of: column != nil, initial: true) { if column != nil { homeSwitch?.arrived(.panels, in: home) } }
     .onChange(of: working) { settle() }
-    .onChange(of: storedLayout) { _, data in
-      cachedLayout = (try? JSONDecoder().decode(TalkLayout.self, from: data)) ?? .standard
+    .onChange(of: storedLayout, initial: true) { _, data in
+      let decoded = TalkLayoutCache.shared.decode(data, for: layoutKey)
+      if cachedLayout != decoded { cachedLayout = decoded }
     }
     .acceptingDrops()
     .environment(\.panelHome, home)
+    .environment(\.panelReadingsStore, readingsStore)
+    .environment(\.panelReadingsHome, home)
+    .environment(\.panelMarksStore, marksStore)
+    .environment(\.sourceHistoryCache, historyCache)
     .environment(\.pinnedPanels, pinned)
     .environment(\.freshPanels, freshPanels)
     .subscribing(WatchPanelColumn(of: home), into: $panelColumn)
@@ -92,11 +107,18 @@ struct TalkScreen: View {
       get: { cachedLayout },
       set: { next in
         cachedLayout = next
-        if let encoded = try? JSONEncoder().encode(next) { storedLayout = encoded }
+        if let encoded = TalkLayoutCache.shared.encode(next, for: layoutKey) {
+          storedLayout = encoded
+        }
       })
   }
 
   private var column: PanelColumn? { panelColumn?.value }
+
+  /// Slots and refreshing flags without readings or marks so source ticks never invalidate the board layout.
+  private var boardContent: PanelBoardContent? {
+    column.map { PanelBoardContent(slots: $0.slots, refreshing: $0.refreshing) }
+  }
 
   /// What marks the skeleton of the panel being made, while one is.
   private var building: PanelSources? {
@@ -127,8 +149,8 @@ struct TalkScreen: View {
       working: { working = $0 })
   }
 
-  private var actions: PanelActions {
-    PanelActions(
+  private func syncActions() {
+    panelActions.update(
       open: open, openItem: { openPage(.item($0)) },
       ask: ask,
       create: { newPanel = .asking },

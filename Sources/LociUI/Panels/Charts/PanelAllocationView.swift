@@ -3,14 +3,21 @@ import SwiftUI
 
 /// What is held against what was meant: a thick ring of the shares held, a thin ring of the targets around
 /// it, and a line for each with the drifted ones in amber.
-struct PanelAllocationView: View {
+struct PanelAllocationView: View, Equatable {
   let allocation: PanelAllocation
-  @Environment(\.panelData) private var data
+  @Environment(\.panelReadingsStore) private var readingsStore
+  @Environment(\.panelReadingsHome) private var readingsHome
+  @Environment(\.panelData) private var fallbackData
   @Environment(\.reducesMotion) private var reduceMotion
   @State private var grown = false
   private static let tones = [Palette.ink, Palette.inkMuted, Palette.accent, Palette.inkFaint]
 
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.allocation == rhs.allocation
+  }
+
   var body: some View {
+    let data = PanelDataAccess(store: readingsStore, home: readingsHome, fallback: fallbackData)
     let slices = allocation.slices.map { (slice: $0, actual: data.number($0.actual), target: data.number($0.target)) }
     HStack(spacing: Spacing.m) {
       ZStack {
@@ -48,13 +55,17 @@ struct PanelAllocationView: View {
   private func ring(_ shares: [Double], width: CGFloat, inset: CGFloat) -> some View {
     let total = max(shares.reduce(0, +), 1)
     let gap = 0.012
+    var running = 0.0
+    let segments = shares.map { share -> (start: Double, end: Double) in
+      let start = running / total
+      running += share
+      return (start, start + max(share / total - gap, 0))
+    }
     return ZStack {
-      ForEach(Array(shares.enumerated()), id: \.offset) { index, share in
-        let start = shares.prefix(index).reduce(0, +) / total
-        let end = start + max(share / total - gap, 0)
+      ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
         Circle()
           .inset(by: inset + width / 2)
-          .trim(from: start, to: grown || reduceMotion ? end : start)
+          .trim(from: segment.start, to: grown || reduceMotion ? segment.end : segment.start)
           .stroke(Self.tones[index % Self.tones.count], style: StrokeStyle(lineWidth: width, lineCap: .butt))
           .rotationEffect(.degrees(-90))
       }

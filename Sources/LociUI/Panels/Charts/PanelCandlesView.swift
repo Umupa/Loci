@@ -3,17 +3,25 @@ import LociModel
 import SwiftUI
 
 /// Candles, the newest on the right, with dashed lines at the prices set to take profit or stop a loss.
-struct PanelCandlesView: View {
+struct PanelCandlesView: View, Equatable {
   let candles: PanelCandles
-  @Environment(\.panelData) private var data
+  @Environment(\.panelReadingsStore) private var readingsStore
+  @Environment(\.panelReadingsHome) private var readingsHome
+  @Environment(\.panelData) private var fallbackData
   @State private var width: CGFloat = 340
 
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.candles == rhs.candles
+  }
+
   var body: some View {
-    let shown = self.shown
+    let data = PanelDataAccess(store: readingsStore, home: readingsHome, fallback: fallbackData)
+    let prepared = data.candles(candles.series)
+    let shown = prepared.candles
     let lines = candles.lines.compactMap { line in data.number(line.price).map { (line, $0) } }
-    let prices = shown.flatMap { [$0.low, $0.high] } + lines.map(\.1)
-    let low = prices.min() ?? 0
-    let high = prices.max() ?? 1
+    let extrema = Self.extrema(of: prepared, lines: lines)
+    let low = extrema.low
+    let high = extrema.high
     let pad = max((high - low) * 0.05, 0.01)
     let body = max(width / CGFloat(max(shown.count, 1)) * 0.64, 1)
     Chart {
@@ -61,13 +69,20 @@ struct PanelCandlesView: View {
     .onGeometryChange(for: CGFloat.self) {
       $0.size.width
     } action: {
-      width = $0
+      if abs(width - $0) > 0.5 { width = $0 }
     }
     .padding(.bottom, Spacing.xs)
   }
 
-  private var shown: [SourceCandle] {
-    guard case .candles(let all) = data.value(candles.series) else { return [] }
-    return Array(all.sorted { $0.at < $1.at }.suffix(SourceHistory.mostCandles))
+  private static func extrema(
+    of prepared: ReadingSlot.CachedCandles, lines: [(PanelPriceLine, Double)]
+  ) -> (low: Double, high: Double) {
+    var low = prepared.low
+    var high = prepared.high
+    for (_, price) in lines {
+      low = low.map { min($0, price) } ?? price
+      high = high.map { max($0, price) } ?? price
+    }
+    return (low ?? 0, high ?? 1)
   }
 }

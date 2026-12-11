@@ -1,14 +1,22 @@
 import LociModel
 import SwiftUI
+import os
 
 /// Where a value stands in its history: a ruler marked where it is, the lowest and highest at its ends.
-struct PanelRulerView: View {
+struct PanelRulerView: View, Equatable {
   let ruler: PanelRuler
-  @Environment(\.panelData) private var data
+  @Environment(\.panelReadingsStore) private var readingsStore
+  @Environment(\.panelReadingsHome) private var readingsHome
+  @Environment(\.panelData) private var fallbackData
   @Environment(\.reducesMotion) private var reduceMotion
   @State private var shown = false
 
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.ruler == rhs.ruler
+  }
+
   var body: some View {
+    let data = PanelDataAccess(store: readingsStore, home: readingsHome, fallback: fallbackData)
     let share = data.number(ruler.share)
     VStack(alignment: .leading, spacing: Spacing.xs) {
       HStack(alignment: .firstTextBaseline) {
@@ -59,30 +67,41 @@ struct PanelRulerView: View {
 }
 
 /// A bar cut into zones, one line for each value, with the stops written under the bars.
-struct PanelZonesView: View {
+struct PanelZonesView: View, Equatable {
   let zones: PanelZones
-  @Environment(\.panelData) private var data
+  @Environment(\.panelReadingsStore) private var readingsStore
+  @Environment(\.panelReadingsHome) private var readingsHome
+  @Environment(\.panelData) private var fallbackData
   @Environment(\.reducesMotion) private var reduceMotion
   @State private var shown = false
   private static let name: CGFloat = 64
   private static let value: CGFloat = 60
+  nonisolated private static let widthCache = OSAllocatedUnfairLock(initialState: [String: CGFloat]())
+  nonisolated private static let widthCacheCapacity = 512
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.zones == rhs.zones
+  }
 
   var body: some View {
+    let data = PanelDataAccess(store: readingsStore, home: readingsHome, fallback: fallbackData)
+    let labels = zones.stops.map { PanelFigures.stop($0, style: zones.style) }
+    let labelWidths = labels.map { Self.width(of: $0) }
+    let stopPositions = zones.stops.map { position(of: $0) }
     VStack(spacing: 0) {
       ForEach(Array(zones.rows.enumerated()), id: \.offset) { _, row in
-        line(row).padding(.vertical, 7)
+        line(row, data: data).padding(.vertical, 7)
       }
       HStack(spacing: 10) {
         Color.clear.frame(width: Self.name, height: 1)
         GeometryReader { scale in
-          let labels = zones.stops.map { PanelFigures.stop($0, style: zones.style) }
-          let shown = Self.shownStops(
-            centers: zones.stops.map { scale.size.width * position(of: $0) },
-            widths: labels.map { Self.width(of: $0) })
-          ForEach(shown, id: \.self) { index in
+          let shownStops = Self.shownStops(
+            centers: stopPositions.map { scale.size.width * $0 },
+            widths: labelWidths)
+          ForEach(shownStops, id: \.self) { index in
             Text(verbatim: labels[index])
               .fixedSize()
-              .position(x: scale.size.width * position(of: zones.stops[index]), y: 7)
+              .position(x: scale.size.width * stopPositions[index], y: 7)
           }
         }
         .frame(height: 14)
@@ -95,7 +114,7 @@ struct PanelZonesView: View {
     }
   }
 
-  private func line(_ row: PanelZoneRow) -> some View {
+  private func line(_ row: PanelZoneRow, data: PanelDataAccess) -> some View {
     let value = data.number(row.value)
     let tone = tone(of: value)
     return HStack(spacing: 10) {
@@ -140,7 +159,17 @@ struct PanelZonesView: View {
   private static let stopFont = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
 
   static func width(of label: String) -> CGFloat {
-    NSAttributedString(string: label, attributes: [.font: stopFont]).size().width
+    if let hit = widthCache.withLock({ $0[label] }) {
+      return hit
+    }
+    let measured = NSAttributedString(string: label, attributes: [.font: stopFont]).size().width
+    widthCache.withLock { cache in
+      if cache.count >= widthCacheCapacity {
+        cache.removeAll(keepingCapacity: true)
+      }
+      cache[label] = measured
+    }
+    return measured
   }
 
   /// The stops whose labels can each be read: from the left, one too close to the last kept is left out, and

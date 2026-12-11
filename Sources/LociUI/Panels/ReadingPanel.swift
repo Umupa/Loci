@@ -2,32 +2,34 @@ import LociModel
 import SwiftUI
 
 /// 「接着读」: what was read partway, the latest first, each opening where it was left.
-struct ReadingPanel: View {
+struct ReadingPanel: View, Equatable {
   let readings: [ReadingNow]
   let actions: PanelActions
   @Environment(\.locale) private var locale
 
+  nonisolated static func == (lhs: ReadingPanel, rhs: ReadingPanel) -> Bool {
+    lhs.readings == rhs.readings && lhs.actions == rhs.actions
+  }
+
   var body: some View {
+    let last = readings.count - 1
     PanelFrame(title: Text(.loci("panels.reading")), menu: PanelMenu.entries(for: .reading(readings))) { _ in
       actions.moveToTop(.reading(readings))
     } marks: {
       LociAvatar(size: Size.siteMark)
     } content: {
-      VStack(alignment: .leading, spacing: 0) {
-        PanelSentence(text: Self.summary(readings, locale: locale)).padding(.bottom, 14).panelRow()
-        VStack(spacing: Spacing.xs) {
-          ForEach(readings, id: \.item.id) { reading in
-            PanelLine(
-              title: reading.item.title, subtitle: subtitle(of: reading.item), progress: reading.progress,
-              open: { actions.openItem(reading.item.id) }
-            ) {
-              Cover(item: reading.item, corner: 9, backdrop: Palette.ink.opacity(0.08))
-                .frame(width: Size.panelCover, height: Size.panelCover)
-            }
-            .panelRow()
-          }
+      PanelSentence(text: Self.summary(readings, locale: locale)).padding(.bottom, 14)
+      ForEach(Array(readings.enumerated()), id: \.element.item.id) { index, reading in
+        PanelLine(
+          title: reading.item.title, subtitle: subtitle(of: reading.item), progress: reading.progress,
+          open: { actions.openItem(reading.item.id) }
+        ) {
+          Cover(item: reading.item, corner: 9, backdrop: Palette.ink.opacity(0.08))
+            .frame(width: Size.panelCover, height: Size.panelCover)
         }
-        .padding(.bottom, Spacing.m)
+        .layoutValue(
+          key: PanelRowSpacingKey.self,
+          value: PanelRowSpacing(bottomGap: index == last ? Spacing.m : Spacing.xs))
       }
     }
   }
@@ -79,6 +81,11 @@ struct PanelSkeleton: View {
     .onAppear {
       guard !reduceMotion else { return }
       withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { sweep = true }
+    }
+    .onDisappear {
+      var instant = Transaction()
+      instant.disablesAnimations = true
+      withTransaction(instant) { sweep = false }
     }
     .accessibilityHidden(true)
   }

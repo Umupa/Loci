@@ -4,24 +4,32 @@ import SwiftUI
 
 /// A list in a panel: each line on its own faint block, opening its link when clicked. Lines the person hid
 /// are left out and pinned ones come first, with the person's note under them.
-struct PanelList: View {
+struct PanelList: View, Equatable {
   let items: [PanelListItem]
   let actions: PanelActions
+  @Environment(\.panelMarkSlot) private var markSlot
   @Environment(\.panelEditing) private var editing
   @Environment(\.reducesMotion) private var reduceMotion
 
+  nonisolated static func == (lhs: PanelList, rhs: PanelList) -> Bool {
+    lhs.items == rhs.items && lhs.actions == rhs.actions
+  }
+
   var body: some View {
-    let marks = editing?.marks ?? [:]
+    let marks = markSlot?.marks ?? editing?.marks ?? [:]
     let lines =
       marks.isEmpty
       ? items.map { MarkedLines.Line(line: $0, mark: PanelLineMark()) }
       : MarkedLines(items, marks: marks).shown
-    VStack(spacing: Spacing.xs) {
-      ForEach(Array(lines.enumerated()), id: \.offset) { _, marked in
-        MarkedLine(line: marked.line, mark: marked.mark, actions: actions, editing: editing).panelRow()
-      }
+    let last = lines.count - 1
+    let keys = marks.isEmpty ? [] : lines.map { PanelLineKey($0.line) }
+    ForEach(Array(lines.enumerated()), id: \.offset) { index, marked in
+      MarkedLine(line: marked.line, mark: marked.mark, actions: actions, editing: editing)
+        .animation(reduceMotion ? nil : Motion.standard, value: keys)
+        .layoutValue(
+          key: PanelRowSpacingKey.self,
+          value: PanelRowSpacing(bottomGap: index == last ? Spacing.m : Spacing.xs))
     }
-    .animation(reduceMotion ? nil : Motion.standard, value: marks.isEmpty ? [] : lines.map { PanelLineKey($0.line) })
   }
 }
 
@@ -57,7 +65,7 @@ private struct MarkedLine: View {
       }
     }
     .contextMenu {
-      if editing != nil {
+      if editing?.enabled == true {
         ForEach(PanelLineMenu.entries(for: mark), id: \.self) { entry in
           if entry == .hide { Divider() }
           Button {
