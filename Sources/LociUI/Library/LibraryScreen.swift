@@ -36,6 +36,9 @@ struct LibraryScreen: View {
   var body: some View {
     let items = progress.ordered(shown, by: category)
     let itemIDs = items.map(\.id)
+    let jobsByItem = jobsByItem
+    let storageByItem = Dictionary(
+      (storage?.value?.items ?? []).map { ($0.item, $0) }, uniquingKeysWith: { first, _ in first })
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         controls.padding(.bottom, presentation == .gallery ? 26 : 12)
@@ -48,7 +51,8 @@ struct LibraryScreen: View {
           LibraryEntries(
             items: items, jobs: jobsByItem, progress: progress, chosen: selection.chosen, renaming: renaming,
             click: { click($0, in: items) }, actions: cardActions,
-            menu: { menu(for: $0) }, renamed: rename, presentation: presentation)
+            menu: { menu(for: $0, jobsByItem: jobsByItem, storageByItem: storageByItem) }, renamed: rename,
+            presentation: presentation)
         }
       }
       .padding(.horizontal, 28)
@@ -167,9 +171,11 @@ struct LibraryScreen: View {
   }
 
   /// Freeing space or saving again is offered while no work is going on.
-  private func menu(for item: Item) -> ItemMenu {
+  private func menu(
+    for item: Item, jobsByItem: [EntityID: Job], storageByItem: [EntityID: ItemSpace]
+  ) -> ItemMenu {
     let quiet = !CardState(jobsByItem[item.id]).isBusy
-    let space = quiet ? storage?.value?.items.first { $0.item == item.id } : nil
+    let space = quiet ? storageByItem[item.id] : nil
     return ItemMenu(item: item, acted: selection.acted(on: item.id), actions: actions, space: space)
   }
 
@@ -201,12 +207,25 @@ struct LibraryScreen: View {
     return false
   }
 
-  /// The saved reading state of the items in the current view.
+  /// The saved reading state of the items in the current view, loaded concurrently.
   private func readProgress(_ items: [EntityID]) async {
-    var states: [EntityID: ReadingState] = [:]
-    for item in items {
-      guard !Task.isCancelled else { return }
-      if let state = try? await host.run(ReadReadingState(content: .item(item))) { states[item] = state }
+    let host = host
+    let states = await withTaskGroup(of: (EntityID, ReadingState?).self, returning: [EntityID: ReadingState].self) {
+      group in
+      var iterator = items.makeIterator()
+      for _ in 0..<min(8, items.count) {
+        if let item = iterator.next() {
+          group.addTask { (item, try? await host.run(ReadReadingState(content: .item(item)))) }
+        }
+      }
+      var result: [EntityID: ReadingState] = [:]
+      for await (item, state) in group {
+        if let state { result[item] = state }
+        if !Task.isCancelled, let next = iterator.next() {
+          group.addTask { (next, try? await host.run(ReadReadingState(content: .item(next)))) }
+        }
+      }
+      return result
     }
     if !Task.isCancelled { progress = Progress(states: states) }
   }

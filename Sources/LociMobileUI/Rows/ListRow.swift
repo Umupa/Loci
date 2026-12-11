@@ -29,6 +29,10 @@ struct MarkedLines: Equatable {
   let shown: [Line]
 
   init(_ lines: [PanelListItem], marks: [PanelLineKey: PanelLineMark]) {
+    guard !marks.isEmpty else {
+      shown = lines.map { Line(line: $0, mark: PanelLineMark()) }
+      return
+    }
     let marked = lines.map { Line(line: $0, mark: marks[PanelLineKey($0)] ?? PanelLineMark()) }
       .filter { !$0.mark.hidden }
     shown = marked.filter(\.mark.pinned) + marked.filter { !$0.mark.pinned }

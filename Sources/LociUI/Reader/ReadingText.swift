@@ -79,7 +79,7 @@ struct MarkdownRenderer {
   /// Appends text that is part of the original.
   func put(_ text: NSAttributedString) {
     output.append(text)
-    tracker.original.append(text.string)
+    tracker.appendOriginal(text)
   }
 
   private mutating func block(_ markup: any Markup, in setting: Setting) {

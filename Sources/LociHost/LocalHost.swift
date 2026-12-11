@@ -35,6 +35,7 @@ public final class LocalHost: LociModel.Host, CommandHandler {
   let links: LinkPreviewReader
   /// The CLIs' session files, read for the usage page.
   let sessionFiles: SessionFileReader
+  let readingProgress = ReadingProgressCache()
 
   private init(
     store: Store, database: StoreDatabase, environment: HostEnvironment, prompts: Prompts, readingStateLost: Bool,
@@ -236,16 +237,13 @@ public final class LocalHost: LociModel.Host, CommandHandler {
   }
 
   public func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>> {
-    let (feed, continuation) = AsyncStream.makeStream(of: Feed<S.Value>.self)
-    let watcher = Watcher(subscription, handler: self, continuation: continuation)
+    let (feed, continuation) = AsyncStream.makeStream(of: Feed<S.Value>.self, bufferingPolicy: .bufferingNewest(1))
     let hub = hub
     let registration = Task {
-      let id = await hub.add(watcher)
-      await watcher.refresh()
-      return id
+      await hub.attach(subscription, handler: self, continuation: continuation)
     }
     continuation.onTermination = { _ in
-      Task { await hub.remove(await registration.value) }
+      Task { await hub.detach(subscription, token: await registration.value) }
     }
     return feed
   }

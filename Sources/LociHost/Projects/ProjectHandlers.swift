@@ -5,26 +5,26 @@ import LociStore
 extension LocalHost {
   public func projectBar() async throws(HostError) -> ProjectBar {
     let projects = store.projects()
-    let panels = projects.map { project in
-      let named = store.home(.project(project.id)).panels().compactMap(\.panel).map {
-        PanelName(name: $0.name, title: $0.title)
-      }
-      return (project.id, named)
+    var panelNames: [Project.ID: [PanelName]] = Dictionary(minimumCapacity: projects.count)
+    var unseen: Set<Project.ID> = []
+    for project in projects {
+      let panels = store.home(.project(project.id)).panels().compactMap(\.panel)
+      panelNames[project.id] = panels.map { PanelName(name: $0.name, title: $0.title) }
+      if isUnseen(project, panels: panels) { unseen.insert(project.id) }
     }
     return ProjectBar(
       projects: projects.filter { !$0.archived }, archived: projects.filter(\.archived),
-      unseen: Set(projects.filter { isUnseen($0) }.map(\.id)),
-      panels: Dictionary(panels, uniquingKeysWith: { first, _ in first }))
+      unseen: unseen, panels: panelNames)
   }
 
   /// A reply, a panel's refresh, or new numbers in a chart of its panels came after the person last opened it.
-  private func isUnseen(_ project: Project) -> Bool {
+  private func isUnseen(_ project: Project, panels: [Panel]? = nil) -> Bool {
     let home = Home.project(project.id)
     let files = store.home(home)
-    let panels = files.panels().compactMap(\.panel)
+    let resolvedPanels = panels ?? files.panels().compactMap(\.panel)
     let refreshed = files.panelState().refreshed.values.max()
     let replied = try? database.latestReply(in: home.conversation)
-    let charted = ((try? database.sourceSnapshots(Set(panels.flatMap { $0.sources(of: home) }))) ?? [:])
+    let charted = ((try? database.sourceSnapshots(Set(resolvedPanels.flatMap { $0.sources(of: home) }))) ?? [:])
       .values.map(\.fetched).max()
     guard let latest = [refreshed, replied, charted].compactMap(\.self).max() else { return false }
     return project.seen.map { latest > $0 } ?? true

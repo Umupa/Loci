@@ -13,8 +13,19 @@ public indirect enum JSONDelta: Hashable, Codable, Sendable {
 
   /// `nil` when the values are equal.
   public static func from(_ old: JSONValue, to new: JSONValue) -> JSONDelta? {
-    guard old != new else { return nil }
     switch (old, new) {
+    case (.null, .null):
+      return nil
+    case (.bool(let before), .bool(let after)):
+      return before == after ? nil : .replace(new)
+    case (.integer(let before), .integer(let after)):
+      return before == after ? nil : .replace(new)
+    case (.number(let before), .number(let after)):
+      return before == after ? nil : .replace(new)
+    case (.string(let before), .string(let after)):
+      if before == after { return nil }
+      if after.hasPrefix(before) { return .appendText(String(after.dropFirst(before.count))) }
+      return .replace(new)
     case (.object(let before), .object(let after)):
       var changed: [String: JSONDelta] = [:]
       for (key, value) in after {
@@ -24,7 +35,12 @@ public indirect enum JSONDelta: Hashable, Codable, Sendable {
           changed[key] = .replace(value)
         }
       }
-      let removed = before.keys.filter { after[$0] == nil }.sorted()
+      var removed: [String] = []
+      if before.count != after.count || !changed.isEmpty {
+        for key in before.keys where after[key] == nil { removed.append(key) }
+      }
+      if changed.isEmpty, removed.isEmpty { return nil }
+      removed.sort()
       return .object(changed: changed, removed: removed)
     case (.array(let before), .array(let after)):
       let kept = min(before.count, after.count)
@@ -32,9 +48,9 @@ public indirect enum JSONDelta: Hashable, Codable, Sendable {
       for index in 0..<kept {
         if let delta = from(before[index], to: after[index]) { changed[index] = delta }
       }
-      return .array(kept: kept, changed: changed, appended: Array(after[kept...]))
-    case (.string(let before), .string(let after)) where after.hasPrefix(before):
-      return .appendText(String(after.dropFirst(before.count)))
+      if kept == before.count, kept == after.count, changed.isEmpty { return nil }
+      let appended = kept < after.count ? Array(after[kept...]) : []
+      return .array(kept: kept, changed: changed, appended: appended)
     default:
       return .replace(new)
     }
@@ -52,14 +68,15 @@ public indirect enum JSONDelta: Hashable, Codable, Sendable {
         members[key] = try delta.apply(to: members[key] ?? .null)
       }
       return .object(members)
-    case (.array(let kept, let changed, let appended), .array(let elements)):
-      guard kept <= elements.count else { throw DeltaMismatch() }
-      var result = Array(elements.prefix(kept))
+    case (.array(let kept, let changed, let appended), .array(var result)):
+      guard kept <= result.count else { throw DeltaMismatch() }
+      if kept < result.count { result.removeLast(result.count - kept) }
       for (index, delta) in changed {
         guard result.indices.contains(index) else { throw DeltaMismatch() }
         result[index] = try delta.apply(to: result[index])
       }
-      return .array(result + appended)
+      if !appended.isEmpty { result.append(contentsOf: appended) }
+      return .array(result)
     case (.appendText(let suffix), .string(let text)):
       return .string(text + suffix)
     default:

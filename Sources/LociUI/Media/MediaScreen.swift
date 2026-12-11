@@ -25,6 +25,7 @@ struct MediaScreen: View {
   @State private var notes: Feed<[Note]>?
   @State private var keyPoints: Feed<KeyPointsPage>?
   @State private var tab: MediaTab
+  @State private var visitedTabs: Set<MediaTab> = []
   @AppStorage(SubtitleMode.key) private var subtitles = SubtitleMode.both
   @AppStorage(SubtitleStyle.key) private var style = SubtitleStyle.standard
   @State private var styling = false
@@ -183,23 +184,15 @@ struct MediaScreen: View {
             panelOver = false
           }
         }
-        Group {
-          switch tab {
-          case .transcript: transcriptPage
-          case .keyPoints:
-            KeyPointsPanel(
-              item: item.id, media: item, page: keyPoints?.value, current: currentKeyPoint, frames: frames,
-              open: { if let span = $0.span { play(from: span.start) } })
-          case .conversation:
-            ConversationScreen(
-              ref: .item(item.id), draft: $draft, revealPassage: reveal, scene: ReadingScene(item.kind))
-          case .highlights:
-            MediaNotesPage(
-              item: item, notes: notes?.value ?? [], segments: readable?.segments ?? [], play: player.seek,
-              ask: { ask($0.locator, excerpt: $0.excerpt ?? "") })
-          }
+        MediaTabContent(
+          item: item, tab: tab, visited: visitedTabs, player: player, keyPoints: keyPoints?.value, frames: frames,
+          draft: $draft, notes: notes?.value ?? [], segments: readable?.segments ?? [], play: play(from:),
+          reveal: reveal, ask: { ask($0, excerpt: $1) }
+        ) {
+          transcriptPage
         }
-        .frame(maxHeight: .infinity)
+        .onChange(of: tab, initial: true) { _, next in visitedTabs.insert(next) }
+        .onChange(of: item.id) { _, _ in visitedTabs = [tab] }
       }
     }
     .background(Palette.canvas)
@@ -211,14 +204,6 @@ struct MediaScreen: View {
   private var points: [KeyPoint] { keyPoints?.value?.keyPoints?.points ?? [] }
 
   private var playback: KeyPointPlayback { KeyPointPlayback(points) }
-
-  /// The key point playing and how far through it.
-  private var currentKeyPoint: (index: Int, progress: Double?)? {
-    guard let index = playback.playing(at: player.time) else { return nil }
-    let span = playback.spans[index]
-    let length = Double((span.upperBound - span.lowerBound).roundedMilliseconds)
-    return (index, Double((player.time - span.lowerBound).roundedMilliseconds) / max(length, 1))
-  }
 
   private func play(from start: Duration) {
     player.seek(to: start)

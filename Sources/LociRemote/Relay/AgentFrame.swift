@@ -113,12 +113,15 @@ enum AgentFrame: Hashable, Sendable {
   }
 
   private init?(binary data: Data) {
-    let bytes = [UInt8](data)
-    guard bytes.count >= 2, bytes.count >= 2 + Int(bytes[1]) else { return nil }
-    let idEnd = 2 + Int(bytes[1])
-    guard let id = String(bytes: bytes[2..<idEnd], encoding: .utf8) else { return nil }
-    let payload = Data(bytes[idEnd...])
-    switch BinaryKind(rawValue: bytes[0]) {
+    let base = data.startIndex
+    guard data.count >= 2 else { return nil }
+    let idLength = Int(data[base + 1])
+    guard data.count >= 2 + idLength else { return nil }
+    let idStart = base + 2
+    let idEnd = idStart + idLength
+    guard let id = String(bytes: data[idStart..<idEnd], encoding: .utf8) else { return nil }
+    let payload = data[idEnd...]
+    switch BinaryKind(rawValue: data[base]) {
     case .socketBinary: self = .socketMessage(id: id, .binary(payload))
     case .socketText: self = .socketMessage(id: id, .text(String(decoding: payload, as: UTF8.self)))
     case .responseChunk, .requestBody, nil: self = .ignored
@@ -126,7 +129,12 @@ enum AgentFrame: Hashable, Sendable {
   }
 
   static func binary(_ kind: BinaryKind, id: String, payload: Data) -> Data {
-    let idBytes = Array(id.utf8.prefix(255))
-    return Data([kind.rawValue, UInt8(idBytes.count)] + idBytes) + payload
+    let idCount = min(id.utf8.count, 255)
+    var out = Data(capacity: 2 + idCount + payload.count)
+    out.append(kind.rawValue)
+    out.append(UInt8(idCount))
+    out.append(contentsOf: id.utf8.prefix(idCount))
+    if !payload.isEmpty { out.append(payload) }
+    return out
   }
 }

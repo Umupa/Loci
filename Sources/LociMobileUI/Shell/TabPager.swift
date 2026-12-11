@@ -1,5 +1,12 @@
 import SwiftUI
 
+/// Observed scroll offset of a `TabPager`, read only by `TabPill` so swiping does not re-evaluate parent shells.
+@MainActor
+@Observable
+final class PagerProgress {
+  var value: CGFloat?
+}
+
 /// Pages side by side that the finger swipes between, kept in step with a capsule of tabs: `progress` follows the
 /// pages as they move, for the capsule's thumb to move with them, and a tab is chosen only once the pages come to
 /// rest on it. It takes only the room it is offered, never its screen-tall pages' height, so what floats over it,
@@ -8,7 +15,7 @@ struct TabPager<Tab: Hashable, Page: View>: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let tabs: [Tab]
   @Binding var selection: Tab
-  @Binding var progress: CGFloat?
+  let progress: PagerProgress
   @ViewBuilder let page: (Tab) -> Page
   @State private var position: Tab?
   @State private var settling: PageSettling<Tab>?
@@ -32,7 +39,7 @@ struct TabPager<Tab: Hashable, Page: View>: View {
     .onScrollGeometryChange(for: CGFloat.self) { geometry in
       geometry.containerSize.width > 0 ? geometry.contentOffset.x / geometry.containerSize.width : 0
     } action: { _, pages in
-      progress = pages
+      if progress.value != pages { progress.value = pages }
     }
     .onScrollPhaseChange { _, phase in
       if phase.isScrolling {

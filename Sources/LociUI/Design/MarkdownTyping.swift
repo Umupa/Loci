@@ -126,36 +126,50 @@ enum MarkdownTyping {
   private struct Lines {
     let string: String
     let starts: [String.Index]
+    let utf16Starts: [Int]
+    let utf16Total: Int
 
     init(_ string: String) {
       self.string = string
       var starts = [string.startIndex]
+      var utf16Starts = [0]
+      let utf16 = string.utf16
       var index = string.startIndex
+      var offset = 0
       while let newline = string[index...].firstIndex(of: "\n") {
-        index = string.index(after: newline)
+        let next = string.index(after: newline)
+        offset += utf16.distance(from: index, to: next)
+        index = next
         starts.append(index)
+        utf16Starts.append(offset)
       }
+      offset += utf16.distance(from: index, to: string.endIndex)
       self.starts = starts
+      self.utf16Starts = utf16Starts
+      utf16Total = offset
     }
 
     func range(_ source: SourceRange) -> NSRange? {
-      guard let lower = index(source.lowerBound), let upper = index(source.upperBound), lower <= upper else {
+      guard let lower = utf16Offset(source.lowerBound), let upper = utf16Offset(source.upperBound), lower <= upper
+      else {
         return nil
       }
-      return NSRange(lower..<upper, in: string)
+      return NSRange(location: lower, length: upper - lower)
     }
 
     /// Lines and columns count from one, columns in UTF-8 bytes.
-    private func index(_ location: SourceLocation) -> String.Index? {
+    private func utf16Offset(_ location: SourceLocation) -> Int? {
       guard location.line >= 1 else { return nil }
-      guard location.line <= starts.count else { return string.endIndex }
-      let utf8 = string.utf8
-      let start = starts[location.line - 1]
+      guard location.line <= starts.count else { return utf16Total }
+      let lineIndex = location.line - 1
+      let start = starts[lineIndex]
       let offset = location.column - 1
-      guard offset >= 0, let index = utf8.index(start, offsetBy: offset, limitedBy: utf8.endIndex) else {
-        return string.endIndex
-      }
-      return index.samePosition(in: string) ?? string.endIndex
+      guard offset >= 0 else { return utf16Total }
+      let utf8 = string.utf8
+      guard let target = utf8.index(start, offsetBy: offset, limitedBy: utf8.endIndex),
+        let aligned = target.samePosition(in: string)
+      else { return utf16Total }
+      return utf16Starts[lineIndex] + string.utf16.distance(from: start, to: aligned)
     }
   }
 }

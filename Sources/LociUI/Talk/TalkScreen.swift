@@ -22,6 +22,7 @@ struct TalkScreen: View {
   /// Whether the person left the panels showing.
   @Binding var columnPreferred: Bool
   @AppStorage private var storedLayout: Data
+  @State private var cachedLayout: TalkLayout
   @State private var draft: PassageDraft?
   @State private var newPanel: NewPanel?
   @State private var fill: ComposerFill?
@@ -45,7 +46,11 @@ struct TalkScreen: View {
     self.failed = failed
     self.visit = visit
     _columnPreferred = columnPreferred
-    _storedLayout = AppStorage(wrappedValue: Data(), TalkLayout.key + (home.project.map { " \($0)" } ?? ""))
+    let key = TalkLayout.key + (home.project.map { " \($0)" } ?? "")
+    let storage = AppStorage(wrappedValue: Data(), key)
+    _storedLayout = storage
+    _cachedLayout = State(
+      initialValue: (try? JSONDecoder().decode(TalkLayout.self, from: storage.wrappedValue)) ?? .standard)
   }
 
   var body: some View {
@@ -71,6 +76,9 @@ struct TalkScreen: View {
     }
     .onChange(of: column != nil, initial: true) { if column != nil { homeSwitch?.arrived(.panels, in: home) } }
     .onChange(of: working) { settle() }
+    .onChange(of: storedLayout) { _, data in
+      cachedLayout = (try? JSONDecoder().decode(TalkLayout.self, from: data)) ?? .standard
+    }
     .acceptingDrops()
     .environment(\.panelHome, home)
     .environment(\.pinnedPanels, pinned)
@@ -81,8 +89,11 @@ struct TalkScreen: View {
   /// The layout this Mac keeps, as JSON in its preferences; the standard one until the person changes it.
   private var layout: Binding<TalkLayout> {
     Binding(
-      get: { (try? JSONDecoder().decode(TalkLayout.self, from: storedLayout)) ?? .standard },
-      set: { storedLayout = (try? JSONEncoder().encode($0)) ?? storedLayout })
+      get: { cachedLayout },
+      set: { next in
+        cachedLayout = next
+        if let encoded = try? JSONEncoder().encode(next) { storedLayout = encoded }
+      })
   }
 
   private var column: PanelColumn? { panelColumn?.value }

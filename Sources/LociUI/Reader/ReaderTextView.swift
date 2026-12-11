@@ -191,11 +191,21 @@ final class ReaderTextView: NSTextView {
           && !(textStorage?.attribute(.attachment, at: line.location, effectiveRange: nil)
             is ReaderTableAttachment)
       }
-      let framed = lines.compactMap { pictureFrame(at: $0.location) }
-      pictures += framed.map { (mark.note, $0) }
-      let words = lines.filter { pictureFrame(at: $0.location) == nil }
-      let bands = words.map { Self.band(behind: $0.rect, baseline: $0.baseline, font: font(at: $0.location)) }
-      return (mark.note, zip(words, bands).map { $0.rect.union($1) } + framed, bands)
+      var framed: [CGRect] = []
+      var rects: [CGRect] = []
+      var bands: [CGRect] = []
+      for line in lines {
+        if let frame = pictureFrame(at: line.location) {
+          framed.append(frame)
+          pictures.append((mark.note, frame))
+        } else {
+          let band = Self.band(behind: line.rect, baseline: line.baseline, font: font(at: line.location))
+          bands.append(band)
+          rects.append(line.rect.union(band))
+        }
+      }
+      rects.append(contentsOf: framed)
+      return (mark.note, rects, bands)
     }
     let lines = zip(marks, laidOut).filter { $0.0.thought != nil }.flatMap(\.1.bands).map(Self.underline)
     let drawn = highlights.flatMap(\.bands) + markedPictures.map { Self.markedArea(of: $0.frame) }

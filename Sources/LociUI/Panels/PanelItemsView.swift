@@ -33,7 +33,6 @@ struct PanelItemsView: View {
   @Environment(\.itemCarry) private var carry
   @Environment(\.panelItemsLook) private var look
   @Environment(\.reducesMotion) private var reduceMotion
-  @Environment(\.panelPointed) private var pointed
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @State private var lingering: Set<String> = []
   @State private var opened: Bool?
@@ -77,8 +76,8 @@ struct PanelItemsView: View {
       }
       let slotDone = section.name == nil ? shape.done.count : 0
       if (section.adds && editing != nil) || slotDone > 0 {
-        NewItemSlot(
-          adds: section.adds && editing != nil, invited: pointed || voiceOver || shape.active.isEmpty,
+        PanelAddSlot(
+          adds: section.adds && editing != nil, alwaysInvited: voiceOver || shape.active.isEmpty,
           done: slotDone,
           opened: Binding(get: { isOpen }, set: { opened = $0 }),
           typed: look.typed[section.id] ?? "", pointed: look.pointed.contains(section.id)
@@ -317,5 +316,23 @@ struct CheckRing: View {
       .easeOut(duration: 0.4)
     }
     .accessibilityLabel(Text(.loci("panels.progress \(progress.done) \(progress.all)")))
+  }
+}
+
+/// Reads the panel's hover state only for the empty add-item row, keeping pointer hover off the rest of the card.
+private struct PanelAddSlot: View {
+  let adds: Bool
+  let alwaysInvited: Bool
+  let done: Int
+  @Binding var opened: Bool
+  let typed: String
+  let pointed: Bool
+  let add: (String) -> Void
+  @Environment(\.panelHover) private var hover
+  @Environment(\.panelPointed) private var legacyPointed
+
+  var body: some View {
+    let invited = alwaysInvited || (hover?.pointed ?? legacyPointed)
+    NewItemSlot(adds: adds, invited: invited, done: done, opened: $opened, typed: typed, pointed: pointed, add: add)
   }
 }

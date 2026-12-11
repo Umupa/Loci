@@ -27,7 +27,8 @@ extension LocalHost {
       return ref.key
     }
     return PanelColumn(
-      slots: PanelOrder.slots(state.order, panels: panels, pinned: pinned, reading: home == .chat ? readingNow() : []),
+      slots: PanelOrder.slots(
+        state.order, panels: panels, pinned: pinned, reading: home == .chat ? await readingNow() : []),
       refreshing: Set(refreshing), marks: marks, readings: readings(of: panels, in: home, pinned: pinned))
   }
 
@@ -88,7 +89,7 @@ extension LocalHost {
   }
 
   /// Items read partway, most recently read first, leaving out what cannot be told how far along it is.
-  private func readingNow() -> [ReadingNow] {
+  private func readingNow() async -> [ReadingNow] {
     let partway = ((try? database.readingPartway()) ?? []).compactMap { entry -> (id: EntityID, position: Locator?)? in
       switch entry.content {
       case .item(let id): (id: id, position: entry.state.position)
@@ -96,9 +97,43 @@ extension LocalHost {
       }
     }
     let items = store.items(withIDs: Set(partway.map(\.id)))
-    return partway.compactMap { entry in
-      guard let item = items[entry.id], let position = entry.position else { return nil }
-      return ReadingProgress.of(position, in: item) { try? store.content(of: entry.id) }
+    var results: [ReadingNow] = []
+    for entry in partway {
+      guard let item = items[entry.id], let position = entry.position else { continue }
+      if let progress = await readingProgress.progress(
+        for: item, at: position, content: { try? store.content(of: entry.id) })
+      {
+        results.append(progress)
+      }
     }
+    return results
+  }
+}
+
+/// Remembers computed reading progress per item, position and content hash so scrolling one item never re-reads
+/// every other partway-read article from disk.
+actor ReadingProgressCache {
+  private struct Key: Equatable {
+    let position: Locator
+    let title: String
+    let kind: Item.Kind
+    let contentHash: ContentHash?
+  }
+
+  private struct Entry {
+    let key: Key
+    let value: ReadingNow?
+  }
+
+  private var entries: [EntityID: Entry] = [:]
+
+  func progress(for item: Item, at position: Locator, content: () -> String?) -> ReadingNow? {
+    let key = Key(position: position, title: item.title, kind: item.kind, contentHash: item.contentHash)
+    if let cached = entries[item.id], cached.key == key {
+      return cached.value
+    }
+    let computed = ReadingProgress.of(position, in: item, text: content)
+    entries[item.id] = Entry(key: key, value: computed)
+    return computed
   }
 }

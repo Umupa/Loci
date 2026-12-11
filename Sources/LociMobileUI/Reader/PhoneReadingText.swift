@@ -22,9 +22,10 @@ struct PhoneReadingText {
   /// in the ink of `dark` or light.
   init(
     markdown: String, images: [String: PlatformImage] = [:], serif: Bool = true, dark: Bool = false,
-    column: CGFloat = 340, look: ReadingLook = .standard
+    column: CGFloat = 340, look: ReadingLook = .standard, cache: PhoneReadingCache? = nil
   ) {
-    var renderer = PhoneMarkdown(images: images, serif: serif, dark: dark, column: column, look: look)
+    var renderer = PhoneMarkdown(
+      images: images, serif: serif, dark: dark, column: column, look: look, cache: cache)
     renderer.render(Document(parsing: markdown))
     string = renderer.finished()
   }
@@ -39,6 +40,7 @@ private struct PhoneMarkdown {
   let dark: Bool
   let column: CGFloat
   let look: ReadingLook
+  let cache: PhoneReadingCache?
   let output = NSMutableAttributedString()
 
   var body: PlatformFont { ReadingFonts.body(serif: serif, look: look) }
@@ -52,12 +54,16 @@ private struct PhoneMarkdown {
     var quoteRule: CGFloat?
   }
 
-  init(images: [String: PlatformImage], serif: Bool, dark: Bool, column: CGFloat, look: ReadingLook) {
+  init(
+    images: [String: PlatformImage], serif: Bool, dark: Bool, column: CGFloat, look: ReadingLook,
+    cache: PhoneReadingCache? = nil
+  ) {
     self.images = images
     self.serif = serif
     self.dark = dark
     self.column = column
     self.look = look
+    self.cache = cache
   }
 
   mutating func render(_ document: Document) {
@@ -199,16 +205,8 @@ private struct PhoneMarkdown {
 
   /// The formula as one attachment character, or `nil` when SwiftMath cannot read it.
   private func formula(_ latex: String, display: Bool, size: CGFloat) -> NSAttributedString? {
-    let ink = dark ? Ink.ink.dark : Ink.ink.light
-    var image = MathImage(
-      latex: latex.trimmingCharacters(in: .whitespacesAndNewlines), fontSize: display ? size * 1.15 : size,
-      textColor: PlatformColor(ink), labelMode: display ? .display : .text, textAlignment: .left)
-    let (error, rendered, layout) = image.asImage()
-    guard error == nil, let rendered, let layout else { return nil }
-    let attachment = NSTextAttachment()
-    attachment.image = rendered
-    attachment.bounds = CGRect(x: 0, y: -layout.descent, width: rendered.size.width, height: rendered.size.height)
-    return NSAttributedString(attachment: attachment)
+    if let cache { return cache.formula(latex, display: display, size: size, dark: dark) }
+    return PhoneReadingCache.uncachedFormula(latex, display: display, size: size, dark: dark)
   }
 
   private func codeBlock(_ code: String, language: String?, in setting: Setting) {
@@ -228,7 +226,8 @@ private struct PhoneMarkdown {
       lineAttributes[CodeLine.key] = place.rawValue
       output.append(NSAttributedString(string: line + "\n", attributes: lineAttributes))
     }
-    for (range, word) in CodeWord.words(in: code, language: language) {
+    let words = cache?.codeWords(in: code, language: language) ?? CodeWord.words(in: code, language: language)
+    for (range, word) in words {
       let shifted = NSRange(location: start + range.location, length: range.length)
       guard NSMaxRange(shifted) <= output.length else { continue }
       output.addAttribute(.foregroundColor, value: Self.color(of: word), range: shifted)

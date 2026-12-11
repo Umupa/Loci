@@ -89,8 +89,15 @@ struct TurnRecord: Sendable {
   private mutating func grow(
     at time: Timestamp, _ more: String, _ text: (Message.Body) -> String?, make: (String) -> Message.Body
   ) {
-    if let last = messages.last, let so = text(last.body) {
-      messages[messages.count - 1] = Message(id: last.id, at: last.at, body: make(so + more))
+    if !messages.isEmpty, text(messages[messages.count - 1].body) != nil {
+      let last = messages.removeLast()
+      if var so = text(last.body) {
+        so.append(more)
+        messages.append(Message(id: last.id, at: last.at, body: make(so)))
+      } else {
+        messages.append(last)
+        add(make(more), at: time)
+      }
     } else {
       add(make(more), at: time)
     }

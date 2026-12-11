@@ -38,7 +38,10 @@ public struct CipherState: Sendable {
       let sealed = try ChaChaPoly.seal(
         plaintext, using: key, nonce: try Self.nonce(nonce), authenticating: associatedData)
       nonce += 1
-      return sealed.ciphertext + sealed.tag
+      var out = Data(capacity: sealed.ciphertext.count + sealed.tag.count)
+      out.append(sealed.ciphertext)
+      out.append(sealed.tag)
+      return out
     } catch {
       throw .decryptFailed
     }
@@ -61,7 +64,18 @@ public struct CipherState: Sendable {
   }
 
   private static func nonce(_ counter: UInt64) throws -> ChaChaPoly.Nonce {
-    try ChaChaPoly.Nonce(data: Data(count: 4) + withUnsafeBytes(of: counter.littleEndian) { Data($0) })
+    var raw: (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) = (
+      0, 0, 0, 0,
+      UInt8(truncatingIfNeeded: counter),
+      UInt8(truncatingIfNeeded: counter >> 8),
+      UInt8(truncatingIfNeeded: counter >> 16),
+      UInt8(truncatingIfNeeded: counter >> 24),
+      UInt8(truncatingIfNeeded: counter >> 32),
+      UInt8(truncatingIfNeeded: counter >> 40),
+      UInt8(truncatingIfNeeded: counter >> 48),
+      UInt8(truncatingIfNeeded: counter >> 56)
+    )
+    return try withUnsafeBytes(of: &raw) { try ChaChaPoly.Nonce(data: $0) }
   }
 }
 

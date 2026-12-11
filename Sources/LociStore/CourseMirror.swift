@@ -5,14 +5,20 @@ import LociModel
 extension StoreDatabase {
   public func coursePages() throws -> [CoursePage] {
     try queue.read { db in
+      let decoder = JSONDecoder()
       let documents = try String.fetchAll(db, sql: "SELECT document FROM course ORDER BY created_at DESC, id DESC")
+      let lessonRows = try Row.fetchAll(
+        db, sql: "SELECT course_id, document FROM course_lesson ORDER BY position")
+      var lessonsByCourse: [String: [CourseLesson]] = [:]
+      for row in lessonRows {
+        let courseID: String = row["course_id"]
+        let document: String = row["document"]
+        let lesson = try decoder.decode(CourseLesson.self, from: Data(document.utf8))
+        lessonsByCourse[courseID, default: []].append(lesson)
+      }
       return try documents.map { document in
-        let course = try JSONDecoder().decode(Course.self, from: Data(document.utf8))
-        let rows = try String.fetchAll(
-          db, sql: "SELECT document FROM course_lesson WHERE course_id = ? ORDER BY position",
-          arguments: [course.id.description])
-        let lessons = try rows.map { try JSONDecoder().decode(CourseLesson.self, from: Data($0.utf8)) }
-        return CoursePage(course: course, lessons: lessons)
+        let course = try decoder.decode(Course.self, from: Data(document.utf8))
+        return CoursePage(course: course, lessons: lessonsByCourse[course.id.description] ?? [])
       }
     }
   }

@@ -55,35 +55,41 @@ extension StoreDatabase {
   /// The schedule's latest runs, newest first.
   public func runs(of schedule: ScheduleRef, limit: Int) throws -> [Run] {
     try queue.read { db in
-      try String.fetchAll(
+      let decoder = JSONDecoder()
+      return try String.fetchAll(
         db,
         sql: """
           SELECT run.body FROM run JOIN run_schedule ON run_schedule.run_id = run.id
           WHERE run_schedule.schedule = ? ORDER BY run.started_at DESC, run.id DESC LIMIT ?
           """,
         arguments: [schedule.key, limit]
-      ).compactMap { try? Self.decoded(Run.self, $0) }
+      ).compactMap { try? decoder.decode(Run.self, from: Data($0.utf8)) }
     }
   }
 
   /// Runs that started after `moment`, oldest first.
   public func runs(startedAfter moment: Timestamp) throws -> [Run] {
     try queue.read { db in
-      try String.fetchAll(
+      let decoder = JSONDecoder()
+      return try String.fetchAll(
         db, sql: "SELECT body FROM run WHERE started_at > ? ORDER BY started_at, id", arguments: [moment.description]
-      ).compactMap { try? Self.decoded(Run.self, $0) }
+      ).compactMap { try? decoder.decode(Run.self, from: Data($0.utf8)) }
     }
   }
 
   /// Runs that did a follow-up and are over, whose outcome the main conversation was not yet told.
   public func untoldFollowUpRuns() throws -> [Run] {
     try queue.read { db in
-      try String.fetchAll(db, sql: "SELECT body FROM run WHERE told_at IS NULL ORDER BY started_at, id")
-        .compactMap { try? Self.decoded(Run.self, $0) }
-        .filter { run in
-          if case .running = run.outcome { return false }
-          return run.kind.sources.contains { if case .followUp = $0 { true } else { false } }
-        }
+      let decoder = JSONDecoder()
+      return try String.fetchAll(
+        db,
+        sql: #"SELECT body FROM run WHERE told_at IS NULL AND instr(body, '"followUp"') > 0 ORDER BY started_at, id"#
+      )
+      .compactMap { try? decoder.decode(Run.self, from: Data($0.utf8)) }
+      .filter { run in
+        if case .running = run.outcome { return false }
+        return run.kind.sources.contains { if case .followUp = $0 { true } else { false } }
+      }
     }
   }
 

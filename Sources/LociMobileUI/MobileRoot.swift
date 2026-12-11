@@ -115,13 +115,13 @@ private struct MobileFrame: View {
   @State private var conversation: Feed<Conversation>?
   @State private var projects: Feed<ProjectBar>?
   @State private var name: Feed<String>?
-  @State private var pages: CGFloat?
+  @State private var pages = PagerProgress()
 
   var body: some View {
     @Bindable var shell = shell
     ZStack {
       Backdrop()
-      TabPager(tabs: MobileTab.allCases, selection: $shell.tab, progress: $pages) { tab in
+      TabPager(tabs: MobileTab.allCases, selection: $shell.tab, progress: pages) { tab in
         switch tab {
         case .home: PanelsPage(home: .chat, projects: projects?.value)
         case .chat: ChatPage(conversation: conversation)

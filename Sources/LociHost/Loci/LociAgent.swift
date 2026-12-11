@@ -21,6 +21,10 @@ actor LociAgent {
       tool = .conversation(conversation)
     case .item(let item):
       guard !leaving.contains(conversation) else { throw .notFound(item.description) }
+      if let run = runs[conversation] {
+        _ = try attempt { try context.store.itemFolder(item) }
+        return run
+      }
       _ = try attempt { try context.store.item(item) }
       tool = .conversation(conversation)
     case .course(let course):
@@ -57,9 +61,10 @@ actor LociAgent {
     get async {
       let main = runs[.main].map { [$0] } ?? []
       for run in main + runs.filter({ $0.key != .main }).map(\.value) {
-        if let turn = await run.snapshot.turn {
+        let active = await run.activeTool
+        if active.running {
           return .answering(
-            turn.latestTool.map {
+            active.tool.map {
               ToolActivity(id: $0.id, name: $0.name, kind: $0.kind, subject: $0.subject, output: "", state: $0.state)
             })
         }

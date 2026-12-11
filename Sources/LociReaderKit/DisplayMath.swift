@@ -3,6 +3,7 @@
 /// each one is typeset centred on a line of its own.
 public enum DisplayMath {
   public static func fenced(_ markdown: String) -> String {
+    guard markdown.contains("$$") || markdown.contains(#"\["#) else { return markdown }
     var lines: [Substring] = []
     var formula: [Substring]?
     var closing = ""

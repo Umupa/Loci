@@ -17,6 +17,8 @@ public final class Player {
   public private(set) var availability = Availability.waiting
   public var canPlay: Bool { availability == .ready }
   public private(set) var time: Duration
+  /// The current playback clock without triggering Observation tracking on every tick.
+  @ObservationIgnored public private(set) var currentTime: Duration
   public private(set) var playing = false
   public private(set) var speed = PlaybackSpeed.normal
   /// Counts the jumps, so what follows the clock without reading every tick learns of each.
@@ -46,6 +48,7 @@ public final class Player {
 
   public init(start: Duration, length: Duration?) {
     time = start
+    currentTime = start
     self.length = length
   }
 
@@ -125,9 +128,11 @@ public final class Player {
 
   public func seek(to moment: Duration) {
     let end = length ?? moment
-    time = min(max(moment, .zero), end)
+    let target = min(max(moment, .zero), end)
+    time = target
+    currentTime = target
     jumps += 1
-    engine.seek(to: Self.cmTime(time), toleranceBefore: .zero, toleranceAfter: .zero)
+    engine.seek(to: Self.cmTime(target), toleranceBefore: .zero, toleranceAfter: .zero)
     save()
   }
 
@@ -167,8 +172,10 @@ public final class Player {
 
   private func tick(_ moment: CMTime) {
     guard moment.isNumeric, engine.currentItem != nil else { return }
-    time = .milliseconds(Int(moment.seconds * 1000))
-    if playing, abs((time - savedAt).components.seconds) >= 10 { save() }
+    let next = Duration.milliseconds(Int(moment.seconds * 1000))
+    time = next
+    currentTime = next
+    if playing, abs((next - savedAt).components.seconds) >= 10 { save() }
     if playing, let only {
       switch only.step(at: time) {
       case .stay: break

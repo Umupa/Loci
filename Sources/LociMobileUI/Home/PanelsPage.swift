@@ -23,7 +23,7 @@ struct PanelsPage<Header: View>: View {
   @State private var kept: [PanelPlace]?
   @State private var heights: [PanelPlace: CGFloat] = [:]
   @State private var opening: PanelOpening?
-  @State private var tops: [PanelPlace: CGFloat] = [:]
+  @State private var tops = PanelTops()
 
   var body: some View {
     ScrollViewReader { reader in
@@ -68,7 +68,7 @@ struct PanelsPage<Header: View>: View {
     let placed = PanelColumns.assign(slots.map { heights[$0.place] }, columns: layout.columns)
     return HStack(alignment: .top, spacing: Metrics.gap) {
       ForEach(0..<layout.columns, id: \.self) { column in
-        VStack(spacing: Metrics.gap) {
+        LazyVStack(spacing: Metrics.gap) {
           ForEach(slots.indices.filter { placed[$0] == column }, id: \.self) { index in
             card(slots[index], in: slots, refreshing: refreshing, reader: reader)
               .onGeometryChange(for: CGFloat.self, of: \.size.height) { heights[slots[index].place] = $0 }
@@ -88,7 +88,7 @@ struct PanelsPage<Header: View>: View {
       toggle(place, folding: open, reader: reader)
     }
     .id(place)
-    .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .scrollView).minY }) { tops[place] = $0 }
+    .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .scrollView).minY }) { tops.values[place] = $0 }
     .draggable(PanelDrag(slot.place).text) {
       PanelDragPreview(slot: slot)
     }
@@ -104,7 +104,7 @@ struct PanelsPage<Header: View>: View {
   private func toggle(_ place: PanelPlace, folding: Bool, reader: ScrollViewProxy) {
     var next = opening ?? startOpening
     next.toggle(place)
-    let above = folding && (tops[place] ?? 0) < insets.contentTop
+    let above = folding && (tops.values[place] ?? 0) < insets.contentTop
     withAnimation(Motion.spring(reduced: reduceMotion)) {
       opening = next
       if above { reader.scrollTo(place, anchor: .top) }
@@ -122,15 +122,26 @@ struct PanelsPage<Header: View>: View {
   /// Asks for every panel of the page to be refreshed in the background.
   private func refresh() async {
     guard let slots = column?.value?.slots else { return }
-    for slot in slots {
+    let refs: [PanelRef] = slots.compactMap { slot in
       switch slot {
-      case .panel(let panel): _ = try? await host.run(RefreshPanel(PanelRef(panel.name, in: home)))
-      case .pinned(let project, let panel):
-        _ = try? await host.run(RefreshPanel(PanelRef(panel.name, in: .project(project))))
-      case .reading: break
+      case .panel(let panel): PanelRef(panel.name, in: home)
+      case .pinned(let project, let panel): PanelRef(panel.name, in: .project(project))
+      case .reading: nil
+      }
+    }
+    let host = host
+    await withTaskGroup(of: Void.self) { group in
+      for ref in refs {
+        group.addTask { _ = try? await host.run(RefreshPanel(ref)) }
       }
     }
   }
+}
+
+/// Non-observed storage for panel card scroll positions so scrolling never invalidates `PanelsPage.body`.
+@MainActor
+private final class PanelTops {
+  var values: [PanelPlace: CGFloat] = [:]
 }
 
 extension PanelsPage where Header == EmptyView {

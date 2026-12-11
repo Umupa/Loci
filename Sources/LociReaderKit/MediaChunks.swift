@@ -84,7 +84,7 @@ final class MediaChunks {
 
   private func forgetOldest() {
     while order.count > Self.kept {
-      reads[order.removeFirst()] = nil
+      reads.removeValue(forKey: order.removeFirst())?.cancel()
     }
   }
 }

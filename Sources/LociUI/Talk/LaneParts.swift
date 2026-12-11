@@ -87,9 +87,15 @@ struct RailLane: View {
   var deck = false
   @Binding var open: Bool
   @State private var chosen: String?
+  @Environment(\.nextUpBoard) private var nextUpBoard
   @Environment(\.nextUpDeck) private var cards
+  @Environment(\.panelHome) private var home
 
-  private var showsDeck: Bool { deck && !(cards?.cards.isEmpty ?? true) }
+  private var showsDeck: Bool {
+    guard deck else { return false }
+    let current = nextUpBoard?.deck(for: home) ?? cards
+    return !(current?.cards.isEmpty ?? true)
+  }
 
   var body: some View {
     VStack(spacing: Spacing.xs) {

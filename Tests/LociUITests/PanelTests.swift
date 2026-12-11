@@ -173,4 +173,38 @@ struct PanelTests {
         == both)
     #expect(PanelSources.named(in: "Hacker News threads about my library", locale: Locale(identifier: "en")) == both)
   }
+
+  @Test func panelBodyFaceIgnoresSectionItemEditsWhileKeepingLayoutChanges() {
+    let first = PanelBody.rows([
+      .sentence("Summary"),
+      .items(PanelItems(id: "todo", name: "Todo", items: [.yours(id: "1", text: "One")])),
+    ])
+    let edited = PanelBody.rows([
+      .sentence("Summary"),
+      .items(
+        PanelItems(
+          id: "todo", name: "Todo",
+          items: [.yours(id: "1", text: "One"), .yours(id: "2", text: "Two")])),
+    ])
+    let rewritten = PanelBody.rows([
+      .sentence("New summary"),
+      .items(PanelItems(id: "todo", name: "Todo", items: [.yours(id: "1", text: "One")])),
+    ])
+    #expect(first.face == edited.face)
+    #expect(first.face != rewritten.face)
+  }
+
+  @Test func nextUpBoardKeepsEachHomesDeckApartAcrossSwitches() {
+    let board = NextUpBoard()
+    let project = Project.ID()
+    let actions = NextUpActions(start: { _ in }, set: { _, _ in }, approve: { _, _ in }, undo: { _, _ in })
+    let chatDeck = NextUpDeckState(cards: [], projects: [:], flying: nil, focused: nil, actions: actions)
+    let projectDeck = NextUpDeckState(cards: [], projects: [:], flying: EntityID(), focused: nil, actions: actions)
+
+    board.update(chatDeck, for: .chat)
+    board.update(projectDeck, for: .project(project))
+
+    #expect(board.deck(for: .chat)?.flying == nil)
+    #expect(board.deck(for: .project(project))?.flying == projectDeck.flying)
+  }
 }

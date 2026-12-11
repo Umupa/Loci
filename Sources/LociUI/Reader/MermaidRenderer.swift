@@ -5,9 +5,21 @@ import WebKit
 final class MermaidRenderer: NSObject, WKNavigationDelegate {
   typealias Render = @MainActor ([String], Bool) async -> [String: NSImage]
 
+  private struct CacheKey: Hashable {
+    let source: String
+    let dark: Bool
+  }
+
+  private static var cache: [CacheKey: NSImage] = [:]
+  private static var cacheOrder: [CacheKey] = []
+  private static let cacheLimit = 64
+  private static var reusable: MermaidRenderer?
+
   private let page: URL
   private let webView: WKWebView
   private var loading: CheckedContinuation<Bool, Never>?
+  private var loaded = false
+  private var alive = true
 
   private init(page: URL) {
     self.page = page
@@ -19,17 +31,49 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
   }
 
   static func render(_ sources: [String], dark: Bool) async -> [String: NSImage] {
-    guard !sources.isEmpty,
-      let page = Bundle.module.url(forResource: "renderer", withExtension: "html", subdirectory: "Mermaid")
-    else { return [:] }
-    let renderer = MermaidRenderer(page: page)
-    guard await renderer.load() else { return [:] }
+    guard !sources.isEmpty else { return [:] }
     var images: [String: NSImage] = [:]
+    var missing: [String] = []
     for source in sources {
-      guard !Task.isCancelled else { break }
-      images[source] = try? await renderer.image(source: source, dark: dark)
+      let key = CacheKey(source: source, dark: dark)
+      if let cached = cache[key] {
+        images[source] = cached
+      } else {
+        missing.append(source)
+      }
     }
+    guard !missing.isEmpty,
+      let page = Bundle.module.url(forResource: "renderer", withExtension: "html", subdirectory: "Mermaid")
+    else { return images }
+    let renderer: MermaidRenderer
+    if let warm = reusable, warm.alive, warm.page == page {
+      reusable = nil
+      renderer = warm
+    } else {
+      renderer = MermaidRenderer(page: page)
+    }
+    if !renderer.loaded {
+      guard await renderer.load() else { return images }
+      renderer.loaded = true
+    }
+    for source in missing {
+      guard !Task.isCancelled else { break }
+      if let rendered = try? await renderer.image(source: source, dark: dark) {
+        images[source] = rendered
+        remember(rendered, for: CacheKey(source: source, dark: dark))
+      }
+    }
+    if renderer.alive, reusable == nil { reusable = renderer }
     return images
+  }
+
+  private static func remember(_ image: NSImage, for key: CacheKey) {
+    if cache[key] == nil { cacheOrder.append(key) }
+    cache[key] = image
+    if cacheOrder.count > cacheLimit {
+      let evicted = cacheOrder.removeFirst()
+      cache.removeValue(forKey: evicted)
+    }
   }
 
   private func load() async -> Bool {
@@ -63,12 +107,18 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
   {
     finish(false)
   }
-  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { finish(false) }
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    alive = false
+    loaded = false
+    finish(false)
+  }
 
   private func image(source: String, dark: Bool) async throws -> NSImage? {
     let size =
       try await webView.callAsyncJavaScript(
-        Self.draw, arguments: ["source": source, "colours": MermaidTheme.colours(dark: dark)], contentWorld: .page)
+        Self.draw,
+        arguments: ["source": source, "colours": MermaidTheme.colours(dark: dark), "dark": dark],
+        contentWorld: .page)
       as? [Double]
     guard let size, size.count == 2, size.allSatisfy({ $0.isFinite && $0 > 0 && $0 <= 12_000 }) else { return nil }
     let configuration = WKPDFConfiguration()
@@ -81,32 +131,36 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
   private static let draw = #"""
     const output = document.querySelector('main');
     output.replaceChildren();
-    mermaid.initialize({
-      startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme: 'base',
-      fontFamily: '-apple-system, "PingFang SC", sans-serif', fontSize: 15,
-      flowchart: { curve: 'basis', padding: 12, minNodeWidth: 0, nodeSpacing: 28, rankSpacing: 36, diagramPadding: 4 },
-      themeVariables: {
-        background: colours.canvas, fontSize: '15px',
-        primaryColor: colours.node, primaryBorderColor: colours.border, primaryTextColor: colours.ink,
-        secondaryColor: colours.group, secondaryBorderColor: colours.border, secondaryTextColor: colours.ink,
-        tertiaryColor: colours.group, tertiaryBorderColor: colours.line, tertiaryTextColor: colours.ink,
-        mainBkg: colours.node, nodeBorder: colours.border, nodeTextColor: colours.ink, textColor: colours.ink,
-        titleColor: colours.ink, lineColor: colours.muted, arrowheadColor: colours.muted,
-        clusterBkg: colours.group, clusterBorder: colours.line,
-        edgeLabelBackground: colours.canvas, labelBackground: colours.canvas,
-        actorBkg: colours.node, actorBorder: colours.border, actorTextColor: colours.ink, actorLineColor: colours.line,
-        signalColor: colours.muted, signalTextColor: colours.ink, noteBkgColor: colours.group,
-        noteBorderColor: colours.line, noteTextColor: colours.ink,
-      },
-      themeCSS: `
-        .node rect, .node polygon, .node circle, .node path { stroke-width: 1px; }
-        .node rect { rx: 7px; ry: 7px; }
-        .cluster rect { rx: 10px; ry: 10px; stroke-width: 1px; }
-        .cluster-label, .cluster-label span { color: ${colours.muted}; font-size: 13px; }
-        .flowchart-link { stroke-width: 1.25px; }
-        .edgeLabel, .edgeLabel p, .edgeLabel span { color: ${colours.muted}; font-size: 13px; }
-      `,
-    });
+    const themeKey = dark ? 'dark' : 'light';
+    if (window.__lociMermaidTheme !== themeKey) {
+      mermaid.initialize({
+        startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme: 'base',
+        fontFamily: '-apple-system, "PingFang SC", sans-serif', fontSize: 15,
+        flowchart: { curve: 'basis', padding: 12, minNodeWidth: 0, nodeSpacing: 28, rankSpacing: 36, diagramPadding: 4 },
+        themeVariables: {
+          background: colours.canvas, fontSize: '15px',
+          primaryColor: colours.node, primaryBorderColor: colours.border, primaryTextColor: colours.ink,
+          secondaryColor: colours.group, secondaryBorderColor: colours.border, secondaryTextColor: colours.ink,
+          tertiaryColor: colours.group, tertiaryBorderColor: colours.line, tertiaryTextColor: colours.ink,
+          mainBkg: colours.node, nodeBorder: colours.border, nodeTextColor: colours.ink, textColor: colours.ink,
+          titleColor: colours.ink, lineColor: colours.muted, arrowheadColor: colours.muted,
+          clusterBkg: colours.group, clusterBorder: colours.line,
+          edgeLabelBackground: colours.canvas, labelBackground: colours.canvas,
+          actorBkg: colours.node, actorBorder: colours.border, actorTextColor: colours.ink, actorLineColor: colours.line,
+          signalColor: colours.muted, signalTextColor: colours.ink, noteBkgColor: colours.group,
+          noteBorderColor: colours.line, noteTextColor: colours.ink,
+        },
+        themeCSS: `
+          .node rect, .node polygon, .node circle, .node path { stroke-width: 1px; }
+          .node rect { rx: 7px; ry: 7px; }
+          .cluster rect { rx: 10px; ry: 10px; stroke-width: 1px; }
+          .cluster-label, .cluster-label span { color: ${colours.muted}; font-size: 13px; }
+          .flowchart-link { stroke-width: 1.25px; }
+          .edgeLabel, .edgeLabel p, .edgeLabel span { color: ${colours.muted}; font-size: 13px; }
+        `,
+      });
+      window.__lociMermaidTheme = themeKey;
+    }
     const { svg } = await mermaid.render('loci-diagram', source);
     output.innerHTML = svg;
     const diagram = output.querySelector('svg');

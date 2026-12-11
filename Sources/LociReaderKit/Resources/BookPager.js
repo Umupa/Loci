@@ -20,8 +20,12 @@ window.loci = (() => {
     shift = 0;
     document.body.style.transform = '';
     if (!/^(zh|ja)/i.test(document.documentElement.lang || document.documentElement.getAttribute('xml:lang') || '')) {
+      const justified = [];
       for (const block of document.querySelectorAll('p, div, li')) {
-        if (getComputedStyle(block).textAlign === 'justify') block.style.setProperty('text-align', 'start', 'important');
+        if (getComputedStyle(block).textAlign === 'justify') justified.push(block);
+      }
+      for (const block of justified) {
+        block.style.setProperty('text-align', 'start', 'important');
       }
     }
   }

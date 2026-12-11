@@ -19,34 +19,34 @@ struct RuntimeCapsule: View {
   private var active: Bool { islandOpen || standIns?.runtimeIsland != nil }
 
   var body: some View {
-    if let use = use?.value {
-      HStack(spacing: compact ? 5 : 3) {
-        Button {
-          let target = !islandOpen
-          withAnimation(reduceMotion ? nil : (target ? Motion.islandOpen : Motion.islandClose)) {
-            islandOpen = target
+    Group {
+      if let use = use?.value {
+        HStack(spacing: compact ? 5 : 3) {
+          Button {
+            let target = !islandOpen
+            withAnimation(reduceMotion ? nil : (target ? Motion.islandOpen : Motion.islandClose)) {
+              islandOpen = target
+            }
+          } label: {
+            face(use: use)
           }
-        } label: {
-          face(use: use)
+          .buttonStyle(IslandTriggerStyle(reducesMotion: reduceMotion))
+          .onHover { hovering = $0 }
+          .help(helpText(for: use.runtime))
+          .changesData()
+          .anchorPreference(key: RuntimeIslandAnchors.self, value: .bounds) { RuntimeIslandAnchors(trigger: $0) }
+          Rectangle().fill(Palette.lineStrong).frame(width: Size.hairline, height: 14)
         }
-        .buttonStyle(IslandTriggerStyle(reducesMotion: reduceMotion))
-        .onHover { hovering = $0 }
-        .help(helpText(for: use.runtime))
-        .changesData()
-        .anchorPreference(key: RuntimeIslandAnchors.self, value: .bounds) { RuntimeIslandAnchors(trigger: $0) }
-        Rectangle().fill(Palette.lineStrong).frame(width: Size.hairline, height: 14)
+        .subscribing(use.runtime.model == nil ? nil : AgentModelList(use.runtime.provider), into: $models)
+      } else if case .unavailable(.olderMac) = use {
+        Image(systemName: Symbols.retry).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.inkMuted)
+          .frame(width: Size.composerButton, height: Size.composerButton)
+          .help(Text(.loci("error.olderMac")))
+      } else {
+        Color.clear.frame(width: 0, height: Size.composerButton)
       }
-      .subscribing(ConversationRuntime(conversation), into: $use)
-      .subscribing(use.runtime.model == nil ? nil : AgentModelList(use.runtime.provider), into: $models)
-    } else if case .unavailable(.olderMac) = use {
-      Image(systemName: Symbols.retry).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.inkMuted)
-        .frame(width: Size.composerButton, height: Size.composerButton)
-        .help(Text(.loci("error.olderMac")))
-        .subscribing(ConversationRuntime(conversation), into: $use)
-    } else {
-      Color.clear.frame(width: 0, height: Size.composerButton)
-        .subscribing(ConversationRuntime(conversation), into: $use)
     }
+    .subscribing(ConversationRuntime(conversation), into: $use)
   }
 
   @ViewBuilder

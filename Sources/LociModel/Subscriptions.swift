@@ -59,7 +59,14 @@ public struct HealthReport: Subscription {
   }
 
   public func isAffected(by changes: Set<ContentChange>) -> Bool {
-    true
+    changes.contains { change in
+      switch change {
+      case .conversation, .reading, .source, .timers, .follows, .runtime, .agentModels, .connectors, .nextUps:
+        false
+      case .everything, .item, .course, .courseActivity, .notes, .job, .media, .turnEnded, .review, .loci, .projects:
+        true
+      }
+    }
   }
 }
 

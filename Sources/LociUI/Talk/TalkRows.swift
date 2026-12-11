@@ -62,7 +62,10 @@ struct TalkRow: Identifiable {
   /// The rows of a conversation: each reply split into bubbles, a date wherever a sitting begins, what Loci
   /// is doing while the next part of its reply is pending, and the answers the latest reply offers. With
   /// `earlier`, they go on from it: it decides whether a sitting begins.
-  static func rows(_ entries: [ConversationEntry], turn: LiveTurn? = nil, after earlier: ConversationEntry? = nil)
+  static func rows(
+    _ entries: [ConversationEntry], turn: LiveTurn? = nil, after earlier: ConversationEntry? = nil,
+    replyRows: ((Message, String, Bool, String?) -> [TalkRow])? = nil
+  )
     -> [TalkRow]
   {
     let answers = ConversationEntry.answers(entries)
@@ -78,8 +81,13 @@ struct TalkRow: Identifiable {
       case .asked(let message, let prompt):
         rows.append(TalkRow(id: ID(message: message.id, part: 0), kind: .asked(prompt)))
       case .reply(let message, let text, let streaming):
-        let parts = BubbleLayout.bubbles(in: ReplyText.settled(AnswerButtons.removed(from: text), streaming: streaming))
-        rows.append(contentsOf: Self.rows(of: parts, in: message.id, answer: answers[message.id]))
+        if let replyRows {
+          rows.append(contentsOf: replyRows(message, text, streaming, answers[message.id]))
+        } else {
+          let parts = BubbleLayout.bubbles(
+            in: ReplyText.settled(AnswerButtons.removed(from: text), streaming: streaming))
+          rows.append(contentsOf: Self.rows(of: parts, in: message.id, answer: answers[message.id]))
+        }
       case .aside(let message):
         if case .ended(let ending) = message.body {
           rows.append(TalkRow(id: ID(message: message.id, part: 0), kind: .ended(ending)))

@@ -22,15 +22,23 @@ final class NoteDot: NSView {
 /// The scroll view's clip view, which says when the reader has scrolled.
 final class ReaderClipView: NSClipView {
   var scrolled: () -> Void = {}
+  private var lastReportedOrigin: NSPoint?
 
   override func setBoundsOrigin(_ newOrigin: NSPoint) {
     super.setBoundsOrigin(newOrigin)
-    scrolled()
+    reportScroll()
   }
 
-  /// Not every scroll goes through `setBoundsOrigin`; hearing one twice does no harm.
+  /// Not every scroll goes through `setBoundsOrigin`; deduplicates when both fire for the same origin.
   override func scroll(to newOrigin: NSPoint) {
     super.scroll(to: newOrigin)
+    reportScroll()
+  }
+
+  private func reportScroll() {
+    let origin = bounds.origin
+    guard lastReportedOrigin != origin else { return }
+    lastReportedOrigin = origin
     scrolled()
   }
 }

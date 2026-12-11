@@ -100,18 +100,19 @@ extension StoreDatabase {
     try queue.read { db in
       try Row.fetchOne(
         db, sql: "SELECT * FROM session WHERE owner = ? ORDER BY seq DESC LIMIT 1", arguments: [owner.key]
-      ).flatMap(Self.session)
+      ).flatMap { Self.session($0) }
     }
   }
 
   /// Sessions that started at `since` or later and have a handle, newest first.
   public func sessions(since: Timestamp) throws -> [SessionRecord] {
     try queue.read { db in
-      try Row.fetchAll(
+      let decoder = JSONDecoder()
+      return try Row.fetchAll(
         db,
         sql: "SELECT * FROM session WHERE handle IS NOT NULL AND started_at >= ? ORDER BY started_at DESC, seq DESC",
         arguments: [since.description]
-      ).compactMap(Self.session)
+      ).compactMap { Self.session($0, decoder: decoder) }
     }
   }
 
@@ -152,14 +153,15 @@ extension StoreDatabase {
   /// rather than hiding the rest.
   public func messages(of owner: SessionOwner) throws -> [Message] {
     try queue.read { db in
-      try Row.fetchAll(
+      let decoder = JSONDecoder()
+      return try Row.fetchAll(
         db,
         sql: """
           SELECT m.id, m.at, m.body FROM message m JOIN session s ON s.id = m.session_id
           WHERE s.owner = ? ORDER BY m.seq
           """,
         arguments: [owner.key]
-      ).compactMap(Self.message)
+      ).compactMap { Self.message($0, decoder: decoder) }
     }
   }
 
@@ -193,14 +195,15 @@ extension StoreDatabase {
   /// before it said anything. Only the newest messages are read, since a turn ends with what it said.
   public func lastSaid(in conversation: ConversationRef) throws -> String? {
     try queue.read { db in
-      try Row.fetchAll(
+      let decoder = JSONDecoder()
+      return try Row.fetchAll(
         db,
         sql: """
           SELECT m.id, m.at, m.body FROM message m JOIN session s ON s.id = m.session_id
           WHERE s.owner = ? AND NOT m.typed ORDER BY m.seq DESC LIMIT 64
           """,
         arguments: [SessionOwner.conversation(conversation).key]
-      ).lazy.compactMap(Self.message).compactMap { message -> String? in
+      ).lazy.compactMap { Self.message($0, decoder: decoder) }.compactMap { message -> String? in
         switch message.body {
         case .reply(let text), .told(let text): text
         case .prompt, .thinking, .tool, .savedToNote, .savedItem, .notice, .ended, .startedOver: nil
@@ -212,24 +215,27 @@ extension StoreDatabase {
   /// What the person has said to Loci, in every conversation.
   public func talk() throws -> Talk {
     try queue.read { db in
-      let typed = "m.typed AND \(Self.conversational)"
-      let first = try String.fetchOne(
-        db, sql: "SELECT min(m.at) FROM message m JOIN session s ON s.id = m.session_id WHERE \(typed)")
-      let latest = try String.fetchOne(
-        db,
-        sql: """
-          SELECT max(m.at) FROM message m JOIN session s ON s.id = m.session_id WHERE \(Self.conversational)
-          """)
-      let count = try Int.fetchOne(
-        db, sql: "SELECT count(*) FROM message m JOIN session s ON s.id = m.session_id WHERE \(typed)")
-      let items = try Int.fetchOne(
-        db,
-        sql: """
-          SELECT count(DISTINCT s.owner) FROM message m JOIN session s ON s.id = m.session_id
-          WHERE s.owner LIKE 'library-%'
-          """)
+      guard
+        let row = try Row.fetchOne(
+          db,
+          sql: """
+            SELECT
+              min(CASE WHEN m.typed THEN m.at END) AS first_at,
+              max(m.at) AS latest_at,
+              coalesce(sum(CASE WHEN m.typed THEN 1 ELSE 0 END), 0) AS typed_count,
+              count(DISTINCT CASE WHEN s.owner LIKE 'library-%' THEN s.owner END) AS item_count
+            FROM message m JOIN session s ON s.id = m.session_id
+            WHERE \(Self.conversational)
+            """)
+      else {
+        return Talk(messages: 0, itemsTalkedAbout: 0, first: nil, latest: nil)
+      }
+      let first: String? = row["first_at"]
+      let latest: String? = row["latest_at"]
+      let count: Int = row["typed_count"] ?? 0
+      let items: Int = row["item_count"] ?? 0
       return Talk(
-        messages: count ?? 0, itemsTalkedAbout: items ?? 0, first: first.flatMap(Timestamp.init),
+        messages: count, itemsTalkedAbout: items, first: first.flatMap(Timestamp.init),
         latest: latest.flatMap(Timestamp.init))
     }
   }
@@ -263,17 +269,17 @@ extension StoreDatabase {
       ])
   }
 
-  static func message(_ row: Row) -> Message? {
+  static func message(_ row: Row, decoder: JSONDecoder = JSONDecoder()) -> Message? {
     let id: String = row["id"]
     let at: String = row["at"]
     let body: String = row["body"]
     guard let id = EntityID(canonical: id), let at = Timestamp(at),
-      let body = try? JSONDecoder().decode(Message.Body.self, from: Data(body.utf8))
+      let body = try? decoder.decode(Message.Body.self, from: Data(body.utf8))
     else { return nil }
     return Message(id: id, at: at, body: body)
   }
 
-  private static func session(_ row: Row) -> SessionRecord? {
+  private static func session(_ row: Row, decoder: JSONDecoder = JSONDecoder()) -> SessionRecord? {
     let id: String = row["id"]
     let owner: String = row["owner"]
     let provider: String = row["provider"]
@@ -287,7 +293,7 @@ extension StoreDatabase {
       id: id, owner: owner,
       runtime: Runtime(provider: provider, model: row["model"], effort: effort.flatMap(ThinkingEffort.init)),
       handle: row["handle"], instructions: row["instructions"],
-      sent: (try? JSONDecoder().decode([String: String].self, from: Data(sent.utf8))) ?? [:], startedAt: startedAt)
+      sent: (try? decoder.decode([String: String].self, from: Data(sent.utf8))) ?? [:], startedAt: startedAt)
   }
 }
 

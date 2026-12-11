@@ -15,6 +15,7 @@ extension ConnectorID {
 /// Replies written while Loci offered answers as buttons end with a fenced `loci-replies` block; it is not shown.
 enum AnswerButtons {
   static func removed(from reply: String) -> String {
+    guard reply.contains("loci-replies") else { return reply }
     var lines = reply.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     while let last = lines.last, last.allSatisfy(\.isWhitespace) { lines.removeLast() }
     guard let start = lines.lastIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "```loci-replies" }),

@@ -190,7 +190,8 @@ final class PageTravel {
   }
 }
 
-/// One page at its slot along the strip; only this follows the strip as it moves.
+/// One page at its slot along the strip; only the placement modifier follows the strip as it moves, and
+/// off-screen pages skip reading `travel.position` altogether.
 private struct PlacedPage<Content: View>: View {
   let travel: PageTravel
   let slot: Double?
@@ -198,7 +199,18 @@ private struct PlacedPage<Content: View>: View {
   @ViewBuilder let content: Content
 
   var body: some View {
-    content.modifier(StripPlace(position: travel.position, slot: slot, width: width))
+    content.modifier(StripPlacement(travel: travel, slot: slot, width: width))
+  }
+}
+
+private struct StripPlacement: ViewModifier {
+  let travel: PageTravel
+  let slot: Double?
+  let width: CGFloat
+
+  func body(content: Content) -> some View {
+    let position = slot == nil ? 0 : travel.position
+    content.modifier(StripPlace(position: position, slot: slot, width: width))
   }
 }
 

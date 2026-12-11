@@ -117,9 +117,13 @@ public final class BookReader: NSObject, WKNavigationDelegate, WKScriptMessageHa
     guard !busy, loading == nil else { return }
     busy = true
     defer { busy = false }
-    pages = await arrange()
-    let start = "loci.go(\(min(page, pages - 1)))"
-    await place(spot.map { $0.chapter == chapter ? Self.reveal($0, or: start) : start } ?? start, remember: false)
+    while true {
+      let applied = self.style
+      pages = await arrange()
+      let start = "loci.go(\(min(page, pages - 1)))"
+      await place(spot.map { $0.chapter == chapter ? Self.reveal($0, or: start) : start } ?? start, remember: false)
+      guard self.style != applied else { return }
+    }
   }
 
   public func follow(_ url: URL) async {

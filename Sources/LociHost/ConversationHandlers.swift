@@ -87,9 +87,7 @@ extension LocalHost {
 
   public func conversation(_ ref: ConversationRef) async throws(HostError) -> Conversation {
     let snapshot = await (try loci.run(of: ref)).snapshot
-    return Conversation(
-      ref: ref, entries: snapshot.messages.map(Conversation.Entry.message), turn: snapshot.turn,
-      context: snapshot.context)
+    return Conversation(ref: ref, entries: snapshot.entries, turn: snapshot.turn, context: snapshot.context)
   }
 
   /// What the person saved becomes context; what Loci saved shows in the turn that saved it.

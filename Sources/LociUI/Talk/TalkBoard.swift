@@ -63,12 +63,13 @@ struct TalkBoard<Conversation: View>: View {
     GeometryReader { page in
       let shown = shownLayout
       let fit = shown.fit(in: page.size.width)
+      let slots = self.slots
       HStack(spacing: 0) {
         ForEach(Array(shown.lanes.enumerated()), id: \.element.id) { index, lane in
           if index > 0 {
             gap(between: shown.lanes[index - 1], and: lane, fit: fit)
           }
-          view(of: lane, in: shown, fit: fit, height: page.size.height)
+          view(of: lane, in: shown, fit: fit, height: page.size.height, slots: slots)
         }
       }
       .overlay(alignment: .leading) { edge(.leading, of: shown, fit: fit) }
@@ -76,7 +77,7 @@ struct TalkBoard<Conversation: View>: View {
       .padding(.leading, fit.inset)
       .frame(width: page.size.width, height: page.size.height, alignment: .leading)
       .overlay(alignment: .topLeading) { dropLine(over: shown, height: page.size.height) }
-      .overlay(alignment: .topLeading) { ghost }
+      .overlay(alignment: .topLeading) { ghost(slots: slots) }
       .animation(reduceMotion || widthDrag != nil ? nil : Motion.standard, value: fit)
     }
     .coordinateSpace(.named(Board.space))
@@ -153,7 +154,9 @@ struct TalkBoard<Conversation: View>: View {
     (layout.trailing.first ?? layout.leading.last)?.id
   }
 
-  @ViewBuilder private func view(of lane: TalkLayout.Lane, in shown: TalkLayout, fit: TalkLayout.Fit, height: CGFloat)
+  @ViewBuilder private func view(
+    of lane: TalkLayout.Lane, in shown: TalkLayout, fit: TalkLayout.Fit, height: CGFloat, slots: [String: PanelSlot]
+  )
     -> some View
   {
     switch lane {
@@ -283,7 +286,7 @@ struct TalkBoard<Conversation: View>: View {
   }
 
   /// The panel being dragged, lifted and tilted under the pointer.
-  @ViewBuilder private var ghost: some View {
+  @ViewBuilder private func ghost(slots: [String: PanelSlot]) -> some View {
     if let carried, let slot = slots[carried.key] {
       PanelSlotView(slot: slot, refreshing: column?.refreshing ?? [], actions: actions)
         .frame(width: carried.size.width)

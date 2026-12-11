@@ -12,6 +12,16 @@ struct UsageTab: View {
   @State private var span: UsageSpan
   @State private var kind: UsageKind?
   @State private var opened: UsageActivity?
+  @State private var cachedReport = Remembered<ReportInput, UsageReport> { input in
+    UsageReport(input.usage, span: input.span, kind: input.kind, now: input.now, calendar: .current)
+  }
+
+  private struct ReportInput: Equatable {
+    let usage: [SessionUsage]
+    let span: UsageSpan
+    let kind: UsageKind?
+    let now: Date
+  }
 
   /// Starts on `span`, narrowed to `kind`, with `opened`'s row open, for a snapshot.
   init(span: UsageSpan = .week, kind: UsageKind? = nil, opened: UsageActivity? = nil) {
@@ -30,7 +40,7 @@ struct UsageTab: View {
           compact: true)
       }
       if let usage {
-        let report = UsageReport(usage, span: span, kind: kind, now: now, calendar: .current)
+        let report = cachedReport(ReportInput(usage: usage, span: span, kind: kind, now: reportDay))
         UsageSummary(report: report)
         UsageChart(report: report, span: span, kind: $kind)
         if !report.activities.isEmpty {
@@ -43,6 +53,10 @@ struct UsageTab: View {
   }
 
   private var now: Date { fixedNow ?? Date() }
+
+  private var reportDay: Date {
+    fixedNow ?? Calendar.current.startOfDay(for: Date())
+  }
 
   private func load() async {
     let since = Calendar.current.date(byAdding: .day, value: -UsageSpan.month.days, to: now) ?? now

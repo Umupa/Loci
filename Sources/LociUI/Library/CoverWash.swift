@@ -9,38 +9,23 @@ enum CoverWash {
 
   static func of(_ image: NSImage) -> NSImage? {
     guard let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-      let tiny = bitmap(side: few), let wash = bitmap(side: side),
-      let context = NSGraphicsContext(bitmapImageRep: tiny)
+      let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+      let tiny = CGContext(
+        data: nil, width: few, height: few, bitsPerComponent: 8, bytesPerRow: few * 4, space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+      let wash = CGContext(
+        data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     else { return nil }
-    context.cgContext.interpolationQuality = .high
-    context.cgContext.draw(picture, in: CGRect(x: 0, y: 0, width: few, height: few))
-    context.flushGraphics()
-    let colors = (0..<few).map { y in (0..<few).map { x in tiny.colorAt(x: x, y: y) ?? .black } }
-    let step = CGFloat(few - 1) / CGFloat(side - 1)
-    for y in 0..<side {
-      for x in 0..<side {
-        wash.setColor(blend(colors, x: CGFloat(x) * step, y: CGFloat(y) * step), atX: x, y: y)
-      }
-    }
-    return wash.cgImage.map { NSImage(cgImage: $0, size: NSSize(width: side, height: side)) }
-  }
-
-  private static func bitmap(side: Int) -> NSBitmapImageRep? {
-    NSBitmapImageRep(
-      bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
-      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
-  }
-
-  /// The color between the four nearest of `colors` at a point measured in them, a little darkened.
-  private static func blend(_ colors: [[NSColor]], x: CGFloat, y: CGFloat) -> NSColor {
-    let left = min(Int(x), few - 2)
-    let top = min(Int(y), few - 2)
-    let across = x - CGFloat(left)
-    let down = y - CGFloat(top)
-    func mix(_ a: NSColor, _ b: NSColor, _ share: CGFloat) -> NSColor { a.blended(withFraction: share, of: b) ?? a }
-    let upper = mix(colors[top][left], colors[top][left + 1], across)
-    let lower = mix(colors[top + 1][left], colors[top + 1][left + 1], across)
-    return mix(mix(upper, lower, down), .black, darkening)
+    tiny.interpolationQuality = .high
+    tiny.draw(picture, in: CGRect(x: 0, y: 0, width: few, height: few))
+    guard let small = tiny.makeImage() else { return nil }
+    let rect = CGRect(x: 0, y: 0, width: side, height: side)
+    wash.interpolationQuality = .high
+    wash.draw(small, in: rect)
+    wash.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: darkening))
+    wash.fill(rect)
+    return wash.makeImage().map { NSImage(cgImage: $0, size: NSSize(width: side, height: side)) }
   }
 
   private static let darkening: CGFloat = 0.12

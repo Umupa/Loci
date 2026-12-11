@@ -25,7 +25,7 @@ struct NowPlayingCard: Equatable {
   init(item: Item, player: Player) {
     self.init(
       title: item.title, artist: item.site ?? item.authors.first, length: player.length ?? item.length,
-      elapsed: player.time, rate: player.playing ? player.speed.rawValue : 0)
+      elapsed: player.currentTime, rate: player.playing ? player.speed.rawValue : 0)
   }
 }
 

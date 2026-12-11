@@ -59,7 +59,7 @@ public struct RemoteHost: LociModel.Host {
   }
 
   public func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>> {
-    let (feeds, continuation) = AsyncStream.makeStream(of: Feed<S.Value>.self)
+    let (feeds, continuation) = AsyncStream.makeStream(of: Feed<S.Value>.self, bufferingPolicy: .bufferingNewest(1))
     let following = Task { [link, keep, folder, machine] in
       guard let request = try? WireCodec.encode(subscription), let key = try? WireCodec.encode(subscription.keptAs)
       else {
@@ -67,8 +67,8 @@ public struct RemoteHost: LociModel.Host {
         continuation.finish()
         return
       }
-      let kept = folder.cached(S.name, request: key, on: machine)
       guard let current = await link() else {
+        let kept = folder.cached(S.name, request: key, on: machine)
         continuation.yield(
           RemoteFollower<S>.missingCourse(key, in: folder, on: machine)
             ?? kept.flatMap(RemoteFollower<S>.decode) ?? .unavailable(.offline))
@@ -135,13 +135,8 @@ public struct RemoteHost: LociModel.Host {
 
   public func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload {
     guard let session = await link()?.session(for: .data) else { throw .offline }
-    let size = 256 << 10
-    let pieces = AsyncThrowingStream<Data, any Error> { continuation in
-      for start in stride(from: 0, to: bytes.count, by: size) {
-        continuation.yield(bytes.subdata(in: start..<min(start + size, bytes.count)))
-      }
-      continuation.finish()
-    }
+    let cursor = ByteSliceCursor(bytes: bytes, size: 256 << 10)
+    let pieces = AsyncThrowingStream<Data, any Error> { await cursor.next() }
     switch await session.upload(pieces, named: name) {
     case .success(let body): return try WireCodec.decode(Upload.self, from: body)
     case .failure(let error): throw error
@@ -193,10 +188,17 @@ struct RemoteFollower<S: Subscription>: Sendable {
   /// try, so it is asked again only on the next connection.
   private func receive(_ frames: AsyncStream<FeedFrame>, id: UInt32, on session: CallerSession) async -> Bool {
     var current: JSONValue?
+    let decoder = JSONDecoder()
+    var lastKeptAt: ContinuousClock.Instant?
+    var pendingSave: Task<Void, Never>?
+    let clock = ContinuousClock()
+    defer { pendingSave?.cancel() }
     for await frame in frames {
+      let isDelta: Bool
       switch frame {
       case .whole(let json):
         current = json
+        isDelta = false
       case .delta(let delta):
         guard let base = current, let next = try? delta.apply(to: base) else {
           current = nil
@@ -204,12 +206,13 @@ struct RemoteFollower<S: Subscription>: Sendable {
           continue
         }
         current = next
+        isDelta = true
       case .refused(let error):
         deliver(.unavailable(WireCodec.answered(error, to: S.name)))
         return true
       }
       guard let current, let body = try? current.data() else { continue }
-      guard let feed = Self.decode(body) else {
+      guard let feed = try? decoder.decode(Feed<S.Value>.self, from: body) else {
         deliver(.unavailable(.storage("cannot read \(S.name) from the Mac")))
         continue
       }
@@ -217,8 +220,28 @@ struct RemoteFollower<S: Subscription>: Sendable {
         await RemoteCourseCache.observe(
           body, as: S.name, request: key, previous: folder.cached(S.name, request: key, on: machine), keep: keep)
       }
-      await keep(body, S.name, key)
-      deliver(feed)
+      let now = clock.now
+      if isDelta, let last = lastKeptAt, last.duration(to: now) < .milliseconds(500) {
+        deliver(feed)
+        pendingSave?.cancel()
+        pendingSave = Task { [keep, key] in
+          try? await Task.sleep(for: .milliseconds(500))
+          guard !Task.isCancelled else { return }
+          await keep(body, S.name, key)
+        }
+      } else {
+        pendingSave?.cancel()
+        pendingSave = nil
+        lastKeptAt = now
+        await keep(body, S.name, key)
+        deliver(feed)
+      }
+    }
+    if let pendingSave {
+      pendingSave.cancel()
+      if let current, let body = try? current.data() {
+        await keep(body, S.name, key)
+      }
     }
     return false
   }
@@ -265,5 +288,25 @@ private enum RemoteCourseCache {
 
   static func isMissing(_ course: EntityID, in folder: MachineFolder, machine: MachineID) -> Bool {
     folder.cached(missing, request: Data(course.description.utf8), on: machine) == Data([1])
+  }
+}
+
+private actor ByteSliceCursor {
+  private let bytes: Data
+  private let size: Int
+  private var offset: Data.Index
+
+  init(bytes: Data, size: Int) {
+    self.bytes = bytes
+    self.size = size
+    offset = bytes.startIndex
+  }
+
+  func next() -> Data? {
+    guard offset < bytes.endIndex else { return nil }
+    let end = min(offset + size, bytes.endIndex)
+    let piece = bytes[offset..<end]
+    offset = end
+    return piece
   }
 }

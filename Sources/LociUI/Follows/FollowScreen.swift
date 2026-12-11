@@ -240,7 +240,7 @@ private struct FollowWash: View {
   let picture: URL?
 
   var body: some View {
-    if let image = picture.flatMap({ pictures?.image(of: $0) }), let wash = CoverWash.of(image) {
+    if let wash = picture.flatMap({ pictures?.wash(of: $0) }) {
       Image(nsImage: wash)
         .resizable()
         .frame(height: 360)

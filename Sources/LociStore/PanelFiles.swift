@@ -125,7 +125,7 @@ extension HomeFiles {
     let problems: [PanelProblem]
     do throws(PanelProblems) {
       let panel = try PanelCheck.read(try readPanelFile(url), name: name)
-      keepShown(panel)
+      keepShown(panel, source: url)
       return PanelEntry(name: name, panel: panel)
     } catch {
       problems = error.all
@@ -169,10 +169,16 @@ extension HomeFiles {
   }
 
   /// Writes the copy only when it differs, so reading the panels again and again writes nothing.
-  private func keepShown(_ panel: Panel) {
+  private func keepShown(_ panel: Panel, source: URL) {
     let url = shownPanelsURL.appending(path: "\(panel.name).json")
-    guard let data = try? Formats.document(panel), (try? store.read(url)) != data else { return }
-    try? store.write(data, to: url)
+    let sourcePath = source.path(percentEncoded: false)
+    let shownPath = url.path(percentEncoded: false)
+    if store.folderIndex.panelSynced(sourcePath: sourcePath, shownPath: shownPath) { return }
+    guard let data = try? Formats.document(panel) else { return }
+    if (try? store.read(url)) != data {
+      try? store.write(data, to: url)
+    }
+    store.folderIndex.rememberPanelSynced(sourcePath: sourcePath, shownPath: shownPath)
   }
 
   private func shownPanel(named name: String) -> Panel? {

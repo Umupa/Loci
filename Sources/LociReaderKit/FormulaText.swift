@@ -15,6 +15,7 @@ public enum FormulaText {
   /// Pieces of a run of text: words as written, and `$ … $` formulas. A dollar sign followed or preceded by
   /// a space is a price, not a formula.
   public static func split(_ text: String) -> [(text: String, isFormula: Bool)] {
+    guard text.contains("$") else { return text.isEmpty ? [] : [(text, false)] }
     var pieces: [(String, Bool)] = []
     var rest = Substring(text)
     while let match = rest.firstMatch(of: /\$([^\s$](?:[^$\n]*[^\s$])?)\$/) {

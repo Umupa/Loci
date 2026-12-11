@@ -17,7 +17,7 @@ struct PanelFrame<Marks: View, Content: View>: View {
   @State private var open: Bool
   @State private var height: CGFloat = 0
   @State private var rows: [ClosedRange<CGFloat>] = []
-  @State private var pointed = false
+  @State private var hover = PanelHover()
   /// The height the bottom edge is being dragged to, while it is.
   @State private var reaching: CGFloat?
 
@@ -47,18 +47,20 @@ struct PanelFrame<Marks: View, Content: View>: View {
       header.padding(.bottom, 14)
       content
         .environment(\.panelPreview, reaching == nil ? preview : nil)
-        .environment(\.panelPointed, pointed)
+        .environment(\.panelHover, hover)
         .fixedSize(horizontal: false, vertical: true)
         .coordinateSpace(.named(PanelRowBounds.space))
-        .onPreferenceChange(PanelRowBounds.self) { rows = $0 }
+        .onPreferenceChange(PanelRowBounds.self) { next in
+          if standing == nil, rows != next { rows = next }
+        }
         .onGeometryChange(for: CGFloat.self) {
           $0.size.height
-        } action: {
-          height = $0
+        } action: { next in
+          if abs(height - next) >= 0.5 { height = next }
         }
         .frame(height: frameHeight, alignment: .top)
         .clipShape(Rectangle().inset(by: frameHeight == nil ? -Spacing.s : 0))
-        .mask(alignment: .bottom) { PanelFade(height: preview?.fadeHeight) }
+        .overlay(alignment: .bottom) { PanelFadeOverlay(height: preview?.fadeHeight) }
         .overlay(alignment: .bottom) {
           if let preview {
             Color.clear
@@ -85,7 +87,7 @@ struct PanelFrame<Marks: View, Content: View>: View {
     .clipShape(shape)
     .overlay(shape.strokeBorder(Palette.bubbleEdge, lineWidth: Size.hairline))
     .contentShape(shape)
-    .onHover { hovering in withAnimation(reduceMotion ? nil : Motion.quick) { pointed = hovering } }
+    .onHover { hovering in withAnimation(reduceMotion ? nil : Motion.quick) { hover.pointed = hovering } }
     .overlay(alignment: .bottom) {
       if let sizing {
         PanelBottomEdge(
@@ -123,26 +125,6 @@ struct PanelFrame<Marks: View, Content: View>: View {
 
   private func toggle() {
     withAnimation(reduceMotion ? nil : Motion.standard) { open.toggle() }
-  }
-}
-
-/// Lets the content show in full, or, over the preview strip of a cut panel, fade out into the panel.
-private struct PanelFade: View {
-  let height: CGFloat?
-
-  var body: some View {
-    if let height {
-      VStack(spacing: 0) {
-        Rectangle()
-        LinearGradient(
-          stops: [.init(color: .black.opacity(0.7), location: 0), .init(color: .clear, location: 0.9)],
-          startPoint: .top, endPoint: .bottom
-        )
-        .frame(height: height)
-      }
-    } else {
-      Rectangle().padding(-Spacing.s)
-    }
   }
 }
 
@@ -218,8 +200,8 @@ private struct PanelRowPresentation: ViewModifier {
       .onGeometryChange(for: ClosedRange<CGFloat>?.self) { proxy in
         let frame = proxy.frame(in: .named(PanelRowBounds.space))
         return frame.height > 0 ? frame.minY...frame.maxY : nil
-      } action: {
-        bounds = $0
+      } action: { next in
+        if bounds != next { bounds = next }
       }
   }
 }
@@ -286,7 +268,7 @@ struct PanelCard: View {
 
   var body: some View {
     let shown = editor.shown(panel)
-    let face = panel.face
+    let face = panel.body.face
     PanelFrame(
       title: Text(verbatim: panel.title), time: data.readings.time(of: panel, in: data.home),
       menu: menu, open: open, choose: choose
@@ -376,14 +358,6 @@ struct PanelCard: View {
       }
     case .remove: actions.remove(ref)
     }
-  }
-}
-
-extension Panel {
-  /// What the panel shows apart from its items, so the panel fades to new rows when Loci rewrites it but not
-  /// when an item changes.
-  fileprivate var face: PanelBody {
-    ((try? changingSections { section throws(PanelProblems) in section.items = [] }) ?? self).body
   }
 }
 

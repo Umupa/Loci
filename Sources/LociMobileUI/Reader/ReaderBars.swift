@@ -29,7 +29,7 @@ struct ReaderBars: View {
         if chrome.shown {
           lower(foot).transition(.move(edge: .bottom).combined(with: .opacity))
         } else {
-          PlaceLine(share: chrome.share).transition(.opacity)
+          PlaceLine(chrome: chrome).transition(.opacity)
         }
       }
     }
@@ -82,7 +82,7 @@ struct ReaderBars: View {
       if let contents = foot.contents {
         icon("list.bullet", label: .mobile("reader.contents"), action: contents)
       }
-      ReadingSlider(share: chrome.share, preview: foot.preview, jump: foot.jump)
+      ReadingSlider(chrome: chrome, preview: foot.preview, jump: foot.jump)
         .padding(.leading, foot.contents == nil ? 14 : 0)
       icon("textformat.size", label: .mobile("reader.look"), action: foot.look)
     }
@@ -124,9 +124,10 @@ private struct BarFace: View {
 
 /// How far through the reading is, as a hairline at the foot of the page while the bars are away.
 private struct PlaceLine: View {
-  let share: Double
+  let chrome: ReaderChrome
 
   var body: some View {
+    let share = chrome.share
     GeometryReader { proxy in
       ZStack(alignment: .leading) {
         Rectangle().fill(Ink.fill)
@@ -146,10 +147,12 @@ private struct PlaceLine: View {
 /// names the part the thumb is over.
 struct ReadingSlider: View {
   @Environment(\.colorScheme) private var scheme
-  let share: Double
+  let chrome: ReaderChrome
   let preview: ((Double) -> String?)?
   let jump: (Double) -> Void
   @State private var dragging: Double?
+
+  private var share: Double { chrome.share }
 
   var body: some View {
     let value = min(max(dragging ?? share, 0), 1)

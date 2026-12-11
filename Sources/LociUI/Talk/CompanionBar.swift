@@ -48,3 +48,30 @@ struct CompanionBar: View {
   /// The most of the corner the companion's name and line take before they are cut short.
   private static let badgeWidest: CGFloat = 220
 }
+
+extension CompanionPage {
+  /// A new project's words on their way: the large seal flies into the bar while the project is made, and the
+  /// project opens once both are done.
+  struct Launching: Equatable {
+    let symbol: String?
+    let from: CGRect
+    var landed: Bool
+    var project: Project.ID?
+  }
+
+  /// What the last archiving, deletion, or card put off or declined took away, to undo.
+  enum Notice: Equatable {
+    case archived(Project.ID, serial: UUID = UUID())
+    case deleted(serial: UUID = UUID())
+    /// The card as it was put off or declined, to bring back if it is still so.
+    case card(NextUp, later: Bool, serial: UUID = UUID())
+
+    var words: LocalizedStringResource {
+      switch self {
+      case .archived: .loci("projects.archived")
+      case .deleted: .loci("projects.deleted")
+      case .card(_, let later, _): later ? .loci("deck.putOff") : .loci("deck.declined")
+      }
+    }
+  }
+}

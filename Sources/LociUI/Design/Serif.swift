@@ -41,15 +41,18 @@ enum Serif {
   }
 
   static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
-    cjkBlocks.contains { $0.contains(scalar.value) }
+    let value = scalar.value
+    guard value >= 0x1100 else { return false }
+    switch value {
+    case 0x4E00...0x9FFF, 0x3000...0x30FF, 0xFF00...0xFFEF, 0x3400...0x4DBF,
+      0x1100...0x11FF, 0x2E80...0x2FDF, 0x3130...0x318F, 0x31C0...0x31FF,
+      0x3200...0x33FF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFE10...0xFE1F,
+      0xFE30...0xFE4F, 0x20000...0x2FA1F:
+      return true
+    default:
+      return false
+    }
   }
-
-  /// Han, kana, hangul, and the punctuation and full-width forms set with them.
-  private static let cjkBlocks: [ClosedRange<UInt32>] = [
-    0x1100...0x11FF, 0x2E80...0x2FDF, 0x3000...0x30FF, 0x3130...0x318F, 0x31C0...0x31FF, 0x3200...0x4DBF,
-    0x4E00...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFE10...0xFE1F, 0xFE30...0xFE4F, 0xFF00...0xFFEF,
-    0x20000...0x2FA1F,
-  ]
 
   /// `text` in the serif at `face`, Chinese in Songti.
   static func attributed(_ text: String, _ face: Face) -> AttributedString {
@@ -77,14 +80,57 @@ enum Serif {
   /// weight.
   static func setCJKFonts(in text: NSMutableAttributedString) {
     let whole = text.string
+    guard !whole.isEmpty else { return }
     let family = NSFont.serif(ofSize: NSFont.systemFontSize).familyName
+    let utf16 = whole.utf16
+    var cursor = whole.startIndex
+    var cursorOffset = 0
+    var songtiByFont: [ObjectIdentifier: NSFont] = [:]
     var changes: [(NSRange, NSFont)] = []
     text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-      guard let font = value as? NSFont, font.familyName == family, let span = Range(range, in: whole) else { return }
-      let songti = songti(matching: font)
-      for run in cjkRuns(in: whole[span]) { changes.append((NSRange(run, in: whole), songti)) }
+      guard let font = value as? NSFont, font.familyName == family, range.length > 0 else { return }
+      let start: String.Index
+      if range.location >= cursorOffset {
+        start = utf16.index(cursor, offsetBy: range.location - cursorOffset)
+      } else {
+        start = utf16.index(whole.startIndex, offsetBy: range.location)
+      }
+      let end = utf16.index(start, offsetBy: range.length)
+      cursor = end
+      cursorOffset = range.location + range.length
+      guard let spanStart = start.samePosition(in: whole), let spanEnd = end.samePosition(in: whole) else { return }
+      let fontKey = ObjectIdentifier(font)
+      let replacement =
+        songtiByFont[fontKey]
+        ?? {
+          let resolved = songti(matching: font)
+          songtiByFont[fontKey] = resolved
+          return resolved
+        }()
+      var runStartOffset: Int?
+      var offset = range.location
+      var index = spanStart
+      while index < spanEnd {
+        let next = whole.index(after: index)
+        let width = utf16.distance(from: index, to: next)
+        let cjk = whole[index].unicodeScalars.first.map(isCJK) ?? false
+        if cjk {
+          if runStartOffset == nil { runStartOffset = offset }
+        } else if let open = runStartOffset {
+          changes.append((NSRange(location: open, length: offset - open), replacement))
+          runStartOffset = nil
+        }
+        offset += width
+        index = next
+      }
+      if let open = runStartOffset {
+        changes.append((NSRange(location: open, length: offset - open), replacement))
+      }
     }
+    guard !changes.isEmpty else { return }
+    text.beginEditing()
     for (range, font) in changes { text.addAttribute(.font, value: font, range: range) }
+    text.endEditing()
   }
 
   private static func songti(matching font: NSFont) -> NSFont {

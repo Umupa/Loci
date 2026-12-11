@@ -3,7 +3,7 @@ import LociModel
 import SwiftUI
 
 /// A panel's rows, each a fixed component Loci only fills.
-struct PanelRowsView: View {
+struct PanelRowsView: View, Equatable {
   let rows: [PanelRow]
 
   var body: some View {

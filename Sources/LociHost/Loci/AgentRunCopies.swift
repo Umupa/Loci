@@ -13,6 +13,10 @@ extension AgentRun {
     return option.map { .chosen($0.id) } ?? .dismissed
   }
 
+  func mirror(_ messages: [Message], of session: SessionRecord) {
+    Self.mirror(messages, of: session, in: home, context: context)
+  }
+
   /// A copy that cannot be written loses nothing the app needs; it is logged and the turn stands. None is
   /// written for a project deleted meanwhile, so its folder is not made again.
   static func mirror(_ messages: [Message], of session: SessionRecord, in home: Home, context: AgentContext) {

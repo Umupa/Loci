@@ -62,7 +62,7 @@ final class ListeningSystem {
     _ = player.jumps
     var info: [String: Any] = [
       MPMediaItemPropertyTitle: item.title,
-      MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(player.time.roundedMilliseconds) / 1000,
+      MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(player.currentTime.roundedMilliseconds) / 1000,
       MPNowPlayingInfoPropertyPlaybackRate: player.playing ? player.speed.rawValue : 0,
     ]
     if let artist = item.site ?? item.authors.first { info[MPMediaItemPropertyArtist] = artist }

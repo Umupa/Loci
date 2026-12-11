@@ -7,7 +7,7 @@ struct TopBar: View {
   @Environment(\.mac) private var mac
   var tabs = MobileTab.allCases
   /// How far along the pages under the bar are, for the capsule's thumb to move with them.
-  var progress: CGFloat?
+  var progress: PagerProgress?
 
   var body: some View {
     @Bindable var shell = shell

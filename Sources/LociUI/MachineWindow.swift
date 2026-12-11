@@ -19,6 +19,7 @@ struct MachineWindow: View {
   @State private var presence: Feed<LociPresence>?
   @State private var name: Feed<String>?
   @State private var avatar: Feed<Avatar?>?
+  @State private var avatarFace = LociFace.drawn
   @State private var saving: Feed<SavingBatch?>?
   @State private var dialogs = Dialogs()
   @State private var focusRequest = 0
@@ -68,6 +69,13 @@ struct MachineWindow: View {
       .onChange(of: itemIDs) { _, items in
         if let items { window = window.keeping(items: items) }
       }
+      .onChange(of: avatar?.value, initial: true) { _, latest in
+        if let chosen = latest ?? nil, let picture = NSImage(data: chosen.data) {
+          avatarFace = .picture(picture)
+        } else {
+          avatarFace = .drawn
+        }
+      }
       .onChange(of: health?.value?.readingStateLost) { _, lost in
         if lost == true { dialogs.readingStateLost = true }
       }
@@ -86,7 +94,7 @@ struct MachineWindow: View {
       .environment(\.browser, browser)
       .environment(\.nowPlaying, nowPlaying)
       .environment(\.companionName, name?.value ?? "")
-      .environment(\.lociFace, face)
+      .environment(\.lociFace, avatarFace)
       .sharingCompanion(companionNow, chatShown: window.pages.isEmpty && window.place.companion == .chat)
       .environment(\.showFailure, ShowFailure { dialogs.failure = $0 })
       .takingIn(takeIn)
@@ -219,12 +227,6 @@ struct MachineWindow: View {
   /// The chat or the companion's home page is on screen, so the sidebar's companion is chosen.
   private var lociChosen: Bool {
     window.pages.isEmpty && window.place.companion != nil
-  }
-
-  /// The face the person chose for Loci, or the drawn one.
-  private var face: LociFace {
-    guard let chosen = avatar?.value ?? nil, let picture = NSImage(data: chosen.data) else { return .drawn }
-    return .picture(picture)
   }
 
   private func refit() {

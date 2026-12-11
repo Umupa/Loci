@@ -159,7 +159,20 @@ extension MachineFolder {
   }
 
   private func cacheFile(_ name: String, request: Data, on machine: MachineID) -> URL {
-    let key = SHA256.hash(data: Data(name.utf8) + [0] + request).map { String(format: "%02x", $0) }.joined()
-    return cacheFolder(of: machine).appending(path: "\(key).json")
+    var hasher = SHA256()
+    hasher.update(data: Data(name.utf8))
+    hasher.update(data: Data([0]))
+    hasher.update(data: request)
+    let digest = hasher.finalize()
+    let hex: [UInt8] = [
+      0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66,
+    ]
+    var chars: [UInt8] = []
+    chars.reserveCapacity(64)
+    for byte in digest {
+      chars.append(hex[Int(byte >> 4)])
+      chars.append(hex[Int(byte & 0x0F)])
+    }
+    return cacheFolder(of: machine).appending(path: "\(String(decoding: chars, as: UTF8.self)).json")
   }
 }

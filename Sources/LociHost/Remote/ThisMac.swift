@@ -9,9 +9,7 @@ public enum ThisMac {
     Foundation.Host.current().localizedName ?? "Mac"
   }
 
-  public static var model: MachineModel {
-    model(fromProductName: productName ?? "")
-  }
+  public static let model: MachineModel = model(fromProductName: productName ?? "")
 
   /// From names such as "MacBook Pro (14-inch, M3, Nov 2023)" or "Mac mini (2024)".
   static func model(fromProductName name: String) -> MachineModel {

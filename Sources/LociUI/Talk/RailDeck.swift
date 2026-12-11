@@ -5,10 +5,14 @@ import SwiftUI
 /// there are cards, with panels on the lane or none.
 struct RailDeck: View {
   let side: TalkLayout.Side
-  @Environment(\.nextUpDeck) private var deck
+  @Environment(\.nextUpBoard) private var nextUpBoard
+  @Environment(\.nextUpDeck) private var legacyDeck
+  @Environment(\.panelHome) private var home
   @Environment(\.reducesMotion) private var reduceMotion
   @State private var open = false
   @State private var pointed = false
+
+  private var deck: NextUpDeckState? { nextUpBoard?.deck(for: home) ?? legacyDeck }
 
   var body: some View {
     if let deck, !deck.cards.isEmpty {

@@ -20,6 +20,7 @@ actor AgentRun {
   private var courseToolAccess: EntityID?
   let context: AgentContext
   private var stored: [Message]
+  private var entries: [Conversation.Entry]
   /// The session to go on with; `nil` when there is none, or the person started over.
   private var session: SessionRecord?
   /// Where a prompt is stored while there is no session to go on with, until the agent's session takes it.
@@ -60,6 +61,7 @@ actor AgentRun {
       stored.append(stopped)
     }
     self.stored = stored
+    entries = stored.map(Conversation.Entry.message)
     self.session = session
   }
 
@@ -72,7 +74,10 @@ actor AgentRun {
   }
 
   /// What was said, the turn running now, and how full the session's context window last was.
-  var snapshot: (messages: [Message], turn: LiveTurn?, context: ContextUsage?) { (stored, turn?.live, wear.usage) }
+  var snapshot: (entries: [Conversation.Entry], turn: LiveTurn?, context: ContextUsage?) {
+    (entries, turn?.live, wear.usage)
+  }
+  var activeTool: (running: Bool, tool: ToolActivity?) { turn.map { (true, $0.live.latestTool) } ?? (false, nil) }
 
   /// Starts a turn and returns at once; the turn goes on in the background. Loci is told `text`, which
   /// adds to what the person wrote when they asked about a passage. The person's message is kept as `id` when
@@ -114,7 +119,7 @@ actor AgentRun {
     let record = try attempt { try sessionForStoring() }
     try attempt { try context.database.append([line], to: record.id) }
     mirror([line], of: record)
-    stored.append(line)
+    recordStored([line])
     session = nil
     await dropLive()
     await changed(ended: true)
@@ -140,7 +145,7 @@ actor AgentRun {
       return
     }
     mirror([line], of: record)
-    stored.append(line)
+    recordStored([line])
     await changed(ended: true)
   }
 
@@ -160,7 +165,7 @@ actor AgentRun {
       await context.follower.hub.failed(String(describing: error))
       return
     }
-    stored.append(line)
+    recordStored([line])
     await changed(ended: true)
   }
 
@@ -320,7 +325,7 @@ actor AgentRun {
     } catch {
       await context.follower.hub.failed(String(describing: error))
     }
-    stored += kept
+    recordStored(kept)
     lastTurn = turn.messages
     self.turn = nil
     running = nil
@@ -351,8 +356,9 @@ actor AgentRun {
     return fresh
   }
 
-  private func mirror(_ messages: [Message], of session: SessionRecord) {
-    Self.mirror(messages, of: session, in: home, context: context)
+  private func recordStored(_ added: [Message]) {
+    stored.append(contentsOf: added)
+    entries.append(contentsOf: added.map(Conversation.Entry.message))
   }
 
   private func dropLive() async {

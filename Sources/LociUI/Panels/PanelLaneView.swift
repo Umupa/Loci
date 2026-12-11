@@ -21,13 +21,12 @@ struct PanelLaneView: View {
   var opened: Set<String> = []
   var pages: [String: Int] = [:]
   @Environment(\.reducesMotion) private var reduceMotion
-  @Environment(\.nextUpDeck) private var deck
   @State private var position = ScrollPosition(edge: .top)
 
   var body: some View {
     if slots.isEmpty, building == nil {
       VStack(spacing: Spacing.s) {
-        if foot, let deck, !deck.cards.isEmpty { NextUpDeck(state: deck) }
+        if foot { LaneNextUpDeck() }
         NewPanelButton(action: actions.create).opacity(making ? 0.35 : 1).disabled(making).changesData()
       }
       .padding(Spacing.s)
@@ -39,8 +38,8 @@ struct PanelLaneView: View {
 
   private var lane: some View {
     ScrollView {
-      VStack(spacing: Spacing.s) {
-        if foot, let deck, !deck.cards.isEmpty { NextUpDeck(state: deck) }
+      LazyVStack(spacing: Spacing.s) {
+        if foot { LaneNextUpDeck() }
         ForEach(slots, id: \.key) { slot in
           if let hollow, hollow.key == slot.key {
             Hollow(height: hollow.height).boardFrame(panel: slot.key)
@@ -63,12 +62,15 @@ struct PanelLaneView: View {
     }
     .scrollPosition($position)
     .scrollIndicators(.never)
-    .mask {
-      VStack(spacing: 0) {
-        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Spacing.s)
-        Color.black
-        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Spacing.l)
-      }
+    .overlay(alignment: .top) {
+      LinearGradient(colors: [Palette.canvas, Palette.canvas.opacity(0)], startPoint: .top, endPoint: .bottom)
+        .frame(height: Spacing.s)
+        .allowsHitTesting(false)
+    }
+    .overlay(alignment: .bottom) {
+      LinearGradient(colors: [Palette.canvas.opacity(0), Palette.canvas], startPoint: .top, endPoint: .bottom)
+        .frame(height: Spacing.l)
+        .allowsHitTesting(false)
     }
     .onChange(of: building != nil, initial: true) {
       if building != nil { withAnimation(reduceMotion ? nil : Motion.standard) { position.scrollTo(edge: .bottom) } }

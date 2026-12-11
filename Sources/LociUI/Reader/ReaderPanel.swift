@@ -30,25 +30,41 @@ struct ReaderPanel: View {
   let ask: (PlacedNote) -> Void
   let collapse: () -> Void
   @State private var selected: EntityID?
+  @State private var visited: Set<SideTab> = []
 
   var body: some View {
+    let shown = visited.union([tab])
     VStack(spacing: 0) {
       CompanionHeader(
         tab: $tab, tabs: (openKeyPoint == nil ? [] : [(.keyPoints, .loci("panel.keyPoints"))]) + Self.tabs,
         collapse: collapse)
-      switch tab {
-      case .keyPoints:
-        if let item = content.item {
+      ZStack {
+        if shown.contains(.keyPoints), let item = content.item {
           KeyPointsPanel(item: item, media: nil, page: keyPoints, current: nil, frames: nil) { openKeyPoint?($0) }
+            .opacity(tab == .keyPoints ? 1 : 0)
+            .allowsHitTesting(tab == .keyPoints)
+            .accessibilityHidden(tab != .keyPoints)
         }
-      case .conversation:
-        ConversationScreen(
-          ref: content.conversation, draft: $draft, revealPassage: revealPassage, lesson: content.lesson,
-          scene: scene)
-      case .highlights:
-        highlights
+        if shown.contains(.conversation) {
+          ConversationScreen(
+            ref: content.conversation, draft: $draft, revealPassage: revealPassage, lesson: content.lesson,
+            scene: scene
+          )
+          .opacity(tab == .conversation ? 1 : 0)
+          .allowsHitTesting(tab == .conversation)
+          .accessibilityHidden(tab != .conversation)
+        }
+        if shown.contains(.highlights) {
+          highlights
+            .opacity(tab == .highlights ? 1 : 0)
+            .allowsHitTesting(tab == .highlights)
+            .accessibilityHidden(tab != .highlights)
+        }
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+    .onChange(of: tab, initial: true) { _, next in visited.insert(next) }
+    .onChange(of: content) { _, _ in visited = [tab] }
     .background(Palette.canvas)
     .overlay(alignment: .leading) {
       Rectangle().fill(Palette.lineStrong).frame(width: Size.hairline)

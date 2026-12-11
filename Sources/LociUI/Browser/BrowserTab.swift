@@ -76,9 +76,9 @@ final class BrowserTab: Identifiable {
   }
 
   func learn(_ reported: PageFacts) {
-    facts.videos = reported.videos
-    facts.papers = reported.papers
-    facts.hasArticle = reported.hasArticle
+    if facts.videos != reported.videos { facts.videos = reported.videos }
+    if facts.papers != reported.papers { facts.papers = reported.papers }
+    if facts.hasArticle != reported.hasArticle { facts.hasArticle = reported.hasArticle }
   }
 
   func showingPDF() {
@@ -105,11 +105,13 @@ final class BrowserTab: Identifiable {
   func update(from view: WKWebView) {
     if let url = view.url, url.isWebLink {
       if PageAddress(url) != address.map(PageAddress.init) { facts = PageFacts() }
-      address = url
+      if address != url { address = url }
     }
-    title = view.title ?? ""
-    webCanGoBack = view.canGoBack
-    canGoForward = view.canGoForward
-    progress = view.isLoading ? view.estimatedProgress : nil
+    let nextTitle = view.title ?? ""
+    if title != nextTitle { title = nextTitle }
+    if webCanGoBack != view.canGoBack { webCanGoBack = view.canGoBack }
+    if canGoForward != view.canGoForward { canGoForward = view.canGoForward }
+    let nextProgress = view.isLoading ? view.estimatedProgress : nil
+    if progress != nextProgress { progress = nextProgress }
   }
 }

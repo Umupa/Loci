@@ -90,7 +90,9 @@ struct PictureDropGlow: ViewModifier {
     let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .circular)
     content
       .background {
-        shape.fill(Palette.glow).padding(-14).blur(radius: 18).opacity(lit ? 1 : 0)
+        if lit {
+          shape.fill(Palette.glow).padding(-14).blur(radius: 18).transition(.opacity)
+        }
       }
       .overlay {
         if lit {

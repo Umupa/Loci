@@ -34,8 +34,9 @@ struct LibraryPage: View {
             LibraryRow(item: item) { Opening(item).map(shell.open) }
           }
         } else {
+          let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
           ForEach(Array((hits ?? []).enumerated()), id: \.offset) { _, hit in
-            if let opening = Opening(hit, in: all) {
+            if let opening = Opening(hit, in: byID) {
               SearchHitRow(hit: hit, item: opening.item) { shell.open(opening) }
             }
           }

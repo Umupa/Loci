@@ -58,4 +58,19 @@ struct JSONDeltaTests {
 
     #expect(try JSONValue(encoding: value).decode(Value.self) == value)
   }
+
+  @Test func directJSONDecodingAndWritingPreserveTypesAndEscapes() throws {
+    let original: JSONValue = .object([
+      "bool": .bool(true),
+      "false": .bool(false),
+      "int": .integer(1_763_337_600_123),
+      "float": .number(0.25),
+      "null": .null,
+      "text": .string("第一行\n\"引号\"\\斜杠/https://example.com\t制表"),
+      "list": .array([.integer(0), .string("中文"), .object(["k": .integer(-42)])]),
+    ])
+    let bytes = try original.data()
+    #expect(try JSONValue(decoding: bytes) == original)
+    #expect(String(decoding: bytes, as: UTF8.self).contains("https://example.com"))
+  }
 }

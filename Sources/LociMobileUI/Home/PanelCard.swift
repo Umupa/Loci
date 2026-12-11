@@ -36,17 +36,29 @@ struct PanelCard: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         .frame(height: folds ? Metrics.foldedPanel : nil, alignment: .top)
         .clipped()
-        .mask {
-          LinearGradient(
-            stops: [.init(color: .black, location: folds ? 0.78 : 1), .init(color: .clear, location: 1)],
-            startPoint: .top, endPoint: .bottom)
-        }
+        .modifier(FoldMask(active: folds))
     }
     .padding(.horizontal, 16)
     .padding(.top, 14)
     .padding(.bottom, 16)
     .frame(maxWidth: .infinity, alignment: .leading)
     .cardFace()
+  }
+}
+
+private struct FoldMask: ViewModifier {
+  let active: Bool
+
+  @ViewBuilder func body(content: Content) -> some View {
+    if active {
+      content.mask {
+        LinearGradient(
+          stops: [.init(color: .black, location: 0.78), .init(color: .clear, location: 1)],
+          startPoint: .top, endPoint: .bottom)
+      }
+    } else {
+      content
+    }
   }
 }
 
@@ -76,7 +88,7 @@ struct PanelHeader<Trailing: View>: View {
 }
 
 /// What a panel shows under its title: its rows, or its pages under a segmented control.
-struct PanelBodyView: View {
+struct PanelBodyView: View, Equatable {
   let content: PanelBody
 
   var body: some View {

@@ -143,8 +143,6 @@ public final class BookFiles: NSObject, WKURLSchemeHandler {
 
 extension BookFiles {
   /// The script that sets a chapter in columns a page wide and reports where the reader is, as a `BookSpot`.
-  public static var pagerScript: String? {
-    Bundle.module.url(forResource: "BookPager", withExtension: "js")
-      .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
-  }
+  public static let pagerScript: String? = Bundle.module.url(forResource: "BookPager", withExtension: "js")
+    .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
 }

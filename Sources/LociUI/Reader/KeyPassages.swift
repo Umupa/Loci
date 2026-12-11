@@ -13,12 +13,20 @@ struct KeyPassagesReader: View {
   let revealed: (number: Int, serial: Int)?
   @State private var open: Set<Int> = []
   @State private var flashing: Int?
+  @State private var cachedLayout = Remembered<LayoutInput, [KeyPassageLayout.Part]> {
+    KeyPassageLayout(markdown: $0.markdown, points: $0.points).parts
+  }
+
+  private struct LayoutInput: Equatable {
+    let markdown: String
+    let points: [KeyPoint]
+  }
 
   var body: some View {
-    let parts = KeyPassageLayout(markdown: markdown, points: points).parts
+    let parts = cachedLayout(LayoutInput(markdown: markdown, points: points))
     ScrollViewReader { proxy in
       ScrollView {
-        VStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: 18) {
           if let title {
             Text(serif: title, Serif.Face(size: 32, weight: .semibold))
               .foregroundStyle(Palette.ink)

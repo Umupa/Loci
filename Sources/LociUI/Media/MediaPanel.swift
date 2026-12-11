@@ -1,4 +1,5 @@
 import LociModel
+import LociReaderKit
 import SwiftUI
 
 /// The highlights left on a video or podcast, in time order, under the thought on the whole of it; a click
@@ -96,5 +97,83 @@ enum MediaTab: Hashable {
     ]
     if case .audio = item.kind { return rest }
     return [(.transcript, .loci("panel.transcript"))] + rest
+  }
+}
+
+/// Keeps visited media side-panel tabs mounted so switching between transcript, key points, conversation,
+/// and highlights never tears down subscriptions or scroll state.
+struct MediaTabContent<TranscriptContent: View>: View {
+  let item: Item
+  let tab: MediaTab
+  let visited: Set<MediaTab>
+  let player: Player
+  let keyPoints: KeyPointsPage?
+  let frames: KeyPointFrames
+  @Binding var draft: PassageDraft?
+  let notes: [Note]
+  let segments: [Transcript.Segment]
+  let play: (Duration) -> Void
+  let reveal: @MainActor (Locator) -> Void
+  let ask: (Locator, String) -> Void
+  @ViewBuilder let transcript: () -> TranscriptContent
+
+  var body: some View {
+    let shown = visited.union([tab])
+    ZStack {
+      if shown.contains(.transcript) {
+        page(.transcript) { transcript() }
+      }
+      if shown.contains(.keyPoints) {
+        page(.keyPoints) {
+          MediaKeyPointsTab(
+            item: item, player: player, page: keyPoints, frames: frames, active: tab == .keyPoints
+          ) { if let span = $0.span { play(span.start) } }
+        }
+      }
+      if shown.contains(.conversation) {
+        page(.conversation) {
+          ConversationScreen(
+            ref: .item(item.id), draft: $draft, revealPassage: reveal, scene: ReadingScene(item.kind))
+        }
+      }
+      if shown.contains(.highlights) {
+        page(.highlights) {
+          MediaNotesPage(
+            item: item, notes: notes, segments: segments, play: player.seek,
+            ask: { ask($0.locator, $0.excerpt ?? "") })
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  private func page(_ target: MediaTab, @ViewBuilder content: () -> some View) -> some View {
+    content()
+      .opacity(tab == target ? 1 : 0)
+      .allowsHitTesting(tab == target)
+      .accessibilityHidden(tab != target)
+  }
+}
+
+/// Keeps `player.time` observation inside the key-points tab so playback ticks never invalidate `MediaScreen`.
+struct MediaKeyPointsTab: View {
+  let item: Item
+  let player: Player
+  let page: KeyPointsPage?
+  let frames: KeyPointFrames
+  let active: Bool
+  let open: (KeyPoint) -> Void
+
+  var body: some View {
+    KeyPointsPanel(
+      item: item.id, media: item, page: page, current: active ? currentKeyPoint : nil, frames: frames, open: open)
+  }
+
+  private var currentKeyPoint: (index: Int, progress: Double?)? {
+    let playback = KeyPointPlayback(page?.keyPoints?.points ?? [])
+    guard let index = playback.playing(at: player.time) else { return nil }
+    let span = playback.spans[index]
+    let length = Double((span.upperBound - span.lowerBound).roundedMilliseconds)
+    return (index, Double((player.time - span.lowerBound).roundedMilliseconds) / max(length, 1))
   }
 }

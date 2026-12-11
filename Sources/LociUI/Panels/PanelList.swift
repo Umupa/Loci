@@ -11,13 +11,17 @@ struct PanelList: View {
   @Environment(\.reducesMotion) private var reduceMotion
 
   var body: some View {
-    let lines = MarkedLines(items, marks: editing?.marks ?? [:]).shown
+    let marks = editing?.marks ?? [:]
+    let lines =
+      marks.isEmpty
+      ? items.map { MarkedLines.Line(line: $0, mark: PanelLineMark()) }
+      : MarkedLines(items, marks: marks).shown
     VStack(spacing: Spacing.xs) {
       ForEach(Array(lines.enumerated()), id: \.offset) { _, marked in
         MarkedLine(line: marked.line, mark: marked.mark, actions: actions, editing: editing).panelRow()
       }
     }
-    .animation(reduceMotion ? nil : Motion.standard, value: lines.map { PanelLineKey($0.line) })
+    .animation(reduceMotion ? nil : Motion.standard, value: marks.isEmpty ? [] : lines.map { PanelLineKey($0.line) })
   }
 }
 

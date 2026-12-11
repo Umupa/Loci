@@ -8,14 +8,15 @@ struct TabPill<Tab: Hashable>: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let tabs: [Tab]
   @Binding var selection: Tab
-  var progress: CGFloat?
+  var progress: PagerProgress?
   var width: CGFloat = Metrics.tabWidth
   let name: (Tab) -> LocalizedStringResource
 
   var body: some View {
+    let current = progress?.value
     let track = TabTrack(count: tabs.count, width: width)
     let chosen = CGFloat(tabs.firstIndex(of: selection) ?? 0)
-    let place = progress ?? chosen
+    let place = current ?? chosen
     let lit = track.nearest(to: place)
     HStack(spacing: 0) {
       ForEach(Array(tabs.enumerated()), id: \.element) { index, tab in
@@ -38,7 +39,7 @@ struct TabPill<Tab: Hashable>: View {
         .shadow(color: .black.opacity(0.16), radius: 4, y: 2)
         .frame(width: width, height: Metrics.tabHeight)
         .offset(x: track.offset(at: place))
-        .animation(progress == nil ? Motion.spring(reduced: reduceMotion) : nil, value: place)
+        .animation(current == nil ? Motion.spring(reduced: reduceMotion) : nil, value: place)
     }
     .animation(.easeOut(duration: 0.15), value: lit)
     .padding(Metrics.pillInset)

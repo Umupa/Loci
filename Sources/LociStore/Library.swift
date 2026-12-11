@@ -22,13 +22,17 @@ extension Store {
     guard !folderExists(holding: item.id, in: libraryFolder, file: Self.itemFile) else {
       throw StoreError.alreadyExists(item.id)
     }
-    let folder = libraryFolder.appending(path: FolderName.make(for: item.title, id: item.id))
+    let folder = libraryFolder.appending(
+      path: FolderName.make(for: item.title, id: item.id), directoryHint: .isDirectory)
     try write(Data(content.utf8), to: folder.appending(path: Self.contentFile))
     try write(Formats.document(item), to: folder.appending(path: Self.itemFile))
+    folderIndex.remember(folder: folder, id: item.id, in: libraryPath)
   }
 
   /// Rewrites `item.json`. The folder keeps its name.
   public func save(_ item: Item) throws {
-    try write(Formats.document(item), to: itemFolder(item.id).appending(path: Self.itemFile))
+    let folder = try itemFolder(item.id)
+    try write(Formats.document(item), to: folder.appending(path: Self.itemFile))
+    folderIndex.remember(folder: folder, id: item.id, in: libraryPath)
   }
 }

@@ -19,9 +19,10 @@ struct ReplyText: View {
     let chunks = ReplyChunks(DisplayMath.fenced(Self.settled(text, streaming: streaming))).chunks
     ForEach(chunks.indices, id: \.self) { index in
       let chunk = chunks[index]
+      let hasCode = chunk.opening == .code || chunk.markdown.contains("```") || chunk.markdown.contains("~~~")
       ReplyChunk(markdown: chunk.markdown, size: size)
         .frame(maxWidth: chunk.isFormula ? .infinity : nil, alignment: chunk.isFormula ? .center : .leading)
-        .followsPointerForCode()
+        .followsPointerForCode(when: hasCode)
         .padding(.top, index == 0 ? 0 : Self.gap(above: chunk.opening, size: size) - spacing)
     }
   }
@@ -43,8 +44,22 @@ struct ReplyText: View {
   /// streams, so a sentence never appears half-written.
   nonisolated static func settled(_ text: String, streaming: Bool) -> String {
     guard streaming else { return text }
-    guard let end = text.lastIndex(where: { "。！？；\n.!?".contains($0) }) else { return "" }
+    guard let end = settledEnd(of: text) else { return "" }
     return String(text[...end])
+  }
+
+  nonisolated static func settledEnd(of text: String) -> String.Index? {
+    var index = text.endIndex
+    while index > text.startIndex {
+      text.formIndex(before: &index)
+      switch text[index] {
+      case "。", "！", "？", "；", "\n", ".", "!", "?":
+        return index
+      default:
+        continue
+      }
+    }
+    return nil
   }
 }
 

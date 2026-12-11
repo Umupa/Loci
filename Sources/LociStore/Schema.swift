@@ -285,6 +285,23 @@ enum Schema {
           );
           """)
     }
+    migrator.registerMigration("19 performance indexes") { db in
+      try db.execute(
+        sql: """
+          CREATE INDEX IF NOT EXISTS reading_state_partway ON reading_state(finished, updated_at DESC);
+          CREATE INDEX IF NOT EXISTS reading_state_updated ON reading_state(updated_at DESC);
+          CREATE INDEX IF NOT EXISTS message_session_typed_seq ON message(session_id, typed, seq DESC);
+          CREATE INDEX IF NOT EXISTS message_typed_at ON message(typed, at);
+          CREATE INDEX IF NOT EXISTS run_started ON run(started_at, id);
+          CREATE INDEX IF NOT EXISTS run_untold ON run(told_at) WHERE told_at IS NULL;
+          CREATE INDEX IF NOT EXISTS event_at ON event(at);
+          CREATE INDEX IF NOT EXISTS timer_open ON timer(kind, ended_at, due_at);
+          CREATE INDEX IF NOT EXISTS session_started ON session(started_at);
+          CREATE INDEX IF NOT EXISTS source_series_source_at ON source_series(source, at);
+          CREATE INDEX IF NOT EXISTS follow_episode_order ON follow_episode(follow, published DESC, first_seen DESC);
+          CREATE INDEX IF NOT EXISTS next_up_home ON next_up(home);
+          """)
+    }
     return migrator
   }
 
@@ -294,21 +311,29 @@ enum Schema {
   /// Mirrors an earlier version kept, dropped with the others when `mirrorVersion` changes.
   static let retiredMirrorTables = ["mentor", "lesson", "citation"]
 
-  static func prepare(_ queue: DatabaseQueue) throws {
+  static func preflight(_ reader: any DatabaseReader) throws {
     let migrator = migrator
-    let health = try queue.read { db in
-      (try String.fetchOne(db, sql: "PRAGMA quick_check"), try migrator.appliedIdentifiers(db))
+    let health = try reader.read { db in
+      (try String.fetchOne(db, sql: "PRAGMA quick_check(1)"), try migrator.appliedIdentifiers(db))
     }
     guard health.0 == "ok" else { throw DatabaseOpenError.unreadable(health.0 ?? "integrity check gave no answer") }
     let unknown = health.1.subtracting(migrator.migrations)
     guard unknown.isEmpty else { throw DatabaseOpenError.newerVersion(unknownMigrations: unknown.sorted()) }
-    try migrator.migrate(queue)
-    try queue.write { db in
+  }
+
+  static func migrate(_ writer: any DatabaseWriter) throws {
+    try migrator.migrate(writer)
+    try writer.write { db in
       guard try Int.fetchOne(db, sql: "PRAGMA user_version") != mirrorVersion else { return }
       for table in mirrorTables + retiredMirrorTables { try db.execute(sql: "DROP TABLE IF EXISTS \(table)") }
       try createMirrors(db)
       try db.execute(sql: "PRAGMA user_version = \(mirrorVersion)")
     }
+  }
+
+  static func prepare(_ writer: any DatabaseWriter) throws {
+    try preflight(writer)
+    try migrate(writer)
   }
 
   private static func createMirrors(_ db: Database) throws {

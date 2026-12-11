@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import LociModel
 import SwiftUI
 
@@ -65,16 +66,42 @@ struct ItemView: View {
     .task(id: page.text) { await loadImages() }
   }
 
-  /// Reads the pictures the article keeps beside it, once each.
+  /// Reads the pictures the article keeps beside it in parallel and applies them together to avoid rebuilding
+  /// the document once per image.
   private func loadImages() async {
     guard let text = page.text else { return }
+    var names: [String] = []
+    var seen: Set<String> = []
     for match in text.matches(of: /!\[[^\]]*\]\((images\/[^)\s]+)\)/) {
       let name = String(match.1)
-      guard images[name] == nil,
-        let data = try? await host.run(ReadItemImage(item: page.item.id, name: name)), let image = NSImage(data: data)
-      else { continue }
-      images[name] = image
+      if images[name] == nil, seen.insert(name).inserted { names.append(name) }
     }
+    guard !names.isEmpty else { return }
+    let itemID = page.item.id
+    let host = host
+    let loaded = await withTaskGroup(of: (String, NSImage?).self, returning: [String: NSImage].self) { group in
+      for name in names {
+        group.addTask {
+          guard let data = try? await host.run(ReadItemImage(item: itemID, name: name)) else { return (name, nil) }
+          return (name, await Self.decodeImage(data))
+        }
+      }
+      var result: [String: NSImage] = [:]
+      for await (name, image) in group {
+        if let image { result[name] = image }
+      }
+      return result
+    }
+    guard !Task.isCancelled, !loaded.isEmpty else { return }
+    images.merge(loaded) { _, new in new }
+  }
+
+  @concurrent
+  private static func decodeImage(_ data: Data) async -> NSImage? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+      let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    else { return NSImage(data: data) }
+    return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
   }
 }
 

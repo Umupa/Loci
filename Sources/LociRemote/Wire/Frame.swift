@@ -59,20 +59,24 @@ public enum Frame: Hashable, Sendable {
   }
 
   public init?(_ data: Data) {
-    let bytes = [UInt8](data)
-    guard bytes.count >= 5, let kind = Kind(rawValue: bytes[0]) else { return nil }
-    let id = bytes[1..<5].reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
-    var rest = Data(bytes[5...])
+    let base = data.startIndex
+    guard data.count >= 5, let kind = Kind(rawValue: data[base]) else { return nil }
+    let id =
+      UInt32(data[base + 1]) << 24 | UInt32(data[base + 2]) << 16 | UInt32(data[base + 3]) << 8 | UInt32(data[base + 4])
+    let payloadStart = base + 5
+    let rest = data[payloadStart...]
     switch kind {
     case .call, .subscribe, .uploadEnd:
       guard rest.count >= 2 else { return nil }
-      let length = Int(rest[rest.startIndex]) << 8 | Int(rest[rest.startIndex + 1])
+      let length = Int(rest[payloadStart]) << 8 | Int(rest[payloadStart + 1])
       guard rest.count >= 2 + length else { return nil }
-      let name = String(decoding: rest.dropFirst(2).prefix(length), as: UTF8.self)
-      rest = Data(rest.dropFirst(2 + length))
+      let nameStart = payloadStart + 2
+      let nameEnd = nameStart + length
+      let name = String(decoding: data[nameStart..<nameEnd], as: UTF8.self)
+      let body = data[nameEnd...]
       switch kind {
-      case .call: self = .call(id: id, name: name, body: rest)
-      case .subscribe: self = .subscribe(id: id, name: name, body: rest)
+      case .call: self = .call(id: id, name: name, body: body)
+      case .subscribe: self = .subscribe(id: id, name: name, body: body)
       default: self = .uploadEnd(id: id, fileName: name)
       }
     case .reply: self = .reply(id: id, body: rest)
@@ -90,12 +94,17 @@ public enum Frame: Hashable, Sendable {
   }
 
   private static func pack(_ kind: Kind, _ id: UInt32, name: String? = nil, _ body: Data = Data()) -> Data {
-    var data = Data([kind.rawValue])
-    data.append(contentsOf: withUnsafeBytes(of: id.bigEndian) { Array($0) })
+    let nameCount = name.map { min($0.utf8.count, Int(UInt16.max)) } ?? 0
+    var data = Data(capacity: 5 + (name == nil ? 0 : 2 + nameCount) + body.count)
+    data.append(kind.rawValue)
+    var bigID = id.bigEndian
+    withUnsafeBytes(of: &bigID) { data.append(contentsOf: $0) }
     if let name {
-      let utf8 = Array(name.utf8.prefix(Int(UInt16.max)))
-      data.append(contentsOf: [UInt8(utf8.count >> 8), UInt8(utf8.count & 0xFF)] + utf8)
+      data.append(UInt8(nameCount >> 8))
+      data.append(UInt8(nameCount & 0xFF))
+      data.append(contentsOf: name.utf8.prefix(nameCount))
     }
-    return data + body
+    if !body.isEmpty { data.append(body) }
+    return data
   }
 }

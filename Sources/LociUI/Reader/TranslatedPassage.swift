@@ -24,7 +24,7 @@ extension MarkdownRenderer {
     let font = (text.length > 0 ? text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont : nil) ?? body
     switch translation.mode {
     case .both where translation.order == .translationAbove:
-      let source = NSRange(location: (tracker.original as NSString).length, length: text.length)
+      let source = NSRange(location: tracker.originalLength, length: text.length)
       paragraph(
         inline(of: translated, font: font), in: setting, before: before, after: Self.besideGap, as: .above(source))
       var under = setting

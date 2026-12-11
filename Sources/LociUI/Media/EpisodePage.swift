@@ -35,16 +35,38 @@ struct EpisodePage: View {
   @Binding var follow: TranscriptFollow
   @Binding var chosen: ClosedRange<Int>?
   @State private var lines: [Int: [CGRect]] = [:]
-  @State private var visible = CGRect.zero
+  @State private var visibleBox = ScrollRectBox()
+  @State private var cachedParagraphs = Remembered<ParagraphInput, [TranscriptParagraph]> { input in
+    TranscriptParagraph.of(input.segments, chapters: input.chapters)
+  }
+  @State private var cachedNoted = Remembered<NotedInput, Set<Int>> { input in
+    var found: Set<Int> = []
+    guard !input.notes.isEmpty else { return found }
+    for (index, segment) in input.segments.enumerated() where input.notes.contains(where: { $0.covers(segment) }) {
+      found.insert(index)
+    }
+    return found
+  }
   @State private var dragStart: Int?
   @State private var position = ScrollPosition(idType: String.self)
   @State private var controlsHeight: CGFloat = 0
   @State private var controlsVisible = true
 
+  private struct ParagraphInput: Equatable {
+    let segments: [Transcript.Segment]
+    let chapters: [Outline.Chapter]
+  }
+
+  private struct NotedInput: Equatable {
+    let segments: [Transcript.Segment]
+    let notes: [Note]
+  }
+
   private static var space: String { "episode" }
 
   var body: some View {
-    let paragraphs = model.transcript.map { TranscriptParagraph.of($0.segments, chapters: model.chapters) } ?? []
+    let paragraphs =
+      model.transcript.map { cachedParagraphs(ParagraphInput(segments: $0.segments, chapters: model.chapters)) } ?? []
     let playing = playingSentence
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
@@ -81,7 +103,7 @@ struct EpisodePage: View {
       if phase == .interacting { follow.scrolledByHand() }
     }
     .onScrollGeometryChange(for: CGRect.self, of: { $0.visibleRect.integral }) { _, rect in
-      visible = rect
+      visibleBox.rect = rect
     }
     .onScrollGeometryChange(for: Bool.self) {
       guard controlsHeight > 0 else { return true }
@@ -156,7 +178,8 @@ struct EpisodePage: View {
   private func transcriptView(
     _ transcript: ReadableTranscript, paragraphs: [TranscriptParagraph], playing: Int?
   ) -> some View {
-    LazyVStack(alignment: .leading, spacing: Spacing.l) {
+    let allNoted = cachedNoted(NotedInput(segments: transcript.segments, notes: model.notes))
+    return LazyVStack(alignment: .leading, spacing: Spacing.l) {
       ForEach(paragraphs) { paragraph in
         EpisodeParagraph(
           paragraph: paragraph, sentences: words(of: paragraph, in: transcript),
@@ -165,7 +188,7 @@ struct EpisodePage: View {
             SpeakerName(item: model.item.id, number: $0, name: transcript.transcript.name(ofSpeaker: $0))
           },
           playing: playing.flatMap { paragraph.sentences.contains($0) ? $0 : nil },
-          chosen: chosen, noted: noted(paragraph, in: transcript), space: Self.space
+          chosen: chosen, noted: noted(paragraph, in: allNoted), space: Self.space
         )
         .equatable()
         .id(Self.id(of: paragraph))
@@ -195,8 +218,9 @@ struct EpisodePage: View {
     }
   }
 
-  private func noted(_ paragraph: TranscriptParagraph, in transcript: ReadableTranscript) -> Set<Int> {
-    Set(paragraph.sentences.filter { index in model.notes.contains { $0.covers(transcript.segments[index]) } })
+  private func noted(_ paragraph: TranscriptParagraph, in allNoted: Set<Int>) -> Set<Int> {
+    guard !allNoted.isEmpty else { return [] }
+    return Set(paragraph.sentences.filter { allNoted.contains($0) })
   }
 
   private static func id(of paragraph: TranscriptParagraph) -> String { "p\(paragraph.id)" }
@@ -222,6 +246,7 @@ struct EpisodePage: View {
   /// Following leaves the page where it is while the sentence playing is in view, and brings it a third of
   /// the way down once it leaves; a paragraph not drawn yet is brought in first.
   private func keepInView(_ paragraphs: [TranscriptParagraph]) {
+    let visible = visibleBox.rect
     guard follow.following, model.player.playing, visible.height > 0, let playing = playingSentence else { return }
     let move = reduceMotion ? nil : Motion.standard
     if let frame = Self.union(lines[playing]) {

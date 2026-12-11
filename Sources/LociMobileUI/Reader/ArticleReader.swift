@@ -25,6 +25,7 @@ struct ArticleReader: View {
   @State private var chrome = ReaderChrome()
   @State private var jump: ReadingJump?
   @State private var lookOpen = false
+  @State private var renderCache = PhoneReadingCache()
 
   var body: some View {
     let notes = self.notes?.value ?? []
@@ -112,7 +113,7 @@ struct ArticleReader: View {
     guard let markdown = page?.value?.text, width > 0 else { return }
     let rendered = PhoneReadingText(
       markdown: markdown, images: images, serif: true, dark: scheme == .dark,
-      column: ReadingMeasure.column(in: width), look: look
+      column: ReadingMeasure.column(in: width), look: look, cache: renderCache
     ).string
     text = rendered
     place()
@@ -132,12 +133,26 @@ struct ArticleReader: View {
   }
 
   private func fetchPictures() async {
-    for name in Downloads.pictures(in: page?.value?.text ?? "") where images[name] == nil {
-      guard let data = try? await host.run(ReadItemImage(item: item.id, name: name)),
-        let image = PlatformImage(data: data)
-      else { continue }
-      images[name] = image
+    let missing = Downloads.pictures(in: page?.value?.text ?? "").filter { images[$0] == nil }
+    guard !missing.isEmpty else { return }
+    let itemID = item.id
+    let host = host
+    let loaded = await withTaskGroup(of: (String, Data?).self, returning: [String: Data].self) { group in
+      for name in missing {
+        group.addTask { (name, try? await host.run(ReadItemImage(item: itemID, name: name))) }
+      }
+      var found: [String: Data] = [:]
+      for await (name, data) in group {
+        if let data { found[name] = data }
+      }
+      return found
     }
+    guard !Task.isCancelled, !loaded.isEmpty else { return }
+    var decoded: [String: PlatformImage] = [:]
+    for (name, data) in loaded {
+      if let image = PlatformImage(data: data) { decoded[name] = image }
+    }
+    if !decoded.isEmpty { images.merge(decoded) { _, new in new } }
   }
 
   private struct RenderKey: Hashable {

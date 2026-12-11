@@ -34,11 +34,16 @@ public actor SecureChannel {
 
   private func write(_ message: Data) async -> ChannelError? {
     var offset = message.startIndex
+    var plain = Data()
     repeat {
       let end = min(offset + Self.chunk, message.endIndex)
       let more: UInt8 = end < message.endIndex ? 1 : 0
+      plain.removeAll(keepingCapacity: true)
+      plain.reserveCapacity(1 + (end - offset))
+      plain.append(more)
+      plain.append(message[offset..<end])
       do {
-        let sealed = try keys.send.encrypt(Data([more]) + message[offset..<end])
+        let sealed = try keys.send.encrypt(plain)
         try await socket.send(.binary(sealed))
       } catch let error as NoiseError {
         return .noise(error)
@@ -54,7 +59,7 @@ public actor SecureChannel {
 
   /// The next whole message. Throws once the socket is closed.
   public func receive() async throws(ChannelError) -> Data {
-    var message = Data()
+    var message: Data?
     while true {
       let sealed: Data
       do {
@@ -72,8 +77,16 @@ public actor SecureChannel {
         throw .noise(error)
       }
       guard let more = opened.first else { throw .malformed }
-      message += opened.dropFirst()
-      if more == 0 { return message }
+      let piece = opened.dropFirst()
+      if message == nil {
+        if more == 0 { return piece }
+        var combined = Data(capacity: piece.count * 2)
+        combined.append(piece)
+        message = combined
+      } else {
+        message?.append(piece)
+        if more == 0 { return message ?? Data() }
+      }
     }
   }
 

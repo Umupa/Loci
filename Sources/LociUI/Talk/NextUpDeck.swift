@@ -20,9 +20,40 @@ struct NextUpActions {
   let undo: (NextUp, Approved) -> Void
 }
 
+/// Keeps each home's next-up deck apart from the pages themselves, so turning between homes does not
+/// re-evaluate the kept pages behind them.
+@MainActor
+@Observable
+final class NextUpBoard {
+  private var decks: [Home: NextUpDeckState] = [:]
+
+  func update(_ deck: NextUpDeckState, for home: Home) {
+    decks[home] = deck
+  }
+
+  func deck(for home: Home) -> NextUpDeckState? {
+    decks[home]
+  }
+}
+
 extension EnvironmentValues {
   /// Set by the companion's page; without it the panel column has no deck.
   @Entry var nextUpDeck: NextUpDeckState?
+  /// Per-home deck store observed only by deck views so project switches leave kept pages untouched.
+  @Entry var nextUpBoard: NextUpBoard?
+}
+
+/// Reads only the deck for `home`, isolating next-up updates from the surrounding panel lane.
+struct LaneNextUpDeck: View {
+  @Environment(\.nextUpBoard) private var board
+  @Environment(\.nextUpDeck) private var legacy
+  @Environment(\.panelHome) private var home
+
+  var body: some View {
+    if let state = board?.deck(for: home) ?? legacy, !state.cards.isEmpty {
+      NextUpDeck(state: state)
+    }
+  }
 }
 
 /// The next-up cards: the first on top, two more tucked under it, all of them laid out under the pointer.

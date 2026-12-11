@@ -51,17 +51,39 @@ struct TranscriptView: View {
   @Binding var chosen: ClosedRange<Int>?
   let actions: PassageActions
   let play: (Int) -> Void
-  @State private var frames: [Int: CGRect] = [:]
+  @State private var framesBox = SentenceFramesBox()
   @State private var dragStart: Int?
   @State private var position = ScrollPosition(idType: String.self)
-  @State private var visible = CGRect.zero
+  @State private var visibleBox = ScrollRectBox()
+  @State private var cachedLines = Remembered<LinesInput, [TranscriptLayout.Line]> { input in
+    TranscriptLayout.lines(input.segments, chapters: input.chapters)
+  }
+  @State private var cachedNoted = Remembered<NotedInput, Set<Int>> { input in
+    var found: Set<Int> = []
+    guard !input.notes.isEmpty else { return found }
+    for (index, segment) in input.segments.enumerated() where input.notes.contains(where: { $0.covers(segment) }) {
+      found.insert(index)
+    }
+    return found
+  }
+
+  private struct LinesInput: Equatable {
+    let segments: [Transcript.Segment]
+    let chapters: [Outline.Chapter]
+  }
+
+  private struct NotedInput: Equatable {
+    let segments: [Transcript.Segment]
+    let notes: [Note]
+  }
 
   var body: some View {
-    let lines = TranscriptLayout.lines(transcript.segments, chapters: chapters)
+    let lines = cachedLines(LinesInput(segments: transcript.segments, chapters: chapters))
+    let notedSet = cachedNoted(NotedInput(segments: transcript.segments, notes: notes))
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         ForEach(lines) { line in
-          view(of: line).id(line.id)
+          view(of: line, notedSet: notedSet).id(line.id)
         }
         if growing { GhostLines() }
       }
@@ -84,11 +106,11 @@ struct TranscriptView: View {
     .onChange(of: follow) { keepInView() }
     .onChange(of: transcript.segments.count) { if growing { keepInView() } }
     .onScrollGeometryChange(for: CGRect.self, of: \.visibleRect) { _, rect in
-      visible = rect
+      visibleBox.rect = rect
       keepInView()
     }
     .onPreferenceChange(SentenceFrames.self) { found in
-      frames = found
+      framesBox.frames = found
       keepInView()
     }
     .overlay(alignment: .bottom) {
@@ -103,6 +125,8 @@ struct TranscriptView: View {
   /// Following leaves the transcript where it is while the playing sentence is in view, and brings the
   /// sentence to the top once it leaves.
   private func keepInView() {
+    let visible = visibleBox.rect
+    let frames = framesBox.frames
     guard follow.following, visible.height > 0, !frames.isEmpty else { return }
     if growing {
       position.scrollTo(edge: .bottom)
@@ -119,7 +143,7 @@ struct TranscriptView: View {
   /// The bottom of the transcript under the composer or the recognition card.
   private static let coveredBelow: CGFloat = 90
 
-  @ViewBuilder private func view(of line: TranscriptLayout.Line) -> some View {
+  @ViewBuilder private func view(of line: TranscriptLayout.Line, notedSet: Set<Int>) -> some View {
     switch line {
     case .chapter(let chapter):
       HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
@@ -132,16 +156,15 @@ struct TranscriptView: View {
       .padding(.leading, Spacing.xs)
       .padding(.trailing, 10)
     case .sentence(let index):
-      sentence(index)
+      sentence(index, noted: notedSet.contains(index))
     }
   }
 
-  private func sentence(_ index: Int) -> some View {
+  private func sentence(_ index: Int, noted: Bool) -> some View {
     let segment = transcript.segments[index]
     let now = index == playing
     let picked = keyPoints.contains { $0.contains(segment.start) }
     let isChosen = chosen?.contains(index) == true
-    let noted = notes.contains { $0.covers(segment) }
     let lines = transcript.lines(index, mode: mode, order: order)
     let partial = growing && index == transcript.segments.count - 1
     return HStack(alignment: .top, spacing: Spacing.xxs) {
@@ -208,8 +231,19 @@ struct TranscriptView: View {
   }
 
   private func sentence(at point: CGPoint) -> Int? {
-    frames.first { $0.value.minY <= point.y && point.y <= $0.value.maxY }?.key
+    framesBox.frames.first { $0.value.minY <= point.y && point.y <= $0.value.maxY }?.key
   }
+}
+
+/// Non-observed boxes for scroll geometry so scrolling never triggers 60-120 Hz SwiftUI body invalidations.
+@MainActor
+final class ScrollRectBox {
+  var rect = CGRect.zero
+}
+
+@MainActor
+private final class SentenceFramesBox {
+  var frames: [Int: CGRect] = [:]
 }
 
 /// The words of one line of a sentence: the original larger, its translation smaller; washed in amber while

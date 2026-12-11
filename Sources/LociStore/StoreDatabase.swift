@@ -6,12 +6,16 @@ import LociModel
 ///
 /// The mirrors can always be rebuilt from the files, and the files win whenever the two disagree.
 public struct StoreDatabase: Sendable {
-  let queue: DatabaseQueue
+  let queue: any DatabaseWriter
 
-  private init(_ queue: DatabaseQueue) throws(DatabaseOpenError) {
+  private init(_ queue: any DatabaseWriter, preflighted: Bool) throws(DatabaseOpenError) {
     self.queue = queue
     do {
-      try Schema.prepare(queue)
+      if preflighted {
+        try Schema.migrate(queue)
+      } else {
+        try Schema.prepare(queue)
+      }
     } catch let error as DatabaseOpenError {
       throw error
     } catch {
@@ -21,20 +25,51 @@ public struct StoreDatabase: Sendable {
 
   /// Opens the database at `url`, creating it if needed. A database that cannot be used is left as it is.
   public static func open(at url: URL) throws(DatabaseOpenError) -> StoreDatabase {
-    let queue: DatabaseQueue
+    let path = url.path(percentEncoded: false)
+    if FileManager.default.fileExists(atPath: path) {
+      var check = Configuration()
+      check.readonly = true
+      check.busyMode = .timeout(5)
+      do {
+        let reader = try DatabaseQueue(path: path, configuration: check)
+        try Schema.preflight(reader)
+      } catch let error as DatabaseOpenError {
+        throw error
+      } catch {
+        throw .unreadable(String(describing: error))
+      }
+    } else {
+      for suffix in ["-wal", "-shm"] {
+        let companion = URL(filePath: path + suffix)
+        if FileManager.default.fileExists(atPath: companion.path(percentEncoded: false)) {
+          try? FileManager.default.removeItem(at: companion)
+        }
+      }
+    }
+    let pool: DatabasePool
     do {
       try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-      queue = try DatabaseQueue(path: url.path(percentEncoded: false))
+      var configuration = Configuration()
+      configuration.busyMode = .timeout(5)
+      configuration.prepareDatabase { db in
+        if !db.configuration.readonly {
+          try db.execute(sql: "PRAGMA synchronous = NORMAL")
+        }
+        try db.execute(sql: "PRAGMA temp_store = MEMORY")
+        try db.execute(sql: "PRAGMA cache_size = -16000")
+        try db.execute(sql: "PRAGMA mmap_size = 67108864")
+      }
+      pool = try DatabasePool(path: path, configuration: configuration)
     } catch {
       throw .unreadable(String(describing: error))
     }
-    return try StoreDatabase(queue)
+    return try StoreDatabase(pool, preflighted: true)
   }
 
   /// A database that lives only in memory, for tests and previews.
   public static func inMemory() throws(DatabaseOpenError) -> StoreDatabase {
     do {
-      return try StoreDatabase(DatabaseQueue())
+      return try StoreDatabase(DatabaseQueue(), preflighted: false)
     } catch let error as DatabaseOpenError {
       throw error
     } catch {

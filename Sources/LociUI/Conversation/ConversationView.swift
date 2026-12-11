@@ -139,7 +139,7 @@ struct ConversationView<Tail: View>: View {
   @State private var visibleRow = VisibleRow()
   @State private var localVisit = ConversationVisit()
   @State private var pointedAnswer = PointedAnswer()
-  @State private var settled = Remembered(TalkRow.settled)
+  @State private var settled = SettledTalkRows()
   /// The running turn's rows, which moving through the conversation leaves as they are.
   @State private var going = Remembered<LiveSoFar, [TalkRow]>(TalkRow.live)
   /// How many of the earliest rows are not drawn; `nil` until the conversation arrives.
@@ -161,7 +161,8 @@ struct ConversationView<Tail: View>: View {
   }
 
   private func scroll(using proxy: ScrollViewProxy) -> some View {
-    let said = said
+    let settledSnapshot = settledSnapshot
+    let said = settledSnapshot.rows
     let now = standIns?.conversationAt ?? max(cameDue, .now)
     let live = going(LiveSoFar(conversation?.turn, hold: ReplyHold(now: now, wait: replyHold)))
     let reading = currentVisit.reading
@@ -181,7 +182,7 @@ struct ConversationView<Tail: View>: View {
         }
         .id(End.latest)
       }
-      .animatingArrivals(said.count(where: \.arrives) + live.count(where: \.arrives))
+      .animatingArrivals(settledSnapshot.arrivals + live.count(where: \.arrives))
       .padding(.horizontal, Spacing.m)
       .padding(.top, scale == .main ? Spacing.s : 0)
       .frame(maxWidth: .infinity)
@@ -293,17 +294,18 @@ struct ConversationView<Tail: View>: View {
     return turn.messages.first?.id
   }
 
-  private var said: [TalkRow] {
+  private var settledSnapshot: SettledTalkRows.Snapshot {
     settled(SaidSoFar(conversation?.entries ?? [], turn: conversation?.turn))
+  }
+
+  private var said: [TalkRow] {
+    settledSnapshot.rows
   }
 
   /// Questions the person has asked; one more means the conversation goes to its end to show the answer.
   private var questions: Int? {
     guard let conversation else { return nil }
-    let said = conversation.entries.count {
-      if case .message(let message) = $0, case .prompt = message.body { true } else { false }
-    }
-    return said + (conversation.turn == nil ? 0 : 1)
+    return settledSnapshot.questions + (conversation.turn == nil ? 0 : 1)
   }
 
   private func read(at distance: CGFloat) {

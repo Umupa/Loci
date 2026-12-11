@@ -48,26 +48,35 @@ struct CopyableCodeBlock: StructuredText.CodeBlockStyle {
 
 private struct CodeBlockView: View {
   let configuration: StructuredText.CodeBlockStyleConfiguration
-  @Environment(\.showsCopyButtons) private var showsCopyButtons
-  @Environment(\.codePointer) private var pointer
   @State private var frame = CGRect.zero
 
   var body: some View {
-    let shown = showsCopyButtons || CodePointer.isOver(frame, pointer?.location)
     StructuredText.DefaultCodeBlockStyle().makeBody(configuration: configuration)
       .overlay(alignment: .topTrailing) {
-        CopyButton { configuration.codeBlock.copyToPasteboard() }
-          .background(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.surface))
-          .padding(Spacing.xxs)
-          .opacity(shown ? 1 : 0)
-          .allowsHitTesting(shown)
-          .animation(Motion.quick, value: shown)
+        CodeCopyOverlay(frame: frame) { configuration.codeBlock.copyToPasteboard() }
       }
       .onGeometryChange(for: CGRect.self) {
         $0.frame(in: .named(CodePointer.space))
       } action: {
         frame = $0
       }
+  }
+}
+
+private struct CodeCopyOverlay: View {
+  @Environment(\.showsCopyButtons) private var showsCopyButtons
+  @Environment(\.codePointer) private var pointer
+  let frame: CGRect
+  let copy: () -> Void
+
+  var body: some View {
+    let shown = showsCopyButtons || CodePointer.isOver(frame, pointer?.location)
+    CopyButton(copy: copy)
+      .background(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(Palette.surface))
+      .padding(Spacing.xxs)
+      .opacity(shown ? 1 : 0)
+      .allowsHitTesting(shown)
+      .animation(Motion.quick, value: shown)
   }
 }
 
@@ -93,8 +102,12 @@ extension EnvironmentValues {
 
 extension View {
   /// Follows the pointer over this Markdown so that its code blocks show their copy buttons under it.
-  func followsPointerForCode() -> some View {
-    modifier(FollowsPointer())
+  @ViewBuilder func followsPointerForCode(when enabled: Bool = true) -> some View {
+    if enabled {
+      modifier(FollowsPointer())
+    } else {
+      self
+    }
   }
 }
 

@@ -41,20 +41,11 @@ struct ReaderTextView: View {
   var body: some View {
     #if canImport(UIKit)
       TextHost(
-        text: shown, highlights: highlights, start: start, jump: jump, insets: insets, actions: actions,
+        text: text, highlights: highlights, start: start, jump: jump, insets: insets, actions: actions,
         asking: String(localized: .mobile("reader.ask \(companion)")))
     #else
       ScrollView { Text(verbatim: text.string).padding(insets) }
     #endif
-  }
-
-  /// The text with each highlight washed in amber.
-  private var shown: NSAttributedString {
-    let marked = NSMutableAttributedString(attributedString: text)
-    for highlight in highlights where NSMaxRange(highlight.range) <= marked.length {
-      marked.addAttribute(.backgroundColor, value: Ink.highlight.platform, range: highlight.range)
-    }
-    return marked
   }
 }
 
@@ -100,10 +91,20 @@ struct ReaderTextView: View {
         context.coordinator.go(to: jump.share, in: view)
       }
       let inset = UIEdgeInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
-      let changed = !view.attributedText.isEqual(to: text)
+      let textID = ObjectIdentifier(text)
+      let ranges = highlights.map(\.range)
+      let changed = context.coordinator.renderedTextID != textID || context.coordinator.renderedHighlights != ranges
       guard changed || view.textContainerInset != inset else { return }
       view.keepingPlace {
-        if changed { view.attributedText = text }
+        if changed {
+          let marked = NSMutableAttributedString(attributedString: text)
+          for highlight in highlights where NSMaxRange(highlight.range) <= marked.length {
+            marked.addAttribute(.backgroundColor, value: Ink.highlight.platform, range: highlight.range)
+          }
+          view.attributedText = marked
+          context.coordinator.renderedTextID = textID
+          context.coordinator.renderedHighlights = ranges
+        }
         view.textContainerInset = inset
       }
     }
@@ -113,6 +114,8 @@ struct ReaderTextView: View {
       var actions = ReaderActions()
       var asking = ""
       var highlights: [(note: EntityID, range: NSRange)] = []
+      var renderedTextID: ObjectIdentifier?
+      var renderedHighlights: [NSRange] = []
       var jumped: ReadingJump?
       let layout = ReadingLayout()
       private var finished = false

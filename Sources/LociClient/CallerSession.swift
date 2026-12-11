@@ -24,6 +24,7 @@ package actor CallerSession {
   private var endWaiters: [UInt64: CheckedContinuation<Void, Never>] = [:]
   private var waiterSerial: UInt64 = 0
   private var isRetiring = false
+  private let deltaDecoder = JSONDecoder()
 
   /// `unpaired` runs when the other Mac says it removed this one.
   package init(
@@ -191,10 +192,10 @@ package actor CallerSession {
         }
       }
     case .feed(let id, let body):
-      guard let json = try? JSONDecoder().decode(JSONValue.self, from: body) else { return }
+      guard let json = try? JSONValue(decoding: body) else { return }
       feeds[id]?.yield(.whole(json))
     case .delta(let id, let body):
-      guard let delta = try? JSONDecoder().decode(JSONDelta.self, from: body) else { return }
+      guard let delta = try? deltaDecoder.decode(JSONDelta.self, from: body) else { return }
       feeds[id]?.yield(.delta(delta))
     case .unpaired:
       await unpaired()

@@ -22,10 +22,11 @@ struct ProjectPage: View {
   @Environment(\.chromeInsets) private var insets
   @Environment(\.mac) private var mac
   @Environment(\.host) private var host
+  @Environment(\.colorScheme) private var scheme
   let project: Project
   let projects: ProjectBar?
   @State private var conversation: Feed<Conversation>?
-  @State private var halvesProgress: CGFloat?
+  @State private var halvesProgress = PagerProgress()
 
   var body: some View {
     Group {
@@ -44,9 +45,11 @@ struct ProjectPage: View {
   /// where the capsule of halves would be.
   private var beside: some View {
     ZStack {
-      Backdrop()
-        .compositingGroup()
+      Rectangle()
+        .fill(Ink.paper.color(in: scheme))
+        .ignoresSafeArea()
         .shadow(color: .black.opacity(0.25), radius: 20, x: -10)
+      Backdrop()
       HStack(spacing: 0) {
         PanelsPage(home: .project(project.id), projects: projects)
           .frame(width: layout.panels)
@@ -85,10 +88,12 @@ struct ProjectPage: View {
   private var halves: some View {
     @Bindable var shell = shell
     return ZStack {
-      Backdrop()
-        .compositingGroup()
+      Rectangle()
+        .fill(Ink.paper.color(in: scheme))
+        .ignoresSafeArea()
         .shadow(color: .black.opacity(0.25), radius: 20, x: -10)
-      TabPager(tabs: ProjectSegment.allCases, selection: $shell.projectSegment, progress: $halvesProgress) { segment in
+      Backdrop()
+      TabPager(tabs: ProjectSegment.allCases, selection: $shell.projectSegment, progress: halvesProgress) { segment in
         switch segment {
         case .panels:
           PanelsPage(home: .project(project.id), projects: projects) { title }

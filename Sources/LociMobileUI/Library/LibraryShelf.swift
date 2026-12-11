@@ -68,6 +68,16 @@ enum Opening: Equatable {
     self.init(item, at: hit.locator)
   }
 
+  init?(_ hit: SearchHit, in itemsByID: [EntityID: Item]) {
+    let owner: EntityID
+    switch hit.target {
+    case .item(let id), .note(_, on: .item(let id)): owner = id
+    case .note(_, on: .lesson): return nil
+    }
+    guard let item = itemsByID[owner] else { return nil }
+    self.init(item, at: hit.locator)
+  }
+
   var item: Item {
     switch self {
     case .read(let item, _), .pdf(let item), .page(let item, _), .listen(let item, _): item

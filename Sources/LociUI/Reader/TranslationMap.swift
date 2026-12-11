@@ -112,21 +112,29 @@ struct TranslationMap: Equatable {
 
   /// Collects the original and the replacements while a text is set.
   final class Builder {
-    var original = ""
+    private(set) var original = ""
+    private(set) var originalLength = 0
     private var replacements: [Replacement] = []
+
+    func appendOriginal(_ text: NSAttributedString) {
+      original.append(text.string)
+      originalLength += text.length
+    }
 
     /// Appends `line` to `output` as `part`, and returns where it is in the original, without its line break.
     func add(_ line: NSAttributedString, as part: Part, to output: NSMutableAttributedString) -> NSRange {
       let length = line.length
       let shown = NSRange(location: output.length, length: max(length - 1, 0))
-      let here = (original as NSString).length
+      let here = originalLength
       switch part {
       case .original:
         output.append(line)
         original += line.string
+        originalLength += length
         return NSRange(location: here, length: max(length - 1, 0))
       case .hidden:
         original += line.string
+        originalLength += length
         return NSRange(location: here, length: max(length - 1, 0))
       case .beside(let source):
         output.append(line)

@@ -74,9 +74,17 @@ public enum Wire {
     RuntimeOverview.self, AllFollows.self, OneFollow.self, WatchNotes.self,
   ]
 
+  private static let routesByName: [String: CommandRoute] = Dictionary(
+    uniqueKeysWithValues: commands.map { ($0.name, $0) })
+
   /// The route of a command type, or `nil` when it is not registered.
   public static func route(of command: any Command.Type) -> CommandRoute? {
-    commands.first { $0.name == command.name }
+    routesByName[command.name]
+  }
+
+  /// The route of a command by name, or `nil` when it is not registered.
+  public static func route(named name: String) -> CommandRoute? {
+    routesByName[name]
   }
 }
 

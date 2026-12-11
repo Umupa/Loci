@@ -51,39 +51,80 @@ struct CompanionPage: View {
   @State private var travel = PageTravel()
   /// The page the last slide came to rest on.
   @State private var settledPage: SlidePage?
+  @State private var nextUpBoard = NextUpBoard()
+  @State private var cachedProjectsMap: [Project.ID: Project] = [:]
   /// The chat's layout, for the layout button over a new project's field.
   @AppStorage(TalkLayout.key) private var storedLayout = Data()
-
-  /// A new project's words on their way: the large seal flies into the bar while the project is made, and the
-  /// project opens once both are done.
-  struct Launching: Equatable {
-    let symbol: String?
-    let from: CGRect
-    var landed: Bool
-    var project: Project.ID?
-  }
+  @State private var cachedChatLayout: TalkLayout = .standard
 
   /// Where things on the page are, for a seal to fly between them.
   nonisolated static let space = "companion"
-
-  /// What the last archiving, deletion, or card put off or declined took away, to undo.
-  enum Notice: Equatable {
-    case archived(Project.ID, serial: UUID = UUID())
-    case deleted(serial: UUID = UUID())
-    /// The card as it was put off or declined, to bring back if it is still so.
-    case card(NextUp, later: Bool, serial: UUID = UUID())
-  }
 
   private var home: Home { project.map(Home.project) ?? .chat }
 
   private var chatLayout: Binding<TalkLayout> {
     Binding(
-      get: { (try? JSONDecoder().decode(TalkLayout.self, from: storedLayout)) ?? .standard },
-      set: { storedLayout = (try? JSONEncoder().encode($0)) ?? storedLayout })
+      get: { cachedChatLayout },
+      set: { next in
+        cachedChatLayout = next
+        if let encoded = try? JSONEncoder().encode(next) { storedLayout = encoded }
+      })
   }
   private var shownBar: ProjectBar { bar?.value ?? ProjectBar(projects: []) }
 
   var body: some View {
+    syncedContent
+      .onChange(of: focusRequest) { if let shownHome { focus[shownHome, default: 0] += 1 } }
+      .onChange(of: chatRequest) { actions.open(.chat) }
+      .onAppear { recall() }
+      .onChange(of: project) {
+        memory.rememberProject(project)
+        madeProjects = keptProjects
+      }
+      .onChange(of: bar?.value, initial: true) { refreshBar() }
+      .onChange(of: cardDelivery?.waiting, initial: true) { openNotifiedCard() }
+      .task(id: notice) {
+        guard let shown = notice else { return }
+        try? await Task.sleep(for: .seconds(6))
+        if !Task.isCancelled, notice == shown { notice = nil }
+      }
+  }
+
+  private var syncedContent: some View {
+    content
+      .subscribing(WatchProjects(), into: $bar)
+      .subscribing(WatchNextUps(of: home), into: $nextUps)
+      .onChange(of: home) {
+        nextUps = nil
+        timing?.shown(home)
+      }
+      .onDisappear { timing?.left() }
+      .environment(\.homeSwitch, timing)
+      .environment(\.nextUpBoard, nextUpBoard)
+      .onChange(of: nextUps?.value, initial: true) { syncDeck() }
+      .onChange(of: flight?.id) { syncDeck() }
+      .onChange(of: focusedCard) { syncDeck() }
+      .onChange(of: storedLayout, initial: true) { _, data in
+        cachedChatLayout = (try? JSONDecoder().decode(TalkLayout.self, from: data)) ?? .standard
+      }
+  }
+
+  private func recall() {
+    guard !recalled else { return }
+    recalled = true
+    project = cardDelivery?.waiting.map { $0.home.project } ?? memory.recallProject()
+    if let opening { draft = opening }
+    jumps += 1
+  }
+
+  private func refreshBar() {
+    cachedProjectsMap = Dictionary((shownBar.projects + shownBar.archived).map { ($0.id, $0) }) { first, _ in first }
+    syncDeck()
+    settle()
+    openNotifiedCard()
+  }
+
+  private var content: some View {
     ZStack(alignment: .top) {
       SlidingPages(
         front: draft == nil ? .home(home) : .newProject, order: HomeSlide.order(of: shownBar), kept: keptProjects,
@@ -126,44 +167,13 @@ struct CompanionPage: View {
     }
     .overlay(alignment: .bottom) {
       if let notice {
-        DeletedNotice(words: words(of: notice)) { undo(notice) }
+        DeletedNotice(words: notice.words) { undo(notice) }
           .changesData()
           .padding(.bottom, 84)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
     }
     .animation(reduceMotion ? nil : Motion.standard, value: notice)
-    .subscribing(WatchProjects(), into: $bar)
-    .subscribing(WatchNextUps(of: home), into: $nextUps)
-    .onChange(of: home) {
-      nextUps = nil
-      timing?.shown(home)
-    }
-    .onDisappear { timing?.left() }
-    .environment(\.homeSwitch, timing)
-    .onChange(of: focusRequest) { if let shownHome { focus[shownHome, default: 0] += 1 } }
-    .onChange(of: chatRequest) { actions.open(.chat) }
-    .onAppear {
-      guard !recalled else { return }
-      recalled = true
-      project = cardDelivery?.waiting.map { $0.home.project } ?? memory.recallProject()
-      if let opening { draft = opening }
-      jumps += 1
-    }
-    .onChange(of: project) {
-      memory.rememberProject(project)
-      madeProjects = keptProjects
-    }
-    .onChange(of: bar?.value) {
-      settle()
-      openNotifiedCard()
-    }
-    .onChange(of: cardDelivery?.waiting, initial: true) { openNotifiedCard() }
-    .task(id: notice) {
-      guard let shown = notice else { return }
-      try? await Task.sleep(for: .seconds(6))
-      if !Task.isCancelled, notice == shown { notice = nil }
-    }
   }
 
   /// A home's conversation and panels. The chat's page and those of the last projects opened stay made while
@@ -171,15 +181,14 @@ struct CompanionPage: View {
   /// given does not depend on which home shows, so turning between them leaves the pages behind untouched.
   private func talk(_ pageHome: Home) -> some View {
     let shown = pageHome == shownHome
-    let project = pageHome.project.flatMap { projectsMap[$0] }
+    let project = pageHome.project.flatMap { cachedProjectsMap[$0] }
     return TalkScreen(
       home: pageHome, pinned: Set(project?.pinned ?? []), focusRequest: focus[pageHome, default: 0],
       attach: attach, opened: opened, failed: failed, visit: visits.visit(for: pageHome),
       columnPreferred: $columnPreferred
     )
     .environment(\.projectName, project?.name)
-    .environment(\.projectsByID, projectsMap)
-    .environment(\.nextUpDeck, shown ? deck : nil)
+    .environment(\.projectsByID, cachedProjectsMap)
     .allowsHitTesting(shown)
     .accessibilityHidden(!shown)
   }
@@ -222,7 +231,7 @@ struct CompanionPage: View {
   }
 
   private var keptProjects: [Project.ID] {
-    KeptPages.projects(made: madeProjects, open: project, alive: bar == nil ? nil : Set(projectsMap.keys))
+    KeptPages.projects(made: madeProjects, open: project, alive: bar == nil ? nil : Set(cachedProjectsMap.keys))
   }
 
   /// A new project opens once its seal has landed and it is in the bar; a project gone elsewhere leaves the
@@ -309,14 +318,6 @@ struct CompanionPage: View {
     launching = nil
   }
 
-  private func words(of notice: Notice) -> LocalizedStringResource {
-    switch notice {
-    case .archived: .loci("projects.archived")
-    case .deleted: .loci("projects.deleted")
-    case .card(_, let later, _): later ? .loci("deck.putOff") : .loci("deck.declined")
-    }
-  }
-
   private func undo(_ notice: Notice) {
     self.notice = nil
     switch notice {
@@ -326,16 +327,10 @@ struct CompanionPage: View {
     }
   }
 
-  private var projectsMap: [Project.ID: Project] {
-    Dictionary((shownBar.projects + shownBar.archived).map { ($0.id, $0) }) { first, _ in first }
-  }
-
   private func openNotifiedCard() {
-    guard let route = cardDelivery?.waiting, let bar = bar?.value else { return }
+    guard let route = cardDelivery?.waiting, bar?.value != nil else { return }
     leaveDraft()
-    let projects = bar.projects + bar.archived
-    let exists = route.home.project.map { id in projects.contains { $0.id == id } } ?? true
-    if exists {
+    if route.home.project.map({ cachedProjectsMap[$0] != nil }) ?? true {
       turn(to: route.home)
       project = route.home.project
       focusedCard = route.card
@@ -343,12 +338,17 @@ struct CompanionPage: View {
     cardDelivery?.waiting = nil
   }
 
+  private func syncDeck() {
+    guard nextUps != nil else { return }
+    nextUpBoard.update(deck, for: home)
+  }
+
   private var deck: NextUpDeckState {
     let cards = nextUps?.value ?? []
     let target = cards.first { $0.id == focusedCard }
     let shown = target.map { [$0] + cards.filter { $0.id != focusedCard } } ?? cards
     return NextUpDeckState(
-      cards: shown, projects: projectsMap, flying: flight?.id, focused: target?.id,
+      cards: shown, projects: cachedProjectsMap, flying: flight?.id, focused: target?.id,
       actions: NextUpActions(
         start: { card in
           if reduceMotion { land(card) } else { flight = card }
@@ -371,9 +371,7 @@ struct CompanionPage: View {
         undo: { card, made in send(UndoApproval(card.id, version: card.version, made: made.identifier)) }))
   }
 
-  private func project(of card: NextUp) -> Project? {
-    card.home.project.flatMap { id in (shownBar.projects + shownBar.archived).first { $0.id == id } }
-  }
+  private func project(of card: NextUp) -> Project? { card.home.project.flatMap { cachedProjectsMap[$0] } }
 
   /// The card is in its seal: the seal takes it, its home opens, and its question is said there.
   private func land(_ card: NextUp) {

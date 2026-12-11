@@ -14,9 +14,27 @@ public enum CodeWord: Hashable, Sendable {
     guard let language = language?.lowercased(), !language.isEmpty, let highlighter,
       let result = try? highlighter.highlight(code, language: language)
     else { return [] }
-    return result.tokens.compactMap { token in
-      CodeWord(token.kind).map { (NSRange(token.range, in: code), $0) }
+    let utf16 = code.utf16
+    var cursor = code.startIndex
+    var utf16Offset = 0
+    var words: [(NSRange, CodeWord)] = []
+    words.reserveCapacity(result.tokens.count)
+    for token in result.tokens {
+      guard let word = CodeWord(token.kind) else { continue }
+      let start = token.range.lowerBound
+      let end = token.range.upperBound
+      if start >= cursor {
+        utf16Offset += utf16.distance(from: cursor, to: start)
+      } else {
+        utf16Offset -= utf16.distance(from: start, to: cursor)
+      }
+      let location = utf16Offset
+      let length = utf16.distance(from: start, to: end)
+      utf16Offset = location + length
+      cursor = end
+      words.append((NSRange(location: location, length: length), word))
     }
+    return words
   }
 
   /// Some kinds are scopes around other words, such as a whole function header; those stay uncolored so

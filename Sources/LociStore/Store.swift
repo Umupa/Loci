@@ -9,10 +9,12 @@ import LociModel
 public struct Store: Sendable {
   public let root: URL
   let discard: Discard
+  let folderIndex: FolderIndex
 
   public init(root: URL, discard: Discard) {
     self.root = root
     self.discard = discard
+    folderIndex = FolderIndex()
   }
 
   public var agentFolder: URL { root.appending(path: "agent", directoryHint: .isDirectory) }

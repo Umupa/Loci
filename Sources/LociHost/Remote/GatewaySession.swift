@@ -19,6 +19,7 @@ actor GatewaySession {
   private var subscriptions: [UInt32: Task<Void, Never>] = [:]
   private var lastSent: [UInt32: JSONValue] = [:]
   private var uploads: [UInt32: IncomingUpload] = [:]
+  private let deltaEncoder = JSONEncoder()
 
   init(
     peer: CallerID, channel: SecureChannel, host: any LociModel.Host, uploads: UploadFolder,
@@ -109,7 +110,7 @@ actor GatewaySession {
     guard subscriptions[id] != nil else { return }
     let frame: Frame?
     if let last = lastSent[id] {
-      frame = JSONDelta.from(last, to: json).flatMap { try? JSONEncoder().encode($0) }.map { .delta(id: id, body: $0) }
+      frame = JSONDelta.from(last, to: json).flatMap { try? deltaEncoder.encode($0) }.map { .delta(id: id, body: $0) }
     } else {
       frame = (try? json.data()).map { .feed(id: id, body: $0) }
     }

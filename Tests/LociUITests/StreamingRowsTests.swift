@@ -64,12 +64,19 @@ struct StreamingRowsTests {
     #expect(Self.summary(live(at(3, turn))).last?.hasSuffix("said 结论。 -") == true)
     _ = live(at(4, turn))
     #expect(made == 2)
-    let longer = LiveTurn(
+    let midSentence = LiveTurn(
       startedAt: turn.startedAt,
       messages: Array(turn.messages.dropLast()) + [
         Message(id: turn.messages[2].id, at: turn.messages[2].at, body: .reply("结论。再说"))
       ])
-    _ = live(at(4, longer))
+    _ = live(at(4, midSentence))
+    #expect(made == 2)
+    let finishedSentence = LiveTurn(
+      startedAt: turn.startedAt,
+      messages: Array(turn.messages.dropLast()) + [
+        Message(id: turn.messages[2].id, at: turn.messages[2].at, body: .reply("结论。再说。"))
+      ])
+    #expect(Self.summary(live(at(4, finishedSentence))).last?.hasSuffix("said 结论。再说。 -") == true)
     #expect(made == 3)
   }
 
@@ -129,5 +136,20 @@ struct StreamingRowsTests {
     #expect(arrivals(nil) == 1)
     #expect(arrivals("一。") == 1)
     #expect(arrivals("一。\n\n二。\n\n三。") == 1)
+  }
+
+  @Test func incrementalSettledCacheMatchesFullLayoutAcrossTurns() {
+    let cache = SettledTalkRows()
+    var entries: [Conversation.Entry] = [
+      .message(Self.message(0, .prompt(Prompt(text: "第一问", purpose: .chat)))),
+      .message(Self.message(1, .reply("第一答。\n\n```swift\nlet a = 1\n```"))),
+    ]
+    let first = cache(SaidSoFar(entries, turn: nil))
+    #expect(Self.summary(first.rows) == Self.summary(TalkRow.settled(SaidSoFar(entries, turn: nil))))
+    entries.append(.message(Self.message(20, .prompt(Prompt(text: "第二问", purpose: .chat)))))
+    entries.append(.message(Self.message(21, .reply("第二答，带公式 $x^2$。"))))
+    let second = cache(SaidSoFar(entries, turn: nil))
+    #expect(Self.summary(second.rows) == Self.summary(TalkRow.settled(SaidSoFar(entries, turn: nil))))
+    #expect(second.questions == 2)
   }
 }

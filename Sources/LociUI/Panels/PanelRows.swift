@@ -58,14 +58,19 @@ struct PanelSentence: View {
   let text: String
 
   var body: some View {
-    BoldSpans(text).spans.reduce(Text(verbatim: "")) { sentence, span in
+    rendered
+      .font(.system(size: 14))
+      .lineSpacing(3)
+      .foregroundStyle(Palette.ink.opacity(0.5))
+      .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private var rendered: Text {
+    guard text.contains("**") else { return Text(verbatim: text) }
+    return BoldSpans(text).spans.reduce(Text(verbatim: "")) { sentence, span in
       let part = Text(verbatim: span.text)
       return Text(joining: sentence, span.bold ? part.fontWeight(.medium).foregroundStyle(Palette.ink) : part)
     }
-    .font(.system(size: 14))
-    .lineSpacing(3)
-    .foregroundStyle(Palette.ink.opacity(0.5))
-    .fixedSize(horizontal: false, vertical: true)
   }
 }
 

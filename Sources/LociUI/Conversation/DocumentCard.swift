@@ -45,7 +45,7 @@ struct DocumentCard: View {
   }
 
   private var preview: some View {
-    RichText(markdown: document.body, font: .system(size: 12))
+    RichText(markdown: Self.excerpt(of: document.body), font: .system(size: 12))
       .environment(\.showsCopyButtons, false)
       .padding([.horizontal, .top], 12)
       .frame(height: 118, alignment: .top)
@@ -58,5 +58,28 @@ struct DocumentCard: View {
           stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)], startPoint: .top,
           endPoint: .bottom)
       }
+  }
+
+  /// Keeps only the opening lines that can fit in the clipped card preview, closing any open code fence.
+  private static func excerpt(of body: String) -> String {
+    guard body.count > 900 else { return body }
+    var lines: [Substring] = []
+    var chars = 0
+    var openFence: Substring?
+    for line in body.split(separator: "\n", omittingEmptySubsequences: false) {
+      lines.append(line)
+      chars += line.count + 1
+      let trimmed = line.drop(while: \.isWhitespace)
+      if let fence = openFence {
+        if trimmed.hasPrefix(fence) { openFence = nil }
+      } else if trimmed.hasPrefix("```") {
+        openFence = "```"
+      } else if trimmed.hasPrefix("~~~") {
+        openFence = "~~~"
+      }
+      if lines.count >= 16 || chars >= 900 { break }
+    }
+    if let openFence { lines.append(openFence) }
+    return lines.joined(separator: "\n")
   }
 }
