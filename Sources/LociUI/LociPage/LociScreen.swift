@@ -132,11 +132,17 @@ struct LociScreen: View {
   @ViewBuilder private var content: some View {
     if let page = page?.value {
       let shown = LociTab.allCases.filter { visited.contains($0) || $0 == tab }
-      TabDeckStage(
-        active: tab, tabs: shown, autoHeight: true,
-        contentKey: { LociTabKey(target: $0, pageVersion: pageVersion, opening: opening) }
-      ) { target in
-        LociTabSlot(target: target, page: page, opening: opening)
+      ActiveLociTabLayout(active: tab) {
+        ForEach(shown, id: \.self) { target in
+          let isCurrent = target == tab
+          EquatableLociTabSlot(target: target, page: page, pageVersion: pageVersion, opening: opening)
+            .equatable()
+            .opacity(isCurrent ? 1 : 0)
+            .allowsHitTesting(isCurrent)
+            .accessibilityHidden(!isCurrent)
+            .zIndex(isCurrent ? 1 : 0)
+            .layoutValue(key: LociTabIndexKey.self, value: target)
+        }
       }
     }
   }
@@ -283,17 +289,66 @@ private struct LociUnderlineTabs: View {
   private static let inset: CGFloat = 12
 }
 
-/// Equatable key for one `LociScreen` tab slot so switching tabs never reassigns untouched hosted tabs.
-private struct LociTabKey: Equatable {
-  let target: LociTab
-  let pageVersion: Int
-  let opening: LociScreen.Opening
+private struct LociTabIndexKey: LayoutValueKey {
+  static let defaultValue: LociTab? = nil
 }
 
-private struct LociTabSlot: View {
+/// Keeps visited `LociScreen` tabs mounted while sizing strictly to the active tab so `ScrollView` always gets
+/// exact live intrinsic height without clipping content or card shadows.
+private struct ActiveLociTabLayout: Layout {
+  let active: LociTab
+
+  struct Cache {
+    var width: CGFloat = -1
+    var tabSizes: [LociTab: CGSize] = [:]
+  }
+
+  func makeCache(subviews: Subviews) -> Cache {
+    Cache()
+  }
+
+  func updateCache(_ cache: inout Cache, subviews: Subviews) {}
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+    let width = proposal.width ?? 0
+    if abs(cache.width - width) > 0.5 {
+      cache.tabSizes.removeAll(keepingCapacity: true)
+      cache.width = width
+    }
+    guard let current = subviews.first(where: { $0[LociTabIndexKey.self] == active }) ?? subviews.first else {
+      return CGSize(width: width, height: 0)
+    }
+    let size = current.sizeThatFits(ProposedViewSize(width: width, height: nil))
+    if let tab = current[LociTabIndexKey.self] {
+      cache.tabSizes[tab] = size
+    }
+    return CGSize(width: width, height: size.height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+    for subview in subviews {
+      let tab = subview[LociTabIndexKey.self]
+      if tab == active {
+        if let tab { cache.tabSizes[tab] = bounds.size }
+        subview.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+      } else {
+        let keptHeight = tab.flatMap { cache.tabSizes[$0]?.height } ?? bounds.height
+        subview.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: keptHeight))
+      }
+    }
+  }
+}
+
+/// Equatable tab slot so switching tabs in `LociScreen` skips re-evaluating inactive and unchanged visited tabs.
+private struct EquatableLociTabSlot: View, Equatable {
   let target: LociTab
   let page: LociPage
+  let pageVersion: Int
   let opening: LociScreen.Opening
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.target == rhs.target && lhs.pageVersion == rhs.pageVersion && lhs.opening == rhs.opening
+  }
 
   var body: some View {
     switch target {

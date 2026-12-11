@@ -54,6 +54,7 @@ struct PanelPager: View, Equatable {
               clip: clip, report: pageReport
             )
             .equatable()
+            .offset(x: active ? slideOffset : 0)
             .opacity(active ? 1 : 0)
             .allowsHitTesting(active)
             .accessibilityHidden(!active)
@@ -61,7 +62,6 @@ struct PanelPager: View, Equatable {
           }
         }
       }
-      .offset(x: slideOffset)
     }
     .onChange(of: pages.count) { _, count in
       let valid = Set(0..<count)

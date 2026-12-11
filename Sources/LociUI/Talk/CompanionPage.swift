@@ -300,6 +300,7 @@ struct CompanionPage: View {
       host: host, changesAllowed: changesAllowed, open: { open($0) },
       start: {
         timing?.left()
+        switchMemory.focusedPage = nil
         handed = nil
         parting = nil
         draft = NewProjectDraft()

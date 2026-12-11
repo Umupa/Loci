@@ -123,7 +123,12 @@ final class SourceHistoryCache: Equatable {
       let subscription = WatchSourceHistory(key.source, field: key.field, range: key.range)
       for await value in host.subscribe(subscription) {
         guard !Task.isCancelled, let self else { break }
-        guard case .value(.points(let incoming)?) = value else { continue }
+        guard case .value(.points(let incoming)?) = value else {
+          if self.shouldStopDetachedStream(for: key, token: token) {
+            break
+          }
+          continue
+        }
         let liveFetched = currentFetched()
         if self.handleDelivery(incoming, fetched: liveFetched, for: key, token: token) {
           break
@@ -176,6 +181,13 @@ final class SourceHistoryCache: Equatable {
       sink.deliver(key: key, points: incoming)
     }
     return activeSinks.isEmpty
+  }
+
+  private func shouldStopDetachedStream(for key: Key, token: UUID) -> Bool {
+    guard var stream = streams[key], stream.token == token else { return true }
+    pruneDeadConsumers(&stream)
+    streams[key] = stream
+    return stream.consumers.isEmpty
   }
 
   private func finishStream(for key: Key, token: UUID) {

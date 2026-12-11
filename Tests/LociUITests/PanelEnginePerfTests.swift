@@ -381,12 +381,50 @@ struct PanelEnginePerfTests {
     #expect(metrics.displayedHeight == 320)
     #expect(metrics.hasOverflow)
   }
+
+  @Test func detachedBackgroundFillStreamStopsOnNilAndUnavailableDeliveries() async throws {
+    let cache = SourceHistoryCache()
+    let host = MultiKeyHistoryHost()
+    let sink = HistorySink()
+    let now = SampleChartPanels.now
+    let source = SourceKey(.chat, "ndx")
+    let dayKey = SourceHistoryCache.Key(source: source, field: SampleChartPanels.field("ndx.ndx.day"), range: .day)
+    let weekKey = SourceHistoryCache.Key(
+      source: source, field: SampleChartPanels.field("ndx.ndx.week"), range: .fiveDays)
+    let monthKey = SourceHistoryCache.Key(
+      source: source, field: SampleChartPanels.field("ndx.ndx.month"), range: .month)
+
+    cache.attach(sink, to: dayKey, fetched: now, host: host) { now }
+    try await eventually("day subscription to attach") {
+      host.subscriptionCount(for: dayKey) == 1
+    }
+    cache.attach(sink, to: weekKey, fetched: now, host: host) { now }
+    try await eventually("week subscription to attach") {
+      host.subscriptionCount(for: weekKey) == 1
+    }
+
+    host.emit(nil, for: dayKey)
+    try await eventually("detached stream to close on nil value") {
+      host.isTerminated(for: dayKey)
+    }
+
+    cache.attach(sink, to: monthKey, fetched: now, host: host) { now }
+    try await eventually("month subscription to attach") {
+      host.subscriptionCount(for: monthKey) == 1
+    }
+
+    host.emitUnavailable(.offline, for: weekKey)
+    try await eventually("detached stream to close on unavailable feed") {
+      host.isTerminated(for: weekKey)
+    }
+    cache.detach(sink, allowBackgroundFill: false)
+  }
 }
 
 private final class MultiKeyHistoryHost: LociModel.Host {
   private struct Entry {
     var count = 0
-    var yield: (@Sendable (SourceHistory?) -> Void)?
+    var yieldFeed: (@Sendable (Feed<SourceHistory?>) -> Void)?
     var terminated = false
   }
 
@@ -401,8 +439,13 @@ private final class MultiKeyHistoryHost: LociModel.Host {
   }
 
   func emit(_ history: SourceHistory?, for key: SourceHistoryCache.Key) {
-    let yield = entries.withLock { $0[key]?.yield }
-    yield?(history)
+    let yieldFeed = entries.withLock { $0[key]?.yieldFeed }
+    yieldFeed?(.value(history))
+  }
+
+  func emitUnavailable(_ error: HostError, for key: SourceHistoryCache.Key) {
+    let yieldFeed = entries.withLock { $0[key]?.yieldFeed }
+    yieldFeed?(.unavailable(error))
   }
 
   func run<C: Command>(_ command: C) async throws(HostError) -> C.Reply {
@@ -417,16 +460,19 @@ private final class MultiKeyHistoryHost: LociModel.Host {
           var entry = map[key] ?? Entry()
           entry.count += 1
           entry.terminated = false
-          entry.yield = { history in
-            if let value = history as? S.Value {
-              continuation.yield(.value(value))
+          entry.yieldFeed = { feed in
+            switch feed {
+            case .value(let history):
+              if let value = history as? S.Value { continuation.yield(.value(value)) }
+            case .unavailable(let error):
+              continuation.yield(.unavailable(error))
             }
           }
           map[key] = entry
         }
         continuation.onTermination = { [entries] _ in
           entries.withLock { map in
-            map[key]?.yield = nil
+            map[key]?.yieldFeed = nil
             map[key]?.terminated = true
           }
         }

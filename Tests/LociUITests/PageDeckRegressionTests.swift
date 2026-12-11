@@ -196,6 +196,49 @@ struct PageDeckRegressionTests {
     #expect(hitMirrored !== composer && hitMirrored?.isDescendant(of: composer) != true)
   }
 
+  @Test func pageDeckSwipePreservesSideBySideOriginsAcrossRunLoopPasses() async throws {
+    let size = CGSize(width: 1000, height: 600)
+    let project = SlidePage.home(.project(EntityID()))
+    let controller = PageDeckController()
+    let activities = PageActivityRegistry()
+    let travel = PageTravel()
+
+    let root = PageDeckStage(
+      pages: [.home(.chat), project], controller: controller, activities: activities, travel: travel,
+      contentKey: { $0 }, onMade: { _ in }
+    ) { _ in
+      Color.clear
+    }
+    .frame(width: size.width, height: size.height)
+
+    let host = NSHostingView(rootView: root)
+    let window = NSWindow(
+      contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.orderOut(nil) }
+
+    try await eventually("both page containers to mount") {
+      host.layoutSubtreeIfNeeded()
+      return Self.slotContainers(in: host).count == 2
+    }
+    controller.applyImmediate(
+      front: .home(.chat), slots: [.home(.chat): 0, project: 1], position: 0.55, resignOffscreen: false)
+    try await Task.sleep(for: .milliseconds(50))
+    host.layoutSubtreeIfNeeded()
+
+    let origins = Self.slotContainers(in: host).map { Int($0.frame.origin.x.rounded()) }.sorted()
+    #expect(origins == [-550, 450])
+  }
+
+  private static func slotContainers(in view: NSView) -> [PageSlotContainer] {
+    var result: [PageSlotContainer] = []
+    if let container = view as? PageSlotContainer { result.append(container) }
+    for child in view.subviews { result.append(contentsOf: slotContainers(in: child)) }
+    return result
+  }
+
   private static func editableInput(in view: NSView) -> NSView? {
     if let textView = view as? NSTextView, textView.isEditable { return textView }
     if let field = view as? NSTextField, field.isEditable { return field }

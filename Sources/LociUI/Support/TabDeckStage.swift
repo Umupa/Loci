@@ -18,25 +18,20 @@ enum LociCopy {
   }
 }
 
-/// Hosts visited tabs in isolated AppKit `NSHostingView` slots so switching tabs toggles only `CALayer.isHidden`
-/// without diffing, laying out, or touching the SwiftUI `ViewGraph` of inactive tabs.
+/// Hosts visited tabs in isolated AppKit `NSHostingView` slots inside a fixed-height container so switching tabs
+/// toggles only `CALayer.isHidden` without diffing, laying out, or touching the SwiftUI `ViewGraph` of inactive tabs.
 struct TabDeckStage<Tab: Hashable, Content: View, Key: Equatable>: NSViewRepresentable {
   let active: Tab
   let tabs: [Tab]
-  /// When `true`, sizes the deck to the active tab's cached intrinsic height for vertical `ScrollView` hosting.
-  var autoHeight = false
   let contentKey: (Tab) -> Key
   let content: (Tab) -> Content
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: TabDeckView<Tab, Content, Key>, context: Context) -> CGSize? {
-    guard autoHeight else { return proposal.replacingUnspecifiedDimensions() }
-    let width = proposal.width ?? max(nsView.bounds.width, 1)
-    let height = nsView.measuredHeight(forWidth: width)
-    return CGSize(width: width, height: height)
+    proposal.replacingUnspecifiedDimensions()
   }
 
   func makeNSView(context: Context) -> TabDeckView<Tab, Content, Key> {
-    let view = TabDeckView<Tab, Content, Key>(active: active, autoHeight: autoHeight)
+    let view = TabDeckView<Tab, Content, Key>(active: active)
     sync(view, context: context)
     return view
   }
@@ -55,51 +50,26 @@ struct TabDeckStage<Tab: Hashable, Content: View, Key: Equatable>: NSViewReprese
 private struct HostedTab<Content: View>: View {
   let content: Content
   let environment: EnvironmentValues
-  let fixedWidth: CGFloat?
 
   var body: some View {
-    if let fixedWidth {
-      content
-        .frame(width: fixedWidth, alignment: .topLeading)
-        .fixedSize(horizontal: false, vertical: true)
-        .environment(\.self, environment)
-    } else {
-      content.environment(\.self, environment)
-    }
-  }
-}
-
-private final class SizingTabHostingView<Content: View>: NSHostingView<HostedTab<Content>> {
-  var onIntrinsicSizeInvalidated: (() -> Void)?
-
-  override func invalidateIntrinsicContentSize() {
-    super.invalidateIntrinsicContentSize()
-    onIntrinsicSizeInvalidated?()
+    content.environment(\.self, environment)
   }
 }
 
 final class TabDeckView<Tab: Hashable, Content: View, Key: Equatable>: NSView {
   private struct Slot {
     let container: PageSlotContainer
-    let host: SizingTabHostingView<Content>
+    let host: NSHostingView<HostedTab<Content>>
     var envKey: PageEnvironmentKey
     var contentKey: Key
-    var measuredWidth: CGFloat
-    var cachedHeight: CGFloat?
   }
 
-  private let autoHeight: Bool
   private var activeTab: Tab
   private var hosted: [Tab: Slot] = [:]
   private var lastSize = CGSize.zero
-  private var proposedWidth: CGFloat = 0
-  private var latestEnvironment: EnvironmentValues?
-  private var latestContent: ((Tab) -> Content)?
-  private var notifyingHeight = false
 
-  init(active: Tab, autoHeight: Bool = false) {
+  init(active: Tab) {
     self.activeTab = active
-    self.autoHeight = autoHeight
     super.init(frame: .zero)
     wantsLayer = true
     clipsToBounds = true
@@ -120,85 +90,43 @@ final class TabDeckView<Tab: Hashable, Content: View, Key: Equatable>: NSView {
     hosted[activeTab].map { [$0.host] } ?? []
   }
 
-  func measuredHeight(forWidth width: CGFloat) -> CGFloat {
-    let targetWidth = max(width, 1)
-    if abs(targetWidth - proposedWidth) > 0.5 {
-      proposedWidth = targetWidth
-      for tab in Array(hosted.keys) {
-        hosted[tab]?.cachedHeight = nil
-      }
-    }
-    guard var slot = hosted[activeTab] else { return 0 }
-    if let cached = slot.cachedHeight, abs(slot.measuredWidth - targetWidth) <= 0.5 {
-      return cached
-    }
-    if abs(slot.measuredWidth - targetWidth) > 0.5, let env = latestEnvironment, let build = latestContent {
-      slot.host.rootView = HostedTab(content: build(activeTab), environment: env, fixedWidth: targetWidth)
-      slot.measuredWidth = targetWidth
-    }
-    let height = max(1, ceil(slot.host.fittingSize.height))
-    slot.cachedHeight = height
-    hosted[activeTab] = slot
-    let frame = CGRect(x: 0, y: 0, width: targetWidth, height: height)
-    if slot.container.frame != frame { slot.container.frame = frame }
-    if slot.host.frame != slot.container.bounds { slot.host.frame = slot.container.bounds }
-    return height
-  }
-
   func sync(
     active: Tab, tabs: [Tab], environment: EnvironmentValues, envKey: PageEnvironmentKey,
-    contentKey: (Tab) -> Key, content: @escaping (Tab) -> Content
+    contentKey: (Tab) -> Key, content: (Tab) -> Content
   ) {
     let previousActive = activeTab
     activeTab = active
-    latestEnvironment = environment
-    latestContent = content
 
     let wanted = Set(tabs)
     for existing in Array(hosted.keys) where !wanted.contains(existing) {
       hosted.removeValue(forKey: existing)?.container.removeFromSuperview()
     }
 
-    let fixedWidth: CGFloat? = autoHeight && proposedWidth > 0 ? proposedWidth : nil
     for tab in tabs {
       let key = contentKey(tab)
       if var slot = hosted[tab] {
-        let widthChanged =
-          autoHeight && tab == active && fixedWidth != nil && abs(slot.measuredWidth - (fixedWidth ?? 0)) > 0.5
-        if slot.envKey != envKey || slot.contentKey != key || widthChanged {
-          let targetWidth = autoHeight ? (fixedWidth ?? (slot.measuredWidth > 0 ? slot.measuredWidth : nil)) : nil
-          slot.host.rootView = HostedTab(content: content(tab), environment: environment, fixedWidth: targetWidth)
+        if slot.envKey != envKey || slot.contentKey != key {
+          slot.host.rootView = HostedTab(content: content(tab), environment: environment)
           slot.envKey = envKey
           slot.contentKey = key
-          slot.measuredWidth = targetWidth ?? 0
-          slot.cachedHeight = nil
           hosted[tab] = slot
         }
       } else {
-        let initialWidth = fixedWidth ?? bounds.width
-        let container = PageSlotContainer(frame: CGRect(x: 0, y: 0, width: initialWidth, height: bounds.height))
-        let host = SizingTabHostingView(
-          rootView: HostedTab(content: content(tab), environment: environment, fixedWidth: fixedWidth))
-        host.sizingOptions = autoHeight ? [.intrinsicContentSize] : []
+        let container = PageSlotContainer(frame: bounds)
+        let host = NSHostingView(rootView: HostedTab(content: content(tab), environment: environment))
+        host.sizingOptions = []
         host.wantsLayer = true
         host.frame = container.bounds
         host.autoresizingMask = [.width, .height]
-        if autoHeight {
-          host.onIntrinsicSizeInvalidated = { [weak self] in
-            self?.handleIntrinsicSizeChange(for: tab)
-          }
-        }
         container.addSubview(host)
         addSubview(container)
-        hosted[tab] = Slot(
-          container: container, host: host, envKey: envKey, contentKey: key,
-          measuredWidth: fixedWidth ?? 0, cachedHeight: nil)
+        hosted[tab] = Slot(container: container, host: host, envKey: envKey, contentKey: key)
       }
     }
 
     for (tab, slot) in hosted {
       let isCurrent = tab == active
-      if isCurrent, !autoHeight, slot.container.frame != bounds {
+      if isCurrent, slot.container.frame != bounds {
         slot.container.frame = bounds
         if slot.host.frame != slot.container.bounds { slot.host.frame = slot.container.bounds }
       }
@@ -224,15 +152,6 @@ final class TabDeckView<Tab: Hashable, Content: View, Key: Equatable>: NSView {
     if activeSlot.host.frame != activeSlot.container.bounds {
       activeSlot.host.frame = activeSlot.container.bounds
     }
-  }
-
-  private func handleIntrinsicSizeChange(for tab: Tab) {
-    guard autoHeight, hosted[tab] != nil else { return }
-    hosted[tab]?.cachedHeight = nil
-    guard tab == activeTab, !notifyingHeight else { return }
-    notifyingHeight = true
-    invalidateIntrinsicContentSize()
-    notifyingHeight = false
   }
 
   private func resignInactiveResponder() {

@@ -221,7 +221,9 @@ final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver 
           hosted[page] = slot
         }
       } else {
-        let container = PageSlotContainer(frame: bounds)
+        let slotPos = activeSlots[page]
+        let initialX = slotPos.map { CGFloat($0 - currentPosition) * bounds.width } ?? 0
+        let container = PageSlotContainer(frame: CGRect(x: initialX, y: 0, width: bounds.width, height: bounds.height))
         let host = NSHostingView(
           rootView: HostedPage(content: content(page), environment: environment, activity: activity))
         host.sizingOptions = []
@@ -230,7 +232,7 @@ final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver 
         host.autoresizingMask = [.width, .height]
         container.addSubview(host)
         addSubview(container)
-        applyLayerState(for: page, container: container, slotIndex: activeSlots[page], position: currentPosition)
+        applySlotState(container: container, host: host, slotIndex: slotPos, position: currentPosition)
         hosted[page] = Slot(container: container, host: host, envKey: envKey, contentKey: key)
         travel.made.insert(page)
         newlyMade.append(page)
@@ -252,10 +254,13 @@ final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver 
     guard sizeChanged else { return }
     for (page, slot) in hosted {
       guard let slotIndex = activeSlots[page] else { continue }
-      if slot.container.frame != bounds { slot.container.frame = bounds }
-      if slot.host.frame != slot.container.bounds { slot.host.frame = slot.container.bounds }
+      if slot.container.frame.size != bounds.size {
+        slot.container.setFrameSize(bounds.size)
+        if slot.host.frame != slot.container.bounds { slot.host.frame = slot.container.bounds }
+      }
       if slot.container.layer?.animation(forKey: "pageSlide") == nil {
-        applyLayerState(for: page, container: slot.container, slotIndex: slotIndex, position: currentPosition)
+        let origin = NSPoint(x: CGFloat(slotIndex - currentPosition) * bounds.width, y: 0)
+        if slot.container.frame.origin != origin { slot.container.setFrameOrigin(origin) }
       }
     }
   }
@@ -267,14 +272,8 @@ final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver 
     currentPosition = position
     isSliding = slots.count > 1
     for (page, entry) in hosted {
-      guard let layer = entry.container.layer else { continue }
-      layer.removeAnimation(forKey: "pageSlide")
-      let slotIndex = slots[page]
-      if slotIndex != nil, entry.container.frame != bounds {
-        entry.container.frame = bounds
-        if entry.host.frame != entry.container.bounds { entry.host.frame = entry.container.bounds }
-      }
-      applyLayerState(for: page, container: entry.container, slotIndex: slotIndex, position: position)
+      entry.container.layer?.removeAnimation(forKey: "pageSlide")
+      applySlotState(container: entry.container, host: entry.host, slotIndex: slots[page], position: position)
     }
     if resignOffscreen && (frontChanged || front == .newProject) {
       resignOffscreenResponder()
@@ -295,23 +294,25 @@ final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver 
       guard let layer = entry.container.layer else { continue }
       layer.removeAnimation(forKey: "pageSlide")
       if let slotIndex = slots[page] {
-        if entry.container.frame != bounds {
-          entry.container.frame = bounds
+        if entry.container.frame.size != bounds.size {
+          entry.container.setFrameSize(bounds.size)
           if entry.host.frame != entry.container.bounds { entry.host.frame = entry.container.bounds }
         }
         let fromX = CGFloat(slotIndex - flight.from) * width
         let toX = CGFloat(slotIndex - flight.to) * width
+        let targetOrigin = NSPoint(x: toX, y: 0)
+        if entry.container.frame.origin != targetOrigin { entry.container.setFrameOrigin(targetOrigin) }
         if layer.isHidden { layer.isHidden = false }
         if layer.opacity != 1 { layer.opacity = 1 }
-        layer.transform = toX == 0 ? CATransform3DIdentity : CATransform3DMakeTranslation(toX, 0, 0)
         if abs(toX - fromX) > 0.5 {
           let anim = CASpringAnimation(keyPath: "transform.translation.x")
+          anim.isAdditive = true
           anim.mass = spring.mass
           anim.stiffness = spring.stiffness
           anim.damping = spring.damping
           anim.initialVelocity = CGFloat(flight.relativeSpeed)
-          anim.fromValue = fromX
-          anim.toValue = toX
+          anim.fromValue = fromX - toX
+          anim.toValue = 0.0
           anim.duration = anim.settlingDuration
           anim.fillMode = .backwards
           layer.add(anim, forKey: "pageSlide")
@@ -320,7 +321,7 @@ final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver 
       } else {
         if !layer.isHidden { layer.isHidden = true }
         if layer.opacity != 0 { layer.opacity = 0 }
-        layer.transform = CATransform3DIdentity
+        if entry.container.frame.origin != .zero { entry.container.setFrameOrigin(.zero) }
       }
     }
     if frontChanged || front == .newProject {
@@ -329,19 +330,23 @@ final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver 
     return min(0.5, max(0.25, settleDuration))
   }
 
-  private func applyLayerState(
-    for page: SlidePage, container: PageSlotContainer, slotIndex: Double?, position: Double
+  private func applySlotState(
+    container: PageSlotContainer, host: NSHostingView<HostedPage<Content>>, slotIndex: Double?, position: Double
   ) {
     guard let layer = container.layer else { return }
     if let slotIndex {
-      let x = CGFloat(slotIndex - position) * bounds.width
+      if container.frame.size != bounds.size {
+        container.setFrameSize(bounds.size)
+        if host.frame != container.bounds { host.frame = container.bounds }
+      }
+      let origin = NSPoint(x: CGFloat(slotIndex - position) * bounds.width, y: 0)
+      if container.frame.origin != origin { container.setFrameOrigin(origin) }
       if layer.isHidden { layer.isHidden = false }
       if layer.opacity != 1 { layer.opacity = 1 }
-      layer.transform = x == 0 ? CATransform3DIdentity : CATransform3DMakeTranslation(x, 0, 0)
     } else {
       if !layer.isHidden { layer.isHidden = true }
       if layer.opacity != 0 { layer.opacity = 0 }
-      layer.transform = CATransform3DIdentity
+      if container.frame.origin != .zero { container.setFrameOrigin(.zero) }
     }
   }
 
