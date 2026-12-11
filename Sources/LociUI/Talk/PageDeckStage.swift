@@ -2,7 +2,7 @@ import AppKit
 import LociModel
 import SwiftUI
 
-/// Snapshot of value-typed environment keys that should trigger an update on a hosted companion page.
+/// Snapshot of value-typed environment keys that should trigger an update on a hosted page or tab.
 /// Reference-typed `@Observable` stores and `UserDefaults` propagate directly without reassigning `rootView`.
 struct PageEnvironmentKey: Equatable {
   let colorScheme: ColorScheme
@@ -20,6 +20,8 @@ struct PageEnvironmentKey: Equatable {
   let displayScale: CGFloat
   let fixedNow: Date?
   let hasStandIns: Bool
+  let offlineName: String?
+  let machineAway: Bool
 
   init(_ env: EnvironmentValues) {
     colorScheme = env.colorScheme
@@ -37,13 +39,15 @@ struct PageEnvironmentKey: Equatable {
     displayScale = env.displayScale
     fixedNow = env.fixedNow
     hasStandIns = env.standIns != nil
+    offlineName = env.machineChoice?.offline?.name
+    machineAway = env.machineChoice?.away == true
   }
 }
 
 /// Drives the AppKit layer stage hosting each kept companion page in its own isolated `NSHostingView`.
 @MainActor
 protocol PageDeckDriver: AnyObject {
-  func applyImmediate(front: SlidePage, slots: [SlidePage: Double], position: Double)
+  func applyImmediate(front: SlidePage, slots: [SlidePage: Double], position: Double, resignOffscreen: Bool)
   func animateSlide(front: SlidePage, slots: [SlidePage: Double], flight: PageFlight) -> Double
 }
 
@@ -58,14 +62,17 @@ final class PageDeckController {
 
   func attach(_ driver: any PageDeckDriver) {
     self.driver = driver
-    driver.applyImmediate(front: pendingFront, slots: pendingSlots, position: pendingPosition)
+    driver.applyImmediate(
+      front: pendingFront, slots: pendingSlots, position: pendingPosition, resignOffscreen: false)
   }
 
-  func applyImmediate(front: SlidePage, slots: [SlidePage: Double], position: Double) {
+  func applyImmediate(
+    front: SlidePage, slots: [SlidePage: Double], position: Double, resignOffscreen: Bool = true
+  ) {
     pendingFront = front
     pendingSlots = slots
     pendingPosition = position
-    driver?.applyImmediate(front: front, slots: slots, position: position)
+    driver?.applyImmediate(front: front, slots: slots, position: position, resignOffscreen: resignOffscreen)
   }
 
   func animateSlide(front: SlidePage, slots: [SlidePage: Double], flight: PageFlight) -> Double {
@@ -86,6 +93,10 @@ struct PageDeckStage<Content: View, Key: Equatable>: NSViewRepresentable {
   let contentKey: (SlidePage) -> Key
   let onMade: (SlidePage) -> Void
   let content: (SlidePage) -> Content
+
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: PageDeckView<Content, Key>, context: Context) -> CGSize? {
+    proposal.replacingUnspecifiedDimensions()
+  }
 
   func makeNSView(context: Context) -> PageDeckView<Content, Key> {
     let view = PageDeckView<Content, Key>()
@@ -121,8 +132,38 @@ struct HostedPage<Content: View>: View {
   }
 }
 
+/// Lightweight layer-backed container isolating a hosted page's `CALayer` transform and visibility from
+/// AppKit's `NSHostingView` geometry updates so slides move purely on the GPU with zero child relayout.
+final class PageSlotContainer: NSView {
+  private static let noActions: [String: any CAAction] = [
+    "transform": NSNull(),
+    "hidden": NSNull(),
+    "opacity": NSNull(),
+    "position": NSNull(),
+    "bounds": NSNull(),
+  ]
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    wantsLayer = true
+    layer?.actions = Self.noActions
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { nil }
+
+  override var isFlipped: Bool { true }
+
+  override func makeBackingLayer() -> CALayer {
+    let layer = CALayer()
+    layer.actions = Self.noActions
+    return layer
+  }
+}
+
 final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver {
   private struct Slot {
+    let container: PageSlotContainer
     let host: NSHostingView<HostedPage<Content>>
     var envKey: PageEnvironmentKey
     var contentKey: Key
@@ -132,6 +173,7 @@ final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver 
   private var frontPage: SlidePage = .home(.chat)
   private var activeSlots: [SlidePage: Double] = [.home(.chat): 0]
   private var currentPosition: Double = 0
+  private var isSliding = false
   private var lastSize = CGSize.zero
 
   override init(frame: NSRect) {
@@ -146,8 +188,10 @@ final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver 
   override var isFlipped: Bool { true }
 
   override func hitTest(_ point: NSPoint) -> NSView? {
-    guard bounds.contains(convert(point, from: superview)) else { return nil }
-    return hosted[frontPage]?.host.hitTest(point)
+    guard !isSliding else { return nil }
+    let local = convert(point, from: superview)
+    guard bounds.contains(local) else { return nil }
+    return hosted[frontPage]?.container.hitTest(local)
   }
 
   override func accessibilityChildren() -> [Any]? {
@@ -161,7 +205,7 @@ final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver 
   ) {
     let wanted = Set(pages)
     for existing in Array(hosted.keys) where !wanted.contains(existing) {
-      hosted.removeValue(forKey: existing)?.host.removeFromSuperview()
+      hosted.removeValue(forKey: existing)?.container.removeFromSuperview()
       travel.made.remove(existing)
     }
 
@@ -177,19 +221,17 @@ final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver 
           hosted[page] = slot
         }
       } else {
+        let container = PageSlotContainer(frame: bounds)
         let host = NSHostingView(
           rootView: HostedPage(content: content(page), environment: environment, activity: activity))
         host.sizingOptions = []
         host.wantsLayer = true
-        let slotPos = activeSlots[page]
-        let x = slotPos.map { CGFloat($0 - currentPosition) * bounds.width } ?? 0
-        host.frame = CGRect(x: x, y: 0, width: bounds.width, height: bounds.height)
-        addSubview(host)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        host.layer?.opacity = slotPos == nil ? 0 : 1
-        CATransaction.commit()
-        hosted[page] = Slot(host: host, envKey: envKey, contentKey: key)
+        host.frame = container.bounds
+        host.autoresizingMask = [.width, .height]
+        container.addSubview(host)
+        addSubview(container)
+        applyLayerState(for: page, container: container, slotIndex: activeSlots[page], position: currentPosition)
+        hosted[page] = Slot(container: container, host: host, envKey: envKey, contentKey: key)
         travel.made.insert(page)
         newlyMade.append(page)
         if page == frontPage { resignOffscreenResponder() }
@@ -207,88 +249,100 @@ final class PageDeckView<Content: View, Key: Equatable>: NSView, PageDeckDriver 
     super.layout()
     let sizeChanged = bounds.size != lastSize
     lastSize = bounds.size
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
+    guard sizeChanged else { return }
     for (page, slot) in hosted {
-      guard let slotIndex = activeSlots[page] else {
-        if slot.host.layer?.opacity != 0 { slot.host.layer?.opacity = 0 }
-        continue
+      guard let slotIndex = activeSlots[page] else { continue }
+      if slot.container.frame != bounds { slot.container.frame = bounds }
+      if slot.host.frame != slot.container.bounds { slot.host.frame = slot.container.bounds }
+      if slot.container.layer?.animation(forKey: "pageSlide") == nil {
+        applyLayerState(for: page, container: slot.container, slotIndex: slotIndex, position: currentPosition)
       }
-      let x = CGFloat(slotIndex - currentPosition) * bounds.width
-      let target = CGRect(x: x, y: 0, width: bounds.width, height: bounds.height)
-      if sizeChanged || slot.host.frame != target { slot.host.frame = target }
-      if slot.host.layer?.opacity != 1 { slot.host.layer?.opacity = 1 }
     }
-    CATransaction.commit()
   }
 
-  func applyImmediate(front: SlidePage, slots: [SlidePage: Double], position: Double) {
+  func applyImmediate(front: SlidePage, slots: [SlidePage: Double], position: Double, resignOffscreen: Bool) {
+    let frontChanged = front != frontPage
     frontPage = front
     activeSlots = slots
     currentPosition = position
-    let width = bounds.width
-    let height = bounds.height
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
+    isSliding = slots.count > 1
     for (page, entry) in hosted {
-      entry.host.layer?.removeAnimation(forKey: "pageSlide")
-      if let slotIndex = slots[page] {
-        let x = CGFloat(slotIndex - position) * width
-        let target = CGRect(x: x, y: 0, width: width, height: height)
-        if entry.host.frame != target { entry.host.frame = target }
-        if entry.host.layer?.opacity != 1 { entry.host.layer?.opacity = 1 }
-      } else {
-        if entry.host.layer?.opacity != 0 { entry.host.layer?.opacity = 0 }
-        let resting = CGRect(x: 0, y: 0, width: width, height: height)
-        if entry.host.frame != resting { entry.host.frame = resting }
+      guard let layer = entry.container.layer else { continue }
+      layer.removeAnimation(forKey: "pageSlide")
+      let slotIndex = slots[page]
+      if slotIndex != nil, entry.container.frame != bounds {
+        entry.container.frame = bounds
+        if entry.host.frame != entry.container.bounds { entry.host.frame = entry.container.bounds }
       }
+      applyLayerState(for: page, container: entry.container, slotIndex: slotIndex, position: position)
     }
-    CATransaction.commit()
-    resignOffscreenResponder()
+    if resignOffscreen && (frontChanged || front == .newProject) {
+      resignOffscreenResponder()
+    }
   }
 
   func animateSlide(front: SlidePage, slots: [SlidePage: Double], flight: PageFlight) -> Double {
+    let frontChanged = front != frontPage
     frontPage = front
     activeSlots = slots
     currentPosition = flight.to
+    isSliding = slots.count > 1
     let width = bounds.width
-    let height = bounds.height
     let spring = Motion.pageSpring
     var settleDuration = spring.settlingDuration
 
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
     for (page, entry) in hosted {
-      entry.host.layer?.removeAnimation(forKey: "pageSlide")
+      guard let layer = entry.container.layer else { continue }
+      layer.removeAnimation(forKey: "pageSlide")
       if let slotIndex = slots[page] {
+        if entry.container.frame != bounds {
+          entry.container.frame = bounds
+          if entry.host.frame != entry.container.bounds { entry.host.frame = entry.container.bounds }
+        }
         let fromX = CGFloat(slotIndex - flight.from) * width
         let toX = CGFloat(slotIndex - flight.to) * width
-        let target = CGRect(x: toX, y: 0, width: width, height: height)
-        if entry.host.frame != target { entry.host.frame = target }
-        if entry.host.layer?.opacity != 1 { entry.host.layer?.opacity = 1 }
-        if abs(toX - fromX) > 0.5, let layer = entry.host.layer {
+        if layer.isHidden { layer.isHidden = false }
+        if layer.opacity != 1 { layer.opacity = 1 }
+        layer.transform = toX == 0 ? CATransform3DIdentity : CATransform3DMakeTranslation(toX, 0, 0)
+        if abs(toX - fromX) > 0.5 {
           let anim = CASpringAnimation(keyPath: "transform.translation.x")
-          anim.isAdditive = true
           anim.mass = spring.mass
           anim.stiffness = spring.stiffness
           anim.damping = spring.damping
           anim.initialVelocity = CGFloat(flight.relativeSpeed)
-          anim.fromValue = fromX - toX
-          anim.toValue = 0.0
+          anim.fromValue = fromX
+          anim.toValue = toX
           anim.duration = anim.settlingDuration
           anim.fillMode = .backwards
           layer.add(anim, forKey: "pageSlide")
           settleDuration = max(settleDuration, anim.settlingDuration)
         }
       } else {
-        if entry.host.layer?.opacity != 0 { entry.host.layer?.opacity = 0 }
-        let resting = CGRect(x: 0, y: 0, width: width, height: height)
-        if entry.host.frame != resting { entry.host.frame = resting }
+        if !layer.isHidden { layer.isHidden = true }
+        if layer.opacity != 0 { layer.opacity = 0 }
+        layer.transform = CATransform3DIdentity
       }
     }
-    CATransaction.commit()
-    resignOffscreenResponder()
+    if frontChanged || front == .newProject {
+      resignOffscreenResponder()
+    }
     return min(0.5, max(0.25, settleDuration))
+  }
+
+  private func applyLayerState(
+    for page: SlidePage, container: PageSlotContainer, slotIndex: Double?, position: Double
+  ) {
+    guard let layer = container.layer else { return }
+    if let slotIndex {
+      let x = CGFloat(slotIndex - position) * bounds.width
+      if layer.isHidden { layer.isHidden = false }
+      if layer.opacity != 1 { layer.opacity = 1 }
+      layer.transform = x == 0 ? CATransform3DIdentity : CATransform3DMakeTranslation(x, 0, 0)
+    } else {
+      if !layer.isHidden { layer.isHidden = true }
+      if layer.opacity != 0 { layer.opacity = 0 }
+      layer.transform = CATransform3DIdentity
+    }
   }
 
   private func resignOffscreenResponder() {

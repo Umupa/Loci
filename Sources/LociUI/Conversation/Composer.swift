@@ -41,6 +41,7 @@ struct Composer: View {
   @Environment(\.host) private var host
   @Environment(\.flights) private var flights
   @Environment(\.chatPictures) private var chatPictures
+  @Environment(\.pageActivity) private var pageActivity
   @State private var example = 0
   @State private var text = ""
   @State private var selection: TextSelection?
@@ -139,7 +140,7 @@ struct Composer: View {
     .onChange(of: draft) { if draft != nil { focused = true } }
     .onChange(of: focusRequest) { focused = true }
     .modifier(FocusSlotObserver(conversation: conversation) { focused = true })
-    .onAppear { if style == .talk { focused = true } }
+    .onAppear { if style == .talk, pageActivity?.isFront != false { focused = true } }
   }
 
   private func quoted(_ draft: PassageDraft) -> some View {

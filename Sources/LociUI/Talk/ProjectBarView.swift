@@ -13,6 +13,13 @@ struct ProjectBarActions {
   let delete: (Project.ID) -> Void
 }
 
+/// Stable reference holder for `ProjectBarActions` so `ProjectTab` and bar buttons can conform to `Equatable`
+/// and skip diffing untouched tabs on every home switch.
+@MainActor
+final class ProjectBarActionsBox {
+  var current: ProjectBarActions?
+}
+
 /// The glass bar centred over the companion's page: the chat, each project's symbol, then `+` and `⌄`. The
 /// open one expands smoothly to its name under a single gliding slider; excess projects fold into `⌄`.
 struct ProjectBarView: View {
@@ -29,21 +36,48 @@ struct ProjectBarView: View {
   /// The pages under the bar as they slide, for the slider to follow fingers dragging them.
   var travel: PageTravel?
   let actions: ProjectBarActions
+  @Environment(\.flightAnchors) private var flightAnchors
+  @State private var building = false
+
+  var body: some View {
+    ProjectBarStage(
+      bar: bar, home: home, maxWidth: maxWidth, newSeal: newSeal, suggested: suggested, stamps: stamps,
+      travel: travel, actions: actions
+    ) { active in
+      building = active
+    }
+    .onGeometryChange(for: CGPoint.self) {
+      $0.frame(in: .named(CompanionPage.space)).origin
+    } action: { origin in
+      flightAnchors?.barOrigin = origin
+    }
+    .preference(key: Building.self, value: building)
+  }
+}
+
+/// Interactive pill rendered inside `ProjectBarStage`'s isolated `NSHostingView`.
+struct ProjectBarContent: View {
+  let state: ProjectBarState
+  let actionsBox: ProjectBarActionsBox
+  let onPillRect: (CGRect) -> Void
   @Environment(\.reducesMotion) private var reduceMotion
   @Environment(\.changesAllowed) private var changesAllowed
   @Environment(\.locale) private var locale
   @State private var listing = false
-  @State private var renaming: Project.ID?
-  @State private var reiconing: Project.ID?
   @State private var settledInitial = false
+
+  private var bar: ProjectBar { state.bar }
+  private var home: Home { state.home }
+  private var newSeal: NewSeal? { state.newSeal }
+  private var suggested: [Project.ID: String] { state.suggested }
+  private var stamps: [Home: Int] { state.stamps }
+  private var drafting: Bool { newSeal != nil }
 
   private var plan: ProjectBarPlan {
     ProjectBarPlan.compute(
-      projects: bar.projects, home: home, drafting: drafting, availableWidth: maxWidth,
-      chatLabel: localized("projects.chat"))
+      projects: bar.projects, home: home, drafting: drafting, availableWidth: state.maxWidth,
+      chatLabel: ProjectBarPlan.chatLabel(for: locale))
   }
-
-  private var drafting: Bool { newSeal != nil }
 
   private var hiddenUnseen: Bool {
     plan.hidden.contains { bar.unseen.contains($0.id) }
@@ -51,16 +85,17 @@ struct ProjectBarView: View {
 
   var body: some View {
     let plan = self.plan
-    HStack(spacing: ProjectBarPlan.spacing) {
+    return HStack(spacing: ProjectBarPlan.spacing) {
       chatTab
       barDivider
       ForEach(plan.visible, id: \.id) { project in
         let open = home == .project(project.id) && !drafting
         ProjectTab(
           bar: bar, project: project, open: open, unseen: !open && bar.unseen.contains(project.id),
-          nameWidth: plan.openNameWidth, stamp: stamps[.project(project.id)] ?? 0,
-          suggested: suggested[project.id], actions: actions
+          nameWidth: open ? plan.openNameWidth : 0, stamp: stamps[.project(project.id)] ?? 0,
+          suggested: suggested[project.id], actionsBox: actionsBox
         )
+        .equatable()
         .id(project.id)
         .transition(reduceMotion ? .identity : .opacity)
       }
@@ -75,11 +110,17 @@ struct ProjectBarView: View {
       if drafting || !plan.visible.isEmpty {
         barDivider
       }
-      BarIconButton(symbol: Symbols.add, help: .loci("projects.new"), action: actions.start)
-        .disabled(!changesAllowed || drafting)
-        .opacity(drafting ? 0.45 : 1)
-      UnfoldButton(overflow: plan.overflowCount, unseen: hiddenUnseen) { listing.toggle() }
-        .popover(isPresented: $listing, arrowEdge: .bottom) {
+      BarIconButton(
+        symbol: Symbols.add, help: LociCopy.string("projects.new", locale: locale), actionsBox: actionsBox
+      )
+      .equatable()
+      .disabled(!changesAllowed || drafting)
+      .opacity(drafting ? 0.45 : 1)
+      UnfoldButton(
+        overflow: plan.overflowCount, unseen: hiddenUnseen, help: LociCopy.string("projects.all", locale: locale)
+      ) { listing.toggle() }
+      .popover(isPresented: $listing, arrowEdge: .bottom) {
+        if let actions = actionsBox.current {
           ProjectList(bar: bar, home: home, actions: actions) { chosen in
             listing = false
             actions.open(chosen)
@@ -88,18 +129,24 @@ struct ProjectBarView: View {
             actions.start()
           }
         }
+      }
     }
     .backgroundPreferenceValue(TabAnchors.self) { anchors in
       GeometryReader { proxy in
         BarSlider(
           tabs: anchors.mapValues { proxy[$0] }, open: drafting ? .newProject : .home(home),
-          order: HomeSlide.order(of: bar), travel: travel)
+          order: HomeSlide.order(of: bar), travel: state.travel)
       }
       .allowsHitTesting(false)
     }
     .padding(ProjectBarPlan.outerPadding)
     .glassEffect(.regular, in: Capsule(style: .circular))
     .overlay(Capsule(style: .circular).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
+    .onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .named(CompanionPage.space))
+    } action: { rect in
+      onPillRect(rect)
+    }
     .animation(reduceMotion ? nil : Motion.pageTurn, value: home)
     .animation(reduceMotion || !settledInitial ? nil : Motion.slider, value: plan.visible.map(\.id))
     .animation(reduceMotion ? nil : Motion.newSeal, value: drafting)
@@ -116,8 +163,8 @@ struct ProjectBarView: View {
 
   private var chatTab: some View {
     let open = home == .chat && !drafting
-    return TabPill(page: .home(.chat), open: open, action: { actions.open(.chat) }) { hovering in
-      Text(.loci("projects.chat"))
+    return TabPill(page: .home(.chat), open: open, action: { actionsBox.current?.open(.chat) }) { hovering in
+      Text(verbatim: ProjectBarPlan.chatLabel(for: locale))
         .font(.system(size: 13.5, weight: open ? .semibold : .medium))
         .foregroundStyle(open || hovering ? Palette.ink : Palette.inkMuted)
         .lineLimit(1)
@@ -130,12 +177,6 @@ struct ProjectBarView: View {
         }
     }
     .sealAnchor(.chat)
-  }
-
-  private func localized(_ key: String.LocalizationValue) -> String {
-    var resource = LocalizedStringResource.loci(key)
-    resource.locale = locale
-    return String(localized: resource)
   }
 }
 
@@ -192,14 +233,20 @@ struct TabPill<Face: View>: View {
   }
 }
 
-private struct BarIconButton: View {
+private struct BarIconButton: View, Equatable {
   let symbol: String
-  let help: LocalizedStringResource
-  let action: () -> Void
+  let help: String
+  let actionsBox: ProjectBarActionsBox
   @State private var hovering = false
 
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.symbol == rhs.symbol && lhs.help == rhs.help && lhs.actionsBox === rhs.actionsBox
+  }
+
   var body: some View {
-    Button(action: action) {
+    Button {
+      actionsBox.current?.start()
+    } label: {
       Image(systemName: symbol)
         .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(hovering ? Palette.ink : Palette.inkMuted)
@@ -209,7 +256,7 @@ private struct BarIconButton: View {
     }
     .buttonStyle(PressStyle(scale: 0.92))
     .onHover { hovering = $0 }
-    .help(Text(help))
+    .help(Text(verbatim: help))
   }
 }
 
@@ -217,6 +264,7 @@ private struct BarIconButton: View {
 private struct UnfoldButton: View {
   let overflow: Int
   let unseen: Bool
+  let help: String
   let action: () -> Void
   @State private var hovering = false
 
@@ -250,7 +298,7 @@ private struct UnfoldButton: View {
     }
     .buttonStyle(PressStyle(scale: 0.92))
     .onHover { hovering = $0 }
-    .help(Text(.loci("projects.all")))
+    .help(Text(verbatim: help))
   }
 }
 

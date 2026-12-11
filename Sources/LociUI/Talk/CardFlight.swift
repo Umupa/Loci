@@ -1,13 +1,32 @@
 import LociModel
 import SwiftUI
 
+/// Key identifying a next-up card's frame within the specific home whose deck drew it.
+struct CardAnchorKey: Hashable {
+  let home: Home
+  let card: EntityID
+}
+
 /// Non-observed store of card and seal frames in `CompanionPage.space`, read only when a card or new-project
 /// seal actually flies so bar animations never invalidate `CompanionPage` via `PreferenceKey`.
 @MainActor
 final class FlightAnchors {
-  var cards: [EntityID: CGRect] = [:]
+  var cards: [CardAnchorKey: CGRect] = [:]
   var seals: [Home: CGRect] = [:]
   var newSeal: CGRect?
+  var barOrigin = CGPoint.zero
+
+  func cardFrame(_ card: EntityID, in home: Home) -> CGRect? {
+    cards[CardAnchorKey(home: home, card: card)]
+  }
+
+  func sealFrame(for home: Home) -> CGRect? {
+    seals[home]?.offsetBy(dx: barOrigin.x, dy: barOrigin.y)
+  }
+
+  var newSealFrame: CGRect? {
+    newSeal?.offsetBy(dx: barOrigin.x, dy: barOrigin.y)
+  }
 }
 
 extension EnvironmentValues {
@@ -120,12 +139,13 @@ private struct NewSealAnchorReporter: ViewModifier {
 private struct CardAnchorReporter: ViewModifier {
   let card: EntityID
   @Environment(\.flightAnchors) private var anchors
+  @Environment(\.panelHome) private var home
 
   func body(content: Content) -> some View {
     content.onGeometryChange(for: CGRect.self) {
       $0.frame(in: .named(CompanionPage.space))
     } action: { frame in
-      if !frame.isEmpty { anchors?.cards[card] = frame }
+      if !frame.isEmpty { anchors?.cards[CardAnchorKey(home: home, card: card)] = frame }
     }
   }
 }

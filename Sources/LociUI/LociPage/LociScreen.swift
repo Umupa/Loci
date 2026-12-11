@@ -16,15 +16,19 @@ enum LociTab: String, CaseIterable, Hashable {
   }
 
   var title: LocalizedStringResource {
+    .loci(String.LocalizationValue(copyKey))
+  }
+
+  var copyKey: String {
     switch self {
-    case .soul: .loci("loci.soul")
-    case .memory: .loci("loci.memory")
-    case .watch: .loci("loci.watch")
-    case .diary: .loci("loci.diary")
-    case .models: .loci("loci.models")
-    case .timers: .loci("loci.timers")
-    case .connectors: .loci("connectors.tab")
-    case .usage: .loci("usage.tab")
+    case .soul: "loci.soul"
+    case .memory: "loci.memory"
+    case .watch: "loci.watch"
+    case .diary: "loci.diary"
+    case .models: "loci.models"
+    case .timers: "loci.timers"
+    case .connectors: "connectors.tab"
+    case .usage: "usage.tab"
     }
   }
 }
@@ -47,6 +51,8 @@ struct LociScreen: View {
   }
 
   @State private var page: Feed<LociPage>?
+  @State private var pageVersion = 0
+  @State private var messageBox = LociMessageBox()
   @Environment(\.sidebarShown) private var sidebarShown
   @Environment(\.companionFlight) private var flight
   @Environment(\.reducesMotion) private var reduceMotion
@@ -80,12 +86,16 @@ struct LociScreen: View {
   }
 
   var body: some View {
-    ScrollView {
+    messageBox.action = message
+    return ScrollView {
       LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-        HomeHeader(page: page?.value, message: message, rise: rise)
-          .padding(.horizontal, Self.margin)
-          .padding(.top, Spacing.l)
-          .padding(.bottom, Spacing.l)
+        EquatableHomeHeader(
+          page: page?.value, pageVersion: pageVersion, hasMessage: message != nil, messageBox: messageBox, rise: rise
+        )
+        .equatable()
+        .padding(.horizontal, Self.margin)
+        .padding(.top, Spacing.l)
+        .padding(.bottom, Spacing.l)
         Section {
           content
             .padding(.horizontal, Self.margin)
@@ -94,7 +104,7 @@ struct LociScreen: View {
             .rising(4, risen: risen, when: rise)
         } header: {
           VStack(spacing: 0) {
-            UnderlineTabs(selection: tabSelection).padding(.horizontal, Self.margin)
+            LociUnderlineTabs(selection: tabSelection).padding(.horizontal, Self.margin)
             Rectangle().fill(Palette.line).frame(height: Size.hairline)
           }
           .background(Palette.canvas)
@@ -111,6 +121,7 @@ struct LociScreen: View {
     .safeAreaInset(edge: .top, spacing: 0) { topRow }
     .background(Palette.canvas)
     .subscribing(LociHome(), into: $page)
+    .onChange(of: page?.value) { pageVersion += 1 }
     .onChange(of: tab, initial: true) { _, next in visited.insert(next) }
     .onAppear { risen = true }
   }
@@ -120,39 +131,21 @@ struct LociScreen: View {
 
   @ViewBuilder private var content: some View {
     if let page = page?.value {
-      let shown = visited.union([tab])
-      ZStack(alignment: .topLeading) {
-        if shown.contains(.soul) { tabPage(.soul) { SoulTab(soul: page.soul) } }
-        if shown.contains(.models) { tabPage(.models) { ModelsTab() } }
-        if shown.contains(.memory) {
-          tabPage(.memory) {
-            MemoryTab(memory: page.memory, profile: page.profile, today: page.today, opened: opening.wikiPage)
-          }
-        }
-        if shown.contains(.watch) { tabPage(.watch) { WatchTab(chosen: opening.watch ?? .chat) } }
-        if shown.contains(.diary) { tabPage(.diary) { DiaryTab(diaries: page.diaries) } }
-        if shown.contains(.timers) { tabPage(.timers) { TimersTab(opened: opening.opened) } }
-        if shown.contains(.connectors) { tabPage(.connectors) { ConnectorsTab(focused: opening.connector) } }
-        if shown.contains(.usage) { tabPage(.usage) { UsageTab() } }
+      let shown = LociTab.allCases.filter { visited.contains($0) || $0 == tab }
+      TabDeckStage(
+        active: tab, tabs: shown, autoHeight: true,
+        contentKey: { LociTabKey(target: $0, pageVersion: pageVersion, opening: opening) }
+      ) { target in
+        LociTabSlot(target: target, page: page, opening: opening)
       }
-      .animation(reduceMotion ? nil : Motion.quick, value: tab)
     }
-  }
-
-  private func tabPage<Content: View>(_ target: LociTab, @ViewBuilder content: () -> Content) -> some View {
-    let active = tab == target
-    return content()
-      .frame(height: active ? nil : 0, alignment: .top)
-      .clipped()
-      .opacity(active ? 1 : 0)
-      .allowsHitTesting(active)
-      .accessibilityHidden(!active)
   }
 
   /// The companion's face and name once the header has scrolled away, clear of the window's back button.
   private var topRow: some View {
     HStack(spacing: Spacing.s) {
       CompanionMini()
+        .equatable()
         .opacity(stuck ? 1 : 0)
         .offset(y: stuck || reduceMotion ? 0 : 4)
         .animation(reduceMotion ? nil : Motion.quick, value: stuck)
@@ -174,17 +167,46 @@ struct LociScreen: View {
 }
 
 /// The companion's small face and name, at the top of its page once the header has scrolled away.
-private struct CompanionMini: View {
+private struct CompanionMini: View, Equatable {
   @Environment(\.companionName) private var name
+  @Environment(\.locale) private var locale
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool { true }
 
   var body: some View {
     HStack(spacing: Spacing.xs) {
       LociAvatar(size: 22)
-      (name.isEmpty ? Text(.loci("companion.title")) : Text(verbatim: name))
+      Text(verbatim: name.isEmpty ? LociCopy.string("companion.title", locale: locale) : name)
         .font(.system(size: 13.5, weight: .semibold))
         .foregroundStyle(Palette.ink)
         .lineLimit(1)
     }
+  }
+}
+
+@MainActor
+private final class LociMessageBox {
+  var action: (() -> Void)?
+}
+
+/// Equatable wrapper around `HomeHeader` so switching tabs in `LociScreen` never re-evaluates header copy or layout.
+private struct EquatableHomeHeader: View, Equatable {
+  let page: LociPage?
+  let pageVersion: Int
+  let hasMessage: Bool
+  let messageBox: LociMessageBox
+  let rise: Bool
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.pageVersion == rhs.pageVersion
+      && (lhs.page != nil) == (rhs.page != nil)
+      && lhs.hasMessage == rhs.hasMessage
+      && lhs.messageBox === rhs.messageBox
+      && lhs.rise == rhs.rise
+  }
+
+  var body: some View {
+    HomeHeader(page: page, message: hasMessage ? { messageBox.action?() } : nil, rise: rise)
   }
 }
 
@@ -201,5 +223,88 @@ extension Day {
   /// `11-17`, as the page lists days.
   var short: String {
     String(format: "%02d-%02d", month, day)
+  }
+}
+
+/// Tab strip for `LociScreen` using cached localized labels so switching tabs avoids bundle plist lookups.
+private struct LociUnderlineTabs: View {
+  @Binding var selection: LociTab
+  @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.locale) private var locale
+  @Namespace private var line
+
+  var body: some View {
+    HStack(spacing: 0) {
+      ForEach(Array(LociTab.groups.enumerated()), id: \.offset) { index, group in
+        if index > 0 {
+          Rectangle().fill(Palette.lineStrong).frame(width: Size.hairline, height: 14).padding(.horizontal, 10)
+        }
+        ForEach(group, id: \.self) { tab in
+          button(tab)
+        }
+      }
+    }
+    .padding(.horizontal, -Self.inset)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private func button(_ tab: LociTab) -> some View {
+    let chosen = tab == selection
+    return Button {
+      withAnimation(reduceMotion ? nil : Motion.slider) { selection = tab }
+    } label: {
+      Text(verbatim: LociCopy.string(tab.copyKey, locale: locale))
+        .font(.system(size: 13.5, weight: chosen ? .semibold : .regular))
+        .foregroundStyle(chosen ? Palette.ink : Palette.inkMuted)
+        .padding(.horizontal, Self.inset)
+        .padding(.top, 11)
+        .padding(.bottom, 12)
+        .overlay(alignment: .bottom) {
+          if reduceMotion {
+            Capsule()
+              .fill(Palette.accent)
+              .frame(height: 2.5)
+              .padding(.horizontal, Self.inset)
+              .opacity(chosen ? 1 : 0)
+          } else if chosen {
+            Capsule()
+              .fill(Palette.accent)
+              .frame(height: 2.5)
+              .padding(.horizontal, Self.inset)
+              .matchedGeometryEffect(id: "line", in: line)
+          }
+        }
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(chosen ? .isSelected : [])
+  }
+
+  private static let inset: CGFloat = 12
+}
+
+/// Equatable key for one `LociScreen` tab slot so switching tabs never reassigns untouched hosted tabs.
+private struct LociTabKey: Equatable {
+  let target: LociTab
+  let pageVersion: Int
+  let opening: LociScreen.Opening
+}
+
+private struct LociTabSlot: View {
+  let target: LociTab
+  let page: LociPage
+  let opening: LociScreen.Opening
+
+  var body: some View {
+    switch target {
+    case .soul: SoulTab(soul: page.soul)
+    case .models: ModelsTab()
+    case .memory: MemoryTab(memory: page.memory, profile: page.profile, today: page.today, opened: opening.wikiPage)
+    case .watch: WatchTab(chosen: opening.watch ?? .chat)
+    case .diary: DiaryTab(diaries: page.diaries)
+    case .timers: TimersTab(opened: opening.opened)
+    case .connectors: ConnectorsTab(focused: opening.connector)
+    case .usage: UsageTab()
+    }
   }
 }

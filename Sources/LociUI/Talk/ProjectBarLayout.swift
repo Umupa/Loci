@@ -111,6 +111,21 @@ struct ProjectBarPlan: Equatable {
   }
 
   private static let widthCache = OSAllocatedUnfairLock<[LabelWidthKey: CGFloat]>(initialState: [:])
+  private static let chatLabelCache = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
+
+  /// Cached localized label for the chat tab so switching homes skips repeated bundle lookups.
+  static func chatLabel(for locale: Locale) -> String {
+    let id = locale.identifier
+    if let cached = chatLabelCache.withLock({ $0[id] }) { return cached }
+    var resource = LocalizedStringResource.loci("projects.chat")
+    resource.locale = locale
+    let value = String(localized: resource)
+    chatLabelCache.withLock { cache in
+      if cache.count >= 64 { cache.removeAll(keepingCapacity: true) }
+      cache[id] = value
+    }
+    return value
+  }
 
   private static func labelWidth(_ text: String, weight: NSFont.Weight, size: CGFloat = 13.5) -> CGFloat {
     guard !text.isEmpty else { return 0 }

@@ -4,7 +4,7 @@ import SwiftUI
 /// A project's tab in the bar: its seal, and its name spread out while it is open. A project without a name
 /// wears a blank seal, circled in amber while the companion works in it, with a × to drop it; the seal is
 /// stamped down the moment it is named.
-struct ProjectTab: View {
+struct ProjectTab: View, Equatable {
   let bar: ProjectBar
   let project: Project
   let open: Bool
@@ -13,7 +13,7 @@ struct ProjectTab: View {
   let stamp: Int
   /// The symbol its words suggested when it was sent, worn faintly until it is named.
   let suggested: String?
-  let actions: ProjectBarActions
+  let actionsBox: ProjectBarActionsBox
   @Environment(\.reducesMotion) private var reduceMotion
   @Environment(\.changesAllowed) private var changesAllowed
   @State private var heldWidth: CGFloat?
@@ -22,10 +22,23 @@ struct ProjectTab: View {
   @State private var hovering = false
   @State private var named = 0
 
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.bar == rhs.bar
+      && lhs.project == rhs.project
+      && lhs.open == rhs.open
+      && lhs.unseen == rhs.unseen
+      && lhs.nameWidth == rhs.nameWidth
+      && lhs.stamp == rhs.stamp
+      && lhs.suggested == rhs.suggested
+      && lhs.actionsBox === rhs.actionsBox
+  }
+
   var body: some View {
     let revealWidth =
       (open ? max(nameWidth, 1) : (heldWidth ?? Size.projectNameWidest)) + ProjectBarPlan.openLabelPadding
-    TabPill(page: .home(.project(project.id)), open: open, action: { actions.open(.project(project.id)) }) {
+    TabPill(
+      page: .home(.project(project.id)), open: open, action: { actionsBox.current?.open(.project(project.id)) }
+    ) {
       hovering in
       HStack(spacing: 0) {
         seal(hovering: hovering)
@@ -46,7 +59,7 @@ struct ProjectTab: View {
     }
     .overlay(alignment: .topTrailing) {
       if project.name == nil, hovering, changesAllowed {
-        DropButton { actions.delete(project.id) }
+        DropButton { actionsBox.current?.delete(project.id) }
           .offset(x: 2, y: -1)
           .transition(reduceMotion ? .identity : .scale(scale: 0.6).combined(with: .opacity))
       }
@@ -59,7 +72,7 @@ struct ProjectTab: View {
     .onChange(of: nameWidth) { if open, nameWidth > 0 { heldWidth = nameWidth } }
     .onChange(of: project.name == nil) { was, now in if was, !now, !reduceMotion { named += 1 } }
     .contextMenu {
-      if changesAllowed {
+      if changesAllowed, let actions = actionsBox.current {
         ProjectMenuItems(bar: bar, project: project, actions: actions) {
           renaming = true
         } reicon: {
@@ -70,13 +83,13 @@ struct ProjectTab: View {
     .popover(isPresented: $renaming, arrowEdge: .bottom) {
       RenameField(name: project.name ?? "") { name in
         renaming = false
-        actions.rename(project.id, name)
+        actionsBox.current?.rename(project.id, name)
       }
     }
     .popover(isPresented: $reiconing, arrowEdge: .bottom) {
       ProjectIconPicker(selected: project.symbol) { icon in
         reiconing = false
-        actions.reicon(project.id, icon)
+        actionsBox.current?.reicon(project.id, icon)
       }
     }
   }
@@ -195,8 +208,10 @@ private struct InkRing: View {
 /// The small × on a seal without a name: drops the project.
 private struct DropButton: View {
   let action: () -> Void
+  @Environment(\.locale) private var locale
 
   var body: some View {
+    let label = LociCopy.string("projects.delete", locale: locale)
     Button(action: action) {
       Image(systemName: Symbols.cancel)
         .font(.system(size: 7, weight: .heavy))
@@ -206,7 +221,7 @@ private struct DropButton: View {
         .contentShape(.circle)
     }
     .buttonStyle(PressStyle(scale: 0.9))
-    .help(Text(.loci("projects.delete")))
-    .accessibilityLabel(Text(.loci("projects.delete")))
+    .help(Text(verbatim: label))
+    .accessibilityLabel(Text(verbatim: label))
   }
 }

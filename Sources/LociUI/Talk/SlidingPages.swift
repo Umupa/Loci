@@ -21,6 +21,8 @@ struct SlidingPages<Content: View, Key: Equatable>: View {
   let travel: PageTravel
   /// Opens the home a swipe turned to; its page is already made.
   let open: (Home) -> Void
+  /// A drag or turn has left the resting front page, so focus must be restored when the strip settles.
+  var onLeave: () -> Void = {}
   /// The slide to this page is over and only it is on screen.
   let settled: (SlidePage) -> Void
   let contentKey: (SlidePage) -> Key
@@ -100,7 +102,8 @@ struct SlidingPages<Content: View, Key: Equatable>: View {
       turning.arriving = (page, side)
       syncPassing()
       syncActivities()
-      deck.applyImmediate(front: turning.strip.front, slots: turning.strip.slotMap, position: shown)
+      deck.applyImmediate(
+        front: turning.strip.front, slots: turning.strip.slotMap, position: shown, resignOffscreen: false)
     }
   }
 
@@ -179,9 +182,11 @@ struct SlidingPages<Content: View, Key: Equatable>: View {
         turning.strip.peek(
           left: HomeSlide.neighbour(of: home, on: .left, in: order).map(SlidePage.home),
           right: HomeSlide.neighbour(of: home, on: .right, in: order).map(SlidePage.home), from: from)
+        onLeave()
         syncPassing()
         syncActivities()
-        deck.applyImmediate(front: turning.strip.front, slots: turning.strip.slotMap, position: from)
+        deck.applyImmediate(
+          front: turning.strip.front, slots: turning.strip.slotMap, position: from, resignOffscreen: false)
       },
       moved: { offset in
         guard case .home(let home) = turning.strip.front, !reduceMotion, width > 0 else { return }
@@ -191,7 +196,8 @@ struct SlidingPages<Content: View, Key: Equatable>: View {
         let drawn = end ? HomeSlide.resisted(total, width: width) : total
         let pos = turning.strip.position(dragged: drawn, width: width)
         travel.position = pos
-        deck.applyImmediate(front: turning.strip.front, slots: turning.strip.slotMap, position: pos)
+        deck.applyImmediate(
+          front: turning.strip.front, slots: turning.strip.slotMap, position: pos, resignOffscreen: false)
         let nextPull = end ? 0 : max(-1, min(1, -Double(drawn / width)))
         if travel.pull != nextPull { travel.pull = nextPull }
       },

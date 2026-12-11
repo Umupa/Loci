@@ -11,6 +11,10 @@ struct SpinningConicBorder: NSViewRepresentable {
   let locations: [CGFloat]
   var paused = false
 
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: SpinningBorderView, context: Context) -> CGSize? {
+    proposal.replacingUnspecifiedDimensions()
+  }
+
   func makeNSView(context: Context) -> SpinningBorderView {
     SpinningBorderView(
       cornerRadius: cornerRadius, lineWidth: lineWidth, period: period, colors: colors.map(NSColor.init),
@@ -68,6 +72,7 @@ final class SpinningBorderView: NSView {
     cornerRadius: CGFloat, lineWidth: CGFloat, period: Double, colors: [NSColor], locations: [CGFloat], paused: Bool
   ) {
     let geometryChanged = self.cornerRadius != cornerRadius || self.lineWidth != lineWidth
+    let colorsChanged = self.colors != colors || self.locations != locations
     let periodChanged = self.period != period
     let pausedChanged = self.paused != paused
     self.cornerRadius = cornerRadius
@@ -76,6 +81,7 @@ final class SpinningBorderView: NSView {
     self.colors = colors
     self.locations = locations
     self.paused = paused
+    if colorsChanged { applyColors() }
     if geometryChanged { needsLayout = true }
     if periodChanged {
       gradient.removeAnimation(forKey: "spin")

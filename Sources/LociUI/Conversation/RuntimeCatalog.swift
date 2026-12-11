@@ -24,9 +24,12 @@ final class RuntimeCatalog {
 
   func load(from host: any LociModel.Host) async {
     guard !loaded else { return }
-    let detected = (try? await host.run(DetectAgents())) ?? []
-    installations = detected
-    loaded = true
+    do {
+      installations = try await host.run(DetectAgents())
+      loaded = true
+    } catch {
+      return
+    }
   }
 
   func models(for provider: Provider) -> [AgentModel]? {

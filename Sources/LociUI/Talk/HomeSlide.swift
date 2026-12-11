@@ -182,24 +182,3 @@ struct PageFlight {
     abs(to - from) < 0.001 ? 0 : max(-20, min(20, speed / (to - from)))
   }
 }
-
-/// Draws a page at its `slot` as the strip slides; only the strip's position animates, so a page given a new
-/// slot is there at once. The page moves only where it is drawn, not where it is laid out, so nothing in it that
-/// measures itself is asked again on every frame of a slide.
-struct StripPlace: ViewModifier, Animatable {
-  var position: Double
-  let slot: Double?
-  let width: CGFloat
-
-  nonisolated var animatableData: Double {
-    get { position }
-    set { position = newValue }
-  }
-
-  func body(content: Content) -> some View {
-    let x = PageStrip.x(slot: slot, position: position, width: width)
-    content
-      .visualEffect { page, _ in page.offset(x: x ?? 0) }
-      .opacity(x == nil ? 0 : 1)
-  }
-}

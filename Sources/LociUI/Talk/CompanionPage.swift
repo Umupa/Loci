@@ -8,6 +8,7 @@ import SwiftUI
 struct CompanionPage: View {
   @Environment(\.host) private var host
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.changesAllowed) private var changesAllowed
   @Environment(\.cardDelivery) private var cardDelivery
   @Environment(\.machineChoice) private var machineChoice
   @Environment(\.documents) private var documents
@@ -57,6 +58,7 @@ struct CompanionPage: View {
   @State private var travel = PageTravel()
   @State private var switchMemory = CompanionSwitchMemory()
   @State private var nextUpBoard = NextUpBoard()
+  @State private var nextUpActionsBox = NextUpActionsBox()
   @State private var cachedProjectsMap: [Project.ID: Project] = [:]
   @State private var pinnedProjectsMap: [Project.ID: Project] = [:]
   /// The chat's layout, for the layout button over a new project's field.
@@ -82,6 +84,7 @@ struct CompanionPage: View {
     pageCallbacks.attach = attach
     pageCallbacks.opened = opened
     pageCallbacks.failed = failed
+    nextUpActionsBox.current = nextUpActions
     return
       syncedContent
       .onChange(of: focusRequest) { if let shownHome { focusHub.request(for: shownHome) } }
@@ -104,8 +107,10 @@ struct CompanionPage: View {
     content
       .background {
         NextUpSync(
-          board: nextUpBoard, projects: cachedProjectsMap, flying: flight?.id, focused: focusedCard,
-          actions: nextUpActions)
+          board: nextUpBoard, projects: cachedProjectsMap, projectsVersion: switchMemory.projectsVersion,
+          flying: flight?.id, focused: focusedCard, actionsBox: nextUpActionsBox
+        )
+        .equatable()
       }
       .subscribing(WatchProjects(), into: $bar)
       .onChange(of: home) { timing?.shown(home) }
@@ -132,12 +137,15 @@ struct CompanionPage: View {
   }
 
   private func refreshBar() {
-    let all = shownBar.projects + shownBar.archived
-    cachedProjectsMap = Dictionary(all.map { ($0.id, $0) }) { first, _ in first }
-    let nextPinned = Dictionary(
-      all.filter { !$0.pinned.isEmpty }.map { ($0.id, $0.with(seen: .some(nil))) },
-      uniquingKeysWith: { first, _ in first })
-    if pinnedProjectsMap != nextPinned { pinnedProjectsMap = nextPinned }
+    let maps = switchMemory.projectMaps(from: shownBar)
+    if cachedProjectsMap != maps.all {
+      cachedProjectsMap = maps.all
+      switchMemory.projectsVersion += 1
+    }
+    if pinnedProjectsMap != maps.pinned {
+      pinnedProjectsMap = maps.pinned
+      switchMemory.pinnedVersion += 1
+    }
     settle()
     syncKeptProjects()
     openNotifiedCard()
@@ -148,7 +156,8 @@ struct CompanionPage: View {
       SlidingPages(
         front: draft == nil ? .home(home) : .newProject, order: HomeSlide.order(of: shownBar), kept: keptProjects,
         newProject: (draft ?? parting) != nil, handed: handed, jump: jumps, swipes: documents?.shown == nil,
-        travel: travel, open: { open($0, made: true) }, settled: arrived, contentKey: pageKey
+        travel: travel, open: { open($0, made: true) }, onLeave: { switchMemory.focusedPage = nil },
+        settled: arrived, contentKey: pageKey
       ) { page in
         switch page {
         case .home(let pageHome): talk(pageHome)
@@ -168,7 +177,7 @@ struct CompanionPage: View {
     }
     .overlay {
       CompanionFlightOverlay(
-        flight: flight, flightProject: flight.flatMap { project(of: $0) }, launching: launching,
+        flight: flight, flightHome: home, flightProject: flight.flatMap { project(of: $0) }, launching: launching,
         anchors: flightAnchors, landCard: { land($0) }
       ) {
         self.launching?.landed = true
@@ -177,10 +186,13 @@ struct CompanionPage: View {
     }
     .overlay(alignment: .bottom) {
       if let notice {
-        DeletedNotice(words: notice.words) { undo(notice) }
-          .changesData()
-          .padding(.bottom, 84)
-          .transition(.move(edge: .bottom).combined(with: .opacity))
+        DeletedNotice(words: notice.words) {
+          self.notice = nil
+          notice.undo(on: host, changesAllowed: changesAllowed, failed: failed)
+        }
+        .changesData()
+        .padding(.bottom, 84)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
       }
     }
     .animation(reduceMotion ? nil : Motion.standard, value: notice)
@@ -190,8 +202,8 @@ struct CompanionPage: View {
     switch page {
     case .home(let pageHome):
       PageContentKey.forHome(
-        pageHome, projects: cachedProjectsMap, pinnedProjects: pinnedProjectsMap, columnPreferred: columnPreferred,
-        visits: visits)
+        pageHome, projects: cachedProjectsMap, pinnedVersion: switchMemory.pinnedVersion,
+        columnPreferred: columnPreferred, visits: visits)
     case .newProject:
       .newProject(
         hasDraft: draft != nil, hasParting: parting != nil, sent: launching != nil,
@@ -234,15 +246,19 @@ struct CompanionPage: View {
   /// A slide has come to rest on `page`: a new project's page put away is gone, and a home newly in front takes
   /// the keyboard and has what is new in it seen. Both wait for the slide, so it carries nothing else.
   private func arrived(_ page: SlidePage) {
-    if draft == nil { parting = nil }
-    guard page != switchMemory.settledPage else { return }
-    switchMemory.settledPage = page
+    if draft == nil, parting != nil { parting = nil }
+    let pageChanged = page != switchMemory.settledPage
+    if pageChanged { switchMemory.settledPage = page }
+    let needsFocus = page != switchMemory.focusedPage
+    if needsFocus { switchMemory.focusedPage = page }
     guard let home = page.home else { return }
-    Task {
-      guard switchMemory.settledPage == page else { return }
-      focusHub.request(for: home)
+    if needsFocus {
+      Task {
+        guard switchMemory.focusedPage == page else { return }
+        focusHub.request(for: home)
+      }
     }
-    if let id = home.project, shownBar.unseen.contains(id) { send(SeeProject(id)) }
+    if pageChanged, let id = home.project, shownBar.unseen.contains(id) { send(SeeProject(id)) }
   }
 
   /// The home whose page is in front; `nil` while a new project's page covers them.
@@ -280,18 +296,14 @@ struct CompanionPage: View {
   }
 
   private var actions: ProjectBarActions {
-    ProjectBarActions(
-      open: { open($0) },
+    .companion(
+      host: host, changesAllowed: changesAllowed, open: { open($0) },
       start: {
         timing?.left()
         handed = nil
         parting = nil
         draft = NewProjectDraft()
       },
-      rename: { id, name in send(RenameProject(id, to: name)) },
-      reicon: { id, icon in send(SetProjectIcon(id, icon: icon)) },
-      pin: { id, panel, pinned in send(PinPanel(panel, of: id, pinned: pinned)) },
-      remember: { id, remembered in send(SetProjectRemembered(id, remembered: remembered)) },
       archive: { id in
         if project == id { project = nil }
         send(ArchiveProject(id, archived: true))
@@ -301,7 +313,8 @@ struct CompanionPage: View {
         if project == id { project = nil }
         send(DeleteProject(id))
         notice = .deleted()
-      })
+      },
+      failed: failed)
   }
 
   /// Turns are timed on this Mac only; another Mac's would include the network.
@@ -321,6 +334,7 @@ struct CompanionPage: View {
   /// Times the turn when the page will change: to another home, or to the one a new project's field covers.
   private func turn(to chosen: Home, made: Bool = false) {
     guard chosen != home || draft != nil else { return }
+    switchMemory.focusedPage = nil
     focusedCard = nil
     timing?.turned(to: chosen, kept: made || (chosen.project.map(switchMemory.madeOrder.contains) ?? true))
   }
@@ -347,15 +361,6 @@ struct CompanionPage: View {
     launching = nil
   }
 
-  private func undo(_ notice: Notice) {
-    self.notice = nil
-    switch notice {
-    case .archived(let id, _): send(ArchiveProject(id, archived: false))
-    case .deleted: send(RestoreDeletedProject())
-    case .card(let card, _, _): send(SetNextUp(card.id, .restore, version: card.version))
-    }
-  }
-
   private func openNotifiedCard() {
     guard let route = cardDelivery?.waiting, bar?.value != nil else { return }
     leaveDraft()
@@ -369,8 +374,8 @@ struct CompanionPage: View {
 
   private var nextUpActions: NextUpActions {
     .companion(
-      host: host, reduceMotion: reduceMotion, startFlight: { flight = $0 }, land: { land($0) },
-      notice: { notice = $0 }, failed: failed)
+      host: host, changesAllowed: changesAllowed, reduceMotion: reduceMotion, startFlight: { flight = $0 },
+      land: { land($0) }, notice: { notice = $0 }, failed: failed)
   }
 
   private func project(of card: NextUp) -> Project? { card.home.project.flatMap { cachedProjectsMap[$0] } }
@@ -387,12 +392,6 @@ struct CompanionPage: View {
   }
 
   private func send<C: Command>(_ command: C) {
-    Task {
-      do throws(HostError) {
-        _ = try await host.run(command)
-      } catch {
-        failed(error)
-      }
-    }
+    CompanionSwitchMemory.send(command, on: host, failed: failed)
   }
 }
