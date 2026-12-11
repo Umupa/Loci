@@ -258,4 +258,110 @@ struct PanelEnginePerfTests {
     #expect(widths1 == widths2)
     #expect(widths1.allSatisfy { $0 > 0 })
   }
+
+  @Test func lineViewFetchesFullHistoryWhenSparkSharesFieldAndKeepsStreamOpenForRemoteUpdates() async throws {
+    let now = SampleChartPanels.now
+    let hour: Int64 = 3_600_000
+    let field = SampleChartPanels.field("btc.btc.history")
+    let priceField = SampleChartPanels.field("btc.btc.price")
+    let source = SourceKey(.chat, "btc")
+    let fullPoints = (0..<20).map { index in
+      SourcePoint(
+        at: Timestamp(millisecondsSince1970: now.millisecondsSince1970 - Int64(20 - index) * 24 * hour),
+        value: 80_000 + Double(index) * 500)
+    }
+    let rawSnapshots: [SourceKey: SourceSnapshot] = [
+      source: SourceSnapshot(
+        fetched: now,
+        records: ["btc": ["price": .number(90_000), "history": .points(fullPoints)]])
+    ]
+    let chart = PanelLineChart(value: .field(priceField), ranges: [.month: field])
+    let panel = Panel(
+      name: "btc", title: "BTC", follow: "watch btc",
+      body: .rows([
+        .quotes([PanelQuote(name: "BTC", price: .field(priceField), spark: field)]),
+        .line(chart),
+      ]))
+    let projected = PanelReadings.projected(for: [(.chat, panel)], from: rawSnapshots)
+    let store = PanelReadingsStore()
+    store.update(with: projected)
+    let cache = SourceHistoryCache()
+    let streamHost = StreamingHistoryHost()
+    let lineView = try #require(PanelLineView(chart: chart))
+    let hostView = NSHostingView(
+      rootView:
+        lineView
+        .frame(width: 340, height: 220)
+        .environment(\.panelReadingsStore, store)
+        .environment(\.panelReadingsHome, .chat)
+        .environment(\.sourceHistoryCache, cache)
+        .lociHost(streamHost))
+    let window = NSWindow(
+      contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: CGSize(width: 340, height: 220)),
+      styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentView = hostView
+    window.orderBack(nil)
+    defer { window.orderOut(nil) }
+
+    try await eventually("line view to subscribe to WatchSourceHistory") {
+      streamHost.subscriptionCount == 1
+    }
+    let staleCached = Array(fullPoints.prefix(2))
+    streamHost.emit(.points(staleCached))
+    let cacheKey = SourceHistoryCache.Key(source: source, field: field, range: .month)
+    try await eventually("stale cached frame to land in history cache") {
+      cache.entry(for: cacheKey)?.points == staleCached
+    }
+
+    streamHost.emit(.points(fullPoints))
+    try await eventually("live remote update to replace stale frame without cancelling stream") {
+      cache.entry(for: cacheKey)?.points == fullPoints && cache.entry(for: cacheKey)?.fetched == now
+    }
+    #expect(streamHost.subscriptionCount == 1)
+  }
+}
+
+private final class StreamingHistoryHost: LociModel.Host {
+  private struct State {
+    var count = 0
+    var yield: (@Sendable (SourceHistory?) -> Void)?
+  }
+
+  private let state = OSAllocatedUnfairLock(initialState: State())
+
+  var subscriptionCount: Int { state.withLock(\.count) }
+
+  func emit(_ history: SourceHistory?) {
+    let yield = state.withLock(\.yield)
+    yield?(history)
+  }
+
+  func run<C: Command>(_ command: C) async throws(HostError) -> C.Reply {
+    throw .invalidRequest("unused")
+  }
+
+  func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>> {
+    AsyncStream { continuation in
+      if S.self == WatchSourceHistory.self {
+        state.withLock {
+          $0.count += 1
+          $0.yield = { history in
+            if let value = history as? S.Value {
+              continuation.yield(.value(value))
+            }
+          }
+        }
+        continuation.onTermination = { [state] _ in
+          state.withLock { $0.yield = nil }
+        }
+      } else {
+        continuation.finish()
+      }
+    }
+  }
+
+  func upload(_ file: LocalFile) async throws(HostError) -> Upload { throw .invalidRequest("unused") }
+  func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload { throw .invalidRequest("unused") }
+  func localFile(_ place: LocalPlace) async -> LocalFile? { nil }
+  func modelSettingsAccess() async -> (any ModelSettingsAccess)? { nil }
 }

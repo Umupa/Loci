@@ -28,8 +28,10 @@ struct TalkScreen: View {
   @State private var newPanel: NewPanel?
   @State private var fill: ComposerFill?
   @State private var working = false
-  /// The panel column, once the host has it; without it the conversation has the room to itself.
-  @State private var panelColumn: Feed<PanelColumn>?
+  /// The board's slots and refreshing flags, separated from readings and marks so source ticks skip board passes.
+  @State private var boardContent: PanelBoardContent?
+  /// The names of Loci's panels currently in the column, used to detect arrivals and settle pending requests.
+  @State private var panelNames: Set<String>?
   /// The panels that came after the column was first shown, by name.
   @State private var freshPanels: Set<String> = []
   @State private var panelActions = PanelActions.placeholder()
@@ -73,18 +75,11 @@ struct TalkScreen: View {
     .padding(.horizontal, Spacing.m)
     .padding(.bottom, Spacing.s)
     .overlay(alignment: .topTrailing) {
-      if column != nil { CornerButtons(layout: layout, panelsShown: $columnPreferred) }
+      if boardContent != nil { CornerButtons(layout: layout, panelsShown: $columnPreferred) }
     }
-    .onChange(of: panelColumn?.value, initial: true) { _, latest in
-      guard let latest else { return }
-      readingsStore.update(with: latest.readings)
-      marksStore.update(with: latest.marks)
+    .onChange(of: boardContent != nil, initial: true) {
+      if boardContent != nil { homeSwitch?.arrived(.panels, in: home) }
     }
-    .onChange(of: column?.panelNames) { before, after in
-      settle()
-      if let before, let after { freshPanels = after.subtracting(before) }
-    }
-    .onChange(of: column != nil, initial: true) { if column != nil { homeSwitch?.arrived(.panels, in: home) } }
     .onChange(of: working) { settle() }
     .onChange(of: storedLayout, initial: true) { _, data in
       let decoded = TalkLayoutCache.shared.decode(data, for: layoutKey)
@@ -98,7 +93,28 @@ struct TalkScreen: View {
     .environment(\.sourceHistoryCache, historyCache)
     .environment(\.pinnedPanels, pinned)
     .environment(\.freshPanels, freshPanels)
-    .subscribing(WatchPanelColumn(of: home), into: $panelColumn)
+    .task(id: home) {
+      for await delivered in host.subscribe(WatchPanelColumn(of: home)) {
+        if let latest = delivered.value {
+          readingsStore.update(with: latest.readings)
+          marksStore.update(with: latest.marks)
+          let nextContent = PanelBoardContent(slots: latest.slots, refreshing: latest.refreshing)
+          if boardContent != nextContent { boardContent = nextContent }
+          let nextNames = latest.panelNames
+          if panelNames != nextNames {
+            if let before = panelNames { freshPanels = nextNames.subtracting(before) }
+            panelNames = nextNames
+            settle()
+          }
+        } else {
+          if boardContent != nil { boardContent = nil }
+          if panelNames != nil {
+            panelNames = nil
+            settle()
+          }
+        }
+      }
+    }
   }
 
   /// The layout this Mac keeps, as JSON in its preferences; the standard one until the person changes it.
@@ -113,20 +129,13 @@ struct TalkScreen: View {
       })
   }
 
-  private var column: PanelColumn? { panelColumn?.value }
-
-  /// Slots and refreshing flags without readings or marks so source ticks never invalidate the board layout.
-  private var boardContent: PanelBoardContent? {
-    column.map { PanelBoardContent(slots: $0.slots, refreshing: $0.refreshing) }
-  }
-
   /// What marks the skeleton of the panel being made, while one is.
   private var building: PanelSources? {
     if case .building(_, _, let sources) = newPanel { sources } else { nil }
   }
 
   private func settle() {
-    newPanel = newPanel?.settled(names: column?.panelNames ?? [], working: working)
+    newPanel = newPanel?.settled(names: panelNames ?? [], working: working)
   }
 
   private var panelRequest: PanelRequest {
@@ -142,7 +151,7 @@ struct TalkScreen: View {
         }),
       made: { typed in
         newPanel = .building(
-          known: column?.panelNames ?? [], started: working,
+          known: panelNames ?? [], started: working,
           sources: PanelSources.named(in: typed, locale: locale))
       },
       fill: fill,

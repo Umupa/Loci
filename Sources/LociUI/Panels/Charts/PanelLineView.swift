@@ -16,12 +16,17 @@ struct PanelLineView: View, Equatable {
   @Environment(\.reducesMotion) private var reduceMotion
   @State private var chosen = 0
   @State private var delivered: DeliveredSeries?
+  @State private var live = LiveSubscription()
   @State private var pointed: SourcePoint?
 
   private struct DeliveredSeries: Equatable {
     let key: SourceHistoryCache.Key
-    let fetched: Timestamp?
     let points: [SourcePoint]
+  }
+
+  @MainActor
+  private final class LiveSubscription {
+    var key: SourceHistoryCache.Key?
   }
 
   /// `nil` for a chart with no span to draw.
@@ -42,7 +47,7 @@ struct PanelLineView: View, Equatable {
     let key = SourceHistoryCache.Key(source: data.key(field), field: field, range: span)
     let fetched = data.fetched(of: key.source)
     let cache = injectedHistoryCache ?? SourceHistoryCache.shared
-    let resolved = resolveSeries(data: data, key: key, fetched: fetched, cache: cache)
+    let resolved = resolveSeries(key: key, fetched: fetched, cache: cache)
     let points = resolved.points
     let change =
       pointed.flatMap { point in points.first.map { (point.value - $0.value) / $0.value } }
@@ -68,33 +73,38 @@ struct PanelLineView: View, Equatable {
     }
     .onChange(of: chosen) { pointed = nil }
     .task(id: resolved.subscription) {
-      guard let subscription = resolved.subscription else { return }
+      guard let subscription = resolved.subscription else {
+        live.key = nil
+        return
+      }
       let subscriptionKey = SourceHistoryCache.Key(
         source: subscription.source, field: subscription.field, range: subscription.range ?? .day)
+      live.key = subscriptionKey
+      defer { if live.key == subscriptionKey { live.key = nil } }
       for await value in host.subscribe(subscription) {
         guard case .value(.points(let incoming)?) = value else { continue }
         let targetCache = injectedHistoryCache ?? SourceHistoryCache.shared
-        targetCache.store(incoming, fetched: fetched, for: subscriptionKey)
-        delivered = DeliveredSeries(key: subscriptionKey, fetched: fetched, points: incoming)
+        let currentFetched =
+          readingsStore?.fetched(of: subscriptionKey.source)
+          ?? fallbackData.readings.snapshots[subscriptionKey.source]?.fetched
+        targetCache.store(incoming, fetched: currentFetched, for: subscriptionKey)
+        let next = DeliveredSeries(key: subscriptionKey, points: incoming)
+        if delivered != next { delivered = next }
       }
     }
     .padding(.bottom, Spacing.xs)
   }
 
   private func resolveSeries(
-    data: PanelDataAccess, key: SourceHistoryCache.Key, fetched: Timestamp?, cache: SourceHistoryCache
+    key: SourceHistoryCache.Key, fetched: Timestamp?, cache: SourceHistoryCache
   ) -> (points: [SourcePoint], subscription: WatchSourceHistory?) {
-    if case .points(let raw) = data.value(key.field) {
-      return (cache.cutPoints(raw, for: key, fetched: fetched), nil)
+    let cached = cache.entry(for: key)
+    let points = cached?.points ?? (delivered?.key == key ? delivered?.points : nil) ?? []
+    let isFresh = cached != nil && cached?.fetched == fetched
+    if live.key != key, isFresh {
+      return (points, nil)
     }
-    if let entry = cache.entry(for: key), entry.fetched == fetched {
-      return (entry.points, nil)
-    }
-    if let delivered, delivered.key == key, delivered.fetched == fetched {
-      return (delivered.points, nil)
-    }
-    let stalePoints = cache.entry(for: key)?.points ?? []
-    return (stalePoints, WatchSourceHistory(key.source, field: key.field, range: key.range))
+    return (points, WatchSourceHistory(key.source, field: key.field, range: key.range))
   }
 }
 

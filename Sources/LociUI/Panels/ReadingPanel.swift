@@ -59,9 +59,11 @@ struct ReadingPanel: View, Equatable {
 struct PanelSkeleton: View {
   let sources: PanelSources
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.pageActivity) private var activity
   @State private var sweep = false
 
   var body: some View {
+    let shouldSweep = !reduceMotion && (activity?.isOnScreen ?? true)
     VStack(alignment: .leading, spacing: Spacing.xs) {
       HStack(spacing: Spacing.xs) {
         SiteBadges(sources)
@@ -78,9 +80,14 @@ struct PanelSkeleton: View {
       RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
         .strokeBorder(Palette.bubbleEdge, lineWidth: Size.hairline)
     )
-    .onAppear {
-      guard !reduceMotion else { return }
-      withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { sweep = true }
+    .onChange(of: shouldSweep, initial: true) { _, active in
+      if active {
+        withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { sweep = true }
+      } else {
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { sweep = false }
+      }
     }
     .onDisappear {
       var instant = Transaction()
