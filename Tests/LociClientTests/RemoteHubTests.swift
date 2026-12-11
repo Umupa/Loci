@@ -144,6 +144,100 @@ struct RemoteHubTests {
     }
   }
 
+  @Test func concurrentAttachAndDetachNeverCorruptSubscriberCountOrLeakEntries() async throws {
+    try await Client.withFolder { folder in
+      let relay = LoopbackRelay()
+      let feed: @Sendable (String) -> Data? = { name in
+        name == CompanionName.name ? try? WireCodec.encode(Feed.value("小满")) : nil
+      }
+      let studio = try await FakeMac("Mac Studio", on: relay, answer: .welcome, feed: feed)
+      try folder.saveRoster([studio.peer])
+      let phone = try Client(on: relay, folder: folder)
+      await phone.paired.start()
+      #expect(await Self.connected(phone.paired, to: studio.machine.id))
+
+      let link = try #require(await phone.paired.link(to: studio.machine.id))
+      let hub = RemoteHub(capacity: 8)
+      let machine = studio.machine.id
+      let request = try WireCodec.encode(CompanionName())
+      let hubKey = RemoteSubscriptionKey(name: CompanionName.name, request: request)
+
+      await withTaskGroup(of: Feed<String>?.self) { group in
+        for _ in 0..<40 {
+          group.addTask {
+            let (stream, continuation) = AsyncStream<Feed<String>>.makeStream()
+            let token = await hub.attach(
+              CompanionName(), request: request, key: request, machine: machine, folder: folder, link: link,
+              keep: { _, _, _ in }, continuation: continuation)
+            var iterator = stream.makeAsyncIterator()
+            let received = await iterator.next()
+            await hub.detach(hubKey, token: token)
+            await hub.detach(hubKey, token: token)
+            return received
+          }
+        }
+        for await received in group {
+          #expect(received == .value("小满"))
+        }
+      }
+
+      #expect(await hub.activeEntryCount == 0)
+      #expect(await hub.subscriberCount(for: hubKey) == 0)
+      #expect(await hub.idleEntryCount == 1)
+
+      let (stream, continuation) = AsyncStream<Feed<String>>.makeStream()
+      let token = await hub.attach(
+        CompanionName(), request: request, key: request, machine: machine, folder: folder, link: link,
+        keep: { _, _, _ in }, continuation: continuation)
+      var iterator = stream.makeAsyncIterator()
+      #expect(await iterator.next() == .value("小满"))
+      #expect(await hub.subscriberCount(for: hubKey) == 1)
+      await hub.detach(hubKey, token: token)
+      #expect(await hub.activeEntryCount == 0)
+
+      await hub.stop()
+      await phone.paired.stop()
+    }
+  }
+
+  @Test func cacheWriterPrunesDrainedEntriesAfterCoalesceWindow() async throws {
+    try await Client.withFolder { folder in
+      let machine = MachineFolderTests.peer("Mac Studio", key: 9).machine.id
+      let writer = RemoteCacheWriter(coalesceInterval: .milliseconds(30))
+      let saved = Mutex<[String: [Data]]>([:])
+      let keep: RemoteHost.Keep = { body, name, _ in
+        saved.withLock { $0[name, default: []].append(body) }
+      }
+
+      let firstKey = Data("first".utf8)
+      let secondKey = Data("second".utf8)
+      await writer.schedule(
+        body: Data("v1".utf8), name: CompanionName.name, key: firstKey, isDelta: false, machine: machine,
+        folder: folder, keep: keep)
+      await writer.schedule(
+        body: Data("d1".utf8), name: WatchProjects.name, key: secondKey, isDelta: true, machine: machine,
+        folder: folder, keep: keep)
+      #expect(await until { saved.withLock { $0[WatchProjects.name]?.last == Data("d1".utf8) } })
+
+      await writer.schedule(
+        body: Data("d2".utf8), name: WatchProjects.name, key: secondKey, isDelta: true, machine: machine,
+        folder: folder, keep: keep)
+      await writer.schedule(
+        body: Data("d3".utf8), name: WatchProjects.name, key: secondKey, isDelta: true, machine: machine,
+        folder: folder, keep: keep)
+
+      #expect(await until { saved.withLock { $0[WatchProjects.name]?.last == Data("d3".utf8) } })
+      #expect(saved.withLock { $0[CompanionName.name] } == [Data("v1".utf8)])
+      #expect(await until { await writer.entryCount == 0 })
+
+      await writer.schedule(
+        body: Data("v2".utf8), name: CompanionName.name, key: firstKey, isDelta: false, machine: machine,
+        folder: folder, keep: keep)
+      #expect(await until { saved.withLock { $0[CompanionName.name]?.last == Data("v2".utf8) } })
+      #expect(await until { await writer.entryCount == 0 })
+    }
+  }
+
   private static func connected(_ paired: PairedMacs, to machine: MachineID) async -> Bool {
     await until {
       await paired.link(to: machine)?.currentControl != nil

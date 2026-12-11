@@ -61,9 +61,9 @@ struct PanelsPage<Header: View>: View {
     .task(id: home) {
       guard let store else { return }
       if kept != nil, tops.loadedHome == home { return }
-      let generation = tops.orderGeneration
+      let mutation = tops.localMutation
       let loaded = await PanelOrderStore.shared.load(from: store, home: home)
-      guard !Task.isCancelled, tops.orderGeneration == generation else { return }
+      guard !Task.isCancelled, tops.localMutation == mutation else { return }
       tops.loadedHome = home
       kept = loaded
     }
@@ -126,10 +126,8 @@ struct PanelsPage<Header: View>: View {
     withAnimation(Motion.spring(reduced: reduceMotion)) { kept = order }
     guard let store else { return }
     tops.loadedHome = home
-    tops.orderGeneration &+= 1
-    let generation = tops.orderGeneration
-    let home = home
-    Task { await PanelOrderStore.shared.keep(order, of: home, generation: generation, in: store) }
+    tops.localMutation &+= 1
+    PanelOrderStore.shared.keep(order, of: home, in: store)
   }
 
   /// Asks for every panel of the page to be refreshed in the background.
@@ -151,28 +149,58 @@ struct PanelsPage<Header: View>: View {
   }
 }
 
-/// Non-observed storage for panel card scroll positions and order-persistence tracking so scrolling and
-/// background saves never invalidate `PanelsPage.body`.
+/// Non-observed storage for panel card scroll positions and order-load tracking so scrolling and background
+/// saves never invalidate `PanelsPage.body`.
 @MainActor
 private final class PanelTops {
   var values: [PanelPlace: CGFloat] = [:]
   var loadedHome: Home?
-  var orderGeneration: UInt64 = 0
+  var localMutation: UInt64 = 0
 }
 
-/// Runs panel order reads and atomic disk saves off the main actor while rejecting stale out-of-order writes.
-private actor PanelOrderStore {
-  static let shared = PanelOrderStore()
-  private var latest: [Home: UInt64] = [:]
-
-  func load(from store: any PanelOrdering, home: Home) -> [PanelPlace] {
-    store.order(of: home)
+/// Runs panel order reads and atomic disk saves off the main actor in strict submission order so rapid
+/// reorders never race each other or drop after `PanelsPage` is recreated.
+final class PanelOrderStore: Sendable {
+  private enum Operation: Sendable {
+    case load(store: any PanelOrdering, home: Home, reply: CheckedContinuation<[PanelPlace], Never>)
+    case keep(order: [PanelPlace], home: Home, store: any PanelOrdering)
   }
 
-  func keep(_ order: [PanelPlace], of home: Home, generation: UInt64, in store: any PanelOrdering) {
-    guard generation >= (latest[home] ?? 0) else { return }
-    latest[home] = generation
-    try? store.keep(order, of: home)
+  private actor Worker {
+    func run(_ stream: AsyncStream<Operation>) async {
+      for await operation in stream {
+        switch operation {
+        case .load(let store, let home, let reply):
+          reply.resume(returning: store.order(of: home))
+        case .keep(let order, let home, let store):
+          try? store.keep(order, of: home)
+        }
+      }
+    }
+  }
+
+  static let shared = PanelOrderStore()
+  private let operations: AsyncStream<Operation>.Continuation
+
+  init() {
+    let (stream, continuation) = AsyncStream.makeStream(of: Operation.self)
+    operations = continuation
+    let worker = Worker()
+    Task { await worker.run(stream) }
+  }
+
+  deinit {
+    operations.finish()
+  }
+
+  func load(from store: any PanelOrdering, home: Home) async -> [PanelPlace] {
+    await withCheckedContinuation { reply in
+      operations.yield(.load(store: store, home: home, reply: reply))
+    }
+  }
+
+  func keep(_ order: [PanelPlace], of home: Home, in store: any PanelOrdering) {
+    operations.yield(.keep(order: order, home: home, store: store))
   }
 }
 
