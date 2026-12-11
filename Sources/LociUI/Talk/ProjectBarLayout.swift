@@ -1,6 +1,7 @@
 import AppKit
 import LociModel
 import SwiftUI
+import os
 
 /// Which projects stay on the top bar at the current width, how wide the active project's name may spread,
 /// and which overflow projects fold into the list.
@@ -103,10 +104,25 @@ struct ProjectBarPlan: Equatable {
     ceil(labelWidth("+\(count)", weight: .semibold, size: 11)) + overflowUnfoldPadding
   }
 
+  private struct LabelWidthKey: Hashable {
+    let text: String
+    let weight: CGFloat
+    let size: CGFloat
+  }
+
+  private static let widthCache = OSAllocatedUnfairLock<[LabelWidthKey: CGFloat]>(initialState: [:])
+
   private static func labelWidth(_ text: String, weight: NSFont.Weight, size: CGFloat = 13.5) -> CGFloat {
     guard !text.isEmpty else { return 0 }
+    let key = LabelWidthKey(text: text, weight: weight.rawValue, size: size)
+    if let cached = widthCache.withLock({ $0[key] }) { return cached }
     let font = NSFont.systemFont(ofSize: size, weight: weight)
-    return (text as NSString).size(withAttributes: [.font: font]).width
+    let measured = (text as NSString).size(withAttributes: [.font: font]).width
+    widthCache.withLock { cache in
+      if cache.count >= 512 { cache.removeAll(keepingCapacity: true) }
+      cache[key] = measured
+    }
+    return measured
   }
 }
 

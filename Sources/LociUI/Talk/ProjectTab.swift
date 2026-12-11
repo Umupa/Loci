@@ -100,7 +100,7 @@ struct ProjectTab: View {
               LinearKeyframe(0, duration: 0.35)
             }
           }
-          .background { InkRing(trigger: named) }
+          .background { if named > 0 { InkRing(trigger: named) } }
       }
     }
     .sealAnchor(.project(project.id))

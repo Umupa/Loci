@@ -1,23 +1,18 @@
 import LociModel
 import SwiftUI
 
-/// Where the cards of the deck and the seals of the project bar are, for a started card to fly between them.
-struct NextUpAnchors: PreferenceKey {
-  struct Value {
-    var cards: [EntityID: Anchor<CGRect>] = [:]
-    var seals: [Home: Anchor<CGRect>] = [:]
-    /// The blank seal of a new project not yet in the bar.
-    var newSeal: Anchor<CGRect>?
-  }
+/// Non-observed store of card and seal frames in `CompanionPage.space`, read only when a card or new-project
+/// seal actually flies so bar animations never invalidate `CompanionPage` via `PreferenceKey`.
+@MainActor
+final class FlightAnchors {
+  var cards: [EntityID: CGRect] = [:]
+  var seals: [Home: CGRect] = [:]
+  var newSeal: CGRect?
+}
 
-  static let defaultValue = Value()
-
-  static func reduce(value: inout Value, nextValue: () -> Value) {
-    let next = nextValue()
-    value.cards.merge(next.cards) { _, new in new }
-    value.seals.merge(next.seals) { _, new in new }
-    value.newSeal = next.newSeal ?? value.newSeal
-  }
+extension EnvironmentValues {
+  /// Non-observed frame store for card and seal flights inside `CompanionPage`.
+  @Entry var flightAnchors: FlightAnchors?
 }
 
 /// A started card on its way: it rises, shrinks and falls into its seal, then is gone.
@@ -79,10 +74,58 @@ struct CardFlight: View {
 }
 
 extension View {
-  /// Tells the companion's page where the seal of `home` is.
+  /// Records where the seal of `home` sits in `CompanionPage.space`.
   func sealAnchor(_ home: Home?) -> some View {
-    anchorPreference(key: NextUpAnchors.self, value: .bounds) { anchor in
-      NextUpAnchors.Value(seals: home.map { [$0: anchor] } ?? [:])
+    modifier(SealAnchorReporter(home: home))
+  }
+
+  /// Records where the blank seal of a new project sits in `CompanionPage.space`.
+  func newSealAnchor() -> some View {
+    modifier(NewSealAnchorReporter())
+  }
+
+  /// Records where a next-up card sits in `CompanionPage.space` while its page is in front.
+  func cardAnchor(_ card: EntityID) -> some View {
+    modifier(CardAnchorReporter(card: card))
+  }
+}
+
+private struct SealAnchorReporter: ViewModifier {
+  let home: Home?
+  @Environment(\.flightAnchors) private var anchors
+
+  func body(content: Content) -> some View {
+    content.onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .named(CompanionPage.space))
+    } action: { frame in
+      if let home { anchors?.seals[home] = frame }
+    }
+  }
+}
+
+private struct NewSealAnchorReporter: ViewModifier {
+  @Environment(\.flightAnchors) private var anchors
+
+  func body(content: Content) -> some View {
+    content
+      .onGeometryChange(for: CGRect.self) {
+        $0.frame(in: .named(CompanionPage.space))
+      } action: { frame in
+        anchors?.newSeal = frame
+      }
+      .onDisappear { anchors?.newSeal = nil }
+  }
+}
+
+private struct CardAnchorReporter: ViewModifier {
+  let card: EntityID
+  @Environment(\.flightAnchors) private var anchors
+
+  func body(content: Content) -> some View {
+    content.onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .named(CompanionPage.space))
+    } action: { frame in
+      if !frame.isEmpty { anchors?.cards[card] = frame }
     }
   }
 }

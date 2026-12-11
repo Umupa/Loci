@@ -37,7 +37,7 @@ struct NextUpCard: View {
     }
     .help(Text(verbatim: question))
     .onHover { hovering in withAnimation(reduceMotion ? nil : Motion.quick) { pointed = hovering } }
-    .anchorPreference(key: NextUpAnchors.self, value: .bounds) { NextUpAnchors.Value(cards: [card.id: $0]) }
+    .cardAnchor(card.id)
   }
 
   private var start: some View {

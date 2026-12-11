@@ -47,20 +47,6 @@ struct RuntimeIslandLayout: Equatable {
   }
 }
 
-/// The frames the island is placed against, reported by the composer and its runtime trigger.
-struct RuntimeIslandAnchors: PreferenceKey {
-  var composer: Anchor<CGRect>?
-  var trigger: Anchor<CGRect>?
-
-  static let defaultValue = RuntimeIslandAnchors()
-
-  static func reduce(value: inout RuntimeIslandAnchors, nextValue: () -> RuntimeIslandAnchors) {
-    let next = nextValue()
-    value.composer = value.composer ?? next.composer
-    value.trigger = value.trigger ?? next.trigger
-  }
-}
-
 /// The runtime island's face: the model and thinking halves under a sliding switch, and the way back to the kind's
 /// default when this conversation runs on its own choice.
 struct RuntimeIslandCard: View {
@@ -216,12 +202,22 @@ private struct RuntimeIslandHost: ViewModifier {
   @Environment(\.changesAllowed) private var changesAllowed
   @Environment(\.standIns) private var standIns
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.runtimeCatalog) private var catalog
+  @Environment(\.runtimeIslandFrames) private var frames
   @State private var use: Feed<RuntimeInUse>?
-  @State private var installations: [AgentInstallation] = []
+  @State private var fallbackInstallations: [AgentInstallation] = []
+  @State private var layoutTick = 0
+
+  private var wantsOpen: Bool {
+    conversation != nil && (open || standIns?.runtimeIsland != nil)
+  }
 
   private var isExpanded: Bool {
-    guard conversation != nil, use?.value != nil else { return false }
-    return open || standIns?.runtimeIsland != nil
+    wantsOpen && use?.value != nil
+  }
+
+  private var installations: [AgentInstallation] {
+    catalog?.installations ?? fallbackInstallations
   }
 
   func body(content: Content) -> some View {
@@ -235,10 +231,11 @@ private struct RuntimeIslandHost: ViewModifier {
             .transition(.opacity)
         }
       }
-      .overlayPreferenceValue(RuntimeIslandAnchors.self) { anchors in
-        GeometryReader { proxy in
-          if isExpanded, let conversation, let use = use?.value, let composer = anchors.composer {
-            let layout = RuntimeIslandLayout(composer: proxy[composer], height: proxy.size.height)
+      .overlay {
+        let _ = layoutTick
+        if isExpanded, let conversation, let use = use?.value, let composer = frames?.composer {
+          GeometryReader { proxy in
+            let layout = RuntimeIslandLayout(composer: composer, height: proxy.size.height)
             let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
             RuntimeIslandCard(
               conversation: conversation, use: use, installations: installations, width: layout.width,
@@ -258,7 +255,7 @@ private struct RuntimeIslandHost: ViewModifier {
             .transition(
               reduceMotion
                 ? .opacity
-                : .scale(scale: 0.4, anchor: layout.growthAnchor(trigger: anchors.trigger.map { proxy[$0] }))
+                : .scale(scale: 0.4, anchor: layout.growthAnchor(trigger: frames?.trigger))
                   .combined(with: .opacity)
             )
           }
@@ -269,8 +266,20 @@ private struct RuntimeIslandHost: ViewModifier {
         close()
         return .handled
       }
-      .subscribing(conversation.map(ConversationRuntime.init), into: $use)
-      .task { installations = (try? await host.run(DetectAgents())) ?? [] }
+      .subscribing(wantsOpen ? conversation.map(ConversationRuntime.init) : nil, into: $use)
+      .task(id: wantsOpen) {
+        guard wantsOpen else { return }
+        if let catalog {
+          await catalog.load(from: host)
+        } else if fallbackInstallations.isEmpty {
+          fallbackInstallations = (try? await host.run(DetectAgents())) ?? []
+        }
+      }
+      .onChange(of: wantsOpen, initial: true) { _, active in
+        frames?.onUpdate = active ? { layoutTick += 1 } : nil
+        if active, frames?.composer != nil { layoutTick += 1 }
+      }
+      .onDisappear { frames?.onUpdate = nil }
       .onChange(of: conversation) { open = false }
   }
 
@@ -296,8 +305,8 @@ private struct IslandShellStyle: ViewModifier {
 }
 
 extension View {
-  /// Lays the runtime island over this conversation while `open`, placed against the composer this view reports
-  /// through `RuntimeIslandAnchors`.
+  /// Lays the runtime island over this conversation while `open`, placed against the composer frames reported
+  /// through `RuntimeIslandFrames`.
   func runtimeIsland(open: Binding<Bool>, conversation: ConversationRef?) -> some View {
     modifier(RuntimeIslandHost(open: open, conversation: conversation))
   }

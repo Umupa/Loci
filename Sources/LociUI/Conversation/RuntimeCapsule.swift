@@ -8,8 +8,11 @@ struct RuntimeCapsule: View {
   let conversation: ConversationRef
   var compact = false
   @Binding var islandOpen: Bool
+  @Environment(\.host) private var host
   @Environment(\.reducesMotion) private var reduceMotion
   @Environment(\.standIns) private var standIns
+  @Environment(\.runtimeCatalog) private var catalog
+  @Environment(\.runtimeIslandFrames) private var islandFrames
   @State private var use: Feed<RuntimeInUse>?
   @State private var models: Feed<[AgentModel]>?
   @State private var hovering = false
@@ -21,6 +24,7 @@ struct RuntimeCapsule: View {
   var body: some View {
     Group {
       if let use = use?.value {
+        let modelList = catalog != nil ? catalog?.models(for: use.runtime.provider) : models?.value
         HStack(spacing: compact ? 5 : 3) {
           Button {
             let target = !islandOpen
@@ -28,16 +32,25 @@ struct RuntimeCapsule: View {
               islandOpen = target
             }
           } label: {
-            face(use: use)
+            face(use: use, modelList: modelList)
           }
           .buttonStyle(IslandTriggerStyle(reducesMotion: reduceMotion))
           .onHover { hovering = $0 }
-          .help(helpText(for: use.runtime))
+          .help(helpText(for: use.runtime, modelList: modelList))
           .changesData()
-          .anchorPreference(key: RuntimeIslandAnchors.self, value: .bounds) { RuntimeIslandAnchors(trigger: $0) }
+          .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .named(RuntimeIslandFrames.space))
+          } action: {
+            islandFrames?.setTrigger($0)
+          }
           Rectangle().fill(Palette.lineStrong).frame(width: Size.hairline, height: 14)
         }
-        .subscribing(use.runtime.model == nil ? nil : AgentModelList(use.runtime.provider), into: $models)
+        .subscribing(
+          catalog == nil && use.runtime.model != nil ? AgentModelList(use.runtime.provider) : nil, into: $models
+        )
+        .onChange(of: use.runtime.model != nil ? use.runtime.provider : nil, initial: true) { _, provider in
+          if let provider { catalog?.ensureModels(for: provider, from: host) }
+        }
       } else if case .unavailable(.olderMac) = use {
         Image(systemName: Symbols.retry).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.inkMuted)
           .frame(width: Size.composerButton, height: Size.composerButton)
@@ -50,7 +63,7 @@ struct RuntimeCapsule: View {
   }
 
   @ViewBuilder
-  private func face(use: RuntimeInUse) -> some View {
+  private func face(use: RuntimeInUse, modelList: [AgentModel]?) -> some View {
     let lit = active || hovering
     if compact {
       AgentMark(provider: use.runtime.provider, size: 15.5, plain: true)
@@ -61,7 +74,7 @@ struct RuntimeCapsule: View {
         )
         .contentShape(Circle())
     } else {
-      RuntimeLabel(runtime: use.runtime, accented: use.isOwn)
+      RuntimeLabel(runtime: use.runtime, accented: use.isOwn, knownModels: modelList, subscribes: false)
         .padding(.horizontal, use.isOwn ? 9 : 8)
         .frame(height: 28)
         .frame(maxWidth: Self.longestLabel)
@@ -77,17 +90,17 @@ struct RuntimeCapsule: View {
     }
   }
 
-  private func helpText(for runtime: Runtime) -> Text {
-    let model = modelSummary(for: runtime)
+  private func helpText(for runtime: Runtime, modelList: [AgentModel]?) -> Text {
+    let model = modelSummary(for: runtime, modelList: modelList)
     if let effort = runtime.effort {
       return Text(joining: model, Text(verbatim: " · "), Text(Agents.effortName(effort)))
     }
     return model
   }
 
-  private func modelSummary(for runtime: Runtime) -> Text {
+  private func modelSummary(for runtime: Runtime, modelList: [AgentModel]?) -> Text {
     if let model = runtime.model {
-      let raw = models?.value?.first { $0.id == model }?.name ?? Agents.modelName(model)
+      let raw = modelList?.first { $0.id == model }?.name ?? Agents.modelName(model)
       return Text(verbatim: Agents.splitModelTag(raw).title)
     }
     return Text(Agents.label(of: runtime.provider))
@@ -178,14 +191,19 @@ struct RuntimeLabel: View {
   var showsEffort = false
   var muted = false
   var accented = false
+  var knownModels: [AgentModel]?
+  var subscribes = true
+  @Environment(\.host) private var host
+  @Environment(\.runtimeCatalog) private var catalog
   @State private var models: Feed<[AgentModel]>?
 
   var body: some View {
+    let activeModels = knownModels ?? (catalog != nil ? catalog?.models(for: runtime.provider) : models?.value)
     HStack(spacing: 6) {
       AgentMark(provider: runtime.provider, size: muted ? 13 : 15, plain: true)
       Group {
         if let model = runtime.model {
-          let raw = models?.value?.first { $0.id == model }?.name ?? Agents.modelName(model)
+          let raw = activeModels?.first { $0.id == model }?.name ?? Agents.modelName(model)
           Text(verbatim: Agents.splitModelTag(raw).title)
         } else {
           Text(Agents.label(of: runtime.provider))
@@ -201,7 +219,12 @@ struct RuntimeLabel: View {
           .lineLimit(1)
       }
     }
-    .subscribing(runtime.model == nil ? nil : AgentModelList(runtime.provider), into: $models)
+    .subscribing(
+      subscribes && catalog == nil && runtime.model != nil ? AgentModelList(runtime.provider) : nil, into: $models
+    )
+    .onChange(of: subscribes && runtime.model != nil ? runtime.provider : nil, initial: true) { _, provider in
+      if let provider { catalog?.ensureModels(for: provider, from: host) }
+    }
   }
 }
 

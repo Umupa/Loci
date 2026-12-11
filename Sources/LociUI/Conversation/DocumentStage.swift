@@ -2,14 +2,21 @@ import LociModel
 import LociReaderKit
 import SwiftUI
 
-/// Where document cards open: the conversation they sit in, which the open document covers.
-struct Documents {
-  let space: Namespace.ID
+/// Where document cards open: the conversation they sit in, which the open document covers. Kept as a stable
+/// reference controller so environment updates never invalidate unaffected subtrees.
+@MainActor
+@Observable
+final class Documents {
+  @ObservationIgnored var space: Namespace.ID?
   /// The card whose document is open.
-  let shown: AnyHashable?
+  var shown: AnyHashable?
   /// The card hidden while its document is open or still closing back into it.
-  let hidden: AnyHashable?
-  let open: (AnyHashable, LociDocument) -> Void
+  var hidden: AnyHashable?
+  @ObservationIgnored var onOpen: (AnyHashable, LociDocument) -> Void = { _, _ in }
+
+  func open(_ id: AnyHashable, _ document: LociDocument) {
+    onOpen(id, document)
+  }
 }
 
 extension EnvironmentValues {
@@ -31,16 +38,30 @@ private struct DocumentStage: ViewModifier {
   let coversPanels: Bool
   @State var shown: (id: AnyHashable, document: LociDocument)?
   @State private var hidden: AnyHashable?
+  @State private var controller: Documents
+
+  init(coversPanels: Bool, shown: (id: AnyHashable, document: LociDocument)?) {
+    self.coversPanels = coversPanels
+    _shown = State(initialValue: shown)
+    let controller = Documents()
+    controller.shown = shown?.id
+    controller.hidden = shown?.id
+    _controller = State(initialValue: controller)
+  }
 
   func body(content: Content) -> some View {
-    content
-      .environment(
-        \.documents,
-        Documents(space: space, shown: shown?.id, hidden: hidden ?? shown?.id) { id, document in
-          hidden = id
-          withAnimation(reduceMotion ? nil : Self.open) { shown = (id, document) }
-        }
-      )
+    controller.space = space
+    controller.onOpen = { id, document in
+      hidden = id
+      controller.hidden = id
+      withAnimation(reduceMotion ? nil : Self.open) {
+        shown = (id, document)
+        controller.shown = id
+      }
+    }
+    return
+      content
+      .environment(\.documents, controller)
       .allowsHitTesting(shown == nil)
       .accessibilityHidden(shown != nil)
       .overlay {
@@ -48,8 +69,12 @@ private struct DocumentStage: ViewModifier {
           DocumentSheet(document: shown.document, id: shown.id, space: space, coversPanels: coversPanels) {
             withAnimation(reduceMotion ? nil : Self.close) {
               self.shown = nil
+              controller.shown = nil
             } completion: {
-              if self.shown == nil { hidden = nil }
+              if self.shown == nil {
+                hidden = nil
+                controller.hidden = nil
+              }
             }
           }
         }

@@ -4,9 +4,9 @@ import Textual
 
 /// Markdown said by Loci, rendered by Textual: paragraphs, lists, code with highlighting, tables and
 /// formulas. It is drawn again as the text grows, so a streaming reply can use it.
-struct RichText: View {
+struct RichText: View, Equatable {
   /// How tables are ruled: a full grid, or a page's single line under the header.
-  enum Tables {
+  enum Tables: Equatable {
     case grid, headerRule
   }
 

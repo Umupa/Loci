@@ -10,6 +10,20 @@ struct NextUpDeckState {
   var flying: EntityID?
   var focused: EntityID? = nil
   let actions: NextUpActions
+
+  /// Whether another deck state displays the exact same cards, seals, flight, and focus.
+  func sameContent(as other: NextUpDeckState) -> Bool {
+    guard cards == other.cards, flying == other.flying, focused == other.focused else { return false }
+    for card in cards {
+      guard let projectID = card.home.project else { continue }
+      let lhs = projects[projectID]
+      let rhs = other.projects[projectID]
+      if lhs?.name != rhs?.name || lhs?.symbol != rhs?.symbol || lhs?.remembered != rhs?.remembered {
+        return false
+      }
+    }
+    return true
+  }
 }
 
 struct NextUpActions {
@@ -20,19 +34,41 @@ struct NextUpActions {
   let undo: (NextUp, Approved) -> Void
 }
 
+/// Isolated observable box for one home's next-up deck so updating one home never invalidates another.
+@MainActor
+@Observable
+final class NextUpSlot {
+  var deck: NextUpDeckState?
+}
+
 /// Keeps each home's next-up deck apart from the pages themselves, so turning between homes does not
 /// re-evaluate the kept pages behind them.
 @MainActor
 @Observable
 final class NextUpBoard {
-  private var decks: [Home: NextUpDeckState] = [:]
+  @ObservationIgnored private var slots: [Home: NextUpSlot] = [:]
 
   func update(_ deck: NextUpDeckState, for home: Home) {
-    decks[home] = deck
+    let slot = self.slot(for: home)
+    if let existing = slot.deck, existing.sameContent(as: deck) { return }
+    slot.deck = deck
   }
 
   func deck(for home: Home) -> NextUpDeckState? {
-    decks[home]
+    slot(for: home).deck
+  }
+
+  func prune(keeping homes: Set<Home>) {
+    for home in Array(slots.keys) where !homes.contains(home) {
+      slots.removeValue(forKey: home)
+    }
+  }
+
+  private func slot(for home: Home) -> NextUpSlot {
+    if let existing = slots[home] { return existing }
+    let created = NextUpSlot()
+    slots[home] = created
+    return created
   }
 }
 
@@ -150,7 +186,7 @@ struct NextUpDeck: View {
   }
 }
 
-/// The card's face: the paper, its hairline and its shadow.
+/// The card's face: the paper, its hairline and its soft shadow drawn without an offscreen blur pass.
 struct NextUpFace<Content: View>: View {
   @ViewBuilder let content: Content
 
@@ -160,7 +196,7 @@ struct NextUpFace<Content: View>: View {
       .frame(maxWidth: .infinity, alignment: .topLeading)
       .background(shape.fill(Palette.surface))
       .overlay(shape.strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
-      .shadow(color: Palette.liftShadow.opacity(0.5), radius: 14, y: 10)
+      .background { SoftShadow(shape: shape, color: Palette.liftShadow, opacity: 0.22, radius: 14, y: 10) }
   }
 }
 

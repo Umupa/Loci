@@ -70,7 +70,7 @@ struct ApprovalCard: View {
     }
     .overlay { if !approved { TurningEdge() } }
     .help(Text(verbatim: card.what))
-    .anchorPreference(key: NextUpAnchors.self, value: .bounds) { NextUpAnchors.Value(cards: [card.id: $0]) }
+    .cardAnchor(card.id)
   }
 
   @ViewBuilder private var buttons: some View {
@@ -216,26 +216,31 @@ struct ApprovalCard: View {
 }
 
 /// A thin border all the way around the card, gray but for an amber stretch that circles it while the card waits.
-/// With motion reduced, and in snapshots, it holds still.
+/// With motion reduced, and in snapshots, it holds still. While turning, Core Animation rotates a single conic
+/// gradient layer on the GPU without ticking SwiftUI every frame or waking hosted pages on switches.
 private struct TurningEdge: View {
   @Environment(\.reducesMotion) private var reduceMotion
 
   var body: some View {
-    TimelineView(.animation(paused: reduceMotion)) { context in
-      let turns = reduceMotion ? 0.12 : context.date.timeIntervalSinceReferenceDate / Self.period
-      RoundedRectangle(cornerRadius: Radius.nextUpCard, style: .continuous)
-        .strokeBorder(
-          AngularGradient(
-            stops: [
-              .init(color: Palette.lineStrong, location: 0), .init(color: Palette.lineStrong, location: 0.6),
-              .init(color: Palette.accent, location: 0.78), .init(color: Palette.Glow.gold, location: 0.82),
-              .init(color: Palette.accent, location: 0.86), .init(color: Palette.lineStrong, location: 1),
-            ], center: .center, angle: .degrees(turns.truncatingRemainder(dividingBy: 1) * 360)),
-          lineWidth: 1.5)
+    Group {
+      if reduceMotion {
+        RoundedRectangle(cornerRadius: Radius.nextUpCard, style: .continuous)
+          .strokeBorder(AngularGradient(stops: Self.stops, center: .center, angle: .degrees(43.2)), lineWidth: 1.5)
+      } else {
+        SpinningConicBorder(
+          cornerRadius: Radius.nextUpCard, lineWidth: 1.5, period: Self.period, colors: Self.colors,
+          locations: Self.locations)
+      }
     }
     .allowsHitTesting(false)
   }
 
   /// Seconds for the amber stretch to go once around.
   static let period = 3.0
+
+  private static let colors: [Color] = [
+    Palette.lineStrong, Palette.lineStrong, Palette.accent, Palette.Glow.gold, Palette.accent, Palette.lineStrong,
+  ]
+  private static let locations: [CGFloat] = [0, 0.6, 0.78, 0.82, 0.86, 1]
+  private static let stops: [Gradient.Stop] = zip(colors, locations).map { .init(color: $0, location: $1) }
 }

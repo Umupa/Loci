@@ -133,7 +133,7 @@ struct RailLane: View {
   private var sheet: some View {
     ScrollViewReader { reader in
       ScrollView {
-        VStack(spacing: Spacing.s) {
+        LazyVStack(spacing: Spacing.s) {
           ForEach(slots, id: \.key) { slot in
             PanelSlotView(slot: slot, refreshing: refreshing, actions: closing).id(slot.key)
           }
@@ -186,9 +186,11 @@ private struct RailMark: View {
   var refreshing = false
   @Environment(\.reducesMotion) private var reduceMotion
   @Environment(\.projectsByID) private var projectsByID
+  @Environment(\.pageActivity) private var activity
   @State private var pointed = false
 
   var body: some View {
+    let activeRefresh = refreshing && (activity?.isOnScreen ?? true)
     Group {
       switch slot {
       case .reading: LociAvatar(size: Size.railMark)
@@ -211,11 +213,11 @@ private struct RailMark: View {
       }
     }
     .frame(width: Size.railMark, height: Size.railMark)
-    .opacity(refreshing ? 0.55 : 1)
+    .opacity(activeRefresh ? 0.55 : 1)
     .scaleEffect(pointed ? 1.12 : 1)
     .shadow(color: Palette.liftShadow.opacity(pointed ? 0.5 : 0), radius: 6, y: 3)
     .animation(reduceMotion ? nil : Motion.quick, value: pointed)
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.8).repeatForever(), value: refreshing)
+    .animation(reduceMotion || !activeRefresh ? nil : .easeInOut(duration: 0.8).repeatForever(), value: activeRefresh)
     .contentShape(.circle)
     .onHover { pointed = $0 }
   }

@@ -52,6 +52,7 @@ struct LociScreen: View {
   @Environment(\.reducesMotion) private var reduceMotion
   @AppStorage(LociTab.key) private var rememberedTab = ""
   @State private var chosen: LociTab?
+  @State private var visited: Set<LociTab> = []
   @State private var stuck = false
   @State private var risen = false
   private let opening: Opening
@@ -110,6 +111,7 @@ struct LociScreen: View {
     .safeAreaInset(edge: .top, spacing: 0) { topRow }
     .background(Palette.canvas)
     .subscribing(LociHome(), into: $page)
+    .onChange(of: tab, initial: true) { _, next in visited.insert(next) }
     .onAppear { risen = true }
   }
 
@@ -118,23 +120,33 @@ struct LociScreen: View {
 
   @ViewBuilder private var content: some View {
     if let page = page?.value {
-      Group {
-        switch tab {
-        case .soul: SoulTab(soul: page.soul)
-        case .models: ModelsTab()
-        case .memory:
-          MemoryTab(memory: page.memory, profile: page.profile, today: page.today, opened: opening.wikiPage)
-        case .watch: WatchTab(chosen: opening.watch ?? .chat)
-        case .diary: DiaryTab(diaries: page.diaries)
-        case .timers: TimersTab(opened: opening.opened)
-        case .connectors: ConnectorsTab(focused: opening.connector)
-        case .usage: UsageTab()
+      let shown = visited.union([tab])
+      ZStack(alignment: .topLeading) {
+        if shown.contains(.soul) { tabPage(.soul) { SoulTab(soul: page.soul) } }
+        if shown.contains(.models) { tabPage(.models) { ModelsTab() } }
+        if shown.contains(.memory) {
+          tabPage(.memory) {
+            MemoryTab(memory: page.memory, profile: page.profile, today: page.today, opened: opening.wikiPage)
+          }
         }
+        if shown.contains(.watch) { tabPage(.watch) { WatchTab(chosen: opening.watch ?? .chat) } }
+        if shown.contains(.diary) { tabPage(.diary) { DiaryTab(diaries: page.diaries) } }
+        if shown.contains(.timers) { tabPage(.timers) { TimersTab(opened: opening.opened) } }
+        if shown.contains(.connectors) { tabPage(.connectors) { ConnectorsTab(focused: opening.connector) } }
+        if shown.contains(.usage) { tabPage(.usage) { UsageTab() } }
       }
-      .id(tab)
-      .arriving()
-      .animatingArrivals(tab)
+      .animation(reduceMotion ? nil : Motion.quick, value: tab)
     }
+  }
+
+  private func tabPage<Content: View>(_ target: LociTab, @ViewBuilder content: () -> Content) -> some View {
+    let active = tab == target
+    return content()
+      .frame(height: active ? nil : 0, alignment: .top)
+      .clipped()
+      .opacity(active ? 1 : 0)
+      .allowsHitTesting(active)
+      .accessibilityHidden(!active)
   }
 
   /// The companion's face and name once the header has scrolled away, clear of the window's back button.

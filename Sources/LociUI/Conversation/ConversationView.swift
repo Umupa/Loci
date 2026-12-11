@@ -147,6 +147,8 @@ struct ConversationView<Tail: View>: View {
   /// When a reply held back last came due, so the conversation is drawn again to show it.
   @State private var cameDue = Date.distantPast
   @State private var cover = ConversationCover()
+  @State private var islandFrames = RuntimeIslandFrames()
+  @State private var scrollAction = ConversationScrollAction()
   @State private var runtimeIsland = false
 
   private enum End: Hashable { case latest }
@@ -154,10 +156,26 @@ struct ConversationView<Tail: View>: View {
   private var currentVisit: ConversationVisit { visit ?? localVisit }
 
   var body: some View {
-    ScrollViewReader { proxy in
-      scroll(using: proxy)
+    ZStack {
+      if conversation != nil {
+        ScrollViewReader { proxy in
+          scroll(using: proxy)
+        }
+      } else {
+        Palette.canvas
+      }
     }
-    .id(conversation != nil)
+    .dimmedWhilePicturesAreDragged()
+    .blur(radius: panelRequest.making.wrappedValue ? 16 : 0)
+    .opacity(panelRequest.making.wrappedValue ? 0.55 : 1)
+    .animation(reduceMotion ? nil : Motion.arrive, value: panelRequest.making.wrappedValue)
+    .onChange(of: conversation?.turn != nil, initial: true) { _, working in panelRequest.working(working) }
+    .safeAreaInset(edge: .bottom, spacing: 0) { composerBar }
+    .coordinateSpace(.named(RuntimeIslandFrames.space))
+    .runtimeIsland(open: $runtimeIsland, conversation: ref ?? conversation?.ref)
+    .environment(\.runtimeIslandFrames, islandFrames)
+    .environment(\.conversationCover, cover)
+    .background(Palette.canvas)
   }
 
   private func scroll(using proxy: ScrollViewProxy) -> some View {
@@ -167,12 +185,13 @@ struct ConversationView<Tail: View>: View {
     let live = going(LiveSoFar(conversation?.turn, hold: ReplyHold(now: now, wait: replyHold)))
     let reading = currentVisit.reading
     let start = min(hidden ?? RowWindow.opening(in: said, at: reading), said.count)
-    let rows = Array(said[start...]) + live
+    let rows = start == 0 && live.isEmpty ? said : Array(said[start...]) + live
+    scrollAction.jump = { scrollToLatest(using: proxy) }
     return ScrollView {
       VStack(alignment: .leading, spacing: Size.messageGap) {
         LazyVStack(alignment: .leading, spacing: Size.messageGap) {
           ForEach(rows) { row in
-            view(of: row).besideFace(of: row, shown: scale == .main).arriving()
+            view(of: row, now: now).besideFace(of: row, shown: scale == .main).arriving()
           }
         }
         .scrollTargetLayout()
@@ -218,8 +237,7 @@ struct ConversationView<Tail: View>: View {
       try? await Task.sleep(for: .seconds(max(0, due.timeIntervalSinceNow)))
       if !Task.isCancelled { cameDue = .now }
     }
-    .onChange(of: conversation != nil, initial: true) { _, loaded in
-      guard loaded else { return }
+    .onAppear {
       hidden = start
       if let reading, rows.contains(where: { $0.id == reading }) {
         follow.scrolled(to: .infinity)
@@ -237,53 +255,50 @@ struct ConversationView<Tail: View>: View {
       scrollToLatest(using: proxy)
     }
     .scrollIndicators(.never)
-    .dimmedWhilePicturesAreDragged()
-    .blur(radius: panelRequest.making.wrappedValue ? 16 : 0)
-    .opacity(panelRequest.making.wrappedValue ? 0.55 : 1)
-    .animation(reduceMotion ? nil : Motion.arrive, value: panelRequest.making.wrappedValue)
-    .onChange(of: conversation?.turn != nil, initial: true) { _, working in panelRequest.working(working) }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      Composer(
-        conversation: ref ?? conversation?.ref, busy: conversation?.turn != nil, draft: $draft, send: send, stop: stop,
-        startOver: startOver,
-        style: scale == .main ? .talk : .companion, attach: scale == .main ? attach : nil, focusRequest: focusRequest,
-        making: panelRequest.making, made: panelRequest.made, fill: panelRequest.fill,
-        islandOpen: $runtimeIsland, scene: scene
-      )
-      .transformAnchorPreference(key: RuntimeIslandAnchors.self, value: .bounds) { $0.composer = $1 }
-      .overlay(alignment: .top) {
-        if follow.offersLatest {
-          LatestButton {
-            scrolling = false
-            follow.returned()
-            currentVisit.reading = nil
-            scrollToLatest(using: proxy)
-          }
-          .offset(y: -(LatestButton.size + Spacing.s))
-          .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.8)))
+  }
+
+  private var composerBar: some View {
+    Composer(
+      conversation: ref ?? conversation?.ref, busy: conversation?.turn != nil, draft: $draft, send: send, stop: stop,
+      startOver: startOver,
+      style: scale == .main ? .talk : .companion, attach: scale == .main ? attach : nil, focusRequest: focusRequest,
+      making: panelRequest.making, made: panelRequest.made, fill: panelRequest.fill,
+      islandOpen: $runtimeIsland, scene: scene
+    )
+    .onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .named(RuntimeIslandFrames.space))
+    } action: {
+      islandFrames.setComposer($0)
+    }
+    .overlay(alignment: .top) {
+      if follow.offersLatest {
+        LatestButton {
+          scrolling = false
+          follow.returned()
+          currentVisit.reading = nil
+          scrollAction.jump?()
         }
-      }
-      .animation(reduceMotion ? nil : Motion.quick, value: follow.offersLatest)
-      .padding(.horizontal, 14)
-      .padding(.bottom, scale == .main ? Spacing.s : 14)
-      .padding(.top, Spacing.l)
-      .background {
-        LinearGradient(
-          stops: [.init(color: .clear, location: 0), .init(color: Palette.canvas, location: 0.7)], startPoint: .top,
-          endPoint: .bottom
-        )
-        .allowsHitTesting(false)
-      }
-      .offlineLineInstead(ruled: scale != .main)
-      .onGeometryChange(for: CGRect.self) {
-        $0.frame(in: .global)
-      } action: {
-        cover.area = $0
+        .offset(y: -(LatestButton.size + Spacing.s))
+        .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.8)))
       }
     }
-    .runtimeIsland(open: $runtimeIsland, conversation: ref ?? conversation?.ref)
-    .environment(\.conversationCover, cover)
-    .background(Palette.canvas)
+    .animation(reduceMotion ? nil : Motion.quick, value: follow.offersLatest)
+    .padding(.horizontal, 14)
+    .padding(.bottom, scale == .main ? Spacing.s : 14)
+    .padding(.top, Spacing.l)
+    .background {
+      LinearGradient(
+        stops: [.init(color: .clear, location: 0), .init(color: Palette.canvas, location: 0.7)], startPoint: .top,
+        endPoint: .bottom
+      )
+      .allowsHitTesting(false)
+    }
+    .offlineLineInstead(ruled: scale != .main)
+    .onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .global)
+    } action: {
+      cover.area = $0
+    }
   }
 
   /// The message Loci is looking at the pictures of: the one it is answering, until it replies.
@@ -325,10 +340,10 @@ struct ConversationView<Tail: View>: View {
     withTransaction(transaction) { proxy.scrollTo(End.latest, anchor: .bottom) }
   }
 
-  @ViewBuilder private func view(of row: TalkRow) -> some View {
+  @ViewBuilder private func view(of row: TalkRow, now: Date) -> some View {
     switch row.kind {
     case .day(let day):
-      DayDivider(label: Sitting.label(day, now: Date()))
+      DayDivider(label: Sitting.label(day, now: now))
     case .asked(let prompt):
       AskedRow(
         prompt: prompt, in: ref ?? conversation?.ref, scale: scale, courseLessons: courseLessons,
@@ -337,7 +352,9 @@ struct ConversationView<Tail: View>: View {
       BubbleRow(
         speaker: .loci, scale: scale,
         words: {
-          VStack(alignment: .leading, spacing: 0) { ReplyText(text: words, streaming: false, size: scale.fontSize) }
+          VStack(alignment: .leading, spacing: 0) {
+            ReplyText(text: words, streaming: false, size: scale.fontSize).equatable()
+          }
         },
         beside: {
           if let answer, let reply = row.reply { AnswerActions(text: answer, reply: reply, pointed: pointedAnswer) }

@@ -8,19 +8,23 @@ struct MediaNotesPage: View {
   let item: Item
   let notes: [Note]
   let segments: [Transcript.Segment]
+  var active = true
   let play: (Duration) -> Void
   let ask: (Note) -> Void
   @State private var selected: EntityID?
+  @State private var placed: [PlacedNote] = []
+  @State private var lastKey: PlacementKey?
+
+  private struct PlacementKey: Equatable {
+    let notes: [Note]
+    let segmentCount: Int
+  }
+
+  private var placementKey: PlacementKey {
+    PlacementKey(notes: notes, segmentCount: segments.count)
+  }
 
   var body: some View {
-    let placed =
-      notes
-      .filter { !$0.isWhole }
-      .sorted { ($0.locator.time?.start ?? .zero) < ($1.locator.time?.start ?? .zero) }
-      .map { note in
-        let index = note.locator.time.flatMap { TranscriptFollow.playing(in: segments, at: $0.start) } ?? 0
-        return PlacedNote(note: note, range: NSRange(location: index, length: 1))
-      }
     ScrollView {
       LazyVStack(alignment: .leading, spacing: Spacing.xs) {
         WholeCard(item: item, thought: notes.first(where: \.isWhole)?.thought)
@@ -37,6 +41,26 @@ struct MediaNotesPage: View {
       .padding(.bottom, 20)
     }
     .scrollIndicators(.never)
+    .onChange(of: active, initial: true) { _, isActive in
+      if isActive { refreshPlaced() }
+    }
+    .onChange(of: placementKey) { _, _ in
+      if active { refreshPlaced() }
+    }
+  }
+
+  private func refreshPlaced() {
+    let key = placementKey
+    guard key != lastKey else { return }
+    lastKey = key
+    placed =
+      notes
+      .filter { !$0.isWhole }
+      .sorted { ($0.locator.time?.start ?? .zero) < ($1.locator.time?.start ?? .zero) }
+      .map { note in
+        let index = note.locator.time.flatMap { TranscriptFollow.playing(in: segments, at: $0.start) } ?? 0
+        return PlacedNote(note: note, range: NSRange(location: index, length: 1))
+      }
   }
 }
 
@@ -139,7 +163,7 @@ struct MediaTabContent<TranscriptContent: View>: View {
       if shown.contains(.highlights) {
         page(.highlights) {
           MediaNotesPage(
-            item: item, notes: notes, segments: segments, play: player.seek,
+            item: item, notes: notes, segments: segments, active: tab == .highlights, play: player.seek,
             ask: { ask($0.locator, $0.excerpt ?? "") })
         }
       }

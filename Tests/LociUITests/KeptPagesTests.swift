@@ -18,7 +18,10 @@ struct KeptPagesTests {
   }
 
   @Test func pastTheLimitTheOldestMadePageOtherThanTheOpenOneIsLetGo() {
-    #expect(KeptPages.projects(made: [a, b, c], open: d, alive: nil) == [b, c, d])
+    let made = (0..<KeptPages.projectsKept).map { _ in EntityID() }
+    let next = EntityID()
+    #expect(KeptPages.projects(made: made, open: next, alive: nil) == Array(made.dropFirst()) + [next])
+    #expect(KeptPages.projects(made: [a, b, c], open: d, alive: nil, limit: 3) == [b, c, d])
   }
 
   @Test func aProjectArchivedAwayOrDeletedLosesItsPage() {

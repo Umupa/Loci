@@ -32,6 +32,8 @@ struct MachineWindow: View {
   @State private var browser: BrowserSession
   @State private var nowPlaying = NowPlaying()
   @State private var conversationVisits = ConversationVisits()
+  @State private var windowActions = WindowActionBox()
+  @State private var runtimeCatalog = RuntimeCatalog()
   @AppStorage(PaneWidth.sidebar.key) private var sidebarWidth = Double(PaneWidth.sidebar.ideal)
   @AppStorage("sidebarShown") private var sidebarPreferred = true
   @AppStorage("panelColumnShown") private var panelColumnPreferred = true
@@ -48,7 +50,12 @@ struct MachineWindow: View {
   }
 
   var body: some View {
-    sharing(following)
+    windowActions.openPageHandler = { window.pages.append($0) }
+    windowActions.openPlaceHandler = { window = window.going(to: $0) }
+    windowActions.showFailureHandler = { dialogs.failure = $0 }
+    windowActions.attachHandler = { dialogs.importing = true }
+    windowActions.openedHandler = { window = $0 }
+    return sharing(following)
   }
 
   /// The window and what it keeps up with.
@@ -79,6 +86,8 @@ struct MachineWindow: View {
       .onChange(of: health?.value?.readingStateLost) { _, lost in
         if lost == true { dialogs.readingStateLost = true }
       }
+      .onChange(of: machineChoice?.link) { runtimeCatalog.reset() }
+      .onDisappear { runtimeCatalog.stop() }
       .focusedSceneValue(\.navigator, navigator)
       .dialogs($dialogs, host: host)
   }
@@ -96,7 +105,8 @@ struct MachineWindow: View {
       .environment(\.companionName, name?.value ?? "")
       .environment(\.lociFace, avatarFace)
       .sharingCompanion(companionNow, chatShown: window.pages.isEmpty && window.place.companion == .chat)
-      .environment(\.showFailure, ShowFailure { dialogs.failure = $0 })
+      .environment(\.showFailure, windowActions.showFailure)
+      .environment(\.runtimeCatalog, runtimeCatalog)
       .takingIn(takeIn)
       .lociAppearance()
   }
@@ -159,8 +169,8 @@ struct MachineWindow: View {
     .ignoresSafeArea(edges: .top)
     .background(Palette.canvas)
     .peekingLinks()
-    .environment(\.openPage, OpenPage { window.pages.append($0) })
-    .environment(\.openPlace, openPlace)
+    .environment(\.openPage, windowActions.openPage)
+    .environment(\.openPlace, windowActions.openPlace)
   }
 
   /// Goes back one step; `nil` where there is nowhere to go back to.
@@ -237,7 +247,7 @@ struct MachineWindow: View {
   }
 
   private var openPlace: OpenPlace {
-    OpenPlace { window = window.going(to: $0) }
+    windowActions.openPlace
   }
 
   /// The place the sidebar shows as chosen: an item open over the library chooses its category.
@@ -258,15 +268,15 @@ struct MachineWindow: View {
   @ViewBuilder private var placeView: some View {
     if let face = window.place.companion {
       CompanionSpace(
-        face: face, chatRequest: chatRequest, focusRequest: focusRequest, attach: { dialogs.importing = true },
-        opened: { window = $0 }, failed: { dialogs.failure = $0 }, columnPreferred: $panelColumnPreferred,
+        face: face, chatRequest: chatRequest, focusRequest: focusRequest, attach: windowActions.attach,
+        opened: windowActions.opened, failed: windowActions.failed, columnPreferred: $panelColumnPreferred,
         memory: memory, visits: conversationVisits, chatShown: talkShown
       )
       .environment(\.sidebarShown, sidebarShown)
     } else {
       PlaceScreen(
-        place: window.place, browser: browser, chooseFiles: { dialogs.importing = true },
-        failed: { dialogs.failure = $0 })
+        place: window.place, browser: browser, chooseFiles: windowActions.attach,
+        failed: windowActions.failed)
     }
   }
 

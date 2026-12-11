@@ -126,12 +126,8 @@ struct Composer: View {
     .padding(.leading, 18)
     .padding(.trailing, inset)
     .frame(minHeight: Size.composerHeight)
-    .background {
-      shape.fill(.ultraThinMaterial)
-      shape.fill(Palette.composerGlass)
-    }
+    .background { ComposerBackdrop(shape: shape) }
     .overlay(shape.strokeBorder(Palette.composerEdge, lineWidth: Size.hairline))
-    .shadow(color: .black.opacity(0.18), radius: 15, y: 8)
     .modifier(PictureDropGlow(lit: tray?.dragging == true, cornerRadius: Radius.composer))
     .animation(reduceMotion ? nil : Motion.standard, value: tray?.pictures.isEmpty)
     .background(WindowKeys(whileTyping: true) { event in pasted(event) })
@@ -142,6 +138,7 @@ struct Composer: View {
     }
     .onChange(of: draft) { if draft != nil { focused = true } }
     .onChange(of: focusRequest) { focused = true }
+    .modifier(FocusSlotObserver(conversation: conversation) { focused = true })
     .onAppear { if style == .talk { focused = true } }
   }
 

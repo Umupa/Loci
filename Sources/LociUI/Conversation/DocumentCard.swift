@@ -38,7 +38,7 @@ struct DocumentCard: View {
     .buttonStyle(PressStyle())
     .opacity(hidden ? 0 : 1)
     .background {
-      if !open, let documents { shape.fill(.clear).matchedGeometryEffect(id: id, in: documents.space) }
+      if !open, let space = documents?.space { shape.fill(.clear).matchedGeometryEffect(id: id, in: space) }
     }
     .padding(.vertical, 6)
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -46,6 +46,7 @@ struct DocumentCard: View {
 
   private var preview: some View {
     RichText(markdown: Self.excerpt(of: document.body), font: .system(size: 12))
+      .equatable()
       .environment(\.showsCopyButtons, false)
       .padding([.horizontal, .top], 12)
       .frame(height: 118, alignment: .top)
@@ -53,11 +54,15 @@ struct DocumentCard: View {
       .clipped()
       .allowsHitTesting(false)
       .background(Palette.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-      .mask {
+      .overlay(alignment: .bottom) {
         LinearGradient(
-          stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)], startPoint: .top,
-          endPoint: .bottom)
+          stops: [.init(color: Palette.fill.opacity(0), location: 0), .init(color: Palette.fill, location: 0.9)],
+          startPoint: .top, endPoint: .bottom
+        )
+        .frame(height: 52)
+        .allowsHitTesting(false)
       }
+      .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
   }
 
   /// Keeps only the opening lines that can fit in the clipped card preview, closing any open code fence.

@@ -99,6 +99,9 @@ struct PageStrip: Equatable {
   /// The pages on screen, left to right.
   var onScreen: [SlidePage] { slots.sorted { $0.value < $1.value }.map(\.key) }
 
+  /// Each on-screen page paired with its slot along the strip.
+  var slotMap: [SlidePage: Double] { slots }
+
   /// Where the strip is when the page in front is.
   var frontPosition: Double { slots[front] ?? 0 }
 
@@ -175,7 +178,7 @@ struct PageFlight {
   }
 
   /// The speed as a share of the way to go each second, as springs take it.
-  private var relativeSpeed: Double {
+  var relativeSpeed: Double {
     abs(to - from) < 0.001 ? 0 : max(-20, min(20, speed / (to - from)))
   }
 }

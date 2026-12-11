@@ -39,6 +39,7 @@ struct MediaScreen: View {
   @AppStorage(PanelMemory.key) private var panelShown = PanelMemory.shownAtFirst
   /// Opened over the stage in a window too narrow to have it beside.
   @State private var panelOver = false
+  @State private var panelMounted = false
   @State private var width: CGFloat = 0
   @State private var opened = false
   @State private var followedPassage = false
@@ -59,28 +60,34 @@ struct MediaScreen: View {
   private var isEpisode: Bool { if case .audio = item.kind { true } else { false } }
 
   var body: some View {
-    HStack(spacing: 0) {
+    let panelOpen = layout.besideStage || layout.overStage
+    ZStack(alignment: .trailing) {
       stage
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .onTapGesture { menuOpen = false }
-      if layout.besideStage {
-        panel.frame(width: Size.mediaPanel).transition(.move(edge: .trailing))
+        .padding(.trailing, layout.besideStage ? Size.mediaPanel : 0)
+        .transaction { $0.animation = nil }
+      if panelMounted || panelOpen {
+        panel
+          .frame(width: Size.mediaPanel)
+          .shadow(color: .black.opacity(layout.overStage ? 0.18 : 0), radius: 24, x: -6)
+          .offset(x: panelOpen ? 0 : Size.mediaPanel)
+          .opacity(panelOpen ? 1 : 0)
+          .allowsHitTesting(panelOpen)
+          .accessibilityHidden(!panelOpen)
       }
     }
-    .overlay(alignment: .trailing) {
-      if layout.overStage {
-        panel.frame(width: Size.mediaPanel)
-          .shadow(color: .black.opacity(0.18), radius: 24, x: -6)
-          .transition(.move(edge: .trailing))
-      }
-    }
+    .clipped()
     .overlay(alignment: .topTrailing) {
-      if !layout.besideStage && !layout.overStage {
+      if !panelOpen {
         PanelButton(title: .loci("panel.expand")) { withAnimation(Motion.fold) { openPanel() } }
           .glassEffect(.regular, in: .capsule)
           .padding(Spacing.s)
       }
+    }
+    .onChange(of: panelOpen, initial: true) { _, isOpen in
+      if isOpen, !panelMounted { panelMounted = true }
     }
     .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
     .background(Palette.canvas)

@@ -35,6 +35,7 @@ struct ProjectBarView: View {
   @State private var listing = false
   @State private var renaming: Project.ID?
   @State private var reiconing: Project.ID?
+  @State private var settledInitial = false
 
   private var plan: ProjectBarPlan {
     ProjectBarPlan.compute(
@@ -67,7 +68,7 @@ struct ProjectBarView: View {
         TabPill(page: .newProject, open: true, action: {}) { _ in
           UnnamedSeal(project: nil, symbol: newSeal.landed ? newSeal.symbol : nil, working: newSeal.sent)
             .opacity(newSeal.sent && !newSeal.landed ? 0 : 1)
-            .anchorPreference(key: NextUpAnchors.self, value: .bounds) { NextUpAnchors.Value(newSeal: $0) }
+            .newSealAnchor()
         }
         .transition(reduceMotion ? .identity : .scale(scale: 0.4).combined(with: .opacity))
       }
@@ -100,8 +101,10 @@ struct ProjectBarView: View {
     .glassEffect(.regular, in: Capsule(style: .circular))
     .overlay(Capsule(style: .circular).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
     .animation(reduceMotion ? nil : Motion.pageTurn, value: home)
-    .animation(reduceMotion ? nil : Motion.slider, value: plan.visible.map(\.id))
+    .animation(reduceMotion || !settledInitial ? nil : Motion.slider, value: plan.visible.map(\.id))
     .animation(reduceMotion ? nil : Motion.newSeal, value: drafting)
+    .onAppear { if !bar.projects.isEmpty { settledInitial = true } }
+    .onChange(of: bar.projects.isEmpty) { _, empty in if !empty { settledInitial = true } }
   }
 
   private var barDivider: some View {
@@ -262,24 +265,30 @@ struct NewSeal: Equatable {
 /// An amber light circling a shape while the companion sets up a new project.
 struct TurningRing<Ring: InsettableShape>: View {
   let shape: Ring
+  var cornerRadius: CGFloat = 9
   @Environment(\.reducesMotion) private var reduceMotion
 
   var body: some View {
-    TimelineView(.animation(paused: reduceMotion)) { context in
-      let turns = reduceMotion ? 0.14 : context.date.timeIntervalSinceReferenceDate / Self.period
-      shape
-        .strokeBorder(
-          AngularGradient(
-            stops: [
-              .init(color: .clear, location: 0), .init(color: .clear, location: 0.55),
-              .init(color: Palette.accent, location: 0.85), .init(color: .clear, location: 1),
-            ], center: .center, angle: .degrees(turns.truncatingRemainder(dividingBy: 1) * 360)),
-          lineWidth: 1.6)
+    Group {
+      if reduceMotion {
+        shape
+          .strokeBorder(AngularGradient(stops: Self.stops, center: .center, angle: .degrees(50.4)), lineWidth: 1.6)
+      } else {
+        SpinningConicBorder(
+          cornerRadius: cornerRadius, lineWidth: 1.6, period: Self.period, colors: Self.colors,
+          locations: Self.locations
+        )
+        .mask { shape.strokeBorder(lineWidth: 1.6) }
+      }
     }
     .allowsHitTesting(false)
   }
 
   static var period: Double { 1.5 }
+
+  private static var colors: [Color] { [.clear, .clear, Palette.accent, .clear] }
+  private static var locations: [CGFloat] { [0, 0.55, 0.85, 1] }
+  private static var stops: [Gradient.Stop] { zip(colors, locations).map { .init(color: $0, location: $1) } }
 }
 
 /// A faint warm light just under the bar while a project is being made: a little wider than the bar, fading out
@@ -289,18 +298,22 @@ struct WarmLight: View {
   @Environment(\.reducesMotion) private var reduceMotion
 
   var body: some View {
-    GeometryReader { proxy in
-      Ellipse()
-        .fill(EllipticalGradient(colors: [Palette.glow, Palette.glow.opacity(0)], center: .center))
-        .frame(width: proxy.size.width * 1.3, height: Self.height)
-        .phaseAnimator(on && !reduceMotion ? [1.0, 1.08] : [1.0]) { light, spread in
-          light.scaleEffect(x: spread, y: 1)
-        } animation: { _ in
-          .easeInOut(duration: 1.6)
+    Group {
+      if on {
+        GeometryReader { proxy in
+          Ellipse()
+            .fill(EllipticalGradient(colors: [Palette.glow, Palette.glow.opacity(0)], center: .center))
+            .frame(width: proxy.size.width * 1.3, height: Self.height)
+            .phaseAnimator(!reduceMotion ? [1.0, 1.08] : [1.0]) { light, spread in
+              light.scaleEffect(x: spread, y: 1)
+            } animation: { _ in
+              .easeInOut(duration: 1.6)
+            }
+            .position(x: proxy.size.width / 2, y: proxy.size.height / 2 + Self.drop)
         }
-        .position(x: proxy.size.width / 2, y: proxy.size.height / 2 + Self.drop)
+        .transition(.opacity)
+      }
     }
-    .opacity(on ? 1 : 0)
     .animation(reduceMotion ? nil : .easeInOut(duration: 1.2), value: on)
     .allowsHitTesting(false)
   }

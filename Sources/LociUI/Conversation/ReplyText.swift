@@ -9,7 +9,7 @@ import Textual
 /// The words are one view for each of their pieces, so a long bubble lays out again only the piece that
 /// changed. In a stack that already leaves `spacing` between its rows, the pieces take that room off the room
 /// between them.
-struct ReplyText: View {
+struct ReplyText: View, Equatable {
   let text: String
   let streaming: Bool
   var size: CGFloat = 14
