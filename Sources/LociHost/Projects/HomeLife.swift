@@ -56,6 +56,14 @@ extension AgentContext {
     }
   }
 
+  /// Updates `seen` on `project.json` through the project edit gate without triggering a `.projects` cascade.
+  func markProjectSeen(_ id: Project.ID, at moment: Timestamp) async throws(HostError) -> Project {
+    let store = store
+    return try await life.edits.through { () async throws(HostError) in
+      try attempt { try store.markProjectSeen(id, at: moment) }
+    }
+  }
+
   func ticket(for home: Home) async -> HomeTicket {
     HomeTicket(home: home, age: await life.age(of: home) ?? -1)
   }

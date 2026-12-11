@@ -34,7 +34,7 @@ extension PanelKeeper {
     }
     let picked = command.ids.compactMap { id in found.first { $0.entry.id == id } }
     try writeFeed(panel, in: home, sentence: say, entries: picked)
-    await context.follower.follow([.loci(.panels)])
+    await context.follower.follow(context.panelChanges(for: panel.name, in: home))
   }
 
   nonisolated func writeFeed(_ panel: Panel, in home: Home, sentence: String, entries: [SeenEntry]) throws(HostError) {

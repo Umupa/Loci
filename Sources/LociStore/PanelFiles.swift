@@ -104,20 +104,21 @@ extension HomeFiles {
   /// last copy, so a file broken by hand leaves the panel as it was, even after the app restarts. A copy
   /// whose file is gone is forgotten.
   public func panels() -> [PanelEntry] {
-    let urls = store.files(in: panelsFolderURL, withExtension: "json")
-    let names = Set(urls.map { $0.deletingPathExtension().lastPathComponent })
-    for copy in store.files(in: shownPanelsURL, withExtension: "json")
-    where !names.contains(copy.deletingPathExtension().lastPathComponent) {
-      try? FileManager.default.removeItem(at: copy)
-    }
-    return urls.map(entry)
+    store.fileCache.panels(
+      in: panelsFolderURL, shownFolder: shownPanelsURL,
+      list: { store.files(in: panelsFolderURL, withExtension: "json") },
+      gcShown: { names in
+        for copy in store.files(in: shownPanelsURL, withExtension: "json")
+        where !names.contains(copy.deletingPathExtension().lastPathComponent) {
+          try? FileManager.default.removeItem(at: copy)
+        }
+      },
+      readEntry: entry)
   }
 
   /// One panel file, as `panels()` reads it; `nil` when there is no such file.
   public func panel(named name: String) -> PanelEntry? {
-    let url = panelFile(named: name)
-    guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return nil }
-    return entry(url)
+    store.fileCache.panel(at: panelFile(named: name), shownFolder: shownPanelsURL, readEntry: entry)
   }
 
   private func entry(_ url: URL) -> PanelEntry {
@@ -146,17 +147,23 @@ extension HomeFiles {
     }
     try store.discard(url)
     try? FileManager.default.removeItem(at: shownPanelsURL.appending(path: "\(name).json"))
+    store.fileCache.invalidatePanel(at: url)
   }
 
   public func panelState() -> PanelState {
-    (try? store.decodeJSON(PanelState.self, at: stateFolder.appending(path: Store.panelStateFile))) ?? PanelState()
+    let url = stateFolder.appending(path: Store.panelStateFile)
+    return store.fileCache.panelState(at: url) {
+      (try? store.decodeJSON(PanelState.self, at: url)) ?? PanelState()
+    }
   }
 
   @discardableResult
   public func changePanelState(_ change: (inout PanelState) -> Void) throws -> PanelState {
+    let url = stateFolder.appending(path: Store.panelStateFile)
     var state = panelState()
     change(&state)
-    try store.write(Formats.document(state), to: stateFolder.appending(path: Store.panelStateFile))
+    try store.write(Formats.document(state), to: url)
+    store.fileCache.rememberPanelState(state, at: url)
     return state
   }
 

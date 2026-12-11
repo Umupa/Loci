@@ -9,7 +9,11 @@ actor Hub {
     var subscribers: Int
   }
 
+  private static let warmLimit = 64
+
   private var entries: [AnyHashable: Entry] = [:]
+  private var warm: [AnyHashable: any Refreshing] = [:]
+  private var warmOrder: [AnyHashable] = []
   private var uploads: [EntityID: URL] = [:]
   private var nextSubscriber = 0
   private var health: Health
@@ -32,6 +36,9 @@ actor Hub {
       existing.subscribers += 1
       entries[key] = existing
       watcher = shared
+    } else if let retained = takeWarm(for: key) as? Watcher<S> {
+      entries[key] = Entry(watcher: retained, subscribers: 1)
+      watcher = retained
     } else {
       watcher = Watcher(subscription, handler: handler)
       entries[key] = Entry(watcher: watcher, subscribers: 1)
@@ -43,15 +50,35 @@ actor Hub {
 
   func detach<S: Subscription>(_ subscription: S, token: Int) async {
     let key = AnyHashable(subscription)
-    guard var existing = entries[key] else { return }
-    existing.subscribers -= 1
+    guard let existing = entries[key] else { return }
     let watcher = existing.watcher
-    if existing.subscribers <= 0 {
-      entries[key] = nil
-    } else {
-      entries[key] = existing
-    }
     await watcher.remove(token: token)
+    guard var current = entries[key], current.watcher === watcher else { return }
+    current.subscribers -= 1
+    if current.subscribers <= 0 {
+      entries[key] = nil
+      retainWarm(watcher, for: key)
+    } else {
+      entries[key] = current
+    }
+  }
+
+  private func retainWarm(_ watcher: any Refreshing, for key: AnyHashable) {
+    if let existing = warmOrder.firstIndex(of: key) {
+      warmOrder.remove(at: existing)
+    }
+    warm[key] = watcher
+    warmOrder.append(key)
+    while warmOrder.count > Self.warmLimit {
+      let evicted = warmOrder.removeFirst()
+      warm.removeValue(forKey: evicted)
+    }
+  }
+
+  private func takeWarm(for key: AnyHashable) -> (any Refreshing)? {
+    guard let watcher = warm.removeValue(forKey: key) else { return nil }
+    if let index = warmOrder.firstIndex(of: key) { warmOrder.remove(at: index) }
+    return watcher
   }
 
   func keep(_ file: URL, as upload: EntityID) {
@@ -71,8 +98,12 @@ actor Hub {
   /// ends every subscription, whose values would no longer change.
   func stop() async {
     let active = entries.values.map(\.watcher)
+    let retained = Array(warm.values)
     entries = [:]
+    warm = [:]
+    warmOrder = []
     for watcher in active { await watcher.finish() }
+    for watcher in retained { await watcher.finish() }
     let stopping = tasks
     tasks = []
     for task in stopping { task.cancel() }
@@ -104,11 +135,15 @@ actor Hub {
       database: .failed(reason), readingStateLost: health.readingStateLost, fileProblems: health.fileProblems)
   }
 
-  /// Recomputes every subscription the changes could affect, all at once.
+  /// Recomputes every active subscription the changes could affect, and marks retained idle watchers dirty
+  /// without recomputing them until a subscriber re-attaches.
   func refresh(_ changes: Set<ContentChange>) async {
-    let affected = entries.values.map(\.watcher).filter { $0.isAffected(by: changes) }
+    let affectedActive = entries.values.map(\.watcher).filter { $0.isAffected(by: changes) }
+    let affectedWarm = warm.values.filter { $0.isAffected(by: changes) }
+    guard !affectedActive.isEmpty || !affectedWarm.isEmpty else { return }
     await withTaskGroup(of: Void.self) { group in
-      for watcher in affected { group.addTask { await watcher.refresh() } }
+      for watcher in affectedWarm { group.addTask { await watcher.markDirty() } }
+      for watcher in affectedActive { group.addTask { await watcher.refresh() } }
     }
   }
 }
@@ -121,8 +156,7 @@ extension ContentChange {
     case .courseActivity: nil
     case .notes(let content): .notes(content)
     case .everything, .reading, .job, .media, .conversation, .turnEnded, .review, .loci, .runtime, .agentModels,
-      .timers, .connectors,
-      .projects, .source, .nextUps, .follows:
+      .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
       nil
     }
   }
@@ -131,6 +165,7 @@ extension ContentChange {
 protocol Refreshing: Actor {
   nonisolated func isAffected(by changes: Set<ContentChange>) -> Bool
   func refresh() async
+  func markDirty() async
   func remove(token: Int) async
   /// Ends every subscriber's stream.
   func finish() async
@@ -166,11 +201,27 @@ actor Watcher<S: Subscription>: Refreshing {
 
   func remove(token: Int) {
     subscribers[token] = nil
+    if subscribers.isEmpty, case .unavailable = last {
+      last = nil
+    }
+  }
+
+  /// Drops the cached value while idle so the next subscriber recomputes; refreshes if a subscriber raced in.
+  func markDirty() async {
+    last = nil
+    if refreshing {
+      dirty = true
+      return
+    }
+    if !subscribers.isEmpty {
+      await refresh()
+    }
   }
 
   func finish() {
     let closing = subscribers.values
     subscribers = [:]
+    last = nil
     for continuation in closing { continuation.finish() }
     let pending = waiters
     waiters = []
@@ -187,12 +238,22 @@ actor Watcher<S: Subscription>: Refreshing {
     refreshing = true
     while true {
       dirty = false
-      guard !subscribers.isEmpty else { break }
+      guard !subscribers.isEmpty else {
+        last = nil
+        break
+      }
       let feed: Feed<S.Value>
       do {
         feed = .value(try await subscription.value(from: handler))
       } catch {
         feed = .unavailable(error)
+      }
+      if dirty {
+        if subscribers.isEmpty {
+          last = nil
+          break
+        }
+        continue
       }
       if feed != last {
         last = feed

@@ -17,6 +17,10 @@ public struct HostSettings: Hashable, Sendable {
   public var keyPointChoice: KeyPointChoice?
 
   public init() {}
+
+  mutating func markWritten() {
+    keptEveryRuntime = false
+  }
 }
 
 extension HostSettings: Codable {
@@ -59,19 +63,25 @@ extension Store {
   private var settingsURL: URL { root.appending(path: Self.settingsFile) }
 
   public func settings() throws -> HostSettings {
-    do {
-      return try decodeJSON(HostSettings.self, at: settingsURL)
-    } catch StoreError.notFound {
-      return HostSettings()
+    let url = settingsURL
+    return try fileCache.hostSettings(at: url) {
+      do {
+        return try decodeJSON(HostSettings.self, at: url)
+      } catch StoreError.notFound {
+        return HostSettings()
+      }
     }
   }
 
   /// Rewrites `settings.json` with the change. A file that cannot be read is replaced.
   @discardableResult
   public func changeSettings(_ change: (inout HostSettings) -> Void) throws -> HostSettings {
+    let url = settingsURL
     var settings = (try? self.settings()) ?? HostSettings()
     change(&settings)
-    try write(Formats.document(settings), to: settingsURL)
+    settings.markWritten()
+    try write(Formats.document(settings), to: url)
+    fileCache.rememberHostSettings(settings, at: url)
     return settings
   }
 }

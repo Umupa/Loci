@@ -7,9 +7,11 @@ import LociModel
 /// The mirrors can always be rebuilt from the files, and the files win whenever the two disagree.
 public struct StoreDatabase: Sendable {
   let queue: any DatabaseWriter
+  let snapshots: SnapshotCache
 
   private init(_ queue: any DatabaseWriter, preflighted: Bool) throws(DatabaseOpenError) {
     self.queue = queue
+    snapshots = SnapshotCache()
     do {
       if preflighted {
         try Schema.migrate(queue)

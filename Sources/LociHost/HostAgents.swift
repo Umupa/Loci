@@ -129,6 +129,15 @@ struct HostAgents: Sendable {
     return Runtime(provider: .bundledPi, model: tool.runtimeModel)
   }
 
+  /// Resolves the runtime's model for read-only queries without reading secret keys or writing bundled Pi
+  /// configuration files on disk.
+  func resolvedRuntime(_ runtime: Runtime) async -> Runtime {
+    guard runtime.provider == .bundledPi, let model = try? await library.models.piRuntimeModel(for: runtime) else {
+      return runtime
+    }
+    return Runtime(provider: .bundledPi, model: model, effort: runtime.effort)
+  }
+
   func selection(_ runtime: Runtime) async -> Selection {
     guard runtime.provider == .bundledPi, let credential = try? await library.models.piCredential(for: runtime)
     else {

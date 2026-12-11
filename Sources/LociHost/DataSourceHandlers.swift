@@ -96,7 +96,7 @@ extension LocalHost {
     case (.points(let points), let range?):
       return .points(SourceHistory.cut(points, to: range))
     case (.candles(let candles), _):
-      return .candles(Array(candles.sorted { $0.at < $1.at }.suffix(SourceHistory.mostCandles)))
+      return .candles(SourceHistory.newestCandles(candles))
     case (.number, let range?):
       let since = Timestamp(millisecondsSince1970: snapshot.fetched.millisecondsSince1970 - range.milliseconds)
       return .points(
@@ -106,11 +106,18 @@ extension LocalHost {
     }
   }
 
-  /// The snapshots of the sources a home's panels point at, and those of the project panels pinned with them.
+  /// The snapshots of the sources a home's panels point at, and those of the project panels pinned with them,
+  /// projected down to only the fields those panels draw.
   func readings(of panels: [Panel], in home: Home, pinned: [PanelPlace: Panel] = [:]) -> PanelReadings {
     var sources = panels.reduce(into: Set<SourceKey>()) { $0.formUnion($1.sources(of: home)) }
-    for case (.pinned(let project, _), let panel) in pinned { sources.formUnion(panel.sources(of: .project(project))) }
+    var panelPairs: [(home: Home, panel: Panel)] = panels.map { (home, $0) }
+    for case (.pinned(let project, _), let panel) in pinned {
+      let projectHome = Home.project(project)
+      sources.formUnion(panel.sources(of: projectHome))
+      panelPairs.append((projectHome, panel))
+    }
     guard !sources.isEmpty else { return PanelReadings() }
-    return PanelReadings((try? database.sourceSnapshots(sources)) ?? [:])
+    let snapshots = (try? database.sourceSnapshots(sources)) ?? [:]
+    return PanelReadings.projected(for: panelPairs, from: snapshots)
   }
 }

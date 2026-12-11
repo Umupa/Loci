@@ -21,22 +21,22 @@ extension LocalHost {
   }
 
   public func runtime(of conversation: ConversationRef) async throws(HostError) -> Runtime {
-    await agents.selection(await agents.runtime(of: conversation)).runtime
+    await agents.resolvedRuntime(await agents.runtime(of: conversation))
   }
 
   public func runtimeInUse(of conversation: ConversationRef) async throws(HostError) -> RuntimeInUse {
-    let kindDefault = await agents.selection(await agents.kindDefault(conversation.kind)).runtime
+    let kindDefault = await agents.resolvedRuntime(await agents.kindDefault(conversation.kind))
     guard let own = try? database.runtime(of: conversation) else {
       return RuntimeInUse(runtime: kindDefault, kindDefault: kindDefault, isOwn: false)
     }
-    return RuntimeInUse(runtime: await agents.selection(own).runtime, kindDefault: kindDefault, isOwn: true)
+    return RuntimeInUse(runtime: await agents.resolvedRuntime(own), kindDefault: kindDefault, isOwn: true)
   }
 
   /// The conversations whose item, course or project is gone are left out.
   public func runtimeDefaults() async throws(HostError) -> RuntimeDefaults {
     var kinds: [RuntimeDefaults.KindDefault] = []
     for kind in ConversationKind.allCases {
-      kinds.append(.init(kind: kind, runtime: await agents.selection(await agents.kindDefault(kind)).runtime))
+      kinds.append(.init(kind: kind, runtime: await agents.resolvedRuntime(await agents.kindDefault(kind))))
     }
     let chosen = (try? database.ownRuntimes()) ?? []
     let items = store.items(
@@ -51,7 +51,7 @@ extension LocalHost {
         case .project(let id): try? store.project(id).name
         }
       guard let title else { continue }
-      own.append(.init(conversation: conversation, title: title, runtime: await agents.selection(runtime).runtime))
+      own.append(.init(conversation: conversation, title: title, runtime: await agents.resolvedRuntime(runtime)))
     }
     return RuntimeDefaults(kinds: kinds, own: own)
   }

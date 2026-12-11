@@ -236,7 +236,7 @@ actor WatchTriage {
       }
     }
     try context.database.finishWatchBatch(waiting.id)
-    if !picks.isEmpty { await context.follower.follow([.loci(.panels)]) }
+    if !picks.isEmpty { await context.follower.follow(context.panelChanges(for: nil, in: home)) }
     if raised || waiting.problem != nil { await context.follower.follow([.timers]) }
   }
 

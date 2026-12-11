@@ -302,12 +302,30 @@ enum Schema {
           CREATE INDEX IF NOT EXISTS next_up_home ON next_up(home);
           """)
     }
+    migrator.registerMigration("20 panel switching indexes") { db in
+      try db.execute(
+        sql: """
+          ALTER TABLE next_up ADD COLUMN place TEXT NOT NULL DEFAULT 'new';
+          UPDATE next_up SET place = CASE
+            WHEN json_extract(body, '$.place.new') IS NOT NULL THEN 'new'
+            WHEN json_extract(body, '$.place.kept') IS NOT NULL THEN 'kept'
+            WHEN json_extract(body, '$.place.later') IS NOT NULL THEN 'later'
+            WHEN json_extract(body, '$.place.declined') IS NOT NULL THEN 'declined'
+            WHEN json_extract(body, '$.place.starting') IS NOT NULL THEN 'starting'
+            WHEN json_extract(body, '$.place.started') IS NOT NULL THEN 'started'
+            ELSE 'new'
+          END;
+          CREATE INDEX IF NOT EXISTS next_up_home_place ON next_up(home, place);
+          CREATE INDEX IF NOT EXISTS next_up_place ON next_up(place);
+          CREATE INDEX IF NOT EXISTS message_session_typed_at ON message(session_id, typed, at DESC);
+          ALTER TABLE source_snapshot ADD COLUMN fetched TEXT;
+          UPDATE source_snapshot SET fetched = json_extract(body, '$.fetched');
+          CREATE INDEX IF NOT EXISTS source_snapshot_fetched ON source_snapshot(source, fetched);
+          """)
+    }
     return migrator
   }
 
-  static let mirrorTables = [
-    "course_lesson", "course", "item", "note", "search", "search_owner", "transcript", "transcript_file",
-  ]
   /// Mirrors an earlier version kept, dropped with the others when `mirrorVersion` changes.
   static let retiredMirrorTables = ["mentor", "lesson", "citation"]
 
@@ -334,53 +352,5 @@ enum Schema {
   static func prepare(_ writer: any DatabaseWriter) throws {
     try preflight(writer)
     try migrate(writer)
-  }
-
-  private static func createMirrors(_ db: Database) throws {
-    try db.execute(
-      sql: """
-        CREATE TABLE item (
-          id TEXT PRIMARY KEY NOT NULL,
-          kind TEXT NOT NULL,
-          title TEXT NOT NULL,
-          document TEXT NOT NULL
-        );
-        CREATE TABLE course (
-          id TEXT PRIMARY KEY NOT NULL,
-          created_at TEXT NOT NULL,
-          document TEXT NOT NULL
-        );
-        CREATE TABLE course_lesson (
-          course_id TEXT NOT NULL REFERENCES course(id),
-          id TEXT NOT NULL,
-          position INTEGER NOT NULL,
-          document TEXT NOT NULL,
-          PRIMARY KEY (course_id, id)
-        );
-        CREATE TABLE note (
-          id TEXT PRIMARY KEY NOT NULL,
-          content TEXT NOT NULL,
-          position INTEGER NOT NULL,
-          document TEXT NOT NULL
-        );
-        CREATE INDEX note_content ON note(content);
-        CREATE TABLE search_owner (
-          search_rowid INTEGER PRIMARY KEY NOT NULL,
-          owner TEXT NOT NULL
-        );
-        CREATE INDEX search_owner_owner ON search_owner(owner);
-        CREATE VIRTUAL TABLE transcript USING fts5(
-          original UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2'
-        );
-        CREATE TABLE transcript_file (
-          transcript_rowid INTEGER PRIMARY KEY NOT NULL,
-          path TEXT NOT NULL
-        );
-        CREATE INDEX transcript_file_path ON transcript_file(path);
-        CREATE VIRTUAL TABLE search USING fts5(
-          target UNINDEXED, field UNINDEXED, original UNINDEXED, locator UNINDEXED, text,
-          tokenize = 'unicode61 remove_diacritics 2'
-        );
-        """)
   }
 }

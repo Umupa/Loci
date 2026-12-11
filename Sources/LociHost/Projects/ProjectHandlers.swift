@@ -6,11 +6,32 @@ extension LocalHost {
   public func projectBar() async throws(HostError) -> ProjectBar {
     let projects = store.projects()
     var panelNames: [Project.ID: [PanelName]] = Dictionary(minimumCapacity: projects.count)
+    var projectSources: [Project.ID: Set<SourceKey>] = Dictionary(minimumCapacity: projects.count)
+    var allSources: Set<SourceKey> = []
+    var conversations: [ConversationRef] = []
+    conversations.reserveCapacity(projects.count)
+    for project in projects {
+      let home = Home.project(project.id)
+      let panels = store.home(home).panels().compactMap(\.panel)
+      panelNames[project.id] = panels.map { PanelName(name: $0.name, title: $0.title) }
+      let sources = panels.reduce(into: Set<SourceKey>()) { $0.formUnion($1.sources(of: home)) }
+      projectSources[project.id] = sources
+      allSources.formUnion(sources)
+      conversations.append(home.conversation)
+    }
+    let replies = (try? database.latestReplies(in: conversations)) ?? [:]
+    let fetched = (try? database.sourceFetchedTimes(allSources)) ?? [:]
     var unseen: Set<Project.ID> = []
     for project in projects {
-      let panels = store.home(.project(project.id)).panels().compactMap(\.panel)
-      panelNames[project.id] = panels.map { PanelName(name: $0.name, title: $0.title) }
-      if isUnseen(project, panels: panels) { unseen.insert(project.id) }
+      let home = Home.project(project.id)
+      let refreshed = store.home(home).panelState().refreshed.values.max()
+      let replied = replies[home.conversation]
+      let charted = (projectSources[project.id] ?? []).compactMap { fetched[$0] }.max()
+      if let latest = [refreshed, replied, charted].compactMap(\.self).max(),
+        project.seen.map({ latest > $0 }) ?? true
+      {
+        unseen.insert(project.id)
+      }
     }
     return ProjectBar(
       projects: projects.filter { !$0.archived }, archived: projects.filter(\.archived),
@@ -24,8 +45,8 @@ extension LocalHost {
     let resolvedPanels = panels ?? files.panels().compactMap(\.panel)
     let refreshed = files.panelState().refreshed.values.max()
     let replied = try? database.latestReply(in: home.conversation)
-    let charted = ((try? database.sourceSnapshots(Set(resolvedPanels.flatMap { $0.sources(of: home) }))) ?? [:])
-      .values.map(\.fetched).max()
+    let charted = ((try? database.sourceFetchedTimes(Set(resolvedPanels.flatMap { $0.sources(of: home) }))) ?? [:])
+      .values.max()
     guard let latest = [refreshed, replied, charted].compactMap(\.self).max() else { return false }
     return project.seen.map { latest > $0 } ?? true
   }
@@ -134,8 +155,9 @@ extension LocalHost {
 
   /// Opening a project with nothing new in it changes nothing, so no one watching projects looks again.
   public func seeProject(_ command: SeeProject) async throws(HostError) -> Done {
-    if let project = store.projects().first(where: { $0.id == command.project }), !isUnseen(project) { return Done() }
-    _ = try await changeProject(command.project) { $0.with(seen: .some(self.environment.now())) }
+    if let project = try? store.project(command.project), !isUnseen(project) { return Done() }
+    _ = try await loci.context.markProjectSeen(command.project, at: environment.now())
+    await follow([.projectSeen(command.project)])
     return Done()
   }
 
@@ -153,7 +175,7 @@ extension LocalHost {
         }
       }
     }
-    await follow([.loci(.panels)])
+    await follow([.panels(.chat)])
     return Done()
   }
 

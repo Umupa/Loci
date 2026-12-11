@@ -23,6 +23,10 @@ public enum ContentChange: Hashable, Codable, Sendable {
   case loci(LociFile)
   /// A project was started, changed, archived, deleted or brought back, or something new happened in one.
   case projects
+  /// A project was opened by the person, updating only its `seen` timestamp.
+  case projectSeen(Project.ID)
+  /// One home's panels or panel state changed.
+  case panels(Home)
   /// What a conversation runs on, or a kind's default, changed.
   case runtime
   /// An agent listed its models anew and they differ from before.

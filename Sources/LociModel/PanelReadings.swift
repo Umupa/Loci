@@ -40,6 +40,71 @@ public struct PanelReadings: Hashable, Codable, Sendable {
     guard let oldest = found.map(\.fetched).min() else { return nil }
     return PanelDataTime(fetched: oldest, stale: found.contains(where: \.isStale))
   }
+
+  /// Projects raw snapshots down to only the sources and fields the given panels draw, trimming sparklines
+  /// and candles to render limits while dropping script state, breakage metadata, and line history series
+  /// fetched on demand via `WatchSourceHistory`.
+  public static func projected(
+    for panels: [(home: Home, panel: Panel)], from snapshots: [SourceKey: SourceSnapshot]
+  ) -> PanelReadings {
+    guard !snapshots.isEmpty, !panels.isEmpty else { return PanelReadings() }
+    var needs: [SourceKey: SourceProjectionNeed] = [:]
+    for (home, panel) in panels {
+      panel.collectProjectionNeeds(in: home, into: &needs)
+    }
+    var slim: [SourceKey: SourceSnapshot] = Dictionary(minimumCapacity: needs.count)
+    for (source, need) in needs {
+      guard let snapshot = snapshots[source] else { continue }
+      var records: [String: SourceRecord] = [:]
+      for (recordName, fieldNeeds) in need.records {
+        guard let record = snapshot.records[recordName] else { continue }
+        var kept: SourceRecord = Dictionary(minimumCapacity: fieldNeeds.count)
+        for (fieldName, shape) in fieldNeeds {
+          guard let value = record[fieldName] else { continue }
+          switch shape {
+          case .raw:
+            kept[fieldName] = value
+          case .spark:
+            if case .points(let points) = value {
+              kept[fieldName] = .points(SourceHistory.cut(points, to: .day, most: 60))
+            } else {
+              kept[fieldName] = value
+            }
+          case .candles:
+            if case .candles(let candles) = value {
+              kept[fieldName] = .candles(SourceHistory.newestCandles(candles))
+            } else {
+              kept[fieldName] = value
+            }
+          }
+        }
+        if !kept.isEmpty { records[recordName] = kept }
+      }
+      slim[source] = SourceSnapshot(
+        fetched: snapshot.fetched, tried: snapshot.tried, failures: snapshot.failures, records: records)
+    }
+    return PanelReadings(slim)
+  }
+}
+
+private enum ProjectedFieldShape {
+  case raw
+  case spark
+  case candles
+}
+
+private struct SourceProjectionNeed {
+  var records: [String: [String: ProjectedFieldShape]] = [:]
+
+  mutating func add(_ field: SourceField, as shape: ProjectedFieldShape) {
+    var fields = records[field.record] ?? [:]
+    if let existing = fields[field.field] {
+      if existing != shape { fields[field.field] = .raw }
+    } else {
+      fields[field.field] = shape
+    }
+    records[field.record] = fields
+  }
 }
 
 /// The time written right of a panel's title, and whether a source behind it failed its last try.
@@ -56,7 +121,16 @@ public struct PanelDataTime: Hashable, Sendable {
 extension Panel {
   /// Every source the panel's rows point at.
   public func sources(of home: Home) -> Set<SourceKey> {
-    Set(fields.map { SourceKey(home, $0.source) })
+    var result: Set<SourceKey> = []
+    switch body {
+    case .rows(let rows):
+      for row in rows { row.collectSources(in: home, into: &result) }
+    case .pages(let pages):
+      for page in pages {
+        for row in page.rows { row.collectSources(in: home, into: &result) }
+      }
+    }
+    return result
   }
 
   /// Every field the panel's rows point at.
@@ -67,6 +141,17 @@ extension Panel {
       case .pages(let pages): pages.flatMap(\.rows)
       }
     return rows.flatMap(\.fields)
+  }
+
+  fileprivate func collectProjectionNeeds(in home: Home, into needs: inout [SourceKey: SourceProjectionNeed]) {
+    let rows =
+      switch body {
+      case .rows(let rows): rows
+      case .pages(let pages): pages.flatMap(\.rows)
+      }
+    for row in rows {
+      row.collectProjectionNeeds(in: home, into: &needs)
+    }
   }
 }
 
@@ -93,6 +178,106 @@ extension PanelRow {
       return zones.rows.compactMap(\.value.field)
     case .sentence, .cells, .label, .list, .prominent, .bars, .picture, .items:
       return []
+    }
+  }
+
+  fileprivate func collectSources(in home: Home, into sources: inout Set<SourceKey>) {
+    func insert(_ field: SourceField?) {
+      guard let field else { return }
+      sources.insert(SourceKey(home, field.source))
+    }
+    switch self {
+    case .quotes(let quotes):
+      for quote in quotes {
+        insert(quote.price.field)
+        insert(quote.change?.field)
+        insert(quote.spark)
+        insert(quote.asOf?.field)
+      }
+    case .line(let chart):
+      insert(chart.value.field)
+      insert(chart.change?.field)
+      for field in chart.ranges.values { insert(field) }
+    case .ruler(let ruler):
+      insert(ruler.value.field)
+      insert(ruler.share.field)
+      insert(ruler.low.field)
+      insert(ruler.high.field)
+    case .allocation(let allocation):
+      insert(allocation.total?.field)
+      insert(allocation.change?.field)
+      for slice in allocation.slices {
+        insert(slice.actual.field)
+        insert(slice.target?.field)
+      }
+    case .heat(let tiles):
+      for tile in tiles {
+        insert(tile.weight.field)
+        insert(tile.change.field)
+      }
+    case .candles(let candles):
+      insert(candles.series)
+      for line in candles.lines { insert(line.price.field) }
+    case .zones(let zones):
+      for row in zones.rows { insert(row.value.field) }
+    case .sentence, .cells, .label, .list, .prominent, .bars, .picture, .items:
+      break
+    }
+  }
+
+  fileprivate func collectProjectionNeeds(in home: Home, into needs: inout [SourceKey: SourceProjectionNeed]) {
+    func needRaw(_ field: SourceField?) {
+      guard let field else { return }
+      needs[SourceKey(home, field.source), default: SourceProjectionNeed()].add(field, as: .raw)
+    }
+    func needTimeOnly(_ field: SourceField) {
+      let key = SourceKey(home, field.source)
+      if needs[key] == nil { needs[key] = SourceProjectionNeed() }
+    }
+    switch self {
+    case .quotes(let quotes):
+      for quote in quotes {
+        needRaw(quote.price.field)
+        needRaw(quote.change?.field)
+        needRaw(quote.asOf?.field)
+        if let spark = quote.spark {
+          needs[SourceKey(home, spark.source), default: SourceProjectionNeed()].add(spark, as: .spark)
+        }
+      }
+    case .line(let chart):
+      needRaw(chart.value.field)
+      needRaw(chart.change?.field)
+      for field in chart.ranges.values {
+        needTimeOnly(field)
+      }
+    case .ruler(let ruler):
+      needRaw(ruler.value.field)
+      needRaw(ruler.share.field)
+      needRaw(ruler.low.field)
+      needRaw(ruler.high.field)
+    case .allocation(let allocation):
+      needRaw(allocation.total?.field)
+      needRaw(allocation.change?.field)
+      for slice in allocation.slices {
+        needRaw(slice.actual.field)
+        needRaw(slice.target?.field)
+      }
+    case .heat(let tiles):
+      for tile in tiles {
+        needRaw(tile.weight.field)
+        needRaw(tile.change.field)
+      }
+    case .candles(let candles):
+      needs[SourceKey(home, candles.series.source), default: SourceProjectionNeed()].add(candles.series, as: .candles)
+      for line in candles.lines {
+        needRaw(line.price.field)
+      }
+    case .zones(let zones):
+      for row in zones.rows {
+        needRaw(row.value.field)
+      }
+    case .sentence, .cells, .label, .list, .prominent, .bars, .picture, .items:
+      break
     }
   }
 }

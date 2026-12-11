@@ -143,7 +143,7 @@ public struct AllFollows: Subscription {
       switch change {
       case .follows, .everything: true
       case .item, .course, .courseActivity, .notes, .reading, .job, .media, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .source, .nextUps:
+        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps:
         false
       }
     }
@@ -168,7 +168,7 @@ public struct OneFollow: Subscription {
       switch change {
       case .follows, .item, .everything: true
       case .course, .courseActivity, .notes, .reading, .job, .media, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .source, .nextUps:
+        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps:
         false
       }
     }

@@ -29,11 +29,18 @@ actor LociAgent {
       tool = .conversation(conversation)
     case .course(let course):
       guard !leaving.contains(conversation) else { throw .notFound(course.description) }
+      if let run = runs[conversation] {
+        guard context.store.courseExists(course) else { throw .notFound(course.description) }
+        return run
+      }
       _ = try attempt { try context.store.course(course) }
-      if let run = runs[conversation] { return run }
       tool = .conversation(conversation)
     case .project(let project):
       guard !leaving.contains(conversation) else { throw .notFound(project.description) }
+      if let run = runs[conversation] {
+        _ = try attempt { try context.store.project(project) }
+        return run
+      }
       _ = try attempt { try context.store.project(project) }
       tool = .conversation(conversation)
     }

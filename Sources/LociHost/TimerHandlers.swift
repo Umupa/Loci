@@ -54,10 +54,12 @@ extension LocalHost {
   }
 
   public func pauseSchedule(_ command: PauseSchedule) async throws(HostError) -> Done {
+    let changes: Set<ContentChange>
     switch command.schedule {
     case .schedule(let id):
       let schedule = try existing(id)
       try attempt { try database.saveSchedule(schedule.with(paused: command.paused)) }
+      changes = [.timers]
     case .panel(let name, let project):
       let ref = PanelRef(name, in: Home(project))
       _ = try existingRefresh(of: ref)
@@ -66,8 +68,9 @@ extension LocalHost {
           if command.paused { state.paused.insert(name) } else { state.paused.remove(name) }
         }
       }
+      changes = loci.context.panelChanges(for: name, in: ref.home).union([.timers])
     }
-    await follow([.timers, .loci(.panels)])
+    await follow(changes)
     return Done()
   }
 
@@ -102,17 +105,19 @@ extension LocalHost {
         name: name, title: change.title ?? panel.title, sources: panel.sources, follow: change.follow ?? panel.follow,
         refresh: change.every?.refresh ?? panel.refresh, feed: panel.feed, body: panel.body)
       try attempt { try store.home(ref.home).savePanel(changed) }
-      await follow([.timers, .loci(.panels)])
+      await follow(loci.context.panelChanges(for: name, in: ref.home).union([.timers]))
       guard let entry = entry(of: ref, changed, state: store.home(ref.home).panelState()) else { throw .notFound(name) }
       return entry
     }
   }
 
   public func removeSchedule(_ command: RemoveSchedule) async throws(HostError) -> Done {
+    let changes: Set<ContentChange>
     switch command.schedule {
     case .schedule(let id):
       _ = try existing(id)
       try attempt { try database.removeSchedule(id) }
+      changes = [.timers]
     case .panel(let name, let project):
       let ref = PanelRef(name, in: Home(project))
       let panel = try existingRefresh(of: ref)
@@ -120,8 +125,9 @@ extension LocalHost {
         try store.home(ref.home).savePanel(panel.with(refresh: nil))
         _ = try store.home(ref.home).changePanelState { $0.paused.remove(name) }
       }
+      changes = loci.context.panelChanges(for: name, in: ref.home).union([.timers])
     }
-    await follow([.timers, .loci(.panels)])
+    await follow(changes)
     return Done()
   }
 

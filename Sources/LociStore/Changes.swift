@@ -21,6 +21,7 @@ extension Store {
         case .changed(let paths):
           let prefix = resolvedRoot + "/"
           let relative = paths.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+            .filter { !store.fileCache.consumeSeenOnlyEvent(relativePath: $0, at: store.root.appending(path: $0)) }
           found = map.changes(at: relative) { store.id(ofFolder: store.root.appending(path: $0)) }
         }
         if !found.isEmpty { continuation.yield(found) }

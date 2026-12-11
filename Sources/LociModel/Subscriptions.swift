@@ -15,7 +15,7 @@ public struct AllItems: Subscription {
       switch change {
       case .item, .everything: true
       case .course, .courseActivity, .notes, .reading, .job, .media, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .source, .nextUps, .follows:
+        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
         false
       }
     }
@@ -41,7 +41,7 @@ public struct OneItem: Subscription {
       case .item(let id), .job(let id): id == item
       case .everything: true
       case .course, .courseActivity, .notes, .reading, .media, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .source, .nextUps, .follows:
+        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
         false
       }
     }
@@ -61,7 +61,8 @@ public struct HealthReport: Subscription {
   public func isAffected(by changes: Set<ContentChange>) -> Bool {
     changes.contains { change in
       switch change {
-      case .conversation, .reading, .source, .timers, .follows, .runtime, .agentModels, .connectors, .nextUps:
+      case .conversation, .reading, .source, .timers, .follows, .runtime, .agentModels, .connectors, .nextUps,
+        .projectSeen, .panels:
         false
       case .everything, .item, .course, .courseActivity, .notes, .job, .media, .turnEnded, .review, .loci, .projects:
         true

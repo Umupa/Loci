@@ -57,16 +57,115 @@ public enum SourceValue: Hashable, Sendable {
 
 extension SourceValue: Codable {
   public init(from decoder: any Decoder) throws {
-    let json = try JSONValue(from: decoder)
-    guard let value = SourceValue(json: json) else {
-      throw DecodingError.dataCorrupted(
-        DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Not a source value: \(json.text)"))
+    if let container = try? decoder.singleValueContainer() {
+      if container.decodeNil() {
+        throw Self.corrupted("Not a source value: null", at: decoder.codingPath)
+      }
+      if let number = try? container.decode(Double.self) {
+        guard number.isFinite else {
+          throw Self.corrupted("Not a finite source number", at: decoder.codingPath)
+        }
+        self = .number(number)
+        return
+      }
+      if let text = try? container.decode(String.self) {
+        self = .text(text)
+        return
+      }
     }
-    self = value
+    guard var outer = try? decoder.unkeyedContainer() else {
+      throw Self.corrupted("Not a source value", at: decoder.codingPath)
+    }
+    guard !outer.isAtEnd else {
+      self = .points([])
+      return
+    }
+    var first = try outer.nestedUnkeyedContainer()
+    var firstRow: [Double] = []
+    firstRow.reserveCapacity(5)
+    while !first.isAtEnd {
+      guard firstRow.count < 5 else {
+        throw Self.corrupted("Source row has too many elements", at: decoder.codingPath)
+      }
+      let value = try first.decode(Double.self)
+      guard value.isFinite else {
+        throw Self.corrupted("Non-finite number in source row", at: decoder.codingPath)
+      }
+      firstRow.append(value)
+    }
+    guard let firstTime = firstRow.first.flatMap(Timestamp.init(sourceMilliseconds:)) else {
+      throw Self.corrupted("Invalid timestamp in source row", at: decoder.codingPath)
+    }
+    switch firstRow.count {
+    case 2:
+      var points: [SourcePoint] = []
+      if let count = outer.count { points.reserveCapacity(count) }
+      points.append(SourcePoint(at: firstTime, value: firstRow[1]))
+      while !outer.isAtEnd {
+        var row = try outer.nestedUnkeyedContainer()
+        let ms = try row.decode(Double.self)
+        let value = try row.decode(Double.self)
+        guard row.isAtEnd, value.isFinite, let at = Timestamp(sourceMilliseconds: ms) else {
+          throw Self.corrupted("Invalid source point row", at: decoder.codingPath)
+        }
+        points.append(SourcePoint(at: at, value: value))
+      }
+      self = .points(points)
+    case 5:
+      var candles: [SourceCandle] = []
+      if let count = outer.count { candles.reserveCapacity(count) }
+      candles.append(
+        SourceCandle(at: firstTime, open: firstRow[1], high: firstRow[2], low: firstRow[3], close: firstRow[4]))
+      while !outer.isAtEnd {
+        var row = try outer.nestedUnkeyedContainer()
+        let ms = try row.decode(Double.self)
+        let open = try row.decode(Double.self)
+        let high = try row.decode(Double.self)
+        let low = try row.decode(Double.self)
+        let close = try row.decode(Double.self)
+        guard row.isAtEnd, open.isFinite, high.isFinite, low.isFinite, close.isFinite,
+          let at = Timestamp(sourceMilliseconds: ms)
+        else {
+          throw Self.corrupted("Invalid source candle row", at: decoder.codingPath)
+        }
+        candles.append(SourceCandle(at: at, open: open, high: high, low: low, close: close))
+      }
+      self = .candles(candles)
+    default:
+      throw Self.corrupted("Unsupported source row length: \(firstRow.count)", at: decoder.codingPath)
+    }
   }
 
   public func encode(to encoder: any Encoder) throws {
-    try json.encode(to: encoder)
+    switch self {
+    case .number(let number):
+      var container = encoder.singleValueContainer()
+      try container.encode(number)
+    case .text(let text):
+      var container = encoder.singleValueContainer()
+      try container.encode(text)
+    case .points(let points):
+      var outer = encoder.unkeyedContainer()
+      for point in points {
+        var row = outer.nestedUnkeyedContainer()
+        try row.encode(point.at.millisecondsSince1970)
+        try row.encode(point.value)
+      }
+    case .candles(let candles):
+      var outer = encoder.unkeyedContainer()
+      for candle in candles {
+        var row = outer.nestedUnkeyedContainer()
+        try row.encode(candle.at.millisecondsSince1970)
+        try row.encode(candle.open)
+        try row.encode(candle.high)
+        try row.encode(candle.low)
+        try row.encode(candle.close)
+      }
+    }
+  }
+
+  private static func corrupted(_ message: String, at path: [any CodingKey]) -> DecodingError {
+    DecodingError.dataCorrupted(DecodingError.Context(codingPath: path, debugDescription: message))
   }
 }
 

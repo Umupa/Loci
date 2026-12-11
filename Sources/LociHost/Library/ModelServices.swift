@@ -96,11 +96,7 @@ actor ModelServices {
 
   /// The models the menus offer: checked ones on providers that are on and have a key.
   func options() throws(HostError) -> ModelOptions {
-    let settings = try configuration()
-    let saved = state(settings, bytes: 0).keys
-    return ModelOptions(
-      groups: settings.groups.filter { saved.contains($0.provider) }, toolModel: settings.toolModel,
-      translationModel: settings.model(for: .translation))
+    options(for: try configuration())
   }
 
   /// What `use` is done with, preferring `choice`; `nil` when the model services are not configured for it.
@@ -108,8 +104,8 @@ actor ModelServices {
     -> (settings: TranslationSettings, service: ModelService, agent: any TranscriptAgent)?
   {
     let settings = try configuration()
-    guard let chosen = try options().model(preferring: choice, for: use), let service = settings.service(for: chosen),
-      let key = try storedKey(account: service.keyAccount)
+    guard let chosen = options(for: settings).model(preferring: choice, for: use),
+      let service = settings.service(for: chosen), let key = try storedKey(account: service.keyAccount)
     else { return nil }
     let agent =
       writer?(service)
@@ -120,7 +116,7 @@ actor ModelServices {
   /// One answer of the model `request` runs on, through the shared gate; `nil` while no model is set up for it.
   func answer(_ prompt: String, for request: ModelWork.Request) async throws(HostError) -> String? {
     let settings = try configuration()
-    guard let chosen = try options().model(preferring: nil, for: request.model),
+    guard let chosen = options(for: settings).model(preferring: nil, for: request.model),
       let service = settings.service(for: chosen), let key = try storedKey(account: service.keyAccount)
     else { return nil }
     let client = client
@@ -142,13 +138,30 @@ actor ModelServices {
   /// The model the companion runs on with the bundled Pi: the one `runtime` names, else the first offered.
   func piCredential(for runtime: Runtime) throws(HostError) -> PiCredential? {
     let settings = try configuration()
-    let offered = try options().groups.flatMap { $0.choices() }
-    let named = runtime.model.flatMap(ModelChoice.init(runtimeModel:))
-    guard let chosen = offered.first(where: { $0 == named }) ?? offered.first,
-      let service = settings.service(for: chosen)
-    else { return nil }
+    guard let service = piService(for: runtime, in: settings) else { return nil }
     return PiCredential(
       service: service, key: try storedKey(account: service.keyAccount), revision: piCredentialRevision)
+  }
+
+  /// The `ModelChoice.runtimeModel` the bundled Pi would run on, without reading the secret key or writing
+  /// configuration files on disk.
+  func piRuntimeModel(for runtime: Runtime) throws(HostError) -> String? {
+    let settings = try configuration()
+    return piService(for: runtime, in: settings)?.choice.runtimeModel
+  }
+
+  private func piService(for runtime: Runtime, in settings: ModelSettings) -> ModelService? {
+    let offered = options(for: settings).groups.flatMap { $0.choices() }
+    let named = runtime.model.flatMap(ModelChoice.init(runtimeModel:))
+    guard let chosen = offered.first(where: { $0 == named }) ?? offered.first else { return nil }
+    return settings.service(for: chosen)
+  }
+
+  private func options(for settings: ModelSettings) -> ModelOptions {
+    let saved = state(settings, bytes: 0).keys
+    return ModelOptions(
+      groups: settings.groups.filter { saved.contains($0.provider) }, toolModel: settings.toolModel,
+      translationModel: settings.model(for: .translation))
   }
 
   private func state(_ settings: ModelSettings, bytes: Int64) -> ModelSettingsState {

@@ -119,8 +119,7 @@ public struct OneConversation: Subscription {
       case .course(let id): conversation == .course(id)
       case .projects: conversation.home != .chat
       case .courseActivity, .notes, .reading, .job, .media, .review, .loci, .runtime, .agentModels, .timers,
-        .connectors,
-        .source, .nextUps, .follows:
+        .connectors, .source, .nextUps, .follows, .projectSeen, .panels:
         false
       }
     }

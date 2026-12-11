@@ -74,7 +74,7 @@ public struct StorageUse: Subscription {
       switch change {
       case .item, .media, .everything: true
       case .course, .courseActivity, .notes, .reading, .job, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .source, .nextUps, .follows:
+        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
         false
       }
     }

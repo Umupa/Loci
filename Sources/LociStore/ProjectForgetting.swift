@@ -55,6 +55,7 @@ extension StoreDatabase {
           AND json_extract(body, '$.execution.writing') IS NULL AND json_extract(body, '$.execution.undoing') IS NULL
           """,
         arguments: [project.description])
+      snapshots.invalidateProject(project)
     }
   }
 

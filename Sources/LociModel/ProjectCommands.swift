@@ -43,7 +43,8 @@ public struct WatchProjects: Subscription {
   public func isAffected(by changes: Set<ContentChange>) -> Bool {
     changes.contains { change in
       switch change {
-      case .projects, .everything, .loci(.panels): true
+      case .projects, .projectSeen, .everything, .loci(.panels): true
+      case .panels(let home): home != .chat
       case .turnEnded(let conversation):
         if case .project = conversation { true } else { false }
       case .source(let key): key.home != .chat

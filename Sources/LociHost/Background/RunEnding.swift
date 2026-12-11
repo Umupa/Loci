@@ -65,7 +65,7 @@ extension Worker {
     let changes: Set<ContentChange> =
       switch kind {
       case .review: [.timers, .review]
-      case .timers: [.timers, .loci(.panels)]
+      case .timers: context.panelChanges(for: nil, in: kind.home).union([.timers])
       }
     return kind.home == .chat ? changes : changes.union([.projects, .turnEnded(kind.home.conversation)])
   }

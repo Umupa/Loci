@@ -97,8 +97,7 @@ extension LocalHost {
 
   /// The titles of the items in the library, looked up once for a whole page.
   func itemTitles() -> @Sendable (EntityID) -> String? {
-    let titles = Dictionary(
-      ((try? database.items()) ?? []).map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+    let titles = (try? database.itemTitles()) ?? [:]
     return { titles[$0] }
   }
 }

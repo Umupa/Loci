@@ -10,7 +10,7 @@ extension LocalHost {
   /// The chat's deck has every open home's cards; a project's only its own, while it is open.
   public func nextUps(of home: Home) async throws(HostError) -> [NextUp] {
     let homes = home == .chat ? loci.context.homes() : loci.context.isActive(home) ? [home] : []
-    let cards = try attempt { try database.nextUps(of: homes) }
+    let cards = try attempt { try database.activeNextUps(of: homes) }
     return NextUp.deck(cards, at: environment.now())
   }
 

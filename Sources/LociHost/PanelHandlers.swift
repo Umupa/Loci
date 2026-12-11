@@ -6,12 +6,12 @@ extension LocalHost {
   /// A home's column. The chat's also holds the panels projects pinned to it, where its order puts them.
   public func panelColumn(of home: Home) async throws(HostError) -> PanelColumn {
     let files = store.home(home)
-    let panels = await self.panels.entries(of: home).compactMap(\.panel)
+    let panels = files.panels().compactMap(\.panel)
     let state = files.panelState()
     var marks = state.marks
     var pinned: [PanelPlace: Panel] = [:]
     if home == .chat {
-      for project in store.projects() where !project.archived {
+      for project in store.projects() where !project.archived && !project.pinned.isEmpty {
         let projectFiles = store.home(.project(project.id))
         let projectMarks = projectFiles.panelState().marks
         for name in project.pinned {
@@ -72,7 +72,7 @@ extension LocalHost {
         state.order = PanelOrder.movingToTop(command.place, in: state.order, panels: names, pinned: pinned)
       }
     }
-    await follow([.loci(.panels)])
+    await follow([.panels(command.home)])
     return Done()
   }
 
@@ -90,23 +90,26 @@ extension LocalHost {
 
   /// Items read partway, most recently read first, leaving out what cannot be told how far along it is.
   private func readingNow() async -> [ReadingNow] {
-    let partway = ((try? database.readingPartway()) ?? []).compactMap { entry -> (id: EntityID, position: Locator?)? in
-      switch entry.content {
-      case .item(let id): (id: id, position: entry.state.position)
-      case .lesson: nil
-      }
+    let partway = ((try? database.readingPartway()) ?? []).compactMap { entry -> (id: EntityID, position: Locator)? in
+      guard case .item(let id) = entry.content, let position = entry.state.position else { return nil }
+      return (id: id, position: position)
     }
-    let items = store.items(withIDs: Set(partway.map(\.id)))
-    var results: [ReadingNow] = []
-    for entry in partway {
-      guard let item = items[entry.id], let position = entry.position else { continue }
-      if let progress = await readingProgress.progress(
-        for: item, at: position, content: { try? store.content(of: entry.id) })
-      {
-        results.append(progress)
-      }
+    guard !partway.isEmpty else { return [] }
+    let requested = Set(partway.map(\.id))
+    var items = (try? database.items(withIDs: requested)) ?? [:]
+    let missing = requested.subtracting(items.keys)
+    if !missing.isEmpty {
+      items.merge(store.items(withIDs: missing)) { existing, _ in existing }
     }
-    return results
+    let requests: [(item: Item, position: Locator)] = partway.compactMap { entry in
+      guard let item = items[entry.id] else { return nil }
+      return (item: item, position: entry.position)
+    }
+    guard !requests.isEmpty else { return [] }
+    let store = store
+    return await readingProgress.progresses(for: requests) { id in
+      try? store.content(of: id)
+    }
   }
 }
 
@@ -126,6 +129,17 @@ actor ReadingProgressCache {
   }
 
   private var entries: [EntityID: Entry] = [:]
+
+  func progresses(for requests: [(item: Item, position: Locator)], content: (EntityID) -> String?) -> [ReadingNow] {
+    var results: [ReadingNow] = []
+    results.reserveCapacity(requests.count)
+    for request in requests {
+      if let value = progress(for: request.item, at: request.position, content: { content(request.item.id) }) {
+        results.append(value)
+      }
+    }
+    return results
+  }
 
   func progress(for item: Item, at position: Locator, content: () -> String?) -> ReadingNow? {
     let key = Key(position: position, title: item.title, kind: item.kind, contentHash: item.contentHash)

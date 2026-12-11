@@ -10,11 +10,13 @@ public struct Store: Sendable {
   public let root: URL
   let discard: Discard
   let folderIndex: FolderIndex
+  let fileCache: FileCache
 
   public init(root: URL, discard: Discard) {
     self.root = root
     self.discard = discard
     folderIndex = FolderIndex()
+    fileCache = FileCache()
   }
 
   public var agentFolder: URL { root.appending(path: "agent", directoryHint: .isDirectory) }

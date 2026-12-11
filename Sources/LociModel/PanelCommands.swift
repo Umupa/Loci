@@ -64,11 +64,12 @@ public struct WatchPanelColumn: Subscription {
     changes.contains { change in
       switch change {
       case .loci(let file): file == .panels
-      case .reading: home == .chat
-      case .item, .everything, .projects, .source: true
+      case .panels(let changed): changed == home
+      case .reading, .item: home == .chat
+      case .everything, .projects: true
+      case .source(let key): home == .chat || key.home == home
       case .course, .courseActivity, .notes, .job, .media, .conversation, .turnEnded, .review, .runtime, .agentModels,
-        .timers,
-        .connectors, .nextUps, .follows:
+        .timers, .connectors, .nextUps, .follows, .projectSeen:
         false
       }
     }

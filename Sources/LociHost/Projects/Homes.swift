@@ -33,4 +33,12 @@ extension AgentContext {
     store.projects().filter { $0.name != nil && $0.remembered && !$0.archived }
   }
 
+  /// Scoped panel changes for `home`, including `.chat` when the named panel (or any panel when `name` is `nil`)
+  /// is pinned to the chat column.
+  func panelChanges(for name: String?, in home: Home) -> Set<ContentChange> {
+    guard case .project(let id) = home else { return [.panels(.chat)] }
+    guard let project = try? store.project(id), !project.archived else { return [.panels(home)] }
+    let affectsChat = name.map { project.pinned.contains($0) } ?? !project.pinned.isEmpty
+    return affectsChat ? [.panels(home), .panels(.chat)] : [.panels(home)]
+  }
 }

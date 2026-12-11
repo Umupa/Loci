@@ -8,20 +8,24 @@ extension Store {
   /// its one service becoming a provider that keeps its key where it was.
   public func modelSettings() throws -> ModelSettings {
     let file = root.appending(path: Self.modelSettingsFile)
-    do {
-      return try decodeJSON(ModelSettings.self, at: file)
-    } catch StoreError.notFound {
-      return ModelSettings()
-    } catch {
-      let old = try decodeJSON(OldModelSettings.self, at: file)
-      let settings = old.settings
-      try saveModelSettings(settings)
-      return settings
+    return try fileCache.modelSettings(at: file) {
+      do {
+        return try decodeJSON(ModelSettings.self, at: file)
+      } catch StoreError.notFound {
+        return ModelSettings()
+      } catch {
+        let old = try decodeJSON(OldModelSettings.self, at: file)
+        let settings = old.settings
+        try saveModelSettings(settings)
+        return settings
+      }
     }
   }
 
   public func saveModelSettings(_ settings: ModelSettings) throws {
-    try write(Formats.document(settings), to: root.appending(path: Self.modelSettingsFile))
+    let file = root.appending(path: Self.modelSettingsFile)
+    try write(Formats.document(settings), to: file)
+    fileCache.rememberModelSettings(settings, at: file)
   }
 }
 

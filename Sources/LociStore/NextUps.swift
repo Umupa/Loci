@@ -6,18 +6,37 @@ import LociModel
 /// one stays declined. They live in the database only.
 extension StoreDatabase {
   public func nextUps(of homes: [Home]) throws -> [NextUp] {
-    try queue.read { db in
-      try String.fetchAll(
+    guard !homes.isEmpty else { return [] }
+    return try queue.read { db in
+      let decoder = JSONDecoder()
+      return try String.fetchAll(
         db, sql: "SELECT body FROM next_up WHERE home IN (\(homes.map { _ in "?" }.joined(separator: ",")))",
         arguments: StatementArguments(homes.map(Self.column))
-      ).compactMap { try? Self.decoded(NextUp.self, $0) }
+      ).compactMap { try? decoder.decode(NextUp.self, from: Data($0.utf8)) }
+    }
+  }
+
+  /// Cards of `homes` whose place can still appear on the deck (`new`, `kept`, or `later`), skipping
+  /// historical `declined`, `starting`, and `started` rows via the `(home, place)` index.
+  public func activeNextUps(of homes: [Home]) throws -> [NextUp] {
+    guard !homes.isEmpty else { return [] }
+    return try queue.read { db in
+      let decoder = JSONDecoder()
+      let marks = homes.map { _ in "?" }.joined(separator: ",")
+      return try String.fetchAll(
+        db,
+        sql: "SELECT body FROM next_up WHERE home IN (\(marks)) AND place IN ('new', 'kept', 'later')",
+        arguments: StatementArguments(homes.map(Self.column))
+      ).compactMap { try? decoder.decode(NextUp.self, from: Data($0.utf8)) }
     }
   }
 
   /// Every card of every home.
   public func allNextUps() throws -> [NextUp] {
     try queue.read { db in
-      try String.fetchAll(db, sql: "SELECT body FROM next_up").compactMap { try? Self.decoded(NextUp.self, $0) }
+      let decoder = JSONDecoder()
+      return try String.fetchAll(db, sql: "SELECT body FROM next_up")
+        .compactMap { try? decoder.decode(NextUp.self, from: Data($0.utf8)) }
     }
   }
 
@@ -82,8 +101,9 @@ extension StoreDatabase {
   /// Cards put off until `now` or before, to bring back to the top.
   public func nextUpsDue(at now: Timestamp) throws -> [NextUp] {
     try queue.read { db in
-      try String.fetchAll(db, sql: "SELECT body FROM next_up WHERE json_extract(body, '$.place.later') IS NOT NULL")
-        .compactMap { try? Self.decoded(NextUp.self, $0) }
+      let decoder = JSONDecoder()
+      return try String.fetchAll(db, sql: "SELECT body FROM next_up WHERE place = 'later'")
+        .compactMap { try? decoder.decode(NextUp.self, from: Data($0.utf8)) }
         .filter { if case .later(let until) = $0.place { until <= now } else { false } }
     }
   }
@@ -110,10 +130,21 @@ extension StoreDatabase {
   private static func put(_ card: NextUp, _ body: String, in db: Database) throws {
     try db.execute(
       sql: """
-        INSERT INTO next_up (id, home, key, body) VALUES (?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET body = excluded.body
+        INSERT INTO next_up (id, home, key, body, place) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET body = excluded.body, place = excluded.place
         """,
-      arguments: [card.id.description, Self.column(card.home), card.key, body])
+      arguments: [card.id.description, Self.column(card.home), card.key, body, Self.placeColumn(card.place)])
+  }
+
+  private static func placeColumn(_ place: NextUp.Place) -> String {
+    switch place {
+    case .new: "new"
+    case .kept: "kept"
+    case .later: "later"
+    case .declined: "declined"
+    case .starting: "starting"
+    case .started: "started"
+    }
   }
 
   private static func column(_ home: Home) -> String {

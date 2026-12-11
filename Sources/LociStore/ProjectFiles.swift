@@ -13,27 +13,46 @@ extension Store {
 
   /// Every project that can be read, in the order they were started.
   public func projects() -> [Project] {
-    subfolders(of: root.appending(path: Self.projectsFolder, directoryHint: .isDirectory))
-      .compactMap { try? decodeJSON(Project.self, at: $0.appending(path: Self.projectFile)) }
-      .sorted { ($0.createdAt, $0.id.description) < ($1.createdAt, $1.id.description) }
+    let folder = root.appending(path: Self.projectsFolder, directoryHint: .isDirectory)
+    return fileCache.projects(
+      in: folder, listSubfolders: { subfolders(of: folder) }, fileName: Self.projectFile,
+      load: { try? decodeJSON(Project.self, at: $0) })
   }
 
   /// `notFound` when there is no such project, or it was deleted.
   public func project(_ id: Project.ID) throws -> Project {
-    try decodeJSON(Project.self, at: projectFolder(id).appending(path: Self.projectFile))
+    let url = projectFolder(id).appending(path: Self.projectFile)
+    return try fileCache.project(at: url, relativePath: relativePath(of: url)) {
+      try decodeJSON(Project.self, at: url)
+    }
   }
 
   /// Writes what the app keeps of the project; a new project gets its folders too.
   public func saveProject(_ project: Project) throws {
-    try write(Formats.document(project), to: projectFolder(project.id).appending(path: Self.projectFile))
+    let url = projectFolder(project.id).appending(path: Self.projectFile)
+    try write(Formats.document(project), to: url)
+    fileCache.rememberProject(project, at: url, relativePath: relativePath(of: url), seenOnly: false)
     try home(.project(project.id)).prepare()
   }
 
   /// Changes a project as it is on disk now.
   @discardableResult
   public func changeProject(_ id: Project.ID, _ change: (Project) -> Project) throws -> Project {
+    let url = projectFolder(id).appending(path: Self.projectFile)
     let changed = change(try project(id))
-    try write(Formats.document(changed), to: projectFolder(id).appending(path: Self.projectFile))
+    try write(Formats.document(changed), to: url)
+    fileCache.rememberProject(changed, at: url, relativePath: relativePath(of: url), seenOnly: false)
+    return changed
+  }
+
+  /// Records that the person opened the project at `moment`, keeping its `project.json` stamp so the echoed
+  /// file event does not trigger a full `.projects` cascade.
+  @discardableResult
+  public func markProjectSeen(_ id: Project.ID, at moment: Timestamp) throws -> Project {
+    let url = projectFolder(id).appending(path: Self.projectFile)
+    let changed = try project(id).with(seen: .some(moment))
+    try write(Formats.document(changed), to: url)
+    fileCache.rememberProject(changed, at: url, relativePath: relativePath(of: url), seenOnly: true)
     return changed
   }
 }
@@ -66,6 +85,8 @@ extension Store {
       try FileManager.default.moveItem(at: agent, to: place.appending(path: Self.agentPart))
     }
     try FileManager.default.moveItem(at: state, to: place.appending(path: Self.statePart))
+    let file = state.appending(path: Self.projectFile)
+    fileCache.invalidateProject(at: file, relativePath: relativePath(of: file))
   }
 
   public func restoreProject(_ id: Project.ID) throws {
@@ -80,6 +101,8 @@ extension Store {
     try FileManager.default.createDirectory(at: back.deletingLastPathComponent(), withIntermediateDirectories: true)
     try FileManager.default.moveItem(at: place.appending(path: Self.statePart), to: back)
     try FileManager.default.removeItem(at: place)
+    let file = back.appending(path: Self.projectFile)
+    fileCache.invalidateProject(at: file, relativePath: relativePath(of: file))
   }
 
   /// Gets rid of a project set aside for good, the way this store discards things.

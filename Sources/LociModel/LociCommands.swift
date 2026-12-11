@@ -11,10 +11,9 @@ public struct LociWorking: Subscription {
   public func isAffected(by changes: Set<ContentChange>) -> Bool {
     changes.contains { change in
       switch change {
-      case .conversation, .turnEnded, .review, .job, .loci(.panels), .timers, .everything: true
+      case .conversation, .turnEnded, .review, .job, .loci(.panels), .panels, .timers, .everything: true
       case .course, .courseActivity, .item, .notes, .reading, .media, .loci, .runtime, .agentModels, .connectors,
-        .projects, .source,
-        .nextUps, .follows:
+        .projects, .projectSeen, .source, .nextUps, .follows:
         false
       }
     }
@@ -38,7 +37,8 @@ public struct CompanionPresence: Subscription {
       switch change {
       case .loci(.feelings), .turnEnded(.main), .everything: true
       case .loci, .turnEnded, .conversation, .review, .job, .timers, .course, .courseActivity, .item, .notes,
-        .reading, .media, .runtime, .agentModels, .connectors, .projects, .source, .nextUps, .follows:
+        .reading, .media, .runtime, .agentModels, .connectors, .projects, .projectSeen, .panels, .source, .nextUps,
+        .follows:
         false
       }
     }
@@ -62,8 +62,7 @@ public struct LociHome: Subscription {
       case .loci(let file): ![.avatar, .panels, .name, .wiki, .watch].contains(file)
       case .turnEnded, .item, .everything: true
       case .course, .courseActivity, .notes, .reading, .job, .media, .conversation, .review, .runtime, .agentModels,
-        .timers,
-        .connectors, .projects, .source, .nextUps, .follows:
+        .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
         false
       }
     }

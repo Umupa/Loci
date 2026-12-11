@@ -34,7 +34,7 @@ public struct ItemKeyPoints: Subscription {
       case .item(let id): id == item
       case .everything: true
       case .course, .courseActivity, .job, .notes, .reading, .media, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .source, .nextUps, .follows:
+        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
         false
       }
     }

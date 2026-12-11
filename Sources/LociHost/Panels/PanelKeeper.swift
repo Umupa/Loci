@@ -59,7 +59,7 @@ actor PanelKeeper {
         state.refreshed[saved.name] = now
       }
     }
-    await context.follower.follow([.loci(.panels)])
+    await context.follower.follow(context.panelChanges(for: saved.name, in: home))
   }
 
   /// Makes one edit on the panel as its file is now. Loci's edits keep what is the person's.
@@ -85,7 +85,7 @@ actor PanelKeeper {
         _ = try store.changePanelState { $0.remember(removed: id, from: name, at: now) }
       }
     }
-    await context.follower.follow([.loci(.panels)])
+    await context.follower.follow(context.panelChanges(for: name, in: ref.home))
   }
 
   /// Keeps the person's take on a line of a panel's list.
@@ -99,7 +99,7 @@ actor PanelKeeper {
         state.marks[command.panel] = marks.isEmpty ? nil : marks
       }
     }
-    await context.follower.follow([.loci(.panels)])
+    await context.follower.follow(context.panelChanges(for: command.panel, in: command.ref.home))
   }
 
   /// A run's session may touch only the panels it is for, and only while it runs.
@@ -148,12 +148,14 @@ actor PanelKeeper {
         state.paused.remove(name)
       }
     }
+    var changes: Set<ContentChange> = [.panels(ref.home), .timers, .projects]
     if case .project(let id) = ref.home, let project = try? context.store.project(id), project.pinned.contains(name) {
+      changes.insert(.panels(.chat))
       _ = try? await context.changeProject(id) { $0.with(pinned: $0.pinned.filter { $0 != name }) }
       _ = try? context.store.home(.chat).changePanelState { $0.order.removeAll { $0 == .pinned(id, name) } }
     }
     await worker.panelRemoved(ref)
-    await context.follower.follow([.loci(.panels), .timers, .projects])
+    await context.follower.follow(changes)
   }
 
   /// Puts the panel ahead of everything else in the background, whether it is due or not.

@@ -61,7 +61,7 @@ extension StoreDatabase {
       case .course(let id):
         updates.append(Self.courseUpdate(id, from: store, problems: &problems))
       case .courseActivity, .everything, .reading, .job, .media, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .source, .nextUps, .follows:
+        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
         continue
       }
     }

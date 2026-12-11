@@ -22,6 +22,11 @@ extension Store {
     courseFolder(id).appending(path: Self.courseFile, directoryHint: .notDirectory)
   }
 
+  /// Whether `course.json` is still on disk for `id`, checked with a single `stat`.
+  public func courseExists(_ id: EntityID) -> Bool {
+    FolderIndex.Stamp.of(courseFile(id).path(percentEncoded: false)) != nil
+  }
+
   public func courseIDs() -> [EntityID] {
     let root = coursesRoot
     var details = stat()

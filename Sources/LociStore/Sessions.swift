@@ -191,6 +191,36 @@ extension StoreDatabase {
     }
   }
 
+  /// When the companion last said something in each of `conversations`, fetched in one batched query.
+  public func latestReplies(in conversations: [ConversationRef]) throws -> [ConversationRef: Timestamp] {
+    guard !conversations.isEmpty else { return [:] }
+    let byOwner = Dictionary(
+      conversations.map { (SessionOwner.conversation($0).key, $0) }, uniquingKeysWith: { first, _ in first })
+    let owners = Array(byOwner.keys)
+    return try queue.read { db in
+      var found: [ConversationRef: Timestamp] = Dictionary(minimumCapacity: owners.count)
+      for start in stride(from: 0, to: owners.count, by: 500) {
+        let slice = Array(owners[start..<min(start + 500, owners.count)])
+        let marks = slice.map { _ in "?" }.joined(separator: ",")
+        let rows = try Row.fetchAll(
+          db,
+          sql: """
+            SELECT s.owner AS owner, max(m.at) AS latest FROM message m JOIN session s ON s.id = m.session_id
+            WHERE s.owner IN (\(marks)) AND NOT m.typed GROUP BY s.owner
+            """,
+          arguments: StatementArguments(slice))
+        for row in rows {
+          let owner: String = row["owner"]
+          let latest: String? = row["latest"]
+          if let conversation = byOwner[owner], let latest, let timestamp = Timestamp(latest) {
+            found[conversation] = timestamp
+          }
+        }
+      }
+      return found
+    }
+  }
+
   /// The text of the companion's latest reply, or of what it said on its own, in the conversation; `nil`
   /// before it said anything. Only the newest messages are read, since a turn ends with what it said.
   public func lastSaid(in conversation: ConversationRef) throws -> String? {

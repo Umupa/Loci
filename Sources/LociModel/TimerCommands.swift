@@ -9,7 +9,12 @@ public struct WatchTimers: Subscription {
   }
 
   public func isAffected(by changes: Set<ContentChange>) -> Bool {
-    changes.contains(.timers) || changes.contains(.loci(.panels)) || changes.contains(.everything)
+    changes.contains { change in
+      switch change {
+      case .timers, .loci(.panels), .panels, .everything: true
+      default: false
+      }
+    }
   }
 }
 
