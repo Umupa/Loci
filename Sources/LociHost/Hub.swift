@@ -191,7 +191,11 @@ actor Watcher<S: Subscription>: Refreshing {
   }
 
   func add(token: Int, continuation: AsyncStream<Feed<S.Value>>.Continuation) -> Bool {
+    let wasIdle = subscribers.isEmpty
     subscribers[token] = continuation
+    if wasIdle, case .unavailable = last {
+      last = nil
+    }
     if let last {
       continuation.yield(last)
       return false
@@ -254,6 +258,14 @@ actor Watcher<S: Subscription>: Refreshing {
           break
         }
         continue
+      }
+      if subscribers.isEmpty {
+        if case .unavailable = feed {
+          last = nil
+        } else {
+          last = feed
+        }
+        break
       }
       if feed != last {
         last = feed

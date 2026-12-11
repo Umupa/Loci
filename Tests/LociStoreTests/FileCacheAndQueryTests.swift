@@ -83,6 +83,106 @@ struct FileCacheAndQueryTests {
     }
   }
 
+  @Test func fileCacheDoesNotPoisonPanelOrProjectCacheOnConcurrentWriteDuringRead() throws {
+    try withStore { store in
+      let home = store.home(.chat)
+      let panelsFolder = store.root.appending(path: "agent/panels", directoryHint: .isDirectory)
+      let shownFolder = store.root.appending(path: "panels-shown", directoryHint: .isDirectory)
+      let radarURL = panelsFolder.appending(path: "radar.json")
+      let v1 = Panel(name: "radar", title: "Radar v1", follow: "Watch", body: .rows([.sentence("v1")]))
+      let v2 = Panel(name: "radar", title: "Radar v2 updated", follow: "Watch", body: .rows([.sentence("v2")]))
+      let v3 = Panel(name: "radar", title: "Radar v3 refreshed", follow: "Watch", body: .rows([.sentence("v3")]))
+      let v4 = Panel(name: "radar", title: "Radar v4 final version", follow: "Watch", body: .rows([.sentence("v4")]))
+      try home.savePanel(v1)
+
+      let singleCache = FileCache()
+      let staleSingle = singleCache.panel(at: radarURL, shownFolder: shownFolder) { url in
+        let entry = PanelEntry(name: "radar", panel: v1)
+        try? Formats.document(v2).write(to: url, options: .atomic)
+        return entry
+      }
+      #expect(staleSingle?.panel?.title == "Radar v1")
+      let freshSingle = singleCache.panel(at: radarURL, shownFolder: shownFolder) { url in
+        let data = (try? Data(contentsOf: url)) ?? Data()
+        return PanelEntry(name: "radar", panel: try? PanelCheck.read(data, name: "radar"))
+      }
+      #expect(freshSingle?.panel?.title == "Radar v2 updated")
+
+      let folderCache = FileCache()
+      let coldStale = folderCache.panels(
+        in: panelsFolder, shownFolder: shownFolder, list: { [radarURL] }, gcShown: { _ in }
+      ) { url in
+        let entry = PanelEntry(name: "radar", panel: v2)
+        try? Formats.document(v3).write(to: url, options: .atomic)
+        return entry
+      }
+      #expect(coldStale.map(\.panel?.title) == ["Radar v2 updated"])
+      let afterCold = folderCache.panels(
+        in: panelsFolder, shownFolder: shownFolder, list: { [radarURL] }, gcShown: { _ in }
+      ) { url in
+        let data = (try? Data(contentsOf: url)) ?? Data()
+        return PanelEntry(name: "radar", panel: try? PanelCheck.read(data, name: "radar"))
+      }
+      #expect(afterCold.map(\.panel?.title) == ["Radar v3 refreshed"])
+
+      try Formats.document(v3).write(to: radarURL)
+      let warmStale = folderCache.panels(
+        in: panelsFolder, shownFolder: shownFolder, list: { [radarURL] }, gcShown: { _ in }
+      ) { url in
+        let entry = PanelEntry(name: "radar", panel: v3)
+        try? Formats.document(v4).write(to: url)
+        return entry
+      }
+      #expect(warmStale.map(\.panel?.title) == ["Radar v3 refreshed"])
+      let afterWarm = folderCache.panels(
+        in: panelsFolder, shownFolder: shownFolder, list: { [radarURL] }, gcShown: { _ in }
+      ) { url in
+        let data = (try? Data(contentsOf: url)) ?? Data()
+        return PanelEntry(name: "radar", panel: try? PanelCheck.read(data, name: "radar"))
+      }
+      #expect(afterWarm.map(\.panel?.title) == ["Radar v4 final version"])
+
+      let id = Fixture.id(77)
+      let projectsFolder = store.root.appending(path: "projects", directoryHint: .isDirectory)
+      let projectFolder = projectsFolder.appending(path: id.description, directoryHint: .isDirectory)
+      let projectFile = projectFolder.appending(path: "project.json")
+      let alpha = Project(id: id, name: "Alpha", createdAt: Fixture.instant)
+      let beta = Project(id: id, name: "Beta Renamed", createdAt: Fixture.instant)
+      let gamma = Project(id: id, name: "Gamma Final Version", createdAt: Fixture.instant)
+      try store.saveProject(alpha)
+
+      let projectCache = FileCache()
+      let coldProjects = projectCache.projects(
+        in: projectsFolder, listSubfolders: { [projectFolder] }, fileName: "project.json"
+      ) { url in
+        try? Formats.document(beta).write(to: url, options: .atomic)
+        return alpha
+      }
+      #expect(coldProjects.map(\.name) == ["Alpha"])
+      let reloadedProjects = projectCache.projects(
+        in: projectsFolder, listSubfolders: { [projectFolder] }, fileName: "project.json"
+      ) { url in
+        try? JSONDecoder().decode(Project.self, from: Data(contentsOf: url))
+      }
+      #expect(reloadedProjects.map(\.name) == ["Beta Renamed"])
+
+      try Formats.document(beta).write(to: projectFile, options: .atomic)
+      let warmStaleProjects = projectCache.projects(
+        in: projectsFolder, listSubfolders: { [projectFolder] }, fileName: "project.json"
+      ) { url in
+        try? Formats.document(gamma).write(to: url, options: .atomic)
+        return beta
+      }
+      #expect(warmStaleProjects.map(\.name) == ["Beta Renamed"])
+      let afterWarmProjects = projectCache.projects(
+        in: projectsFolder, listSubfolders: { [projectFolder] }, fileName: "project.json"
+      ) { url in
+        try? JSONDecoder().decode(Project.self, from: Data(contentsOf: url))
+      }
+      #expect(afterWarmProjects.map(\.name) == ["Gamma Final Version"])
+    }
+  }
+
   @Test func migration20BackfillsNextUpPlaceAndSourceSnapshotFetched() throws {
     try DatabaseOpenTests.withFolder { folder in
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

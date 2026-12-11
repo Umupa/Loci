@@ -153,6 +153,30 @@ struct PanelSwitchHostPerfTests {
     }
   }
 
+  @Test func hubDoesNotRetainUnavailableWhenLastSubscriberDetachesDuringRefresh() async throws {
+    try await withHost(agent: FakeAgent(provider: .codex)) { host, _, _ in
+      let controller = GatedFailingController()
+      let subscription = GatedFailingSubscription(controller: controller)
+      let hub = Hub(health: Health(database: .ready, readingStateLost: false, fileProblems: []))
+
+      let (stream1, continuation1) = AsyncStream.makeStream(of: Feed<String>.self, bufferingPolicy: .bufferingNewest(1))
+      let token1 = await hub.attach(subscription, handler: host, continuation: continuation1)
+      var iterator1 = stream1.makeAsyncIterator()
+      #expect(await iterator1.next() == .value("ok-1"))
+
+      let refreshTask = Task { await hub.refresh([.panels(.chat)]) }
+      await controller.waitForBlockedCall()
+      await hub.detach(subscription, token: token1)
+      await controller.releaseBlockedCallWithFailure()
+      await refreshTask.value
+
+      let recovered = await Self.once(subscription, on: hub, handler: host)
+      #expect(recovered == .value("recovered-3"))
+      #expect(await controller.callCount == 3)
+      await hub.stop()
+    }
+  }
+
   @Test func readingBundledPiRuntimePerformsZeroDiskWrites() async throws {
     let place = Place()
     defer { place.remove() }
@@ -503,5 +527,73 @@ private struct CountingPanelSubscription: Subscription {
 
   func isAffected(by changes: Set<ContentChange>) -> Bool {
     WatchPanelColumn(of: home).isAffected(by: changes)
+  }
+}
+
+private actor GatedFailingController {
+  private(set) var callCount = 0
+  private var blocked = false
+  private var blockedWaiter: CheckedContinuation<Void, Never>?
+  private var releaseWaiter: CheckedContinuation<Void, Never>?
+
+  func nextValue() async throws(HostError) -> String {
+    callCount += 1
+    switch callCount {
+    case 1:
+      return "ok-1"
+    case 2:
+      blocked = true
+      blockedWaiter?.resume()
+      blockedWaiter = nil
+      await withCheckedContinuation { releaseWaiter = $0 }
+      throw .storage("transient refresh failure")
+    default:
+      return "recovered-\(callCount)"
+    }
+  }
+
+  func waitForBlockedCall() async {
+    if blocked { return }
+    await withCheckedContinuation { blockedWaiter = $0 }
+  }
+
+  func releaseBlockedCallWithFailure() {
+    releaseWaiter?.resume()
+    releaseWaiter = nil
+  }
+}
+
+private struct GatedFailingSubscription: Subscription {
+  static let name = "test.gatedFailing"
+  let id: String
+  let controller: GatedFailingController
+
+  static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+  func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+  init(id: String = "one", controller: GatedFailingController) {
+    self.id = id
+    self.controller = controller
+  }
+
+  private enum CodingKeys: String, CodingKey { case id }
+
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(String.self, forKey: .id)
+    controller = GatedFailingController()
+  }
+
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(id, forKey: .id)
+  }
+
+  func value(from handler: any CommandHandler) async throws(HostError) -> String {
+    try await controller.nextValue()
+  }
+
+  func isAffected(by changes: Set<ContentChange>) -> Bool {
+    changes.contains(.panels(.chat)) || changes.contains(.everything)
   }
 }

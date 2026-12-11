@@ -6,9 +6,9 @@ import Synchronization
 /// Stat-validated in-memory cache for frequently read files under the store root so disk stays authoritative
 /// while hot reads avoid repeated directory scans, file opens, and JSON decoding.
 final class FileCache: Sendable {
-  private typealias Stamp = FolderIndex.Stamp
+  typealias Stamp = FolderIndex.Stamp
 
-  private struct CachedPanelFile: Sendable {
+  struct CachedPanelFile: Sendable {
     let url: URL
     let path: String
     let stamp: Stamp
@@ -23,45 +23,45 @@ final class FileCache: Sendable {
     }
   }
 
-  private struct CachedPanelFolder: Sendable {
+  struct CachedPanelFolder: Sendable {
     let folderStamp: Stamp?
     let files: [CachedPanelFile]
     let entries: [PanelEntry]
   }
 
-  private struct CachedPanelState: Sendable {
+  struct CachedPanelState: Sendable {
     let stamp: Stamp?
     let value: PanelState
   }
 
-  private struct CachedProjectSlot: Sendable {
+  struct CachedProjectSlot: Sendable {
     let filePath: String
     let stamp: Stamp?
     let project: Project?
   }
 
-  private struct CachedProjectsFolder: Sendable {
+  struct CachedProjectsFolder: Sendable {
     let folderStamp: Stamp?
     let slots: [CachedProjectSlot]
     let sorted: [Project]
   }
 
-  private struct CachedProjectFile: Sendable {
+  struct CachedProjectFile: Sendable {
     let stamp: Stamp
     let project: Project
   }
 
-  private struct CachedHostSettings: Sendable {
+  struct CachedHostSettings: Sendable {
     let stamp: Stamp?
     let value: HostSettings
   }
 
-  private struct CachedModelSettings: Sendable {
+  struct CachedModelSettings: Sendable {
     let stamp: Stamp?
     let value: ModelSettings
   }
 
-  private struct State: Sendable {
+  struct State: Sendable {
     var panelFolders: [String: CachedPanelFolder] = [:]
     var singlePanels: [String: CachedPanelFile] = [:]
     var panelStates: [String: CachedPanelState] = [:]
@@ -72,7 +72,7 @@ final class FileCache: Sendable {
     var modelSettings: CachedModelSettings?
   }
 
-  private let state = Mutex(State())
+  let state = Mutex(State())
 
   func panels(
     in panelsFolder: URL, shownFolder: URL, list: () -> [URL], gcShown: (Set<String>) -> Void,
@@ -86,30 +86,44 @@ final class FileCache: Sendable {
     if let cached, cached.folderStamp == currentFolderStamp {
       guard currentFolderStamp != nil else { return [] }
       var changed = false
+      var cacheable = true
       var updatedFiles: [CachedPanelFile] = []
+      var entries: [PanelEntry] = []
       updatedFiles.reserveCapacity(cached.files.count)
+      entries.reserveCapacity(cached.files.count)
       for file in cached.files {
         if file.isValid() {
           updatedFiles.append(file)
+          entries.append(file.entry)
         } else {
           changed = true
-          if let fresh = readCachedPanel(file.url, shownFolder: shownFolder, readEntry: readEntry) {
-            updatedFiles.append(fresh)
+          guard let fresh = readCachedPanel(file.url, shownFolder: shownFolder, readEntry: readEntry) else {
+            cacheable = false
+            continue
+          }
+          entries.append(fresh.entry)
+          if let cachedFile = fresh.cached {
+            updatedFiles.append(cachedFile)
+          } else {
+            cacheable = false
           }
         }
       }
       if !changed { return cached.entries }
-      let entries = updatedFiles.map(\.entry)
-      if Stamp.of(folderPath) == currentFolderStamp {
+      if cacheable, Stamp.of(folderPath) == currentFolderStamp {
         storePanelFolder(folderPath, folderStamp: currentFolderStamp, files: updatedFiles, entries: entries)
+      } else {
+        state.withLock { _ = $0.panelFolders.removeValue(forKey: folderPath) }
       }
       return entries
     }
 
     guard currentFolderStamp != nil else {
       if Stamp.of(shownFolderPath) != nil { gcShown([]) }
-      state.withLock {
-        $0.panelFolders[folderPath] = CachedPanelFolder(folderStamp: nil, files: [], entries: [])
+      if Stamp.of(folderPath) == nil {
+        state.withLock {
+          $0.panelFolders[folderPath] = CachedPanelFolder(folderStamp: nil, files: [], entries: [])
+        }
       }
       return []
     }
@@ -121,19 +135,31 @@ final class FileCache: Sendable {
     var previous: [String: CachedPanelFile] = Dictionary(minimumCapacity: cached?.files.count ?? 0)
     for file in cached?.files ?? [] { previous[file.path] = file }
 
+    var cacheable = true
     var files: [CachedPanelFile] = []
+    var entries: [PanelEntry] = []
     files.reserveCapacity(urls.count)
+    entries.reserveCapacity(urls.count)
     for url in urls {
       let path = url.path(percentEncoded: false)
       if let reused = previous[path], reused.isValid() {
         files.append(reused)
+        entries.append(reused.entry)
       } else if let fresh = readCachedPanel(url, shownFolder: shownFolder, readEntry: readEntry) {
-        files.append(fresh)
+        entries.append(fresh.entry)
+        if let cachedFile = fresh.cached {
+          files.append(cachedFile)
+        } else {
+          cacheable = false
+        }
+      } else {
+        cacheable = false
       }
     }
-    let entries = files.map(\.entry)
-    if Stamp.of(folderPath) == currentFolderStamp {
+    if cacheable, Stamp.of(folderPath) == currentFolderStamp {
       storePanelFolder(folderPath, folderStamp: currentFolderStamp, files: files, entries: entries)
+    } else {
+      state.withLock { _ = $0.panelFolders.removeValue(forKey: folderPath) }
     }
     return entries
   }
@@ -148,7 +174,7 @@ final class FileCache: Sendable {
       return cached.entry
     }
     guard let fresh = readCachedPanel(url, shownFolder: shownFolder, readEntry: readEntry) else { return nil }
-    state.withLock { $0.singlePanels[path] = fresh }
+    state.withLock { $0.singlePanels[path] = fresh.cached }
     return fresh.entry
   }
 
@@ -166,6 +192,8 @@ final class FileCache: Sendable {
     let value = currentStamp == nil ? PanelState() : load()
     if Stamp.of(path) == currentStamp {
       state.withLock { $0.panelStates[path] = CachedPanelState(stamp: currentStamp, value: value) }
+    } else {
+      state.withLock { _ = $0.panelStates.removeValue(forKey: path) }
     }
     return value
   }
@@ -174,125 +202,6 @@ final class FileCache: Sendable {
     let path = url.path(percentEncoded: false)
     let stamp = Stamp.of(path)
     state.withLock { $0.panelStates[path] = CachedPanelState(stamp: stamp, value: value) }
-  }
-
-  func projects(
-    in projectsFolder: URL, listSubfolders: () -> [URL], fileName: String, load: (URL) -> Project?
-  ) -> [Project] {
-    let folderPath = projectsFolder.path(percentEncoded: false)
-    let currentFolderStamp = Stamp.of(folderPath)
-    let cached = state.withLock { $0.projectsFolder }
-
-    if let cached, cached.folderStamp == currentFolderStamp {
-      guard currentFolderStamp != nil else { return [] }
-      var changed = false
-      var updatedSlots: [CachedProjectSlot] = []
-      updatedSlots.reserveCapacity(cached.slots.count)
-      for slot in cached.slots {
-        let currentStamp = Stamp.of(slot.filePath)
-        if currentStamp == slot.stamp {
-          updatedSlots.append(slot)
-        } else {
-          changed = true
-          updatedSlots.append(readProjectSlot(filePath: slot.filePath, stamp: currentStamp, load: load))
-        }
-      }
-      if !changed { return cached.sorted }
-      let sorted = Self.sortedProjects(updatedSlots)
-      if Stamp.of(folderPath) == currentFolderStamp {
-        storeProjectsFolder(folderStamp: currentFolderStamp, slots: updatedSlots, sorted: sorted)
-      }
-      return sorted
-    }
-
-    guard currentFolderStamp != nil else {
-      state.withLock { $0.projectsFolder = CachedProjectsFolder(folderStamp: nil, slots: [], sorted: []) }
-      return []
-    }
-
-    let subfolders = listSubfolders()
-    var previous: [String: CachedProjectSlot] = Dictionary(minimumCapacity: cached?.slots.count ?? 0)
-    for slot in cached?.slots ?? [] { previous[slot.filePath] = slot }
-
-    var slots: [CachedProjectSlot] = []
-    slots.reserveCapacity(subfolders.count)
-    for folder in subfolders {
-      let fileURL = folder.appending(path: fileName)
-      let filePath = fileURL.path(percentEncoded: false)
-      let stamp = Stamp.of(filePath)
-      if let reused = previous[filePath], reused.stamp == stamp {
-        slots.append(reused)
-      } else {
-        slots.append(readProjectSlot(filePath: filePath, stamp: stamp, load: load))
-      }
-    }
-    let sorted = Self.sortedProjects(slots)
-    if Stamp.of(folderPath) == currentFolderStamp {
-      storeProjectsFolder(folderStamp: currentFolderStamp, slots: slots, sorted: sorted)
-    }
-    return sorted
-  }
-
-  func project(at url: URL, relativePath: String, load: () throws -> Project) throws -> Project {
-    let path = url.path(percentEncoded: false)
-    guard let currentStamp = Stamp.of(path) else {
-      state.withLock { _ = $0.projectsByPath.removeValue(forKey: path) }
-      throw StoreError.notFound(relativePath)
-    }
-    if let cached = state.withLock({ $0.projectsByPath[path] }), cached.stamp == currentStamp {
-      return cached.project
-    }
-    let decoded = try load()
-    if Stamp.of(path) == currentStamp {
-      state.withLock { $0.projectsByPath[path] = CachedProjectFile(stamp: currentStamp, project: decoded) }
-    }
-    return decoded
-  }
-
-  func rememberProject(_ project: Project, at url: URL, relativePath: String, seenOnly: Bool) {
-    let path = url.path(percentEncoded: false)
-    let stamp = Stamp.of(path)
-    state.withLock { state in
-      if let stamp {
-        state.projectsByPath[path] = CachedProjectFile(stamp: stamp, project: project)
-        if seenOnly {
-          state.seenOnlyStamps[relativePath] = stamp
-        } else {
-          state.seenOnlyStamps.removeValue(forKey: relativePath)
-        }
-        if let folder = state.projectsFolder, let index = folder.slots.firstIndex(where: { $0.filePath == path }) {
-          var slots = folder.slots
-          slots[index] = CachedProjectSlot(filePath: path, stamp: stamp, project: project)
-          state.projectsFolder = CachedProjectsFolder(
-            folderStamp: folder.folderStamp, slots: slots, sorted: Self.sortedProjects(slots))
-        }
-      } else {
-        state.projectsByPath.removeValue(forKey: path)
-        state.seenOnlyStamps.removeValue(forKey: relativePath)
-      }
-    }
-  }
-
-  func invalidateProject(at url: URL, relativePath: String) {
-    let path = url.path(percentEncoded: false)
-    state.withLock { state in
-      state.projectsByPath.removeValue(forKey: path)
-      state.seenOnlyStamps.removeValue(forKey: relativePath)
-      state.projectsFolder = nil
-    }
-  }
-
-  /// Returns `true` when `relativePath` still has the exact file stamp written by `markProjectSeen`, so the
-  /// echoed FSEvents callback can be suppressed without missing external edits.
-  func consumeSeenOnlyEvent(relativePath: String, at url: URL) -> Bool {
-    guard let recorded = state.withLock({ $0.seenOnlyStamps[relativePath] }) else { return false }
-    if Stamp.of(url.path(percentEncoded: false)) == recorded { return true }
-    state.withLock { state in
-      if state.seenOnlyStamps[relativePath] == recorded {
-        state.seenOnlyStamps.removeValue(forKey: relativePath)
-      }
-    }
-    return false
   }
 
   func hostSettings(at url: URL, load: () throws -> HostSettings) throws -> HostSettings {
@@ -304,6 +213,8 @@ final class FileCache: Sendable {
     let decoded = currentStamp == nil ? HostSettings() : try load()
     if Stamp.of(path) == currentStamp {
       state.withLock { $0.hostSettings = CachedHostSettings(stamp: currentStamp, value: decoded) }
+    } else {
+      state.withLock { $0.hostSettings = nil }
     }
     return decoded
   }
@@ -331,17 +242,31 @@ final class FileCache: Sendable {
     state.withLock { $0.modelSettings = CachedModelSettings(stamp: stamp, value: value) }
   }
 
-  private func readCachedPanel(_ url: URL, shownFolder: URL, readEntry: (URL) -> PanelEntry) -> CachedPanelFile? {
+  private func readCachedPanel(
+    _ url: URL, shownFolder: URL, readEntry: (URL) -> PanelEntry
+  ) -> (entry: PanelEntry, cached: CachedPanelFile?)? {
     let path = url.path(percentEncoded: false)
     guard let beforeStamp = Stamp.of(path) else { return nil }
+    let name = url.deletingPathExtension().lastPathComponent
+    let shownPath = shownFolder.appending(path: "\(name).json").path(percentEncoded: false)
+    let beforeShownStamp = Stamp.of(shownPath)
     let entry = readEntry(url)
-    let stamp = Stamp.of(path) ?? beforeStamp
-    let shownPath =
-      entry.problems.isEmpty
-      ? nil : shownFolder.appending(path: "\(entry.name).json").path(percentEncoded: false)
-    let shownStamp = shownPath.flatMap(Stamp.of)
-    return CachedPanelFile(
-      url: url, path: path, stamp: stamp, shownPath: shownPath, shownStamp: shownStamp, entry: entry)
+    guard Stamp.of(path) == beforeStamp else {
+      state.withLock { _ = $0.singlePanels.removeValue(forKey: path) }
+      return (entry, nil)
+    }
+    if entry.problems.isEmpty {
+      let file = CachedPanelFile(
+        url: url, path: path, stamp: beforeStamp, shownPath: nil, shownStamp: nil, entry: entry)
+      return (entry, file)
+    }
+    guard Stamp.of(shownPath) == beforeShownStamp else {
+      state.withLock { _ = $0.singlePanels.removeValue(forKey: path) }
+      return (entry, nil)
+    }
+    let file = CachedPanelFile(
+      url: url, path: path, stamp: beforeStamp, shownPath: shownPath, shownStamp: beforeShownStamp, entry: entry)
+    return (entry, file)
   }
 
   private func storePanelFolder(
@@ -351,26 +276,5 @@ final class FileCache: Sendable {
       state.panelFolders[folderPath] = CachedPanelFolder(folderStamp: folderStamp, files: files, entries: entries)
       for file in files { state.singlePanels[file.path] = file }
     }
-  }
-
-  private func readProjectSlot(filePath: String, stamp: Stamp?, load: (URL) -> Project?) -> CachedProjectSlot {
-    guard let stamp else { return CachedProjectSlot(filePath: filePath, stamp: nil, project: nil) }
-    if let single = state.withLock({ $0.projectsByPath[filePath] }), single.stamp == stamp {
-      return CachedProjectSlot(filePath: filePath, stamp: stamp, project: single.project)
-    }
-    let project = load(URL(filePath: filePath))
-    let afterStamp = Stamp.of(filePath)
-    if let project, afterStamp == stamp {
-      state.withLock { $0.projectsByPath[filePath] = CachedProjectFile(stamp: stamp, project: project) }
-    }
-    return CachedProjectSlot(filePath: filePath, stamp: afterStamp, project: project)
-  }
-
-  private func storeProjectsFolder(folderStamp: Stamp?, slots: [CachedProjectSlot], sorted: [Project]) {
-    state.withLock { $0.projectsFolder = CachedProjectsFolder(folderStamp: folderStamp, slots: slots, sorted: sorted) }
-  }
-
-  private static func sortedProjects(_ slots: [CachedProjectSlot]) -> [Project] {
-    slots.compactMap(\.project).sorted { ($0.createdAt, $0.id.description) < ($1.createdAt, $1.id.description) }
   }
 }
