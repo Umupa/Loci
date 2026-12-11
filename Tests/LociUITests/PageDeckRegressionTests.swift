@@ -196,7 +196,7 @@ struct PageDeckRegressionTests {
     #expect(hitMirrored !== composer && hitMirrored?.isDescendant(of: composer) != true)
   }
 
-  @Test func pageDeckSwipePreservesSideBySideOriginsAcrossRunLoopPasses() async throws {
+  @Test func pageDeckSwipePreservesSublayerTransformAcrossRunLoopAndDisplayPasses() async throws {
     let size = CGSize(width: 1000, height: 600)
     let project = SlidePage.home(.project(EntityID()))
     let controller = PageDeckController()
@@ -225,11 +225,15 @@ struct PageDeckRegressionTests {
     }
     controller.applyImmediate(
       front: .home(.chat), slots: [.home(.chat): 0, project: 1], position: 0.55, resignOffscreen: false)
-    try await Task.sleep(for: .milliseconds(50))
-    host.layoutSubtreeIfNeeded()
+    for _ in 0..<3 {
+      try await Task.sleep(for: .milliseconds(25))
+      host.layoutSubtreeIfNeeded()
+      host.displayIfNeeded()
+    }
 
-    let origins = Self.slotContainers(in: host).map { Int($0.frame.origin.x.rounded()) }.sorted()
-    #expect(origins == [-550, 450])
+    let translations = Self.slotContainers(in: host).map { Int(($0.layer?.sublayerTransform.m41 ?? 0).rounded()) }
+      .sorted()
+    #expect(translations == [-550, 450])
   }
 
   private static func slotContainers(in view: NSView) -> [PageSlotContainer] {
