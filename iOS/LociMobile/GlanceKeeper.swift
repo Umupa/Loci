@@ -12,6 +12,7 @@ import WidgetKit
 final class GlanceKeeper {
   private let folder: MachineFolder
   private let host: any LociModel.Host
+  private let writer = GlanceWriter()
   private var mac: PairedMachine
   private var active = true
   private var column: PanelColumn?
@@ -33,7 +34,7 @@ final class GlanceKeeper {
       group.addTask { await self.follow(WatchPanelColumn(of: .chat)) { $0.column = $1 } }
       group.addTask { await self.follow(WatchNextUps(of: .chat)) { $0.cards = $1 } }
       group.addTask { await self.follow(CompanionName()) { $0.companion = $1 } }
-      group.addTask { await self.follow(LociAvatar()) { $0.picture = $1.flatMap { Glance.thumbnail(of: $0.data) } } }
+      group.addTask { await self.followAvatar() }
       group.addTask {
         await self.follow(OneConversation(.main)) { keeper, conversation in
           keeper.turn = conversation.turn?.startedAt
@@ -84,6 +85,20 @@ final class GlanceKeeper {
     }
   }
 
+  private func followAvatar() async {
+    for await feed in host.subscribe(LociAvatar()) {
+      guard case .value(let avatar) = feed else { continue }
+      let thumbnail: Data? =
+        if let data = avatar?.data {
+          await writer.thumbnail(of: data)
+        } else {
+          nil
+        }
+      picture = thumbnail
+      soon()
+    }
+  }
+
   /// Writes after things settle for two seconds, so a reply streaming in does not rewrite the file each word.
   private func soon() {
     writing?.cancel()
@@ -94,12 +109,11 @@ final class GlanceKeeper {
   }
 
   private func write() async {
-    let glance = Glance.make(
-      mac: mac.machine, online: mac.link.isConnected, companion: companion, avatar: picture, column: column,
-      order: folder.panelOrder(on: mac.machine.id).order(of: .chat), cards: cards, at: Timestamp(.now))
-    if let data = try? glance.encoded() { try? folder.keepGlance(data) }
+    let deadlines = await writer.write(
+      folder: folder, mac: mac.machine, online: mac.link.isConnected, companion: companion, avatar: picture,
+      column: column, cards: cards, at: Timestamp(.now))
     WidgetCenter.shared.reloadAllTimelines()
-    await showDeadline(DeadlinePick.next(glance.deadlines, at: Timestamp(.now)))
+    await showDeadline(DeadlinePick.next(deadlines, at: Timestamp(.now)))
   }
 
   private func showDeadline(_ deadline: GlanceDeadline?) async {
@@ -137,7 +151,7 @@ final class GlanceKeeper {
   /// Tells the Mac how to push to this phone, with the tokens of its live activities, once it is connected. A Mac
   /// too old for pushes is not asked.
   private func register() async {
-    guard mac.link.isConnected, let registration = folder.pushRegistration() else { return }
+    guard mac.link.isConnected, let registration = await writer.pushRegistration(from: folder) else { return }
     _ = try? await host.run(RegisterPush(registration))
   }
 
@@ -148,9 +162,36 @@ final class GlanceKeeper {
     guard let activity else { return }
     Task {
       for await token in activity.pushTokenUpdates {
-        try? folder.keepActivityToken(ActivityToken(kind, token: token))
+        await writer.keepActivityToken(ActivityToken(kind, token: token), in: folder)
         await register()
       }
     }
+  }
+}
+
+/// Runs glance assembly, thumbnail resizing, and shared-container JSON disk I/O off the main actor.
+private actor GlanceWriter {
+  func write(
+    folder: MachineFolder, mac: Machine, online: Bool, companion: String, avatar: Data?, column: PanelColumn?,
+    cards: [NextUp], at now: Timestamp
+  ) -> [GlanceDeadline] {
+    let order = folder.panelOrder(on: mac.id).order(of: .chat)
+    let glance = Glance.make(
+      mac: mac, online: online, companion: companion, avatar: avatar, column: column, order: order, cards: cards,
+      at: now)
+    if let data = try? glance.encoded() { try? folder.keepGlance(data) }
+    return glance.deadlines
+  }
+
+  func thumbnail(of data: Data) -> Data? {
+    Glance.thumbnail(of: data)
+  }
+
+  func pushRegistration(from folder: MachineFolder) -> PushRegistration? {
+    folder.pushRegistration()
+  }
+
+  func keepActivityToken(_ token: ActivityToken, in folder: MachineFolder) {
+    try? folder.keepActivityToken(token)
   }
 }

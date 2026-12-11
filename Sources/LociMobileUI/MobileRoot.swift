@@ -109,10 +109,8 @@ public struct MobileRoot: View {
 /// The three pages, the bars over them, and a project page pushed over everything.
 private struct MobileFrame: View {
   @Environment(MobileShell.self) private var shell
-  @Environment(\.mac) private var mac
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let insets: ChromeInsets
-  @State private var conversation: Feed<Conversation>?
+  @State private var conversation = ConversationStore()
   @State private var projects: Feed<ProjectBar>?
   @State private var name: Feed<String>?
   @State private var pages = PagerProgress()
@@ -124,7 +122,7 @@ private struct MobileFrame: View {
       TabPager(tabs: MobileTab.allCases, selection: $shell.tab, progress: pages) { tab in
         switch tab {
         case .home: PanelsPage(home: .chat, projects: projects?.value)
-        case .chat: ChatPage(conversation: conversation)
+        case .chat: MobileChatTab(conversation: conversation)
         case .library: LibraryPage()
         case .projects: ProjectsPage(bar: projects?.value)
         }
@@ -134,11 +132,64 @@ private struct MobileFrame: View {
       VStack(spacing: 0) {
         TopBar(progress: pages)
         Spacer(minLength: 0)
-        foot
+        MobileFoot(conversation: conversation)
       }
       .padding(.horizontal, Metrics.gutter)
+      MobileOverlays(projects: projects?.value)
+    }
+    .environment(\.chromeInsets, insets)
+    .environment(\.companionName, name?.value ?? "Loci")
+    .followingConversation(.main, into: conversation)
+    .subscribing(WatchProjects(), into: $projects)
+    .subscribing(CompanionName(), into: $name)
+  }
+}
+
+private struct MobileChatTab: View {
+  let conversation: ConversationStore
+
+  var body: some View {
+    ChatPage(conversation: conversation.feed)
+  }
+}
+
+private struct MobileFoot: View {
+  @Environment(MobileShell.self) private var shell
+  @Environment(\.mac) private var mac
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  let conversation: ConversationStore
+
+  var body: some View {
+    VStack(spacing: 0) {
+      WaitingLinksBar()
+      if let notice = shell.deckNotice {
+        DeckNoticeBar(notice: notice)
+          .padding(.bottom, 10)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      }
+      if let mac, mac.isOffline {
+        OfflineBar(mac: mac)
+      } else {
+        ComposerBar(
+          conversation: .main, running: conversation.isRunning, showsConversation: shell.tab == .chat
+        ) {
+          if shell.tab != .chat { shell.tab = .chat }
+        }
+      }
+    }
+    .animation(Motion.spring(reduced: reduceMotion), value: shell.deckNotice)
+  }
+}
+
+private struct MobileOverlays: View {
+  @Environment(MobileShell.self) private var shell
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  let projects: ProjectBar?
+
+  var body: some View {
+    ZStack {
       if let project = shell.project {
-        ProjectPage(project: project, projects: projects?.value)
+        ProjectPage(project: project, projects: projects)
           .transition(.move(edge: .trailing))
           .zIndex(1)
       }
@@ -157,30 +208,6 @@ private struct MobileFrame: View {
     .animation(Motion.glide(reduced: reduceMotion), value: shell.project?.id)
     .animation(Motion.glide(reduced: reduceMotion), value: shell.reading)
     .animation(Motion.glide(reduced: reduceMotion), value: shell.listenOpen)
-    .animation(Motion.spring(reduced: reduceMotion), value: shell.deckNotice)
-    .environment(\.chromeInsets, insets)
-    .environment(\.companionName, name?.value ?? "Loci")
-    .subscribing(OneConversation(.main), into: $conversation)
-    .subscribing(WatchProjects(), into: $projects)
-    .subscribing(CompanionName(), into: $name)
-  }
-
-  @ViewBuilder private var foot: some View {
-    WaitingLinksBar()
-    if let notice = shell.deckNotice {
-      DeckNoticeBar(notice: notice)
-        .padding(.bottom, 10)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
-    }
-    if let mac, mac.isOffline {
-      OfflineBar(mac: mac)
-    } else {
-      ComposerBar(
-        conversation: .main, running: conversation?.value?.turn != nil, showsConversation: shell.tab == .chat
-      ) {
-        if shell.tab != .chat { shell.tab = .chat }
-      }
-    }
   }
 }
 

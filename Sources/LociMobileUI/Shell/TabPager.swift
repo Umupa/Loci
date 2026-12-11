@@ -19,6 +19,18 @@ struct TabPager<Tab: Hashable, Page: View>: View {
   @ViewBuilder let page: (Tab) -> Page
   @State private var position: Tab?
   @State private var settling: PageSettling<Tab>?
+  @State private var visited: VisitedTabs<Tab>
+  @State private var drag = PagerDragState()
+
+  init(
+    tabs: [Tab], selection: Binding<Tab>, progress: PagerProgress, @ViewBuilder page: @escaping (Tab) -> Page
+  ) {
+    self.tabs = tabs
+    _selection = selection
+    self.progress = progress
+    self.page = page
+    _visited = State(initialValue: VisitedTabs(initial: selection.wrappedValue))
+  }
 
   var body: some View {
     Color.clear.overlay { pages }
@@ -28,7 +40,15 @@ struct TabPager<Tab: Hashable, Page: View>: View {
     ScrollView(.horizontal) {
       HStack(spacing: 0) {
         ForEach(tabs, id: \.self) { tab in
-          page(tab).containerRelativeFrame([.horizontal, .vertical]).id(tab)
+          Group {
+            if visited.isMounted(tab, current: selection) {
+              page(tab)
+            } else {
+              Color.clear
+            }
+          }
+          .containerRelativeFrame([.horizontal, .vertical])
+          .id(tab)
         }
       }
       .scrollTargetLayout()
@@ -40,25 +60,44 @@ struct TabPager<Tab: Hashable, Page: View>: View {
       geometry.containerSize.width > 0 ? geometry.contentOffset.x / geometry.containerSize.width : 0
     } action: { _, pages in
       if progress.value != pages { progress.value = pages }
+      if drag.active, visited.needsReveal(around: pages, in: tabs) {
+        visited.reveal(around: pages, in: tabs)
+      }
     }
     .onScrollPhaseChange { _, phase in
+      drag.active = phase == .tracking || phase == .interacting || phase == .decelerating
+      if drag.active, let current = progress.value, visited.needsReveal(around: current, in: tabs) {
+        visited.reveal(around: current, in: tabs)
+      }
       if phase.isScrolling {
         settling?.began()
       } else if let position, let page = settling?.ended(at: position) {
+        visited.visit(page)
         selection = page
       }
     }
     .onAppear {
       position = selection
       settling = PageSettling(selection: selection)
+      visited.visit(selection)
     }
     .onChange(of: position) {
-      if let position, let page = settling?.passed(position) { selection = page }
+      if let position, let page = settling?.passed(position) {
+        visited.visit(page)
+        selection = page
+      }
     }
     .onChange(of: selection) {
+      visited.visit(selection)
       settling?.chose(selection)
       guard position != selection else { return }
       withAnimation(Motion.glide(reduced: reduceMotion)) { position = selection }
     }
   }
+}
+
+/// Non-observed drag flag so scroll phase changes never invalidate `TabPager.body`.
+@MainActor
+private final class PagerDragState {
+  var active = false
 }

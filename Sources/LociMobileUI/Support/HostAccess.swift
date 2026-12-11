@@ -43,10 +43,12 @@ private struct OptionalSubscribing<S: Subscription>: ViewModifier {
   func body(content: Content) -> some View {
     content.task(id: subscription) {
       guard let subscription else {
-        feed = nil
+        if feed != nil { feed = nil }
         return
       }
-      for await delivered in host.subscribe(subscription) { feed = delivered }
+      for await delivered in host.subscribe(subscription) where feed != delivered {
+        feed = delivered
+      }
     }
   }
 }
@@ -58,7 +60,45 @@ private struct Subscribing<S: Subscription>: ViewModifier {
 
   func body(content: Content) -> some View {
     content.task(id: subscription) {
-      for await delivered in host.subscribe(subscription) { feed = delivered }
+      for await delivered in host.subscribe(subscription) where feed != delivered {
+        feed = delivered
+      }
+    }
+  }
+}
+
+/// Holds a conversation stream apart from the outer frame so streaming tokens invalidate only chat views,
+/// and the composer reads `isRunning` without re-evaluating on every token.
+@MainActor
+@Observable
+final class ConversationStore {
+  var feed: Feed<Conversation>?
+  var isRunning = false
+
+  func update(_ next: Feed<Conversation>) {
+    if feed != next { feed = next }
+    let running = next.value?.turn != nil
+    if isRunning != running { isRunning = running }
+  }
+}
+
+extension View {
+  /// Streams `conversation` into `store` without mutating the caller's `@State`.
+  func followingConversation(_ conversation: ConversationRef, into store: ConversationStore) -> some View {
+    modifier(ConversationFollower(conversation: conversation, store: store))
+  }
+}
+
+private struct ConversationFollower: ViewModifier {
+  @Environment(\.host) private var host
+  let conversation: ConversationRef
+  let store: ConversationStore
+
+  func body(content: Content) -> some View {
+    content.task(id: conversation) {
+      for await delivered in host.subscribe(OneConversation(conversation)) {
+        store.update(delivered)
+      }
     }
   }
 }

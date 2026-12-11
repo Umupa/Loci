@@ -20,12 +20,11 @@ struct ProjectPage: View {
   @Environment(MobileShell.self) private var shell
   @Environment(\.mobileLayout) private var layout
   @Environment(\.chromeInsets) private var insets
-  @Environment(\.mac) private var mac
   @Environment(\.host) private var host
   @Environment(\.colorScheme) private var scheme
   let project: Project
   let projects: ProjectBar?
-  @State private var conversation: Feed<Conversation>?
+  @State private var conversation = ConversationStore()
   @State private var halvesProgress = PagerProgress()
 
   var body: some View {
@@ -37,7 +36,7 @@ struct ProjectPage: View {
       }
     }
     .swipesBack { shell.project = nil }
-    .subscribing(OneConversation(.project(project.id)), into: $conversation)
+    .followingConversation(.project(project.id), into: conversation)
     .task(id: project.id) { _ = try? await host.run(SeeProject(project.id)) }
   }
 
@@ -54,12 +53,12 @@ struct ProjectPage: View {
         PanelsPage(home: .project(project.id), projects: projects)
           .frame(width: layout.panels)
           .ignoresSafeArea()
-        ChatPage(conversation: conversation)
+        ProjectChatPane(conversation: conversation)
           .frame(width: layout.talk)
           .ignoresSafeArea()
       }
       EdgeFades(insets: insets)
-      TalkFoot(conversation: .project(project.id), running: conversation?.value?.turn != nil)
+      ProjectTalkFoot(conversation: .project(project.id), store: conversation)
         .frame(width: layout.talk)
         .frame(maxWidth: .infinity, alignment: .trailing)
       VStack(spacing: 0) {
@@ -98,7 +97,7 @@ struct ProjectPage: View {
         case .panels:
           PanelsPage(home: .project(project.id), projects: projects) { title }
         case .talk:
-          ChatPage(conversation: conversation)
+          ProjectChatPane(conversation: conversation)
         }
       }
       .ignoresSafeArea()
@@ -114,16 +113,7 @@ struct ProjectPage: View {
           Color.clear.frame(width: Metrics.chrome, height: Metrics.chrome)
         }
         Spacer(minLength: 0)
-        if let mac, mac.isOffline {
-          OfflineBar(mac: mac)
-        } else {
-          ComposerBar(
-            conversation: .project(project.id), running: conversation?.value?.turn != nil,
-            showsConversation: shell.projectSegment == .talk
-          ) {
-            shell.projectSegment = .talk
-          }
-        }
+        ProjectHalfFoot(conversation: .project(project.id), store: conversation)
       }
       .padding(.horizontal, Metrics.gutter)
     }
@@ -139,5 +129,41 @@ struct ProjectPage: View {
     .padding(.horizontal, 4)
     .padding(.top, 2)
     .padding(.bottom, 8)
+  }
+}
+
+private struct ProjectChatPane: View {
+  let conversation: ConversationStore
+
+  var body: some View {
+    ChatPage(conversation: conversation.feed)
+  }
+}
+
+private struct ProjectTalkFoot: View {
+  let conversation: ConversationRef
+  let store: ConversationStore
+
+  var body: some View {
+    TalkFoot(conversation: conversation, running: store.isRunning)
+  }
+}
+
+private struct ProjectHalfFoot: View {
+  @Environment(MobileShell.self) private var shell
+  @Environment(\.mac) private var mac
+  let conversation: ConversationRef
+  let store: ConversationStore
+
+  var body: some View {
+    if let mac, mac.isOffline {
+      OfflineBar(mac: mac)
+    } else {
+      ComposerBar(
+        conversation: conversation, running: store.isRunning, showsConversation: shell.projectSegment == .talk
+      ) {
+        shell.projectSegment = .talk
+      }
+    }
   }
 }

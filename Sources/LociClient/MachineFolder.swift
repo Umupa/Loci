@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import LociModel
 import LociRemote
+import os
 
 /// What a device keeps about the Macs it is paired with, outside the Loci folder because none of it is its
 /// own material: the roster, what was last seen of each Mac for reading while it is offline, and on a phone
@@ -9,9 +10,11 @@ import LociRemote
 /// disk: the iPhone has no LociStore.
 public struct MachineFolder: Sendable {
   public let root: URL
+  let panelOrders: PanelOrderCache
 
   public init(root: URL) {
     self.root = root
+    panelOrders = PanelOrderCache()
   }
 
   /// The folder in the App Group container that the app and its widgets share; `nil` when the process has no
@@ -73,6 +76,49 @@ public struct MachineFolder: Sendable {
     guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return }
     try FileManager.default.removeItem(at: url)
   }
+
+  /// Modification time, byte size, and inode of `url` for validating in-memory caches against external disk edits.
+  func fileStamp(_ url: URL) -> FileStamp? {
+    guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false)) else {
+      return nil
+    }
+    let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+    let size = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
+    let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
+    return FileStamp(modified: modified, size: size, inode: inode)
+  }
+}
+
+struct FileStamp: Equatable, Sendable {
+  let modified: TimeInterval
+  let size: UInt64
+  let inode: UInt64
+}
+
+/// Stat-validated in-memory cache of `panel-order.json` files shared across every `FolderPanelOrder` made from a
+/// `MachineFolder`.
+final class PanelOrderCache: Sendable {
+  private struct Entry: Sendable {
+    let stamp: FileStamp?
+    let orders: [String: [PanelPlace]]
+  }
+
+  private let entries = OSAllocatedUnfairLock(initialState: [URL: Entry]())
+
+  func orders(at file: URL, stamp: FileStamp?) -> [String: [PanelPlace]]? {
+    entries.withLock { map in
+      guard let entry = map[file], entry.stamp == stamp else { return nil }
+      return entry.orders
+    }
+  }
+
+  func store(_ orders: [String: [PanelPlace]], at file: URL, stamp: FileStamp?) {
+    entries.withLock { $0[file] = Entry(stamp: stamp, orders: orders) }
+  }
+
+  func clear(_ file: URL) {
+    entries.withLock { _ = $0.removeValue(forKey: file) }
+  }
 }
 
 /// A Mac in the roster, as it is kept on disk.
@@ -132,6 +178,7 @@ extension MachineFolder {
   /// Everything kept about a Mac that was removed.
   public func forget(_ machine: MachineID) throws {
     let folder = cacheFolder(of: machine)
+    panelOrders.clear(folder.appending(path: "panel-order.json"))
     guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return }
     try FileManager.default.removeItem(at: folder)
   }

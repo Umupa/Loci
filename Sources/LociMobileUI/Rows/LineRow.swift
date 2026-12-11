@@ -45,6 +45,7 @@ struct LineRow: View {
     }
     .padding(.horizontal, 2)
     .subscribing(subscription, into: $history)
+    .onChange(of: chosen) { touched = nil }
     .sensoryFeedback(.selection, trigger: touched?.at)
   }
 
@@ -97,7 +98,6 @@ struct LineRow: View {
           }
         }
     }
-    .id(chosen)
   }
 
   private var subscription: WatchSourceHistory? {

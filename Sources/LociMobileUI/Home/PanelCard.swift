@@ -36,7 +36,9 @@ struct PanelCard: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         .frame(height: folds ? Metrics.foldedPanel : nil, alignment: .top)
         .clipped()
-        .modifier(FoldMask(active: folds))
+        .overlay(alignment: .bottom) {
+          FoldOverlay(active: folds)
+        }
     }
     .padding(.horizontal, 16)
     .padding(.top, 14)
@@ -46,18 +48,16 @@ struct PanelCard: View {
   }
 }
 
-private struct FoldMask: ViewModifier {
+private struct FoldOverlay: View {
+  @Environment(\.colorScheme) private var scheme
   let active: Bool
 
-  @ViewBuilder func body(content: Content) -> some View {
+  var body: some View {
     if active {
-      content.mask {
-        LinearGradient(
-          stops: [.init(color: .black, location: 0.78), .init(color: .clear, location: 1)],
-          startPoint: .top, endPoint: .bottom)
-      }
-    } else {
-      content
+      let surface = Ink.cardSolid.color(in: scheme)
+      LinearGradient(colors: [surface.opacity(0), surface], startPoint: .top, endPoint: .bottom)
+        .frame(height: Metrics.foldedPanel * 0.22)
+        .allowsHitTesting(false)
     }
   }
 }
@@ -99,31 +99,76 @@ struct PanelBodyView: View, Equatable {
   }
 }
 
-/// A paged panel: a segmented control naming the pages, and the chosen page sliding in from the side it was
-/// turned to.
+/// A paged panel: a segmented control naming the pages, keeping each visited page mounted so turning back
+/// preserves charts and subscriptions without tearing down subviews.
 struct PanelPagesView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let pages: [PanelPage]
   @State private var chosen = 0
   @State private var forward = true
+  @State private var visited = VisitedPages(initial: 0)
 
   var body: some View {
+    let shown = visited.activeIndex(chosen: chosen, count: pages.count)
     VStack(alignment: .leading, spacing: 12) {
-      Segments(names: pages.map(\.name), chosen: Binding(get: { chosen }, set: turn))
-      if pages.indices.contains(chosen) {
-        PanelRowsView(rows: pages[chosen].rows)
-          .id(chosen)
-          .transition(
-            .asymmetric(
-              insertion: .offset(x: forward ? 14 : -14).combined(with: .opacity),
-              removal: .opacity))
+      Segments(names: pages.map(\.name), chosen: Binding(get: { shown }, set: turn))
+      if !pages.isEmpty {
+        ActivePageLayout {
+          ForEach(Array(pages.indices), id: \.self) { index in
+            if visited.isMounted(index, active: shown) {
+              let active = index == shown
+              PanelRowsView(rows: pages[index].rows)
+                .layoutValue(key: ActivePageKey.self, value: active)
+                .opacity(active ? 1 : 0)
+                .offset(x: reduceMotion || active ? 0 : (index < shown ? -14 : 14))
+                .allowsHitTesting(active)
+                .accessibilityHidden(!active)
+                .transition(
+                  .asymmetric(
+                    insertion: .offset(x: forward ? 14 : -14).combined(with: .opacity),
+                    removal: .opacity))
+            }
+          }
+        }
+        .clipped()
       }
+    }
+    .onChange(of: pages.count, initial: true) { _, count in
+      let clamped = visited.activeIndex(chosen: chosen, count: count)
+      if chosen != clamped { chosen = clamped }
+      visited.reconcile(chosen: clamped, count: count)
     }
   }
 
   private func turn(to page: Int) {
-    forward = page >= chosen
-    withAnimation(Motion.glide(reduced: reduceMotion)) { chosen = page }
+    let target = visited.activeIndex(chosen: page, count: pages.count)
+    forward = target >= chosen
+    withAnimation(Motion.glide(reduced: reduceMotion)) {
+      visited.visit(target, count: pages.count)
+      chosen = target
+    }
+  }
+}
+
+private struct ActivePageKey: LayoutValueKey {
+  static let defaultValue = false
+}
+
+/// Lays out visited pages in place while reporting only the active page's height, so a tall hidden page never
+/// inflates a shorter active page or alters card fold detection.
+private struct ActivePageLayout: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    if let active = subviews.first(where: { $0[ActivePageKey.self] }) {
+      return active.sizeThatFits(proposal)
+    }
+    return subviews.first?.sizeThatFits(proposal) ?? .zero
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let widthProposal = ProposedViewSize(width: bounds.width, height: nil)
+    for subview in subviews {
+      subview.place(at: bounds.origin, anchor: .topLeading, proposal: widthProposal)
+    }
   }
 }
 

@@ -1,5 +1,7 @@
 import Foundation
 import LociModel
+import Observation
+import Synchronization
 import Testing
 
 @testable import LociMobileUI
@@ -125,5 +127,49 @@ struct ReadingShellTests {
     shell.search()
     #expect(shell.tab == .library)
     #expect(shell.searchRequest == 1)
+  }
+
+  @Test func unrelatedShellUpdatesDoNotInvalidateTabObservers() {
+    let shell = MobileShell(tab: .home)
+    let tabInvalidations = Mutex(0)
+    withObservationTracking {
+      _ = shell.tab
+    } onChange: {
+      tabInvalidations.withLock { $0 += 1 }
+    }
+
+    shell.quote = "红利低波"
+    shell.libraryQuery = "kernel"
+    shell.listenOpen = true
+    shell.deckNotice = DeckNotice(card: DeckChoiceTests.card(.new), later: false)
+    #expect(tabInvalidations.withLock { $0 } == 0)
+
+    shell.tab = .projects
+    #expect(tabInvalidations.withLock { $0 } == 1)
+  }
+
+  @Test func conversationStoreKeepsIsRunningStableAcrossStreamingTokens() {
+    let store = ConversationStore()
+    let startedAt = Timestamp(millisecondsSince1970: 1_000)
+    let replyID = EntityID()
+    let turn1 = LiveTurn(startedAt: startedAt, messages: [Message(id: replyID, at: startedAt, body: .reply("He"))])
+    let turn2 = LiveTurn(startedAt: startedAt, messages: [Message(id: replyID, at: startedAt, body: .reply("Hello"))])
+
+    store.update(.value(Conversation(ref: .main, entries: [], turn: turn1)))
+    #expect(store.isRunning)
+
+    let runningInvalidations = Mutex(0)
+    withObservationTracking {
+      _ = store.isRunning
+    } onChange: {
+      runningInvalidations.withLock { $0 += 1 }
+    }
+
+    store.update(.value(Conversation(ref: .main, entries: [], turn: turn2)))
+    #expect(runningInvalidations.withLock { $0 } == 0)
+
+    store.update(.value(Conversation(ref: .main, entries: [], turn: nil)))
+    #expect(runningInvalidations.withLock { $0 } == 1)
+    #expect(!store.isRunning)
   }
 }

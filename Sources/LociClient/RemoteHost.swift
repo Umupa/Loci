@@ -46,8 +46,10 @@ public struct RemoteHost: LociModel.Host {
       if route.effect == .reads { await keep(body, C.name, request) }
       if let deletion = command as? DeleteCourse {
         await RemoteCourseCache.mark(deletion.course, missing: true, keep: keep)
+        await link()?.hub.invalidate(name: WatchLesson.name)
       } else if command is RestoreDeletedCourse, let course = try WireCodec.decode(Course?.self, from: body) {
         await RemoteCourseCache.mark(course.id, missing: false, keep: keep)
+        await link()?.hub.invalidate(name: WatchLesson.name)
       }
       return reply
     case .failure(.offline) where route.effect == .reads:
@@ -60,12 +62,12 @@ public struct RemoteHost: LociModel.Host {
 
   public func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>> {
     let (feeds, continuation) = AsyncStream.makeStream(of: Feed<S.Value>.self, bufferingPolicy: .bufferingNewest(1))
-    let following = Task { [link, keep, folder, machine] in
+    let registration = Task { [link, keep, folder, machine] () -> (RemoteHub, RemoteSubscriptionKey, Int)? in
       guard let request = try? WireCodec.encode(subscription), let key = try? WireCodec.encode(subscription.keptAs)
       else {
         continuation.yield(.unavailable(.invalidRequest("cannot encode \(S.name)")))
         continuation.finish()
-        return
+        return nil
       }
       guard let current = await link() else {
         let kept = folder.cached(S.name, request: key, on: machine)
@@ -73,15 +75,21 @@ public struct RemoteHost: LociModel.Host {
           RemoteFollower<S>.missingCourse(key, in: folder, on: machine)
             ?? kept.flatMap(RemoteFollower<S>.decode) ?? .unavailable(.offline))
         continuation.finish()
-        return
+        return nil
       }
-      let follower = RemoteFollower<S>(
-        request: request, key: key, machine: machine, folder: folder, link: current, keep: keep,
-        deliver: { continuation.yield($0) })
-      await follower.follow()
-      continuation.finish()
+      let hubKey = RemoteSubscriptionKey(name: S.name, request: request)
+      let token = await current.hub.attach(
+        subscription, request: request, key: key, machine: machine, folder: folder, link: current, keep: keep,
+        continuation: continuation)
+      return (current.hub, hubKey, token)
     }
-    continuation.onTermination = { _ in following.cancel() }
+    continuation.onTermination = { _ in
+      Task {
+        if let (hub, hubKey, token) = await registration.value {
+          await hub.detach(hubKey, token: token)
+        }
+      }
+    }
     return feeds
   }
 
@@ -159,17 +167,24 @@ struct RemoteFollower<S: Subscription>: Sendable {
   let folder: MachineFolder
   let link: PeerLink
   let keep: RemoteHost.Keep
-  let deliver: @Sendable (Feed<S.Value>) -> Void
+  let cacheWriter: RemoteCacheWriter
+  let hasWarmValue: Bool
+  let deliver: @Sendable (Feed<S.Value>) async -> Void
 
   func follow() async {
-    let kept =
-      Self.missingCourse(key, in: folder, on: machine)
-      ?? folder.cached(S.name, request: key, on: machine).flatMap(Self.decode)
-    if let kept { deliver(kept) }
-    var shown = kept != nil
+    var shown = hasWarmValue
+    if !hasWarmValue {
+      let kept =
+        Self.missingCourse(key, in: folder, on: machine)
+        ?? folder.cached(S.name, request: key, on: machine).flatMap(Self.decode)
+      if let kept {
+        await deliver(kept)
+        shown = true
+      }
+    }
     while !Task.isCancelled {
       if await link.currentControl == nil, !shown {
-        deliver(.unavailable(.offline))
+        await deliver(.unavailable(.offline))
         shown = true
       }
       guard let session = await link.nextControl() else { return }
@@ -189,10 +204,6 @@ struct RemoteFollower<S: Subscription>: Sendable {
   private func receive(_ frames: AsyncStream<FeedFrame>, id: UInt32, on session: CallerSession) async -> Bool {
     var current: JSONValue?
     let decoder = JSONDecoder()
-    var lastKeptAt: ContinuousClock.Instant?
-    var pendingSave: Task<Void, Never>?
-    let clock = ContinuousClock()
-    defer { pendingSave?.cancel() }
     for await frame in frames {
       let isDelta: Bool
       switch frame {
@@ -208,40 +219,17 @@ struct RemoteFollower<S: Subscription>: Sendable {
         current = next
         isDelta = true
       case .refused(let error):
-        deliver(.unavailable(WireCodec.answered(error, to: S.name)))
+        await deliver(.unavailable(WireCodec.answered(error, to: S.name)))
         return true
       }
       guard let current, let body = try? current.data() else { continue }
       guard let feed = try? decoder.decode(Feed<S.Value>.self, from: body) else {
-        deliver(.unavailable(.storage("cannot read \(S.name) from the Mac")))
+        await deliver(.unavailable(.storage("cannot read \(S.name) from the Mac")))
         continue
       }
-      if S.name == WatchCourses.name || S.name == WatchCourse.name {
-        await RemoteCourseCache.observe(
-          body, as: S.name, request: key, previous: folder.cached(S.name, request: key, on: machine), keep: keep)
-      }
-      let now = clock.now
-      if isDelta, let last = lastKeptAt, last.duration(to: now) < .milliseconds(500) {
-        deliver(feed)
-        pendingSave?.cancel()
-        pendingSave = Task { [keep, key] in
-          try? await Task.sleep(for: .milliseconds(500))
-          guard !Task.isCancelled else { return }
-          await keep(body, S.name, key)
-        }
-      } else {
-        pendingSave?.cancel()
-        pendingSave = nil
-        lastKeptAt = now
-        await keep(body, S.name, key)
-        deliver(feed)
-      }
-    }
-    if let pendingSave {
-      pendingSave.cancel()
-      if let current, let body = try? current.data() {
-        await keep(body, S.name, key)
-      }
+      await deliver(feed)
+      await cacheWriter.schedule(
+        body: body, name: S.name, key: key, isDelta: isDelta, machine: machine, folder: folder, keep: keep)
     }
     return false
   }
@@ -258,7 +246,7 @@ struct RemoteFollower<S: Subscription>: Sendable {
   }
 }
 
-private enum RemoteCourseCache {
+enum RemoteCourseCache {
   static let missing = "course.missing"
 
   static func mark(_ course: EntityID, missing: Bool, keep: RemoteHost.Keep) async {

@@ -105,6 +105,7 @@ package actor PeerLink {
   let access: RelayAccess
   let direct: DirectAccess
   let report: @Sendable (PeerEvent) async -> Void
+  nonisolated let hub = RemoteHub()
   private(set) var link = Link.reconnecting
   var reach: Reach
   /// The Mac as last seen on the local network; `nil` while it is not there.
@@ -175,6 +176,7 @@ package actor PeerLink {
     idleTimer?.cancel()
     for waiter in waiting.values { waiter.resume(returning: nil) }
     waiting = [:]
+    await hub.stop()
     await currentControl?.close()
     await data?.close()
     control = nil

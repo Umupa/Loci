@@ -58,7 +58,15 @@ struct PanelsPage<Header: View>: View {
     .contentMargins(.top, top ?? insets.contentTop, for: .scrollContent)
     .refreshable { await refresh() }
     .onChange(of: shell.refreshRequest) { Task { await refresh() } }
-    .onAppear { if kept == nil { kept = store?.order(of: home) } }
+    .task(id: home) {
+      guard let store else { return }
+      if kept != nil, tops.loadedHome == home { return }
+      let generation = tops.orderGeneration
+      let loaded = await PanelOrderStore.shared.load(from: store, home: home)
+      guard !Task.isCancelled, tops.orderGeneration == generation else { return }
+      tops.loadedHome = home
+      kept = loaded
+    }
     .subscribing(WatchNextUps(of: home), into: $deck)
     .subscribing(WatchPanelColumn(of: home), into: $column)
   }
@@ -115,8 +123,13 @@ struct PanelsPage<Header: View>: View {
   private func move(_ place: PanelPlace, before target: PanelPlace, in places: [PanelPlace]) {
     let order = PanelOrder.moving(place, before: target, in: places)
     guard order != places else { return }
-    try? store?.keep(order, of: home)
     withAnimation(Motion.spring(reduced: reduceMotion)) { kept = order }
+    guard let store else { return }
+    tops.loadedHome = home
+    tops.orderGeneration &+= 1
+    let generation = tops.orderGeneration
+    let home = home
+    Task { await PanelOrderStore.shared.keep(order, of: home, generation: generation, in: store) }
   }
 
   /// Asks for every panel of the page to be refreshed in the background.
@@ -138,10 +151,29 @@ struct PanelsPage<Header: View>: View {
   }
 }
 
-/// Non-observed storage for panel card scroll positions so scrolling never invalidates `PanelsPage.body`.
+/// Non-observed storage for panel card scroll positions and order-persistence tracking so scrolling and
+/// background saves never invalidate `PanelsPage.body`.
 @MainActor
 private final class PanelTops {
   var values: [PanelPlace: CGFloat] = [:]
+  var loadedHome: Home?
+  var orderGeneration: UInt64 = 0
+}
+
+/// Runs panel order reads and atomic disk saves off the main actor while rejecting stale out-of-order writes.
+private actor PanelOrderStore {
+  static let shared = PanelOrderStore()
+  private var latest: [Home: UInt64] = [:]
+
+  func load(from store: any PanelOrdering, home: Home) -> [PanelPlace] {
+    store.order(of: home)
+  }
+
+  func keep(_ order: [PanelPlace], of home: Home, generation: UInt64, in store: any PanelOrdering) {
+    guard generation >= (latest[home] ?? 0) else { return }
+    latest[home] = generation
+    try? store.keep(order, of: home)
+  }
 }
 
 extension PanelsPage where Header == EmptyView {
