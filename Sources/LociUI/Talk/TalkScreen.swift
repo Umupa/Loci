@@ -71,7 +71,7 @@ struct TalkScreen: View {
     ) {
       IsolatedConversation(
         ref: home.conversation, focusRequest: focusRequest, visit: visit, making: newPanel == .asking,
-        fill: fill, bridge: conversationBridge, draft: $draft
+        fill: fill, bridge: conversationBridge, draftValue: draft, draft: $draft
       )
       .equatable()
     }
@@ -246,17 +246,18 @@ private struct IsolatedConversation: View, Equatable {
   let making: Bool
   let fill: ComposerFill?
   let bridge: ConversationBridge
-  @Binding var draft: PassageDraft?
+  let draftValue: PassageDraft?
+  let draft: Binding<PassageDraft?>
 
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.ref == rhs.ref && lhs.focusRequest == rhs.focusRequest && lhs.visit === rhs.visit
       && lhs.making == rhs.making && lhs.fill == rhs.fill && lhs.bridge == rhs.bridge
-      && lhs.draft == rhs.draft
+      && lhs.draftValue == rhs.draftValue
   }
 
   var body: some View {
     ConversationScreen(
-      ref: ref, draft: $draft,
+      ref: ref, draft: draft,
       revealPassage: { bridge.revealPassage($0) },
       attach: { bridge.attach() },
       focusRequest: focusRequest,
