@@ -76,10 +76,14 @@ public struct ModelSettings: Hashable, Sendable {
     }
   }
 
-  /// Gives the tool model, when not chosen yet, the first model there is.
+  /// Gives the tool model the first model there is when none is chosen or the chosen one is no longer checked.
   public mutating func fillToolModel() {
-    guard toolModel == nil, let first = groups.first?.choices().first else { return }
-    toolModel = first
+    if let toolModel,
+      groups.contains(where: { $0.provider == toolModel.provider && $0.models.contains(toolModel.model) })
+    {
+      return
+    }
+    toolModel = groups.first?.choices().first
   }
 }
 

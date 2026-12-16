@@ -86,9 +86,28 @@ struct ModelSettingsTests {
     models.fillToolModel()
     #expect(models.toolModel == choice(.deepSeek))
     #expect(models.translation.model == nil)
-    models.toolModel = choice(.openAI, "chosen-before")
+    models.toolModel = choice(.deepSeek)
     models.fillToolModel()
-    #expect(models.toolModel == choice(.openAI, "chosen-before"))
+    #expect(models.toolModel == choice(.deepSeek))
+  }
+
+  @Test func anUncheckedOrGoneToolModelTakesTheFirstModelStillChecked() {
+    var models = settings(.deepSeek, models: ["deepseek-chat", "deepseek-reasoner"])
+    models.toolModel = choice(.deepSeek, "deepseek-reasoner")
+    models.fillToolModel()
+    #expect(models.toolModel == choice(.deepSeek, "deepseek-reasoner"))
+
+    models.providers[0].models[1].checked = false
+    models.fillToolModel()
+    #expect(models.toolModel == choice(.deepSeek, "deepseek-chat"))
+
+    models.toolModel = choice(.openAI, "gone")
+    models.fillToolModel()
+    #expect(models.toolModel == choice(.deepSeek, "deepseek-chat"))
+
+    models.providers[0].models[0].checked = false
+    models.fillToolModel()
+    #expect(models.toolModel == nil)
   }
 
   @Test func chaptersAndKeyPointsFromBefore185BecomeTheToolModelAndADifferentTranslationStaysApart() throws {

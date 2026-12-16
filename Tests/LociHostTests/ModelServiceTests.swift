@@ -102,6 +102,37 @@ struct ModelServiceTests {
     }
   }
 
+  @Test func theToolModelMovesToAStillCheckedModelWhenItsOwnIsUnchecked() async throws {
+    try await withModelHost { host, _, _, _ in
+      var provider = ModelProvider(.openAI)
+      provider.models = [
+        ProviderModel(id: "first", checked: true), ProviderModel(id: "chosen", checked: true),
+      ]
+      var settings = try await host.saveModelSettings(
+        ModelSettings(
+          providers: [provider], toolModel: ModelChoice(provider: provider.id, model: "chosen"))
+      ).settings
+      settings.providers[0].models[1].checked = false
+      let saved = try await host.saveModelSettings(settings)
+      #expect(saved.settings.toolModel == ModelChoice(provider: provider.id, model: "first"))
+    }
+  }
+
+  @Test func anAlreadyUncheckedToolModelHealsWhenTheSettingsAreRead() async throws {
+    try await withModelHost { host, world, _, _ in
+      var provider = ModelProvider(.openAI)
+      provider.models = [
+        ProviderModel(id: "first", checked: true), ProviderModel(id: "chosen", checked: false),
+      ]
+      let stale = ModelSettings(
+        providers: [provider], toolModel: ModelChoice(provider: provider.id, model: "chosen"))
+      try JSONEncoder().encode(stale).write(to: world.place.root.appending(path: "model-settings.json"))
+      let state = try await host.readModelSettings()
+      #expect(state.settings.toolModel == ModelChoice(provider: provider.id, model: "first"))
+      #expect(try await host.modelOptions().toolModel == ModelChoice(provider: provider.id, model: "first"))
+    }
+  }
+
   @Test func upgradingKeepsTheServiceTheModelAndTheKey() async throws {
     let account = "deepSeek:https://api.deepseek.com/chat/completions"
     let keys = MemoryModelKeys([account: "kept-key"])

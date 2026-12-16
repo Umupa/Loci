@@ -27,7 +27,13 @@ actor ModelServices {
   }
 
   func configuration() throws(HostError) -> ModelSettings {
-    try attempt { try store.modelSettings() }
+    try attempt {
+      let stored = try store.modelSettings()
+      var settings = stored
+      settings.fillToolModel()
+      if settings != stored { try store.saveModelSettings(settings) }
+      return settings
+    }
   }
 
   func read() async throws(HostError) -> ModelSettingsState {
