@@ -16,14 +16,37 @@ enum PartFile {
     defer { try? handle.close() }
     return (try? handle.seekToEnd()).map(Int64.init) ?? 0
   }
+
+  static func metaURL(for part: URL) -> URL {
+    part.appendingPathExtension("meta")
+  }
+
+  /// The ETag or Last-Modified saved when `part` started, for `If-Range` validation on resume.
+  static func validator(for part: URL) -> String? {
+    guard size(of: part) > 0, let data = try? Data(contentsOf: metaURL(for: part)) else { return nil }
+    let value = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    return value.isEmpty ? nil : value
+  }
+
+  static func saveValidator(_ validator: String?, for part: URL) {
+    let text = validator?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    try? Data(text.utf8).write(to: metaURL(for: part))
+  }
 }
 
-/// Writes one response's body into the part file as it arrives and reports the share of the whole file done.
+/// Writes one response's body into the part file through a 512 KB memory buffer and throttles progress updates.
 final class PartWriter: NSObject, URLSessionDataDelegate, Sendable {
+  static let bufferCapacity = 512 * 1024
+  private static let minimumProgressInterval: Duration = .milliseconds(150)
+  private static let minimumProgressStep: Double = 0.01
+
   private struct Progress {
     var file: FileHandle?
+    var buffer = Data()
     var written: Int64
     var total: Int64?
+    var lastReportedShare: Double?
+    var lastReportedAt: ContinuousClock.Instant?
     var outcome: PartOutcome?
     var finished: CheckedContinuation<PartOutcome, Never>?
   }
@@ -37,7 +60,9 @@ final class PartWriter: NSObject, URLSessionDataDelegate, Sendable {
     self.part = part
     self.had = had
     self.progress = progress
-    state = Mutex(Progress(written: had))
+    var initial = Progress(written: had)
+    initial.buffer.reserveCapacity(Self.bufferCapacity)
+    state = Mutex(initial)
   }
 
   func run(_ request: URLRequest, on session: URLSession) async -> PartOutcome {
@@ -65,12 +90,19 @@ final class PartWriter: NSObject, URLSessionDataDelegate, Sendable {
     }
     let from = continues ? had : 0
     let length = response.expectedContentLength
+    let validator = Self.validator(from: http)
     do {
       let file = try open(keeping: from)
+      if !continues || validator != nil {
+        PartFile.saveValidator(validator, for: part)
+      }
       state.withLock {
         $0.file = file
+        $0.buffer.removeAll(keepingCapacity: true)
         $0.written = from
         $0.total = length > 0 ? from + length : nil
+        $0.lastReportedShare = nil
+        $0.lastReportedAt = nil
       }
     } catch {
       state.withLock { $0.outcome = .failed(error) }
@@ -80,32 +112,69 @@ final class PartWriter: NSObject, URLSessionDataDelegate, Sendable {
   }
 
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    let now = ContinuousClock.now
     let share: Fraction?? = state.withLock { progress in
       guard let file = progress.file else { return .none }
-      do {
-        try file.write(contentsOf: data)
-      } catch {
-        progress.outcome = .failed(error)
-        dataTask.cancel()
-        return .none
+      progress.buffer.append(data)
+      if progress.buffer.count >= Self.bufferCapacity {
+        do {
+          try file.write(contentsOf: progress.buffer)
+          progress.buffer.removeAll(keepingCapacity: true)
+        } catch {
+          progress.outcome = .failed(error)
+          dataTask.cancel()
+          return .none
+        }
       }
       progress.written += Int64(data.count)
-      return .some(progress.total.map { Fraction(Double(progress.written) / Double($0)) })
+      let current = progress.total.map { Double(progress.written) / Double($0) }
+      let shouldReport: Bool
+      if progress.lastReportedAt == nil {
+        shouldReport = true
+      } else if let current, current >= 1.0, (progress.lastReportedShare ?? 0) < 1.0 {
+        shouldReport = true
+      } else if let current, let last = progress.lastReportedShare, current - last >= Self.minimumProgressStep {
+        shouldReport = true
+      } else if let lastAt = progress.lastReportedAt, now - lastAt >= Self.minimumProgressInterval {
+        shouldReport = true
+      } else {
+        shouldReport = false
+      }
+      guard shouldReport else { return .none }
+      progress.lastReportedAt = now
+      progress.lastReportedShare = current
+      return .some(current.map(Fraction.init))
     }
     if let share { self.progress(share) }
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-    let (continuation, outcome) = state.withLock { progress in
+    let (continuation, outcome, finalShare) = state.withLock { progress in
+      var flushError: (any Error)?
+      if let file = progress.file, !progress.buffer.isEmpty {
+        do {
+          try file.write(contentsOf: progress.buffer)
+          progress.buffer.removeAll(keepingCapacity: false)
+        } catch {
+          flushError = error
+        }
+      }
       try? progress.file?.close()
       progress.file = nil
       let outcome: PartOutcome =
-        progress.outcome ?? error.map(PartOutcome.failed) ?? task.response.map(PartOutcome.finished)
-        ?? .failed(URLError(.badServerResponse))
+        progress.outcome ?? flushError.map(PartOutcome.failed) ?? error.map(PartOutcome.failed)
+        ?? task.response.map(PartOutcome.finished) ?? .failed(URLError(.badServerResponse))
+      let finalShare: Fraction? =
+        if case .finished = outcome, let total = progress.total, total > 0, (progress.lastReportedShare ?? 0) < 1.0 {
+          Fraction(Double(progress.written) / Double(total))
+        } else {
+          nil
+        }
       let continuation = progress.finished
       progress.finished = nil
-      return (continuation, outcome)
+      return (continuation, outcome, finalShare)
     }
+    if let finalShare { self.progress(finalShare) }
     continuation?.resume(returning: outcome)
   }
 
@@ -124,6 +193,16 @@ final class PartWriter: NSObject, URLSessionDataDelegate, Sendable {
       let match = range.firstMatch(of: /bytes\s+(\d+)-\d+\/(?:\d+|\*)/)
     else { return nil }
     return Int64(match.1)
+  }
+
+  private static func validator(from response: HTTPURLResponse) -> String? {
+    if let etag = response.value(forHTTPHeaderField: "ETag"), !etag.isEmpty, !etag.hasPrefix("W/") {
+      return etag
+    }
+    if let modified = response.value(forHTTPHeaderField: "Last-Modified"), !modified.isEmpty {
+      return modified
+    }
+    return nil
   }
 }
 

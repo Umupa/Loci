@@ -35,6 +35,8 @@ struct CapsulePicker<Value: Hashable>: View {
   let options: [(value: Value, title: LocalizedStringResource)]
   /// Smaller words and segments, for the head of a narrow panel.
   var compact = false
+  /// Stretches segments evenly to fill the container width.
+  var fills = false
   @Namespace private var thumb
 
   var body: some View {
@@ -47,8 +49,10 @@ struct CapsulePicker<Value: Hashable>: View {
           Text(option.title)
             .font(.system(size: compact ? 12 : 13, weight: chosen ? .medium : .regular))
             .foregroundStyle(chosen ? Palette.ink : Palette.inkMuted)
+            .lineLimit(1)
             .padding(.horizontal, compact ? 10 : 13)
             .padding(.vertical, compact ? 4 : 5)
+            .frame(maxWidth: fills ? .infinity : nil)
             .background {
               if chosen {
                 Capsule()
@@ -80,7 +84,7 @@ struct PressStyle: ButtonStyle {
 }
 
 /// A pop-up button as System Settings draws one: the chosen title in ink on a light face, sized to that title,
-/// with an ink square holding the up and down arrows. The system's own takes the tint for its text and
+/// with an amber square holding the up and down arrows. The system's own takes the tint for its text and
 /// sizes itself to its longest choice.
 struct PopupPicker<Value: Hashable>: View {
   @Binding var selection: Value
@@ -96,27 +100,38 @@ struct PopupPicker<Value: Hashable>: View {
       .pickerStyle(.inline)
       .labelsHidden()
     } label: {
-      HStack(spacing: Spacing.xs) {
+      PopupChrome {
         (options.first { $0.value == selection }?.title ?? Text(verbatim: ""))
           .font(.system(size: 12.5))
           .foregroundStyle(Palette.ink)
           .lineLimit(1)
-        Image(systemName: Symbols.popup)
-          .font(.system(size: 8, weight: .bold))
-          .foregroundStyle(Palette.onAccent)
-          .frame(width: Spacing.m, height: Spacing.m)
-          .background(RoundedRectangle(cornerRadius: 4).fill(Palette.accent))
       }
-      .padding(.leading, 9)
-      .padding(.trailing, 3)
-      .frame(height: 22)
-      .background(RoundedRectangle(cornerRadius: 6).fill(Palette.thumb))
-      .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
-      .shadow(color: .black.opacity(0.1), radius: 1, y: 1)
     }
     .menuStyle(.button)
     .buttonStyle(.plain)
     .menuIndicator(.hidden)
     .fixedSize()
+  }
+}
+
+/// The shared face of every pop-up control in settings: thumb fill, hairline border and amber up-down arrow badge.
+struct PopupChrome<Content: View>: View {
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    HStack(spacing: Spacing.xs) {
+      content
+      Image(systemName: Symbols.popup)
+        .font(.system(size: 8, weight: .bold))
+        .foregroundStyle(Palette.onAccent)
+        .frame(width: Spacing.m, height: Spacing.m)
+        .background(RoundedRectangle(cornerRadius: 4).fill(Palette.accent))
+    }
+    .padding(.leading, 9)
+    .padding(.trailing, 3)
+    .frame(height: 24)
+    .background(RoundedRectangle(cornerRadius: 6).fill(Palette.thumb))
+    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
+    .shadow(color: .black.opacity(0.1), radius: 1, y: 1)
   }
 }

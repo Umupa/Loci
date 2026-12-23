@@ -58,6 +58,8 @@ public struct MediaError: Error, Hashable, Sendable {
     } else if [
       "unable to download webpage", "timed out", "connection refused", "connection reset", "network is unreachable",
       "name resolution", "nodename nor servname", "failed to resolve", "ssl:", "urlopen error",
+      "http error 429", "too many requests", "http error 503", "service unavailable", "http error 502",
+      "http error 504",
     ]
     .contains(where: text.contains) {
       kind = .network

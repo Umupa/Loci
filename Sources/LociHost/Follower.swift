@@ -6,8 +6,27 @@ struct Follower: Sendable {
   let store: Store
   let database: StoreDatabase
   let hub: Hub
+  let storageCache: StorageCache?
+
+  init(store: Store, database: StoreDatabase, hub: Hub, storageCache: StorageCache? = nil) {
+    self.store = store
+    self.database = database
+    self.hub = hub
+    self.storageCache = storageCache
+  }
 
   func follow(_ changes: Set<ContentChange>) async {
+    if let storageCache {
+      if changes.contains(.everything) {
+        await storageCache.invalidateAll()
+      } else {
+        for change in changes {
+          if case .itemMedia(let id) = change {
+            await storageCache.invalidate(id)
+          }
+        }
+      }
+    }
     let onDisk = changes.filter { !$0.leavesMirrorsAlone }
     if !onDisk.isEmpty {
       do {
@@ -25,7 +44,7 @@ extension ContentChange {
   /// are read afresh each time.
   var leavesMirrorsAlone: Bool {
     switch self {
-    case .reading, .job, .media, .follows: true
+    case .reading, .job, .media, .follows, .itemMedia, .translation: true
     case .item, .notes, .everything: false
     }
   }

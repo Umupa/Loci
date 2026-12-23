@@ -58,7 +58,7 @@ struct SpeechModels: View {
       Color.clear, Color.clear, Text(.loci("media.speed")), Text(.loci("media.accuracy")), Color.clear, Color.clear
     )
     .font(.system(size: 11, weight: .medium))
-    .foregroundStyle(Palette.inkFaint)
+    .foregroundStyle(Palette.inkMuted)
     .padding(.top, Spacing.xs)
     .padding(.bottom, 2)
     .frame(minHeight: 30)
@@ -82,7 +82,7 @@ struct SpeechModels: View {
       }
       .lineLimit(1),
       Dots(filled: status.model.speed), Dots(filled: status.model.accuracy),
-      Text(verbatim: status.model.sizeText).font(Typography.mono).foregroundStyle(Palette.inkFaint)
+      Text(verbatim: status.model.sizeText).font(Typography.mono).foregroundStyle(Palette.inkMuted)
         .frame(maxWidth: .infinity, alignment: .trailing),
       action(status)
     )
@@ -95,7 +95,7 @@ struct SpeechModels: View {
     HStack(spacing: 6) {
       switch status.state {
       case .ready:
-        Text(.loci("media.downloaded")).font(.system(size: 12)).foregroundStyle(Palette.inkFaint)
+        Text(.loci("media.downloaded")).font(.system(size: 12)).foregroundStyle(Palette.inkMuted)
         if status.model != setup.speechModel {
           IconButton(symbol: "trash", title: .loci("media.delete"), size: 22, symbolSize: 11) {
             run(DeleteSpeechModel(status.model))

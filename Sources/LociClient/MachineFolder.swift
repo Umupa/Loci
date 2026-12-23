@@ -119,13 +119,57 @@ extension MachineFolder {
     try write(encoder.encode(peers), to: rosterFile)
   }
 
+  /// Maximum disk space kept per paired Mac for automatic offline read cache entries.
+  public static let cacheByteLimit: Int64 = 512 * 1024 * 1024
+
   /// What was last seen of a reply or a subscription on another Mac, by its name and request.
   public func cached(_ name: String, request: Data, on machine: MachineID) -> Data? {
-    read(cacheFile(name, request: request, on: machine))
+    let file = cacheFile(name, request: request, on: machine)
+    guard let data = read(file) else { return nil }
+    try? FileManager.default.setAttributes(
+      [.modificationDate: Date()], ofItemAtPath: file.path(percentEncoded: false))
+    return data
   }
 
-  public func cache(_ value: Data, as name: String, request: Data, on machine: MachineID) throws {
-    try write(value, to: cacheFile(name, request: request, on: machine))
+  public func cache(
+    _ value: Data, as name: String, request: Data, on machine: MachineID, limit: Int64 = cacheByteLimit
+  ) throws {
+    let file = cacheFile(name, request: request, on: machine)
+    try write(value, to: file)
+    pruneCache(on: machine, limit: limit, keeping: file)
+  }
+
+  /// Evicts the least-recently-used cached read files for `machine` when their total exceeds `limit`.
+  public func pruneCache(on machine: MachineID, limit: Int64 = cacheByteLimit, keeping protected: URL? = nil) {
+    let folder = cacheFolder(of: machine)
+    let keys: Set<URLResourceKey> = [
+      .isRegularFileKey, .fileSizeKey, .contentModificationDateKey, .contentAccessDateKey,
+    ]
+    guard
+      let urls = try? FileManager.default.contentsOfDirectory(
+        at: folder, includingPropertiesForKeys: Array(keys), options: [.skipsSubdirectoryDescendants])
+    else { return }
+    var entries: [(url: URL, size: Int64, touched: Date)] = []
+    var total: Int64 = 0
+    for url in urls where url.pathExtension == "json" {
+      guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+      let size = Int64(values.fileSize ?? 0)
+      let touched = max(values.contentModificationDate ?? .distantPast, values.contentAccessDate ?? .distantPast)
+      entries.append((url, size, touched))
+      total += size
+    }
+    guard total > limit else { return }
+    entries.sort {
+      if $0.touched != $1.touched { return $0.touched < $1.touched }
+      return $0.url.lastPathComponent < $1.url.lastPathComponent
+    }
+    let protectedName = protected?.lastPathComponent
+    for entry in entries where total > limit {
+      guard entry.url.lastPathComponent != protectedName else { continue }
+      if (try? FileManager.default.removeItem(at: entry.url)) != nil {
+        total -= entry.size
+      }
+    }
   }
 
   /// Everything kept about a Mac that was removed.

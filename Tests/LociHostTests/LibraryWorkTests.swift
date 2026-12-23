@@ -33,7 +33,7 @@ struct LibraryWorkTests {
       #expect(await job(host, item.id, where: isDone) != nil)
       #expect(
         world.agent.requests.filter { $0.hasPrefix("translate") } == [
-          "translate ja 15", "translate ja 60", "translate ja 55",
+          "translate ja 8", "translate ja 60", "translate ja 60", "translate ja 2",
         ])
       let page = try await host.run(ReadMediaPage(item: item.id))
       #expect(page.translations.first?.lines.count == 130)
@@ -57,7 +57,7 @@ struct LibraryWorkTests {
       #expect(await job(host, item.id, where: isDone) != nil)
       #expect(
         world.agent.requests.filter { $0.hasPrefix("translate") } == [
-          "translate ja 15", "translate ja 60", "translate ja 15", "translate ja 60", "translate ja 40",
+          "translate ja 8", "translate ja 60", "translate ja 8", "translate ja 60", "translate ja 54",
         ])
       let lines = try await host.run(ReadMediaPage(item: item.id)).translations.first?.lines
       #expect(lines?.count == 130)
@@ -77,8 +77,8 @@ struct LibraryWorkTests {
       let page = try await host.run(ReadMediaPage(item: item.id))
       #expect(page.translations.isEmpty)
       #expect(page.translating?.language == "ja")
-      #expect(page.translating?.lines.count == 15)
-      #expect(page.translating?.lines.last == "[ja] Sentence 14.")
+      #expect(page.translating?.lines.count == 8)
+      #expect(page.translating?.lines.last == "[ja] Sentence 7.")
     }
   }
 

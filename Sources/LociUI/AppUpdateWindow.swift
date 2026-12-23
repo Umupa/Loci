@@ -87,15 +87,15 @@ public struct AppUpdateWindow: View {
     case .checking, .failed(.unsupported), .failed(.misplaced), .checked(.misplaced), .checked(.downloading):
       EmptyView()
     case .failed(.unavailable):
-      action(.loci("job.retry")) { attempt += 1 }
+      action(.loci("job.retry"), primary: true) { attempt += 1 }
     case .checked(.current):
-      action(Self.title) { attempt += 1 }
+      action(Self.title, primary: false) { attempt += 1 }
     case .checked(.ready):
-      action(.loci("update.ready")) { Task { await updates.restart() } }
+      action(.loci("update.ready"), primary: true) { Task { await updates.restart() } }
     case .checked(.waiting):
-      action(.loci("update.now")) { Task { await updates.restart() } }
+      action(.loci("update.now"), primary: true) { Task { await updates.restart() } }
     case .checked(.failed):
-      action(.loci("job.retry")) { Task { await updates.retry() } }
+      action(.loci("job.retry"), primary: true) { Task { await updates.retry() } }
     }
   }
 
@@ -128,11 +128,19 @@ public struct AppUpdateWindow: View {
     }
   }
 
-  private func action(_ title: LocalizedStringResource, perform: @escaping () -> Void) -> some View {
-    Button(action: perform) { Text(title) }
-      .buttonStyle(PushStyle())
-      .keyboardShortcut(.defaultAction)
-      .frame(maxWidth: .infinity, alignment: .trailing)
+  @ViewBuilder
+  private func action(_ title: LocalizedStringResource, primary: Bool, perform: @escaping () -> Void) -> some View {
+    Group {
+      if primary {
+        Button(action: perform) { Text(title) }
+          .buttonStyle(AmberButtonStyle())
+      } else {
+        Button(action: perform) { Text(title) }
+          .buttonStyle(QuietButtonStyle())
+      }
+    }
+    .keyboardShortcut(.defaultAction)
+    .frame(maxWidth: .infinity, alignment: .trailing)
   }
 
   private func check() async {

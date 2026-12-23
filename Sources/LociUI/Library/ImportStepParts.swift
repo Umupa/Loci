@@ -8,6 +8,8 @@ struct ImportStep<Trailing: View, Content: View>: View {
   let symbol: String
   let title: LocalizedStringResource
   let on: Bool
+  var connectedAbove = true
+  var connectedBelow = true
   @ViewBuilder let trailing: () -> Trailing
   @ViewBuilder let content: () -> Content
 
@@ -31,6 +33,29 @@ struct ImportStep<Trailing: View, Content: View>: View {
       }
     }
     .padding(.vertical, 6)
+    .background(alignment: .topLeading) {
+      StepRail(connectedAbove: connectedAbove, connectedBelow: connectedBelow)
+    }
+  }
+}
+
+/// The vertical connector drawn strictly between adjacent step circles, leaving no tail below the last dot.
+private struct StepRail: View {
+  let connectedAbove: Bool
+  let connectedBelow: Bool
+
+  var body: some View {
+    VStack(spacing: 0) {
+      Rectangle()
+        .fill(connectedAbove ? Palette.lineStrong : .clear)
+        .frame(width: 1.5, height: 6)
+      Color.clear.frame(width: 1.5, height: 32)
+      Rectangle()
+        .fill(connectedBelow ? Palette.lineStrong : .clear)
+        .frame(width: 1.5)
+        .frame(maxHeight: .infinity)
+    }
+    .padding(.leading, 15.25)
   }
 }
 
@@ -59,6 +84,32 @@ struct StepSwitch: View {
     Toggle(isOn: $on) { EmptyView() }
       .labelsHidden()
       .toggleStyle(AmberSwitch())
+  }
+}
+
+/// A dropdown in the import panel matching `ModelChoiceMenu`'s `PopupLabel` appearance.
+struct ImportPicker<Value: Hashable>: View {
+  @Binding var selection: Value
+  let options: [(value: Value, title: Text)]
+
+  var body: some View {
+    Menu {
+      Picker(selection: $selection) {
+        ForEach(options.indices, id: \.self) { index in options[index].title.tag(options[index].value) }
+      } label: {
+        EmptyView()
+      }
+      .pickerStyle(.inline)
+      .labelsHidden()
+    } label: {
+      PopupLabel {
+        options.first { $0.value == selection }?.title ?? Text(verbatim: "")
+      }
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .fixedSize()
   }
 }
 

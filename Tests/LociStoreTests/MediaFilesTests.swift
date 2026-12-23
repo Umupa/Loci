@@ -176,14 +176,15 @@ struct MediaFilesTests {
     }
   }
 
-  @Test func filesTheReaderSeesReportTheirItemButWorkInProgressDoesNot() {
+  @Test func filesTheReaderSeesReportGranularChangesAndWorkInProgressIsIgnored() {
     let folder = ChangeMapTests.itemFolder
     for file in [
-      "transcript.json", "outline.json", "translations/zh-Hans.json", "cover.jpg", "media.mp4", "content.pdf",
-      "images/a.png",
+      "transcript.json", "outline.json", "keypoints.json", "cover.jpg", "content.pdf", "images/a.png",
     ] {
-      #expect(ChangeMapTests.changes(["\(folder)/\(file)"]) == [.item(ChangeMapTests.item)], "\(file)")
+      #expect(ChangeMapTests.changes(["\(folder)/\(file)"]) == [.itemMedia(ChangeMapTests.item)], "\(file)")
     }
+    #expect(ChangeMapTests.changes(["\(folder)/media.mp4"]) == [.itemMedia(ChangeMapTests.item), .media])
+    #expect(ChangeMapTests.changes(["\(folder)/translations/zh-Hans.json"]) == [.translation(ChangeMapTests.item)])
     #expect(ChangeMapTests.changes(["\(folder)/.work/media.f137.mp4.part"]).isEmpty)
   }
 }

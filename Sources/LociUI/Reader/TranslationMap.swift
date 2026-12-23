@@ -19,6 +19,7 @@ struct TranslationMap: Equatable {
   /// The text with no translation in it, as it reads when only the original is shown.
   let original: String
   private let replacements: [Replacement]
+  private let prefixDeltas: [Int]
 
   /// A translation in the shown text, the original characters it hides, and the passage it translates.
   struct Replacement: Equatable {
@@ -49,6 +50,15 @@ struct TranslationMap: Equatable {
   private init(original: String, replacements: [Replacement]) {
     self.original = original
     self.replacements = replacements
+    var deltas = [Int]()
+    deltas.reserveCapacity(replacements.count + 1)
+    deltas.append(0)
+    var running = 0
+    for replacement in replacements {
+      running += replacement.advance - replacement.replaced.length
+      deltas.append(running)
+    }
+    self.prefixDeltas = deltas
   }
 
   var isIdentity: Bool { replacements.isEmpty }
@@ -70,20 +80,59 @@ struct TranslationMap: Equatable {
 
   /// Where the translation of the passage at `source` in the original is shown, when it is.
   func translation(of source: NSRange) -> NSRange? {
-    replacements.first { $0.source == source }?.shown
+    var low = 0
+    var high = replacements.count
+    while low < high {
+      let mid = (low + high) / 2
+      if replacements[mid].source.location < source.location {
+        low = mid + 1
+      } else {
+        high = mid
+      }
+    }
+    var index = low
+    while index < replacements.count, replacements[index].source.location == source.location {
+      if replacements[index].source == source { return replacements[index].shown }
+      index += 1
+    }
+    return nil
   }
 
   /// Whether `range` is all inside one translation.
   func isInsideTranslation(_ range: NSRange) -> Bool {
-    range.length > 0
-      && replacements.contains {
-        $0.shown.location <= range.location && NSMaxRange(range) <= NSMaxRange($0.shown)
+    guard range.length > 0, !replacements.isEmpty else { return false }
+    var low = 0
+    var high = replacements.count
+    while low < high {
+      let mid = (low + high) / 2
+      if NSMaxRange(replacements[mid].shown) < range.location {
+        low = mid + 1
+      } else {
+        high = mid
       }
+    }
+    guard low < replacements.count else { return false }
+    let candidate = replacements[low].shown
+    return candidate.location <= range.location && NSMaxRange(range) <= NSMaxRange(candidate)
   }
 
   private func shown(_ location: Int, end: Bool) -> Int {
-    var delta = 0
-    for replacement in replacements {
+    guard !replacements.isEmpty else { return location }
+    var low = 0
+    var high = replacements.count
+    while low < high {
+      let mid = (low + high) / 2
+      let maxReplaced = NSMaxRange(replacements[mid].replaced)
+      let passed = end ? maxReplaced < location : maxReplaced <= location
+      if passed {
+        low = mid + 1
+      } else {
+        high = mid
+      }
+    }
+    var index = low
+    while index < replacements.count {
+      let replacement = replacements[index]
       let replaced = replacement.replaced
       let inside =
         end
@@ -91,23 +140,36 @@ struct TranslationMap: Equatable {
         : replaced.location <= location && location < NSMaxRange(replaced)
       if inside { return end ? NSMaxRange(replacement.shown) : replacement.shown.location }
       let before = end ? location <= replaced.location : location < replaced.location
-      if before { break }
-      delta += replacement.advance - replaced.length
+      if before { return location + prefixDeltas[index] }
+      index += 1
     }
-    return location + delta
+    return location + prefixDeltas[replacements.count]
   }
 
   private func original(_ location: Int, end: Bool) -> Int {
-    var delta = 0
-    for replacement in replacements {
+    guard !replacements.isEmpty else { return location }
+    var low = 0
+    var high = replacements.count
+    while low < high {
+      let mid = (low + high) / 2
+      let last = replacements[mid].shown.location + replacements[mid].advance
+      let passed = end ? last < location : last <= location
+      if passed {
+        low = mid + 1
+      } else {
+        high = mid
+      }
+    }
+    if low < replacements.count {
+      let replacement = replacements[low]
       let first = replacement.shown.location
       let last = first + replacement.advance
       let inside = end ? first < location && location <= last : first <= location && location < last
       if inside { return end ? NSMaxRange(replacement.source) : replacement.source.location }
-      if location <= first { break }
-      delta += replacement.advance - replacement.replaced.length
+      if location <= first { return location - prefixDeltas[low] }
+      return location - prefixDeltas[low + 1]
     }
-    return location - delta
+    return location - prefixDeltas[replacements.count]
   }
 
   /// Collects the original and the replacements while a text is set.

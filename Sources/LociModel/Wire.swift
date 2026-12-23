@@ -7,11 +7,12 @@ public enum Wire {
     .reads(ReadBookContents.self), .reads(ReadBookFile.self, lane: .data),
     .writes(RestoreDeleted.self), .writes(RenameItem.self), .writes(SetCover.self),
     .reads(ListItems.self), .reads(ReadItemText.self), .reads(Search.self),
-    .reads(ReadReadingState.self), .writes(SaveReadingPosition.self), .writes(MarkRead.self),
+    .reads(ReadReadingState.self), .reads(ReadAllReadingStates.self),
+    .writes(SaveReadingPosition.self), .writes(MarkRead.self),
     .writes(AddNote.self), .writes(SetNoteThought.self), .writes(SetWholeThought.self),
     .writes(DeleteNote.self),
     .reads(DataLocation.self),
-    .writes(RetryJob.self), .writes(PauseJob.self), .reads(ListJobs.self),
+    .writes(RetryJob.self), .writes(PauseJob.self), .writes(CancelJob.self), .reads(ListJobs.self),
     .writes(TranslateArticle.self), .writes(TidyArticle.self),
     .writes(RecognizeTranscript.self), .writes(TranslateTranscript.self),
     .writes(RenameSpeaker.self), .reads(ReadMediaPage.self), .streams(ReadPlayback.self), .reads(ReadMediaSetup.self),
@@ -24,7 +25,8 @@ public enum Wire {
     .streams(ReadMediaFileInfo.self, lane: .data),
     .reads(ReadWebPicture.self, lane: .data),
     .streams(ReadMediaBytes.self, lane: .data),
-    .writes(PickKeyPoints.self),
+    .writes(PickKeyPoints.self), .writes(PauseKeyPoints.self), .writes(ResumeKeyPoints.self),
+    .writes(CancelKeyPoints.self),
     .reads(PreviewFollow.self), .writes(StartFollowing.self), .writes(StopFollowing.self),
     .writes(RestoreFollowing.self), .writes(SawFollow.self), .writes(RefreshFollow.self), .reads(FollowOfItem.self),
   ]
@@ -32,7 +34,7 @@ public enum Wire {
   public static let subscriptions: [any Subscription.Type] = [
     AllItems.self, OneItem.self, ItemCover.self, NotesOn.self, AllJobs.self, ItemJob.self,
     ItemMedia.self, MediaSettings.self, HealthReport.self, StorageUse.self, ItemKeyPoints.self,
-    AvailableModels.self, AllFollows.self, OneFollow.self,
+    AllKeyPointPicking.self, AllReadingStates.self, AvailableModels.self, AllFollows.self, OneFollow.self,
   ]
 
   private static let routesByName: [String: CommandRoute] = Dictionary(

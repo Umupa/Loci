@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Shows or plays only the key points: an icon alone, the same size as the translate button, amber with a dark
-/// icon while on.
+/// Shows or plays only the key points: a circular icon button that harmonizes with round transport and reader
+/// controls, amber with dark ink while active.
 struct OnlyKeyPointsButton: View {
   @Binding var on: Bool
   @State private var hovering = false
@@ -16,9 +16,9 @@ struct OnlyKeyPointsButton: View {
         .foregroundStyle(on ? Palette.onAccent : hovering ? Palette.ink : Palette.inkMuted)
         .frame(width: Size.iconButton, height: Size.iconButton)
         .background(
-          RoundedRectangle(cornerRadius: Radius.row).fill(on ? Palette.accent : hovering ? Palette.fillStrong : .clear)
+          Circle().fill(on ? Palette.accent : hovering ? Palette.fillStrong : .clear)
         )
-        .contentShape(Rectangle())
+        .contentShape(Circle())
     }
     .buttonStyle(PressStyle())
     .onHover { hovering = $0 }
@@ -28,22 +28,21 @@ struct OnlyKeyPointsButton: View {
   }
 }
 
-/// The rest folded away: a line above and a line below, with a fold pointing in from each between them.
+/// Surrounding passages folded into the focal key point: a compact highlighted bar in the middle with inward
+/// fold chevrons above and below.
 struct FoldOthers: Shape {
   func path(in rect: CGRect) -> Path {
     let x = { (share: CGFloat) in rect.minX + rect.width * share }
     let y = { (share: CGFloat) in rect.minY + rect.height * share }
     var path = Path()
-    path.move(to: CGPoint(x: x(0), y: y(1.0 / 16)))
-    path.addLine(to: CGPoint(x: x(1), y: y(1.0 / 16)))
-    path.move(to: CGPoint(x: x(0), y: y(15.0 / 16)))
-    path.addLine(to: CGPoint(x: x(1), y: y(15.0 / 16)))
-    path.move(to: CGPoint(x: x(0.25), y: y(0.25)))
-    path.addLine(to: CGPoint(x: x(0.5), y: y(0.375)))
-    path.addLine(to: CGPoint(x: x(0.75), y: y(0.25)))
-    path.move(to: CGPoint(x: x(0.25), y: y(0.75)))
-    path.addLine(to: CGPoint(x: x(0.5), y: y(0.625)))
-    path.addLine(to: CGPoint(x: x(0.75), y: y(0.75)))
+    path.move(to: CGPoint(x: x(0.30), y: y(0.12)))
+    path.addLine(to: CGPoint(x: x(0.50), y: y(0.29)))
+    path.addLine(to: CGPoint(x: x(0.70), y: y(0.12)))
+    let bar = CGRect(x: x(0.08), y: y(0.44), width: rect.width * 0.84, height: rect.height * 0.12)
+    path.addRoundedRect(in: bar, cornerSize: CGSize(width: bar.height / 2, height: bar.height / 2))
+    path.move(to: CGPoint(x: x(0.30), y: y(0.88)))
+    path.addLine(to: CGPoint(x: x(0.50), y: y(0.71)))
+    path.addLine(to: CGPoint(x: x(0.70), y: y(0.88)))
     return path
   }
 }

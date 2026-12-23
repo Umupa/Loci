@@ -21,7 +21,7 @@ final class Covers {
 
   private let countLimit: Int
   private let byteLimit: Int
-  private var cached: [Request: Entry] = [:]
+  @ObservationIgnored private var cached: [Request: Entry] = [:]
   @ObservationIgnored private var order: [Request] = []
   @ObservationIgnored private var pending: [Request: Task<CoverPicture?, Never>] = [:]
   @ObservationIgnored private var bytes = 0
@@ -41,6 +41,17 @@ final class Covers {
     return cached[best]?.picture?.image
   }
 
+  /// A decoded cover already in memory for `item` at `pixels`, or `nil` when not yet cached.
+  func cachedPicture(for item: EntityID, pixels: Int) -> CoverPicture? {
+    guard pixels > 0 else { return nil }
+    let key = Request(item: item, pixels: pixels)
+    if let picture = cached[key]?.picture {
+      touch(key)
+      return picture
+    }
+    return nil
+  }
+
   /// The host has a new user-selected cover, so mounted views fetch it at their display size.
   func invalidate(_ item: EntityID) {
     for key in order.filter({ $0.item == item }) { forget(key) }
@@ -50,9 +61,16 @@ final class Covers {
     revision += 1
   }
 
-  /// Returns an existing picture at this size or keeps listening while a visible cover is still being fetched.
-  func load(_ item: Item, pixels: Int, from host: any LociModel.Host) async -> CoverPicture? {
-    let key = Request(item: item.id, pixels: pixels)
+  /// Returns an existing picture at this size, reading it once from the host, and optionally keeping a live
+  /// subscription while a busy item's cover is still being fetched.
+  func load(_ item: Item, pixels: Int, watch: Bool = false, from host: any LociModel.Host) async -> CoverPicture? {
+    await load(item.id, pixels: pixels, watch: watch, from: host)
+  }
+
+  /// Returns an existing picture for `itemID` at `pixels`, subscribing to `ItemCover` only when `watch` is true.
+  func load(_ itemID: EntityID, pixels: Int, watch: Bool = false, from host: any LociModel.Host) async -> CoverPicture?
+  {
+    let key = Request(item: itemID, pixels: pixels)
     let startedAt = revision
     if let entry = cached[key] {
       touch(key)
@@ -61,8 +79,8 @@ final class Covers {
       return picture
     }
 
-    guard !Task.isCancelled, revision == startedAt else { return nil }
-    for await feed in host.subscribe(ItemCover(item: item.id)) {
+    guard watch, !Task.isCancelled, revision == startedAt else { return nil }
+    for await feed in host.subscribe(ItemCover(item: itemID)) {
       guard !Task.isCancelled, revision == startedAt else { return nil }
       if let picture = cached[key]?.picture {
         touch(key)

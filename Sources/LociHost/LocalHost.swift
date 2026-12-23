@@ -13,6 +13,7 @@ public final class LocalHost: LociModel.Host, CommandHandler {
   let coverReader: CoverReader
   let environment: HostEnvironment
   let hub: Hub
+  let storageCache = StorageCache()
   let deletions = Gate(limit: 1)
   let library: LibraryRuntime
   /// The follows, and what reading them found.
@@ -28,7 +29,7 @@ public final class LocalHost: LociModel.Host, CommandHandler {
     self.environment = environment
     let hub = Hub(health: Health(database: .rebuilding, readingStateLost: readingStateLost, fileProblems: []))
     self.hub = hub
-    let follower = Follower(store: store, database: database, hub: hub)
+    let follower = Follower(store: store, database: database, hub: hub, storageCache: storageCache)
     let library = LibraryRuntime(store: store, database: database, environment: environment, follower: follower)
     self.library = library
     let libraryContext = library.context
@@ -81,7 +82,7 @@ public final class LocalHost: LociModel.Host, CommandHandler {
   static func begin(
     store: Store, database: StoreDatabase, environment: HostEnvironment, readingStateLost: Bool,
     rebuild: @escaping @Sendable (Store, StoreDatabase) async throws -> [FileProblem] = { store, database in
-      try database.rebuild(from: store)
+      try database.sync(from: store)
     }
   ) async throws(HostStartError) -> LocalHost {
     store.clearHeldUploads()
@@ -170,6 +171,6 @@ public final class LocalHost: LociModel.Host, CommandHandler {
 
   /// Brings the database up to date with changed files, then tells the subscriptions they affect.
   func follow(_ changes: Set<ContentChange>) async {
-    await Follower(store: store, database: database, hub: hub).follow(changes)
+    await Follower(store: store, database: database, hub: hub, storageCache: storageCache).follow(changes)
   }
 }

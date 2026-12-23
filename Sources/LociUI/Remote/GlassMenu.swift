@@ -76,7 +76,7 @@ struct GlassMenu<ID: Hashable>: View {
         if let symbol = item.symbol {
           Image(systemName: symbol)
             .font(.system(size: 13))
-            .foregroundStyle(item.enabled ? Palette.inkMuted : Palette.inkFaint)
+            .foregroundStyle(Palette.inkMuted)
             .frame(width: 16)
         }
         item.title.lineLimit(1)
@@ -84,7 +84,8 @@ struct GlassMenu<ID: Hashable>: View {
         if case .route(let route) = item.accessory { RouteMark(route: route) }
       }
       .font(Typography.body)
-      .foregroundStyle(item.enabled ? Palette.ink : Palette.inkFaint)
+      .foregroundStyle(item.enabled ? Palette.ink : Palette.inkMuted)
+      .opacity(item.enabled ? 1 : 0.65)
       .padding(.leading, 6)
       .padding(.trailing, Spacing.xs)
       .frame(height: 26)

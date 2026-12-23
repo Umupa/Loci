@@ -59,22 +59,36 @@ public struct Segmenter: Sendable {
   private func bestCut(_ sentence: [SpokenWord], limit: Int) -> Int? {
     let text = sentence.map(\.text).joined()
     let wordEnds = Self.wordBoundaries(text)
+    let leadingTrim = text.prefix(while: { $0.isWhitespace || $0.isNewline }).count
     let total = Double(Self.joined(sentence).count)
+    guard total > 0 else { return nil }
+    var prefixRawCounts = [Int](repeating: 0, count: sentence.count + 1)
+    for (index, word) in sentence.enumerated() {
+      prefixRawCounts[index + 1] = prefixRawCounts[index] + word.text.count
+    }
+    let trailingSpaces = sentence.map { word -> Int in
+      var count = 0
+      for char in word.text.reversed() {
+        if char.isWhitespace || char.isNewline { count += 1 } else { break }
+      }
+      return count
+    }
+    let tagger = NLTagger(tagSchemes: [.lexicalClass])
     var best: (index: Int, score: Double)?
-    var offset = 0
+    var boundary = text.startIndex
     for index in 1..<sentence.count {
-      offset += sentence[index - 1].text.count
-      let boundary = text.index(text.startIndex, offsetBy: offset)
+      boundary = text.index(boundary, offsetBy: sentence[index - 1].text.count)
       let next = sentence[index].text
       guard next.first?.isWhitespace == true || wordEnds.contains(boundary) else { continue }
-      let left = Double(Self.joined(Array(sentence[..<index])).count)
+      let leftCount = max(0, prefixRawCounts[index] - leadingTrim - trailingSpaces[index - 1])
+      let left = Double(leftCount)
       let pause = Double((sentence[index].start - sentence[index - 1].end).roundedMillisecondsValue) / 1000
       var score = min(max(pause, 0), 1.5) * 3
       if let mark = sentence[index - 1].text.trimmingCharacters(in: .whitespaces).last, Self.clauseMarks.contains(mark)
       {
         score += 2
       }
-      if Self.opensClause(next) { score += 1 }
+      if Self.opensClause(next, using: tagger) { score += 1 }
       score -= abs(left - (total - left)) / total * 3
       if left < Double(limit) / 6 || total - left < Double(limit) / 6 { score -= 3 }
       if score > (best?.score ?? -.infinity) { best = (index, score) }
@@ -88,12 +102,11 @@ public struct Segmenter: Sendable {
     "where", "since", "unless", "until", "然后", "但是", "可是", "因为", "所以", "而且", "如果", "虽然", "不过", "就是",
   ]
 
-  private static func opensClause(_ word: String) -> Bool {
+  private static func opensClause(_ word: String, using tagger: NLTagger) -> Bool {
     let plain = word.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).lowercased()
     if clauseOpeners.contains(plain) { return true }
-    let tagger = NLTagger(tagSchemes: [.lexicalClass])
-    tagger.string = plain
     guard !plain.isEmpty else { return false }
+    tagger.string = plain
     let (tag, _) = tagger.tag(at: plain.startIndex, unit: .word, scheme: .lexicalClass)
     return tag == .conjunction
   }

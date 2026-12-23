@@ -34,7 +34,18 @@ final class FakeNetwork: Network {
   func download(_ request: URLRequest, progress: @escaping @Sendable (Fraction?) -> Void) async throws(FetchError)
     -> URL
   {
-    throw FetchError(reason: "downloads are not part of these tests")
+    let (data, response) = try await data(for: request)
+    guard (200..<300).contains(response.statusCode) else {
+      throw FetchError(
+        reason: "HTTP \(response.statusCode)", needsLogin: response.statusCode == 401 || response.statusCode == 403)
+    }
+    let file = URL.temporaryDirectory.appending(path: "loci-fake-download-\(UUID().uuidString)")
+    do {
+      try data.write(to: file)
+    } catch {
+      throw FetchError(reason: error.localizedDescription)
+    }
+    return file
   }
 }
 

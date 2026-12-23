@@ -24,6 +24,13 @@ private struct NowPlayingLayer: ViewModifier {
   let barInCorner: Bool
   let open: (EntityID) -> Void
   @State private var system: SystemNowPlaying?
+  @State private var jobs: Feed<[Job]>?
+
+  private var dockVisible: Bool {
+    guard front == nil, let active = jobs?.value else { return false }
+    let known = Set(items.map(\.id))
+    return TaskDock.arrange(active.filter { known.contains($0.item) }) != nil
+  }
 
   func body(content: Content) -> some View {
     let presentation = nowPlaying.presentation(front: front)
@@ -38,13 +45,15 @@ private struct NowPlayingLayer: ViewModifier {
           let player = nowPlaying.player
         {
           VideoCorner(
-            item: item, player: player, inSystem: presentation == .system, open: { open(item.id) },
+            item: item, player: player, inSystem: presentation == .system,
+            bottomClearance: dockVisible ? TaskDock.room : 0, open: { open(item.id) },
             close: nowPlaying.stop, handOver: nowPlaying.handOver(toSystem:)
           )
           .transition(.scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity))
         }
       }
       .animation(Motion.standard, value: presentation)
+      .subscribing(AllJobs(), into: $jobs)
       .onAppear {
         guard system == nil else { return }
         system = SystemNowPlaying(following: nowPlaying) { [covers] in covers?.image(of: $0) }

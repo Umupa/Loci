@@ -121,4 +121,28 @@ struct MediaInfoTests {
     #expect(throws: MediaError.self) { try MediaInfo(json: Data("not json".utf8)) }
     #expect(throws: MediaError.self) { try MediaInfo(json: Data("{}".utf8)) }
   }
+
+  @Test func directSubtitleSourcesPreferVTTAndNativeAudioIsDetected() throws {
+    let json = """
+      {
+        "title": "Direct Subs Talk",
+        "http_headers": {"User-Agent": "LociTest/1.0", "Referer": "https://example.com/v"},
+        "formats": [{"format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "url": "https://cdn.example.com/a.m4a"}],
+        "subtitles": {
+          "en": [
+            {"ext": "srt", "url": "https://cdn.example.com/en.srt"},
+            {"ext": "vtt", "url": "https://cdn.example.com/en.vtt"}
+          ],
+          "zh": [{"ext": "srt", "url": "https://cdn.example.com/zh.srt"}]
+        }
+      }
+      """
+    let info = try MediaInfo(json: Data(json.utf8))
+
+    #expect(info.hasNativeAudio)
+    #expect(info.subtitleSources["en"]?.ext == "vtt")
+    #expect(info.subtitleSources["en"]?.url.absoluteString == "https://cdn.example.com/en.vtt")
+    #expect(info.subtitleSources["en"]?.headers["Referer"] == "https://example.com/v")
+    #expect(info.subtitleSources["zh"]?.ext == "srt")
+  }
 }

@@ -8,6 +8,7 @@ import Markdown
 struct ReadingText {
   let string: NSAttributedString
   let headings: [Heading]
+  let codeBlocks: [ReaderCodeBlock]
   let mermaidSources: Set<String>
   /// Where the shown text differs from the original: translations beside or in place of passages.
   let map: TranslationMap
@@ -25,13 +26,16 @@ struct ReadingText {
   /// plain and a small numbered badge after them opens it.
   @MainActor init(
     markdown: String, byline: NSAttributedString? = nil, images: [String: NSImage] = [:], serif: Bool = false,
+    bodySize: CGFloat = ReadingStyle.bodySize, dark: Bool? = nil,
     translation: ShownTranslation? = nil, cite: ((URL) -> Int?)? = nil, diagrams: [String: NSImage] = [:]
   ) {
     var renderer = MarkdownRenderer(
-      byline: byline, images: images, serif: serif, translation: translation, diagrams: diagrams, cite: cite)
+      byline: byline, images: images, serif: serif, bodySize: bodySize, dark: dark, translation: translation,
+      diagrams: diagrams, cite: cite)
     renderer.render(Document(parsing: markdown))
     string = renderer.finished()
     headings = renderer.headings
+    codeBlocks = renderer.codeBlocks
     mermaidSources = renderer.mermaidSources
     map = renderer.map
   }
@@ -45,14 +49,17 @@ struct MarkdownRenderer {
   let byline: NSAttributedString?
   let images: [String: NSImage]
   let serif: Bool
+  let bodySize: CGFloat
+  let dark: Bool?
   let translation: ShownTranslation?
   let diagrams: [String: NSImage]
   /// The number of the source a link cites, for a link that is a citation.
   var cite: ((URL) -> Int?)?
-  var body: NSFont { serif ? NSFont.serif(ofSize: ReadingStyle.bodySize) : ReadingStyle.body }
+  var body: NSFont { serif ? NSFont.serif(ofSize: bodySize) : NSFont.systemFont(ofSize: bodySize) }
   let output = NSMutableAttributedString()
   let tracker = TranslationMap.Builder()
   private(set) var headings: [ReadingText.Heading] = []
+  private(set) var codeBlocks: [ReaderCodeBlock] = []
   private(set) var mermaidSources: Set<String> = []
 
   /// Where a block sits: how far it is indented, whether it is inside a quote, and the list marker its
@@ -199,19 +206,10 @@ struct MarkdownRenderer {
     output.addAttribute(.paragraphStyle, value: widened, range: paragraph)
   }
 
-  /// A picture on a line of its own, as wide as the column at most, with rounded corners. The character it
+  /// A picture on a line of its own, adapting to the column width, with rounded corners. The character it
   /// stands on carries its address, so highlights over it can name it.
   private func figure(_ image: NSImage, source: String, in setting: Setting) {
-    let width = min(image.size.width, Typography.readingWidth - setting.indent)
-    let size = CGSize(width: width, height: image.size.height * width / max(image.size.width, 1))
-    let rounded = NSImage(size: size, flipped: false) { frame in
-      NSBezierPath(roundedRect: frame, xRadius: Radius.group, yRadius: Radius.group).addClip()
-      image.draw(in: frame)
-      return true
-    }
-    let attachment = NSTextAttachment()
-    attachment.image = rounded
-    attachment.bounds = CGRect(origin: .zero, size: size)
+    let attachment = ReaderFigureAttachment(image: image, source: source)
     let line = NSMutableAttributedString(attachment: attachment)
     line.addAttribute(.readerPicture, value: source, range: line.fullRange)
     line.append(NSAttributedString(string: "\n", attributes: attributes(font: body)))
@@ -224,7 +222,7 @@ struct MarkdownRenderer {
 
   /// A formula on a line of its own, centered. Returns `false` when it cannot be set, so it shows as code.
   private func formulaBlock(_ latex: String, in setting: Setting) -> Bool {
-    guard let formula = Formula.attachment(latex, display: true, size: ReadingStyle.bodySize) else { return false }
+    guard let formula = Formula.attachment(latex, display: true, size: bodySize, dark: dark) else { return false }
     let line = NSMutableAttributedString(attributedString: formula)
     line.append(NSAttributedString(string: "\n", attributes: attributes(font: body)))
     let paragraphStyle = style(in: setting)
@@ -256,7 +254,7 @@ struct MarkdownRenderer {
     output.addAttribute(.paragraphStyle, value: centred, range: shown)
   }
 
-  private func codeBlock(_ code: String, language: String?, in setting: Setting) {
+  private mutating func codeBlock(_ code: String, language: String?, in setting: Setting) {
     let start = output.length
     var lines = code.split(separator: "\n", omittingEmptySubsequences: false)
     if lines.last?.isEmpty == true { lines.removeLast() }
@@ -266,17 +264,22 @@ struct MarkdownRenderer {
       paragraphStyle.firstLineHeadIndent = setting.indent + ReadingStyle.codePadding
       paragraphStyle.headIndent = setting.indent + ReadingStyle.codePadding
       paragraphStyle.tailIndent = -ReadingStyle.codePadding
-      paragraphStyle.lineBreakMode = .byCharWrapping
+      paragraphStyle.lineBreakMode = .byWordWrapping
       if decoration == .codeFirst || decoration == .codeOnly {
         paragraphStyle.paragraphSpacingBefore = ReadingStyle.codePadding
       }
       if decoration == .codeLast || decoration == .codeOnly {
         paragraphStyle.paragraphSpacing = ReadingStyle.paragraphSpacing + ReadingStyle.codePadding
       }
-      put(
-        NSAttributedString(
-          string: line + "\n",
-          attributes: attributes(font: ReadingStyle.code, style: paragraphStyle, decoration: decoration)))
+      var lineAttributes = attributes(font: ReadingStyle.code, style: paragraphStyle, decoration: decoration)
+      if decoration == .codeFirst || decoration == .codeOnly, let language, !language.isEmpty {
+        lineAttributes[.codeLanguage] = language
+      }
+      put(NSAttributedString(string: line + "\n", attributes: lineAttributes))
+    }
+    let blockRange = NSRange(location: start, length: max(0, output.length - start))
+    if blockRange.length > 0 {
+      codeBlocks.append(ReaderCodeBlock(language: language, code: code, range: blockRange))
     }
     for (range, color) in CodeColors.colors(of: code, language: language) {
       let shifted = NSRange(location: start + range.location, length: range.length)
@@ -311,7 +314,9 @@ struct MarkdownRenderer {
     case let text as Markdown.Text:
       let run = NSMutableAttributedString()
       for piece in FormulaText.split(text.string) {
-        if piece.isFormula, let formula = Formula.attachment(piece.text, display: false, size: font.pointSize) {
+        if piece.isFormula,
+          let formula = Formula.attachment(piece.text, display: false, size: font.pointSize, dark: dark)
+        {
           run.append(formula)
         } else {
           let written = piece.isFormula ? "$\(piece.text)$" : piece.text

@@ -62,7 +62,7 @@ public struct MobileRoot: View {
 
   public var body: some View {
     GeometryReader { proxy in
-      let showsFoot = mac.isOffline || waitingLinks.summary != nil
+      let showsFoot = mac.isOffline || waitingLinks.summary != nil || listening.item != nil
       let insets = ChromeInsets(
         top: proxy.safeAreaInsets.top, bottom: proxy.safeAreaInsets.bottom, showsFoot: showsFoot)
       let layout = MobileLayout(width: proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing)
@@ -168,14 +168,21 @@ private struct SplitFrame: View {
 
 private struct MobileFoot: View {
   @Environment(\.mac) private var mac
+  @Environment(\.listening) private var listening
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     VStack(spacing: 0) {
+      if listening?.item != nil {
+        MiniPlayer()
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      }
       WaitingLinksBar()
       if let mac, mac.isOffline {
         OfflineBar(mac: mac)
       }
     }
+    .animation(Motion.glide(reduced: reduceMotion), value: listening?.item?.id)
   }
 }
 

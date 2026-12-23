@@ -4,7 +4,8 @@ import SwiftUI
 
 /// The episode playing, wherever the window goes: a fixed-height row at the foot of the sidebar, or its cover
 /// and play button in the window's lower corner while the sidebar is folded. Clicking it opens the floating
-/// control card beside it; clicking its cover opens the episode's page.
+/// control card beside it; clicking its cover opens the episode's page. Time-driven progress is isolated inside
+/// small leaf views so `PlayBar.body` never rebuilds at 4Hz.
 struct PlayBar: View {
   /// Where the bar sits, which sets its compact resting shape.
   enum Place: Equatable { case sidebar, corner }
@@ -25,7 +26,7 @@ struct PlayBar: View {
       .padding(padding)
       .overlay(alignment: .bottom) {
         if place == .sidebar {
-          PlayedLine(share: share)
+          PlayBarLineLeaf(player: player, length: length)
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
         }
@@ -42,7 +43,7 @@ struct PlayBar: View {
     if place == .corner {
       HStack(spacing: Spacing.xxs) {
         Button(action: toggleOpen) {
-          RingedCover(episode: episode, share: share)
+          PlayBarRingLeaf(episode: episode, player: player, length: length)
         }
         .buttonStyle(PressStyle())
         .help(Text(verbatim: episode.title))
@@ -90,12 +91,9 @@ struct PlayBar: View {
       HStack(spacing: 4) {
         if let show = episode.site ?? episode.authors.first {
           Text(verbatim: show).lineLimit(1)
-          Text(verbatim: "·")
+          Text(verbatim: "·").foregroundStyle(Palette.inkFaint)
         }
-        Text(verbatim: MediaTime.remaining(at: player.time, of: length))
-          .monospacedDigit()
-          .foregroundStyle(Palette.inkFaint)
-          .fixedSize()
+        PlayBarRemainingLeaf(player: player, length: length)
       }
       .font(.system(size: 11))
       .foregroundStyle(Palette.inkMuted)
@@ -144,18 +142,27 @@ struct PlayBar: View {
   private var length: Duration {
     player.length ?? episode.length ?? .zero
   }
+}
 
-  private var share: Double {
-    Timeline(length: length, outline: nil, keyPoints: []).share(player.time)
+private struct PlayBarRemainingLeaf: View {
+  let player: Player
+  let length: Duration
+
+  var body: some View {
+    Text(verbatim: MediaTime.remaining(at: player.time, of: length))
+      .monospacedDigit()
+      .foregroundStyle(Palette.inkMuted)
+      .fixedSize()
   }
 }
 
-/// An episode's round cover, ringed by how far it has played.
-private struct RingedCover: View {
+private struct PlayBarRingLeaf: View {
   let episode: Item
-  let share: Double
+  let player: Player
+  let length: Duration
 
   var body: some View {
+    let share = Timeline(length: length, outline: nil, keyPoints: []).share(player.time)
     SquareCover(item: episode, corner: Size.playBarCornerCover / 2)
       .frame(width: Size.playBarCornerCover, height: Size.playBarCornerCover)
       .padding(3)
@@ -169,11 +176,12 @@ private struct RingedCover: View {
   }
 }
 
-/// How much of an episode has played, as a hairline along the foot of the sidebar play bar.
-private struct PlayedLine: View {
-  let share: Double
+private struct PlayBarLineLeaf: View {
+  let player: Player
+  let length: Duration
 
   var body: some View {
+    let share = Timeline(length: length, outline: nil, keyPoints: []).share(player.time)
     GeometryReader { frame in
       Capsule().fill(Palette.accent).frame(width: frame.size.width * share)
     }

@@ -79,6 +79,7 @@ private struct CapsuleFace: View {
   let large: Bool
   let fills: Bool
   @Environment(\.isEnabled) private var enabled
+  @State private var hovering = false
 
   var body: some View {
     configuration.label
@@ -91,15 +92,22 @@ private struct CapsuleFace: View {
       .frame(maxWidth: fills ? .infinity : nil)
       .frame(height: large ? Size.largeButtonHeight : Size.primaryHeight)
       .background(Capsule().fill(face))
+      .overlay {
+        if look == .amber, enabled, hovering {
+          Capsule().fill(Color.white.opacity(0.12)).allowsHitTesting(false)
+        }
+      }
       .contentShape(Capsule())
+      .onHover { hovering = $0 }
       .scaleEffect(configuration.isPressed ? Motion.pressScale : 1)
       .animation(Motion.quick, value: configuration.isPressed)
       .animation(Motion.quick, value: enabled)
+      .animation(Motion.quick, value: hovering)
   }
 
   private var face: Color {
     switch look {
-    case .quiet: Palette.fillStrong
+    case .quiet: enabled && hovering ? Palette.lineStrong : Palette.fillStrong
     case .amber: enabled ? Palette.accent : Palette.fillStrong
     }
   }
@@ -118,6 +126,16 @@ struct AmberSwitch: ToggleStyle {
   var small = false
 
   func makeBody(configuration: Configuration) -> some View {
+    AmberSwitchFace(configuration: configuration, small: small)
+  }
+}
+
+private struct AmberSwitchFace: View {
+  let configuration: ToggleStyleConfiguration
+  let small: Bool
+  @Environment(\.isEnabled) private var enabled
+
+  var body: some View {
     let on = configuration.isOn
     Capsule()
       .fill(on ? Palette.accent : Palette.fillStrong)
@@ -129,11 +147,18 @@ struct AmberSwitch: ToggleStyle {
           .padding(2)
       }
       .frame(width: small ? 30 : 36, height: small ? 18 : 21)
+      .opacity(enabled ? 1 : 0.38)
       .contentShape(Capsule())
-      .onTapGesture { withAnimation(.spring(duration: 0.3, bounce: 0.35)) { configuration.isOn.toggle() } }
+      .onTapGesture {
+        guard enabled else { return }
+        withAnimation(.spring(duration: 0.3, bounce: 0.35)) { configuration.isOn.toggle() }
+      }
       .accessibilityElement()
       .accessibilityAddTraits(.isToggle)
       .accessibilityValue(on ? Text(verbatim: "1") : Text(verbatim: "0"))
-      .accessibilityAction { configuration.isOn.toggle() }
+      .accessibilityAction {
+        guard enabled else { return }
+        configuration.isOn.toggle()
+      }
   }
 }

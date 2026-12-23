@@ -26,7 +26,7 @@ struct NetworkMap: View {
           MapLabel(name: node.name)
             .position(NetworkLayout.label(of: node.place))
         }
-        .opacity(node.faded ? 0.42 : 1)
+        .opacity(node.faded ? 0.58 : 1)
         .onHover { inside in
           if inside { hovered = node.peer } else if hovered == node.peer { hovered = nil }
         }

@@ -4,7 +4,8 @@ import SwiftUI
 
 /// A video or audio item: the player, or an episode's page, on the left, and beside it the transcript of a
 /// video, the key points, the conversation with Loci reading along, and the highlights; or how subtitles look,
-/// while that is open. Space plays and pauses, ← → jump five seconds, < > change speed.
+/// while that is open. Space plays and pauses, ← → jump five seconds, < > change speed, C toggles subtitles,
+/// F toggles immersive full screen, K toggles key points only.
 struct MediaScreen: View {
   @Environment(\.host) private var host
   @Environment(\.standIns) private var standIns
@@ -35,6 +36,8 @@ struct MediaScreen: View {
   @State private var menuOpen = false
   @State private var follow = TranscriptFollow()
   @State private var chosen: ClosedRange<Int>?
+  @State private var searching = false
+  @State private var fullScreen = false
   @AppStorage(SidePanelMemory.key) private var panelShown = SidePanelMemory.shownAtFirst
   /// Opened over the stage in a window too narrow to have it beside.
   @State private var panelOver = false
@@ -58,15 +61,18 @@ struct MediaScreen: View {
   private var isEpisode: Bool { if case .audio = item.kind { true } else { false } }
 
   var body: some View {
-    let panelOpen = layout.besideStage || layout.overStage
+    let panelOpen = !fullScreen && (layout.besideStage || layout.overStage)
     ZStack(alignment: .trailing) {
       stage
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
-        .onTapGesture { menuOpen = false }
-        .padding(.trailing, layout.besideStage ? Size.mediaPanel : 0)
+        .onTapGesture {
+          menuOpen = false
+          chosen = nil
+        }
+        .padding(.trailing, !fullScreen && layout.besideStage ? Size.mediaPanel : 0)
         .transaction { $0.animation = nil }
-      if panelMounted || panelOpen {
+      if !fullScreen, panelMounted || panelOpen {
         panel
           .frame(width: Size.mediaPanel)
           .shadow(color: .black.opacity(layout.overStage ? 0.18 : 0), radius: 24, x: -6)
@@ -78,7 +84,7 @@ struct MediaScreen: View {
     }
     .clipped()
     .overlay(alignment: .topTrailing) {
-      if !panelOpen {
+      if !fullScreen, !panelOpen {
         PanelButton(title: .loci("panel.expand")) { withAnimation(Motion.fold) { openPanel() } }
           .glassEffect(.regular, in: .capsule)
           .padding(Spacing.s)
@@ -88,30 +94,39 @@ struct MediaScreen: View {
       if isOpen, !panelMounted { panelMounted = true }
     }
     .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
-    .background(Palette.canvas)
+    .background(fullScreen ? Color.black : Palette.canvas)
     .focusable()
     .focusEffectDisabled()
     .focused($focused)
-    .onKeyPress(.space) {
-      toggle()
+    .onKeyPress(.space) { handleKey { toggle() } }
+    .onKeyPress(.leftArrow) { handleKey { player.skip(by: .seconds(-5)) } }
+    .onKeyPress(.rightArrow) { handleKey { player.skip(by: .seconds(5)) } }
+    .onKeyPress(characters: CharacterSet(charactersIn: "<,")) { _ in handleKey { player.slower() } }
+    .onKeyPress(characters: CharacterSet(charactersIn: ">.")) { _ in handleKey { player.faster() } }
+    .onKeyPress(characters: CharacterSet(charactersIn: "cC")) { press in
+      guard !searching, press.modifiers.isEmpty, !isEpisode else { return .ignored }
+      subtitlesShown.toggle()
       return .handled
     }
-    .onKeyPress(.leftArrow) {
-      player.skip(by: .seconds(-5))
+    .onKeyPress(characters: CharacterSet(charactersIn: "kK")) { press in
+      guard !searching, press.modifiers.isEmpty, !points.isEmpty else { return .ignored }
+      onlyKeyPoints.toggle()
       return .handled
     }
-    .onKeyPress(.rightArrow) {
-      player.skip(by: .seconds(5))
+    .onKeyPress(characters: CharacterSet(charactersIn: "fF")) { press in
+      if press.modifiers.contains(.command) {
+        if !isEpisode {
+          tab = .transcript
+          openPanel()
+        }
+        searching.toggle()
+        return .handled
+      }
+      guard !searching, press.modifiers.isEmpty, !isEpisode else { return .ignored }
+      toggleFullScreen()
       return .handled
     }
-    .onKeyPress(characters: CharacterSet(charactersIn: "<,")) { _ in
-      player.slower()
-      return .handled
-    }
-    .onKeyPress(characters: CharacterSet(charactersIn: ">.")) { _ in
-      player.faster()
-      return .handled
-    }
+    .onKeyPress(.escape) { handleEscape() }
     .subscribing(ItemMedia(item: item.id), into: $media)
     .subscribing(ItemJob(item: item.id), into: $job)
     .subscribing(NotesOn(content: .item(item.id)), into: $notes)
@@ -134,8 +149,9 @@ struct MediaScreen: View {
       item: item, player: player,
       timeline: Timeline(length: length, outline: media?.value?.outline, keyPoints: points), transcript: readable,
       subtitles: $subtitles, subtitlesShown: $subtitlesShown, menuOpen: $menuOpen, style: $style,
-      onlyKeyPoints: points.isEmpty ? nil : $onlyKeyPoints, styling: styling,
-      openStyle: { withAnimation(Motion.fold) { styleSubtitles() } }, toggle: toggle)
+      onlyKeyPoints: points.isEmpty ? nil : $onlyKeyPoints, styling: styling, fullScreen: fullScreen,
+      openStyle: { withAnimation(Motion.fold) { styleSubtitles() } }, toggle: toggle,
+      toggleFullScreen: toggleFullScreen)
     if let preparing = PreparingStage.job(job?.value ?? nil, playable: player.canPlay) {
       PreparingStage(
         item: item, job: preparing,
@@ -153,6 +169,36 @@ struct MediaScreen: View {
           VideoStage(model: model)
         }
       }
+    }
+  }
+
+  private func handleKey(_ action: () -> Void) -> KeyPress.Result {
+    guard !searching else { return .ignored }
+    action()
+    return .handled
+  }
+
+  private func handleEscape() -> KeyPress.Result {
+    if searching {
+      searching = false
+      return .handled
+    }
+    if chosen != nil {
+      chosen = nil
+      return .handled
+    }
+    if fullScreen {
+      toggleFullScreen()
+      return .handled
+    }
+    return .ignored
+  }
+
+  private func toggleFullScreen() {
+    withAnimation(Motion.fold) { fullScreen.toggle() }
+    if standIns == nil, let window = NSApp.keyWindow {
+      let isNativeFull = window.styleMask.contains(.fullScreen)
+      if fullScreen != isNativeFull { window.toggleFullScreen(nil) }
     }
   }
 
@@ -193,7 +239,12 @@ struct MediaScreen: View {
           item: item, tab: tab, visited: visitedTabs, player: player, keyPoints: keyPoints?.value, frames: frames,
           notes: notes?.value ?? [], segments: readable?.segments ?? [], play: play(from:)
         ) {
-          transcriptPage
+          MediaTranscriptTab(
+            readable: readable, chapters: media?.value?.outline?.chapters ?? [], keyPoints: playback.spans,
+            notes: notes?.value ?? [], mode: subtitlesShown ? subtitles : .both, order: style.order, player: player,
+            recognizing: recognizing, job: job?.value ?? nil, follow: $follow, chosen: $chosen, searching: $searching,
+            actions: passageActions, play: player.seek, fix: { fixes.apply($0, to: item) },
+            pauseJob: { send(PauseJob(item: item.id)) })
         }
         .onChange(of: tab, initial: true) { _, next in visitedTabs.insert(next) }
         .onChange(of: item.id) { _, _ in visitedTabs = [tab] }
@@ -224,6 +275,11 @@ struct MediaScreen: View {
     player.playing ? player.pause() : play()
   }
 
+  private func send<C: Command>(_ command: C) {
+    guard changesAllowed else { return }
+    Task { _ = try? await host.run(command) }
+  }
+
   /// The window plays this item with the player the page made earlier.
   private var adopted: Bool {
     nowPlaying?.player(of: item.id) != nil
@@ -239,8 +295,10 @@ struct MediaScreen: View {
         state: EpisodeState(
           transcript: readable != nil, translated: readable?.complete ?? false,
           translatable: media?.value?.translatable ?? false, job: job?.value ?? nil),
-        actions: passageActions, toggle: toggle, play: play(from:), fix: { fixes.apply($0, to: item) }),
-      follow: $follow, chosen: $chosen)
+        actions: passageActions, toggle: toggle, play: play(from:), fix: { fixes.apply($0, to: item) },
+        pauseJob: { send(PauseJob(item: item.id)) }, resumeJob: { send(RetryJob(item: item.id)) },
+        cancelJob: { send(CancelJob(item: item.id)) }),
+      follow: $follow, chosen: $chosen, searching: $searching)
   }
 
   private func styleSubtitles() {
@@ -251,24 +309,6 @@ struct MediaScreen: View {
   private func drawFrames() async {
     guard case .video = item.kind, !player.soundOnly, let asset = player.engine.currentItem?.asset else { return }
     await frames.draw(points.compactMap(\.span?.start), from: asset)
-  }
-
-  @ViewBuilder private var transcriptPage: some View {
-    if let readable {
-      TranscriptView(
-        transcript: readable, chapters: media?.value?.outline?.chapters ?? [], keyPoints: playback.spans,
-        notes: notes?.value ?? [], mode: subtitlesShown ? subtitles : .both, order: style.order,
-        playing: TranscriptFollow.playing(in: readable.segments, at: player.time),
-        growing: recognizing != nil, follow: $follow, chosen: $chosen,
-        actions: passageActions(readable), play: { player.seek(to: readable.segments[$0].start) }
-      )
-      .overlay(alignment: .bottom) {
-        if let recognizing { RecognitionCard(progress: recognizing).padding(Spacing.s) }
-      }
-    } else {
-      TranscriptPending(job: job?.value ?? nil, act: { fixes.apply($0, to: item) })
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
   }
 
   /// The share of speech recognized so far, while recognition runs.
@@ -300,7 +340,6 @@ struct MediaScreen: View {
     }
   }
 
-  /// Picks up where the reader left off and wires the player to remember as it goes.
   private func open() async {
     guard !opened else { return }
     opened = true
@@ -325,8 +364,6 @@ struct MediaScreen: View {
     if let moment = standIns?.moment { show(moment) } else { focused = true }
   }
 
-  /// Plays once the host can say where from: at once for a downloaded file, after the link is resolved for
-  /// a stream.
   private func load() async {
     guard standIns == nil, !onlyThere, !adopted, let playback = try? await host.run(ReadPlayback(item: item.id)),
       let source = await PlayerSource.of(playback, item: item.id, on: host)
@@ -334,13 +371,11 @@ struct MediaScreen: View {
     own.load(source)
   }
 
-  /// What may change where the media plays from.
   private var playable: [Bool] {
     [media?.value?.downloaded ?? false, (job?.value ?? nil)?.stage == .download]
   }
 
-  /// Sets the page as a snapshot asks: after the transcript has come to the sentence playing, so scrolling
-  /// away leaves it there.
+  /// Sets the page as a snapshot asks, synchronously marking scrolled-away state to avoid timing races.
   private func show(_ moment: MediaMoment) {
     if moment.playing {
       nowPlaying?.play(item, on: own)
@@ -352,10 +387,6 @@ struct MediaScreen: View {
     if moment.panelFolded { panelShown = false }
     styling = moment.styling
     if let panel = moment.panel { tab = panel }
-    guard moment.scrolledAway else { return }
-    Task {
-      try? await Task.sleep(for: .milliseconds(600))
-      follow.scrolledByHand()
-    }
+    if moment.scrolledAway { follow.scrolledByHand() }
   }
 }

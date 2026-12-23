@@ -23,7 +23,26 @@ extension LocalHost {
     else { throw .invalidRequest("No model service is configured to pick key points.") }
     _ = try attempt { try store.changeSettings { $0.keyPointChoice = command.choice } }
     await library.picker.start(command.item, choice: command.choice)
-    await follow([.item(command.item)])
+    await follow([.itemMedia(command.item)])
     return Done()
+  }
+
+  public func pauseKeyPoints(_ item: EntityID) async throws(HostError) -> Done {
+    await library.picker.pause(item)
+    return Done()
+  }
+
+  public func resumeKeyPoints(_ item: EntityID) async throws(HostError) -> Done {
+    await library.picker.resume(item)
+    return Done()
+  }
+
+  public func cancelKeyPoints(_ item: EntityID) async throws(HostError) -> Done {
+    await library.picker.cancel(item)
+    return Done()
+  }
+
+  public func allKeyPointPicking() async throws(HostError) -> [EntityID: KeyPointPicking] {
+    await library.picker.allPicking()
   }
 }

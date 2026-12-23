@@ -30,29 +30,66 @@ public struct SystemRunner: ProgramRunner {
     }
     let identifier = process.processIdentifier
     return await withTaskCancellationHandler {
-      async let said = Self.collect(lines, line: line)
-      async let complained = Self.collect(errors, line: { _ in })
+      async let said = Self.collect(lines, dropProgressLines: true, line: line)
+      async let complained = Self.collect(errors, dropProgressLines: false, line: { _ in })
       var status: Int32 = -1
       for await code in exits { status = code }
       return ProgramResult(status: status, output: await said, diagnostics: await complained)
     } onCancel: {
-      kill(identifier, SIGTERM)
+      Self.stopTree(of: identifier)
     }
   }
 
-  private static func collect(_ chunks: AsyncStream<Data>, line: @Sendable (String) -> Void) async -> String {
-    var all = Data()
+  static func collect(
+    _ chunks: AsyncStream<Data>, dropProgressLines: Bool = false, line: @Sendable (String) -> Void
+  ) async -> String {
+    let newline = UInt8(ascii: "\n")
+    let progressPrefix = Data("[loci] ".utf8)
+    var kept = Data()
     var pending = Data()
     for await chunk in chunks {
-      all.append(chunk)
       pending.append(chunk)
-      while let end = pending.firstIndex(of: UInt8(ascii: "\n")) {
-        line(String(decoding: pending[pending.startIndex..<end], as: UTF8.self))
-        pending = Data(pending[pending.index(after: end)...])
+      var cursor = pending.startIndex
+      while let end = pending[cursor...].firstIndex(of: newline) {
+        let slice = pending[cursor..<end]
+        let isProgress = dropProgressLines && slice.starts(with: progressPrefix)
+        if !isProgress {
+          kept.append(contentsOf: slice)
+          kept.append(newline)
+        }
+        line(String(decoding: slice, as: UTF8.self))
+        cursor = pending.index(after: end)
+      }
+      if cursor > pending.startIndex {
+        if cursor == pending.endIndex {
+          pending.removeAll(keepingCapacity: true)
+        } else {
+          pending = Data(pending[cursor...])
+        }
       }
     }
-    if !pending.isEmpty { line(String(decoding: pending, as: UTF8.self)) }
-    return String(decoding: all, as: UTF8.self)
+    if !pending.isEmpty {
+      let isProgress = dropProgressLines && pending.starts(with: progressPrefix)
+      if !isProgress { kept.append(pending) }
+      line(String(decoding: pending, as: UTF8.self))
+    }
+    return String(decoding: kept, as: UTF8.self)
+  }
+
+  private static func stopTree(of identifier: pid_t) {
+    let pgid = getpgid(identifier)
+    if pgid > 0, pgid != getpgrp() {
+      kill(-pgid, SIGTERM)
+    } else {
+      kill(identifier, SIGTERM)
+    }
+    let children = Process()
+    children.executableURL = URL(filePath: "/usr/bin/pkill")
+    children.arguments = ["-TERM", "-P", "\(identifier)"]
+    children.standardInput = FileHandle.nullDevice
+    children.standardOutput = FileHandle.nullDevice
+    children.standardError = FileHandle.nullDevice
+    try? children.run()
   }
 
   private static func chunks(from handle: FileHandle) -> AsyncStream<Data> {

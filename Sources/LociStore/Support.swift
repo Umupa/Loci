@@ -28,6 +28,12 @@ public struct Support: Sendable {
     return folder
   }
 
+  /// A persistent partial download path in `downloads`, so interrupted downloads resume across retries.
+  public func partFile(named name: String) throws -> URL {
+    try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+    return downloads.appending(path: "\(name).part")
+  }
+
   /// Removes a download or scratch folder that is no longer needed.
   public func discard(_ leftover: URL) {
     try? FileManager.default.removeItem(at: leftover)

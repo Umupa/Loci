@@ -70,29 +70,100 @@ struct TranscriptPending: View {
 
   var body: some View {
     Group {
-      if case .none = JobLine(job) {
+      switch JobLine(job) {
+      case .none:
         Image(systemName: Symbols.recognizing).font(.system(size: 22, weight: .light)).foregroundStyle(Palette.inkFaint)
-      } else {
+      case .action(let fix, let problem):
+        VStack(spacing: Spacing.s) {
+          ZStack {
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+              .fill(Palette.fillStrong)
+              .frame(width: 52, height: 52)
+            Image(systemName: Self.symbol(for: fix))
+              .font(.system(size: 21, weight: .medium))
+              .foregroundStyle(Palette.inkMuted)
+          }
+          Self.reason(for: fix, problem: problem)
+            .font(Typography.body)
+            .foregroundStyle(Palette.inkMuted)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 240)
+            .help(problem.map { Text(verbatim: $0.reason) } ?? Text(verbatim: ""))
+          Button(action: { act(fix) }) { buttonLabel(for: fix) }
+            .buttonStyle(AmberButtonStyle())
+            .changesData(fix.changesData)
+          if case .downloadModel(let model) = fix {
+            Text(verbatim: model.sizeText)
+              .font(Typography.mono)
+              .foregroundStyle(Palette.inkMuted)
+          }
+        }
+      case .working:
         JobDetail(line: JobLine(job), act: act)
       }
     }
     .padding(Spacing.l)
   }
+
+  @ViewBuilder private func buttonLabel(for fix: JobLine.Fix) -> some View {
+    if case .downloadModel = fix { Text(.loci("job.downloadModel")) } else { fix.label }
+  }
+
+  private static func symbol(for fix: JobLine.Fix) -> String {
+    switch fix {
+    case .downloadModel: Symbols.recognizing
+    case .downloadComponent, .update: "arrow.down.circle"
+    case .configureModels: Symbols.media
+    case .signIn, .chooseBrowserLogin: "lock.fill"
+    case .openSource: "exclamationmark.triangle"
+    case .retry: "exclamationmark.circle"
+    case .resume: Symbols.play
+    }
+  }
+
+  private static func reason(for fix: JobLine.Fix, problem: JobLine.Problem?) -> Text {
+    if let why = fix.why(problem) { return why }
+    switch fix {
+    case .downloadModel: return Text(.loci("episode.needsSpeechModel"))
+    case .downloadComponent(let component): return Text(.loci("episode.needsComponent \(component.name)"))
+    case .configureModels: return Text(.loci("episode.needsModelService"))
+    case .resume: return Text(.loci("job.paused"))
+    case .signIn, .update, .chooseBrowserLogin, .openSource, .retry: return Text(.loci("job.failedRecognize"))
+    }
+  }
 }
 
-/// Over the foot of the transcript while speech is recognized: how far along.
+/// Over the foot of the transcript while speech is recognized: how far along, with optional pause.
 struct RecognitionCard: View {
   let progress: Fraction
+  var pause: (() -> Void)? = nil
 
   var body: some View {
     VStack(alignment: .leading, spacing: Spacing.xs) {
       HStack(spacing: 7) {
         Image(systemName: Symbols.recognizing).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.accent)
         Text(
-          joining: Text(.loci("job.recognizing")), Text(verbatim: " \(Int((progress.value * 100).rounded()))%"))
+          joining: Text(.loci("job.recognizing")), Text(verbatim: " · \(Int((progress.value * 100).rounded()))%")
+        )
+        .font(.system(size: 12, weight: .medium))
+        .monospacedDigit()
+        .foregroundStyle(Palette.inkMuted)
+        Spacer(minLength: 0)
+        if let pause {
+          Button(action: pause) {
+            Image(systemName: Symbols.pause)
+              .font(.system(size: 10, weight: .semibold))
+              .foregroundStyle(Palette.inkMuted)
+              .frame(width: 22, height: 22)
+              .background(Circle().fill(Palette.fillStrong))
+              .contentShape(Circle())
+          }
+          .buttonStyle(PressStyle())
+          .changesData()
+          .help(Text(.loci("job.pause")))
+          .accessibilityLabel(Text(.loci("job.pause")))
+        }
       }
-      .font(.system(size: 12, weight: .medium).monospaced())
-      .foregroundStyle(Palette.inkMuted)
       GeometryReader { frame in Meter(share: progress.value, width: frame.size.width) }.frame(height: Size.meterHeight)
     }
     .padding(.horizontal, 14)
@@ -164,6 +235,44 @@ struct MediaTabContent<TranscriptContent: View>: View {
       .opacity(tab == target ? 1 : 0)
       .allowsHitTesting(tab == target)
       .accessibilityHidden(tab != target)
+  }
+}
+
+/// Isolates `player.time` observation inside the transcript tab so `MediaScreen.body` never invalidates on playback ticks.
+struct MediaTranscriptTab: View {
+  let readable: ReadableTranscript?
+  let chapters: [Outline.Chapter]
+  let keyPoints: [Range<Duration>]
+  let notes: [Note]
+  let mode: SubtitleMode
+  let order: SubtitleStyle.BilingualOrder
+  let player: Player
+  let recognizing: Fraction?
+  let job: Job?
+  @Binding var follow: TranscriptFollow
+  @Binding var chosen: ClosedRange<Int>?
+  @Binding var searching: Bool
+  let actions: (ReadableTranscript) -> PassageActions
+  let play: (Duration) -> Void
+  let fix: (JobLine.Fix) -> Void
+  let pauseJob: () -> Void
+  @State private var playingSentence: Int?
+
+  var body: some View {
+    if let readable {
+      TranscriptView(
+        transcript: readable, chapters: chapters, keyPoints: keyPoints, notes: notes, mode: mode, order: order,
+        playing: playingSentence, growing: recognizing != nil, follow: $follow, chosen: $chosen, searching: $searching,
+        actions: actions(readable), play: { play(readable.segments[$0].start) }
+      )
+      .background { PlayingSentenceTracker(segments: readable.segments, player: player, playing: $playingSentence) }
+      .overlay(alignment: .bottom) {
+        if let recognizing { RecognitionCard(progress: recognizing, pause: pauseJob).padding(Spacing.s) }
+      }
+    } else {
+      TranscriptPending(job: job, act: fix)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
   }
 }
 

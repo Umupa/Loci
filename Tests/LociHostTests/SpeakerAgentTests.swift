@@ -16,17 +16,34 @@ struct SpeakerAgentTests {
       segments: [
         try .init(start: .zero, end: .seconds(2), text: "I'm Maya.", speaker: 1),
         try .init(start: .seconds(2), end: .seconds(4), text: "Welcome.", speaker: 2),
-        try .init(start: .seconds(150), end: .seconds(152), text: "Later.", speaker: 3),
+        try .init(start: .seconds(150), end: .seconds(152), text: "Hi, I'm Alex joining late.", speaker: 3),
       ])
 
-    let names = try await writing.nameSpeakers(in: transcript, description: "A show with Maya Chen.")
+    let names = try await writing.nameSpeakers(
+      in: transcript, description: "A show with Maya Chen and Alex Rivera.", title: "Episode 42 with Alex")
 
     #expect(names == [1: "Maya Chen"])
     let sent = prompts.withLock { $0 }
     #expect(sent.count == 1)
-    #expect(sent.first?.contains("A show with Maya Chen.") == true)
+    #expect(sent.first?.contains("A show with Maya Chen and Alex Rivera.") == true)
+    #expect(sent.first?.contains("Episode 42 with Alex") == true)
     #expect(sent.first?.contains("I'm Maya.") == true)
-    #expect(sent.first?.contains("Later.") == false)
+    #expect(sent.first?.contains("Hi, I'm Alex joining late.") == true)
+  }
+
+  @Test func aGuestEnteringAfterTwoMinutesCanBeNamed() async throws {
+    let writing = TranscriptWriting(parallelism: 1, author: "model") { _ in
+      #"{"names": {"1": "Maya Chen", "3": "Alex Rivera"}}"#
+    }
+    let transcript = try Transcript(
+      language: "en", origin: .platform,
+      segments: [
+        try .init(start: .zero, end: .seconds(2), text: "Welcome to the show.", speaker: 1),
+        try .init(start: .seconds(200), end: .seconds(205), text: "Thanks Maya, I'm Alex Rivera.", speaker: 3),
+      ])
+
+    let names = try await writing.nameSpeakers(in: transcript, description: "Guest: Alex Rivera", title: "Interview")
+    #expect(names == [1: "Maya Chen", 3: "Alex Rivera"])
   }
 
   @Test func anUnusableSpeakerAnswerDoesNotSpendAnotherCall() async throws {

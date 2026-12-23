@@ -14,6 +14,114 @@ enum ModelWork {
       case .chapters, .keyPoints, .tidying, .speakerNames: .tool
       }
     }
+
+    var priority: Gate.Priority {
+      switch self {
+      case .keyPoints: .foreground
+      case .translation, .chapters, .tidying, .speakerNames: .background
+      }
+    }
+  }
+}
+
+/// Dynamic per-provider AIMD concurrency gate that halves concurrency on 429/529 signals and recovers
+/// additively after consecutive successes.
+actor ProviderLimiter {
+  private struct Waiter {
+    let id: UUID
+    let priority: Gate.Priority
+    let continuation: CheckedContinuation<Void, any Error>
+  }
+
+  private let maxLimit: Int
+  private var currentLimit: Int
+  private var inside = 0
+  private var successStreak = 0
+  private var waiting: [Waiter] = []
+
+  init(limit: Int) {
+    let clamped = max(1, limit)
+    self.maxLimit = clamped
+    self.currentLimit = clamped
+  }
+
+  var limit: Int { currentLimit }
+
+  func enter(priority: Gate.Priority) async throws {
+    try Task.checkCancellation()
+    if inside < currentLimit {
+      inside += 1
+      return
+    }
+    let id = UUID()
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+        if Task.isCancelled {
+          continuation.resume(throwing: CancellationError())
+          return
+        }
+        if inside < currentLimit {
+          inside += 1
+          continuation.resume()
+          return
+        }
+        let waiter = Waiter(id: id, priority: priority, continuation: continuation)
+        if let index = waiting.firstIndex(where: { $0.priority < priority }) {
+          waiting.insert(waiter, at: index)
+        } else {
+          waiting.append(waiter)
+        }
+      }
+    } onCancel: {
+      Task { await self.cancelWaiter(id) }
+    }
+  }
+
+  private func cancelWaiter(_ id: UUID) {
+    guard let index = waiting.firstIndex(where: { $0.id == id }) else { return }
+    let waiter = waiting.remove(at: index)
+    waiter.continuation.resume(throwing: CancellationError())
+  }
+
+  func leave() {
+    inside = max(0, inside - 1)
+    drain()
+  }
+
+  func record(_ signal: ModelClient.Signal) {
+    switch signal {
+    case .rateLimited:
+      currentLimit = max(1, currentLimit / 2)
+      successStreak = 0
+    case .succeeded:
+      successStreak += 1
+      if currentLimit < maxLimit, successStreak >= max(4, currentLimit) {
+        currentLimit += 1
+        successStreak = 0
+        drain()
+      }
+    }
+  }
+
+  private func drain() {
+    while inside < currentLimit, !waiting.isEmpty {
+      inside += 1
+      waiting.removeFirst().continuation.resume()
+    }
+  }
+
+  nonisolated func through<Value: Sendable>(
+    priority: Gate.Priority, _ body: () async throws -> Value
+  ) async throws -> Value {
+    try await enter(priority: priority)
+    do {
+      let value = try await body()
+      await leave()
+      return value
+    } catch {
+      await leave()
+      throw error
+    }
   }
 }
 
@@ -28,6 +136,7 @@ actor ModelServices {
   private let client: ModelClient
   private let writer: (@Sendable (ModelService) -> any TranscriptAgent)?
   private var known: [String: String] = [:]
+  private var limiters: [ModelProviderID: ProviderLimiter] = [:]
 
   init(store: Store, environment: HostEnvironment) {
     self.store = store
@@ -37,6 +146,13 @@ actor ModelServices {
     parallelism = environment.modelParallelism
     gate = Gate(limit: parallelism)
     cache = TranslationCache(store: store)
+  }
+
+  func limiter(for provider: ModelProviderID) -> ProviderLimiter {
+    if let existing = limiters[provider] { return existing }
+    let created = ProviderLimiter(limit: parallelism)
+    limiters[provider] = created
+    return created
   }
 
   func configuration() throws(HostError) -> ModelSettings {
@@ -82,12 +198,17 @@ actor ModelServices {
     let provider = try Self.provider(id, in: try configuration())
     let (address, key) = try request(on: provider)
     let client = client
-    let found = try await gate.through { () async throws(HostError) in
-      do throws(FetchError) {
-        return try await client.models(api: provider.api, at: address, key: key)
-      } catch {
-        throw .invalidRequest(error.reason)
+    let found: [String]
+    do {
+      found = try await gate.through(priority: .interactive) {
+        try await client.models(api: provider.api, at: address, key: key)
       }
+    } catch let error as FetchError {
+      throw .invalidRequest(error.reason)
+    } catch is CancellationError {
+      throw .invalidRequest("The request was cancelled.")
+    } catch {
+      throw HostError(error)
     }
     var settings = try configuration()
     guard let index = settings.providers.firstIndex(where: { $0.id == id }) else { throw .notFound(id.rawValue) }
@@ -103,12 +224,16 @@ actor ModelServices {
     }
     let service = ModelService(on: provider, at: address, model: model)
     let client = client
-    return try await gate.through { () async throws(HostError) in
-      do throws(FetchError) {
-        return try await client.test(service, key: key)
-      } catch {
-        throw .invalidRequest(error.reason)
+    do {
+      return try await gate.through(priority: .interactive) {
+        try await client.test(service, key: key)
       }
+    } catch let error as FetchError {
+      throw .invalidRequest(error.reason)
+    } catch is CancellationError {
+      throw .invalidRequest("The request was cancelled.")
+    } catch {
+      throw HostError(error)
     }
   }
 
@@ -118,16 +243,19 @@ actor ModelServices {
   }
 
   /// What `use` is done with, preferring `choice`; `nil` when the model services are not configured for it.
-  func work(preferring choice: ModelChoice?, for use: ModelUse) throws(HostError)
-    -> (settings: TranslationSettings, service: ModelService, agent: any TranscriptAgent)?
+  func work(preferring choice: ModelChoice?, for use: ModelUse, priority: Gate.Priority = .background)
+    throws(HostError) -> (settings: TranslationSettings, service: ModelService, agent: any TranscriptAgent)?
   {
     let settings = try configuration()
     guard let chosen = options(for: settings).model(preferring: choice, for: use),
       let service = settings.service(for: chosen), let key = try storedKey(account: service.keyAccount)
     else { return nil }
+    let providerLimiter = limiter(for: chosen.provider)
     let agent =
       writer?(service)
-      ?? ModelTranscriptAgent(service: service, key: key, client: client, gate: gate, parallelism: parallelism)
+      ?? ModelTranscriptAgent(
+        service: service, key: key, client: client, gate: gate, limiter: providerLimiter,
+        parallelism: parallelism, defaultPriority: priority)
     return (settings.translation, service, agent)
   }
 

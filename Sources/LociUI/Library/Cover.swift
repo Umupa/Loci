@@ -16,11 +16,14 @@ struct Cover: View {
   var dimmed = false
   var backdrop = Palette.coverBackdrop
   var edge: CGFloat?
+  /// Keeps listening for a cover arriving while an item's work is under way.
+  var watch = false
 
   private struct Request: Equatable {
-    let item: Item
+    let itemID: EntityID
     let pixels: Int
     let revision: Int
+    let watch: Bool
   }
 
   var body: some View {
@@ -44,27 +47,32 @@ struct Cover: View {
   }
 
   private func content(pixels: Int) -> some View {
-    let request = Request(item: item, pixels: pixels, revision: covers?.revision ?? 0)
+    let revision = covers?.revision ?? 0
+    let request = Request(itemID: item.id, pixels: pixels, revision: revision, watch: watch)
+    let shown = picture ?? covers?.cachedPicture(for: item.id, pixels: pixels)
     return Rectangle()
       .fill(backdrop)
-      .overlay { art }
+      .overlay { art(shown) }
       .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
       .task(id: request) {
         guard request.pixels > 0 else { return }
-        let decoded = await covers?.load(request.item, pixels: request.pixels, from: host)
+        if let cached = covers?.cachedPicture(for: request.itemID, pixels: request.pixels) {
+          picture = cached
+          return
+        }
+        let decoded = await covers?.load(request.itemID, pixels: request.pixels, watch: request.watch, from: host)
         if !Task.isCancelled { picture = decoded }
       }
-      .onDisappear { picture = nil }
   }
 
-  @ViewBuilder private var art: some View {
-    if let picture {
-      let image = picture.image
+  @ViewBuilder private func art(_ shown: CoverPicture?) -> some View {
+    if let shown {
+      let image = shown.image
       if case .audio = item.kind, let squareInset {
         GeometryReader { frame in
           let side = frame.size.height * (1 - squareInset * 2)
           ZStack {
-            if let wash = picture.wash {
+            if let wash = shown.wash {
               Image(nsImage: wash).resizable().scaledToFill()
                 .frame(width: frame.size.width, height: frame.size.height)
             }
@@ -80,7 +88,7 @@ struct Cover: View {
       } else if item.kind == .book, squareInset != nil {
         GeometryReader { frame in
           ZStack {
-            if let wash = picture.wash {
+            if let wash = shown.wash {
               Image(nsImage: wash).resizable().scaledToFill()
                 .frame(width: frame.size.width, height: frame.size.height)
             }

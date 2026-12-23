@@ -43,7 +43,8 @@ struct SidePanel<Main: View, Panel: View>: View {
       if !open {
         PanelButton(title: .loci("panel.expand"), action: expand)
           .glassEffect(.regular, in: .capsule)
-          .padding(Spacing.s)
+          .padding(.top, Size.topBarTop)
+          .padding(.trailing, Spacing.s)
       }
     }
     .onChange(of: open, initial: true) { _, isOpen in

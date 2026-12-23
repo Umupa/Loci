@@ -9,8 +9,12 @@ struct BrowserStart: View {
   @FocusState private var focused: Bool
 
   private var columns: [GridItem] {
-    let count = min(session.startSites.all.count + 1, 6)
-    return Array(repeating: GridItem(.fixed(Size.siteTile + 30), spacing: 12, alignment: .top), count: count)
+    [GridItem(.adaptive(minimum: 84, maximum: Size.siteTile + 30), spacing: 12, alignment: .top)]
+  }
+
+  private var gridMaxWidth: CGFloat {
+    let count = CGFloat(min(session.startSites.all.count + 1, 6))
+    return count * (Size.siteTile + 30) + max(0, count - 1) * 12
   }
 
   var body: some View {
@@ -29,13 +33,18 @@ struct BrowserStart: View {
         }
       }
       .padding(.horizontal, 20)
-      .frame(width: Size.browserField.width, height: Size.browserField.height)
+      .frame(maxWidth: Size.browserField.width)
+      .frame(height: Size.browserField.height)
       .background(
         Capsule().fill(Palette.surface)
           .shadow(color: Color(nsColor: NSColor(rgb: 0x281905)).opacity(0.1), radius: 22, y: 14)
           .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
       )
-      .overlay(Capsule(style: .circular).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
+      .overlay(
+        Capsule(style: .circular)
+          .strokeBorder(focused ? Palette.accentLine : Palette.lineStrong, lineWidth: focused ? 1 : Size.hairline)
+      )
+      .padding(.horizontal, Spacing.l)
       LazyVGrid(columns: columns, alignment: .center, spacing: 22) {
         ForEach(session.startSites.all, id: \.address) { site in
           StartSiteTile(site: site, sites: session.startSites) { session.go(to: site.address.absoluteString) }
@@ -43,7 +52,8 @@ struct BrowserStart: View {
         }
         AddStartSite(sites: session.startSites)
       }
-      .fixedSize()
+      .frame(maxWidth: gridMaxWidth)
+      .padding(.horizontal, Spacing.l)
       if let browser = session.signInOffer {
         SignInOffer(browser: browser) {
           Task { await session.acceptSignIns(from: browser) }

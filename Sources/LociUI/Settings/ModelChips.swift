@@ -10,41 +10,43 @@ struct ModelChips: View {
   @FocusState private var typing: Bool
 
   var body: some View {
-    FlowRow(spacing: 6) {
-      ForEach(provider.models, id: \.id) { entry in
-        ModelChip(entry: entry) {
-          model.change(provider.id) { provider in
-            guard let index = provider.models.firstIndex(where: { $0.id == entry.id }) else { return }
-            provider.models[index].checked.toggle()
+    VStack(alignment: .leading, spacing: 6) {
+      FlowRow(spacing: 6) {
+        ForEach(provider.models, id: \.id) { entry in
+          ModelChip(entry: entry) {
+            model.change(provider.id) { provider in
+              guard let index = provider.models.firstIndex(where: { $0.id == entry.id }) else { return }
+              provider.models[index].checked.toggle()
+            }
+          }
+          .contextMenu {
+            Button {
+              Task { await model.test(provider.id, model: entry.id) }
+            } label: {
+              Text(.loci("models.test"))
+            }
+            Button(role: .destructive) {
+              model.change(provider.id) { $0.models.removeAll { $0.id == entry.id } }
+            } label: {
+              Text(.loci("models.removeModel"))
+            }
+          }
+          .transition(.scale(scale: 0.85).combined(with: .opacity))
+        }
+        if fetching {
+          ForEach(0..<3, id: \.self) { _ in
+            Shimmer().frame(width: 96, height: 28).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
           }
         }
-        .contextMenu {
-          Button {
-            Task { await model.test(provider.id, model: entry.id) }
-          } label: {
-            Text(.loci("models.test"))
-          }
-          Button(role: .destructive) {
-            model.change(provider.id) { $0.models.removeAll { $0.id == entry.id } }
-          } label: {
-            Text(.loci("models.removeModel"))
-          }
+        addChip
+        tool(Symbols.fetchModels, .loci("models.fetch"), spinning: fetching) {
+          Task { await model.fetch(provider.id) }
         }
-        .transition(.scale(scale: 0.85).combined(with: .opacity))
-      }
-      if fetching {
-        ForEach(0..<3, id: \.self) { _ in
-          Shimmer().frame(width: 96, height: 28).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        tool(Symbols.tryModel, .loci("models.test"), spinning: trial == .running) {
+          Task { await model.test(provider.id) }
         }
       }
-      addChip
-      tool(Symbols.fetchModels, .loci("models.fetch"), spinning: fetching) {
-        Task { await model.fetch(provider.id) }
-      }
-      tool(Symbols.tryModel, .loci("models.test"), spinning: trial == .running) {
-        Task { await model.test(provider.id) }
-      }
-      if let trial { TrialResult(trial: trial) }
+      if let trial, trial != .running { TrialResult(trial: trial) }
     }
     .animation(Motion.standard, value: provider.models)
     .animation(Motion.standard, value: fetching)
@@ -62,7 +64,7 @@ struct ModelChips: View {
         .textFieldStyle(.plain)
         .font(.system(size: 12).monospaced())
         .focused($typing)
-        .frame(width: 130)
+        .frame(width: 190)
         .padding(.horizontal, 9)
         .frame(height: 28)
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.accentLine))

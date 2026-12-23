@@ -34,13 +34,14 @@ struct BookScreen: View {
   }
 
   private func open() async {
-    guard let contents = try? await host.run(ReadBookContents(item: item.id)) else {
+    async let contentsTask = host.run(ReadBookContents(item: item.id))
+    async let stateTask = host.run(ReadReadingState(content: .item(item.id)))
+    guard let contents = try? await contentsTask else {
       opened = .unreadable
       return
     }
-    let state = try? await host.run(ReadReadingState(content: .item(item.id)))
     var spot: BookSpot?
-    if case .item(_, .spot(let saved)) = state?.position { spot = saved }
+    if case .item(_, .spot(let saved)) = (try? await stateTask)?.position { spot = saved }
     opened = .reading(contents, spot)
   }
 }
@@ -61,6 +62,7 @@ struct BookPages: View {
   @State private var reader: BookReader?
   @State private var width: Double = 0
   @State private var saving: Task<Void, Never>?
+  @State private var relayoutTask: Task<Void, Never>?
 
   var settings: BookSettings { BookSettings(size: size, spacing: spacing, face: face, flow: flow) }
 
@@ -75,8 +77,19 @@ struct BookPages: View {
       .onChange(of: frame.size.width, initial: true) { width = frame.size.width }
     }
     .task(id: width > 0) { await begin() }
-    .onChange(of: layout) { _, layout in Task { await reader?.relayout(layout.style) } }
+    .onChange(of: layout) { old, next in
+      relayoutTask?.cancel()
+      let widthOnly = old.width != next.width && old.settings == next.settings && old.dark == next.dark
+      relayoutTask = Task {
+        if widthOnly {
+          try? await Task.sleep(for: .milliseconds(80))
+          guard !Task.isCancelled else { return }
+        }
+        await reader?.relayout(next.style)
+      }
+    }
     .onDisappear {
+      relayoutTask?.cancel()
       saving?.cancel()
       if let spot = reader?.spot { save(spot) }
     }

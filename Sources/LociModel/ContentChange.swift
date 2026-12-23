@@ -3,6 +3,11 @@
 public enum ContentChange: Hashable, Codable, Sendable {
   /// `item.json` or `content.md`, or the whole folder.
   case item(EntityID)
+  /// Files beside `item.json` that are not mirrored into the database: covers, media, transcripts, outlines,
+  /// key points and article images.
+  case itemMedia(EntityID)
+  /// An article or transcript translation file changed.
+  case translation(EntityID)
   case notes(ContentRef)
   /// What the reader has read or seen of this content changed. It lives in the database only.
   case reading(ContentRef)

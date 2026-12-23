@@ -6,16 +6,19 @@ public struct Job: Hashable, Codable, Sendable {
   public let state: State
   /// Every stage the item goes through, in order, `stage` among them; empty when the host did not say.
   public let stages: [Stage]
+  /// How many passages, sentences or pieces of the current stage are done, when countable.
+  public let step: WorkStep?
 
-  public init(item: EntityID, stage: Stage, state: State, stages: [Stage] = []) {
+  public init(item: EntityID, stage: Stage, state: State, stages: [Stage] = [], step: WorkStep? = nil) {
     self.item = item
     self.stage = stage
     self.state = state
     self.stages = stages
+    self.step = step
   }
 
   private enum CodingKeys: String, CodingKey {
-    case item, stage, state, stages
+    case item, stage, state, stages, step
   }
 
   /// A job from a Mac that did not send its stages has none.
@@ -24,12 +27,13 @@ public struct Job: Hashable, Codable, Sendable {
     self.init(
       item: try container.decode(EntityID.self, forKey: .item), stage: try container.decode(Stage.self, forKey: .stage),
       state: try container.decode(State.self, forKey: .state),
-      stages: try container.decodeIfPresent([Stage].self, forKey: .stages) ?? [])
+      stages: try container.decodeIfPresent([Stage].self, forKey: .stages) ?? [],
+      step: try container.decodeIfPresent(WorkStep.self, forKey: .step))
   }
 
   /// The same job in another state.
-  public func with(_ state: State) -> Job {
-    Job(item: item, stage: stage, state: state, stages: stages)
+  public func with(_ state: State, step: WorkStep? = nil) -> Job {
+    Job(item: item, stage: stage, state: state, stages: stages, step: step ?? self.step)
   }
 
   /// In the order they run.
@@ -61,6 +65,17 @@ public struct Job: Hashable, Codable, Sendable {
     /// after the app quits. `progress` is how far the stage had got when it was paused.
     case paused(progress: Fraction?)
     case done
+  }
+
+  /// How many passages, sentences or pieces of a stage are finished, of how many.
+  public struct WorkStep: Hashable, Codable, Sendable {
+    public let done: Int
+    public let total: Int
+
+    public init(done: Int, total: Int) {
+      self.done = max(0, done)
+      self.total = max(0, total)
+    }
   }
 
   /// How many bytes of a download have arrived, of how many.

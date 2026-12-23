@@ -12,7 +12,7 @@ public struct AllJobs: Subscription {
     changes.contains { change in
       switch change {
       case .job, .item, .everything: true
-      case .notes, .reading, .media, .follows: false
+      case .itemMedia, .translation, .notes, .reading, .media, .follows: false
       }
     }
   }
@@ -36,7 +36,7 @@ public struct ItemJob: Subscription {
       switch change {
       case .job(let id), .item(let id): id == item
       case .everything: true
-      case .notes, .reading, .media, .follows: false
+      case .itemMedia, .translation, .notes, .reading, .media, .follows: false
       }
     }
   }
@@ -59,7 +59,7 @@ public struct ItemMedia: Subscription {
   public func isAffected(by changes: Set<ContentChange>) -> Bool {
     changes.contains { change in
       switch change {
-      case .job(let id), .item(let id): id == item
+      case .job(let id), .item(let id), .itemMedia(let id), .translation(let id): id == item
       case .everything: true
       case .notes, .reading, .media, .follows: false
       }
@@ -81,7 +81,7 @@ public struct MediaSettings: Subscription {
     changes.contains { change in
       switch change {
       case .media, .everything: true
-      case .item, .notes, .reading, .job, .follows: false
+      case .item, .itemMedia, .translation, .notes, .reading, .job, .follows: false
       }
     }
   }

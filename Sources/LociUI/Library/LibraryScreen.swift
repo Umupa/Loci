@@ -2,9 +2,8 @@ import AppKit
 import LociModel
 import SwiftUI
 
-/// The library: the link field over every item, and floating at its foot the task dock while
-/// there is work. Pasting or dropping a link adds it too. Items are renamed in place, given a new cover, and
-/// deleted with a notice that brings them back; cancelling an item's work deletes it the same way.
+/// The library: the link field, instant search, filter and sort controls over every item, and floating at its
+/// foot the bulk selection bar and unified task dock. Pasting or dropping a link adds it too.
 struct LibraryScreen: View {
   @Environment(\.host) private var host
   @Environment(\.changesAllowed) private var changesAllowed
@@ -25,79 +24,124 @@ struct LibraryScreen: View {
   var libraryShown: () -> Void = {}
   @State private var feed: Feed<[Item]>?
   @State private var jobs: Feed<[Job]>?
-  @State private var storage: Feed<StorageReport>?
+  @State private var readingStates: Feed<[EntityID: ReadingState]>?
+  @State private var picking: Feed<[EntityID: KeyPointPicking]>?
   @State private var follows: Feed<[FollowSummary]>?
+  @State private var index = LibraryIndex()
   @State private var linkFocus = 0
-  @State private var progress = Progress()
+  @State private var searchFocus = 0
+  @State private var searchOpen = false
+  @State private var searchText = ""
+  @State private var searchHits: [SearchHit] = []
+  @State private var filter = LibraryFilter.all
+  @State private var sort = LibrarySort.added
+  @State private var ascending = false
+  @State private var taskDockOpen = false
+  @State private var controlsWidth: CGFloat = 900
   @State private var selection = LibrarySelection()
   @State private var renaming: EntityID?
   @State private var didShow = false
   @AppStorage(LibraryPresentation.key) private var presentation = LibraryPresentation.gallery
+  @AppStorage("sidebarShown") private var sidebarShown = true
+
+  private var isFiltering: Bool {
+    filter != .all || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  private var dockShown: Bool {
+    TaskDock.arrange(jobs: jobs?.value ?? [], picking: picking?.value ?? [:]) != nil
+  }
 
   var body: some View {
-    let items = progress.ordered(shown, by: category)
-    let itemIDs = items.map(\.id)
-    let jobsByItem = jobsByItem
-    let storageByItem = Dictionary(
-      (storage?.value?.items ?? []).map { ($0.item, $0) }, uniquingKeysWith: { first, _ in first })
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         controls.padding(.bottom, presentation == .gallery ? 26 : 12)
-        if !followed.isEmpty {
+        if !followed.isEmpty, !isFiltering {
           FollowRow(follows: followed, add: { linkFocus += 1 }, open: open, stop: stop)
             .padding(.bottom, 22)
             .transition(.opacity.combined(with: .move(edge: .top)))
         }
-        if !items.isEmpty {
+        if !index.items.isEmpty {
           LibraryEntries(
-            items: items, jobs: jobsByItem, progress: progress, chosen: selection.chosen, renaming: renaming,
-            click: { click($0, in: items) }, actions: cardActions,
-            menu: { menu(for: $0, jobsByItem: jobsByItem, storageByItem: storageByItem) }, renamed: rename,
-            presentation: presentation)
+            items: index.items, itemsByID: index.itemsByID, jobs: index.jobsByItem, progress: index.progress,
+            chosen: selection.chosen, renaming: renaming, click: { click($0, in: index.items) },
+            actions: cardActions, menu: { menu(for: $0, space: nil) },
+            menuWithSpace: { menu(for: $0, space: $1) }, renamed: rename,
+            presentation: presentation, snippets: index.snippets,
+            sort: sort, ascending: ascending, onSort: toggleSort)
+        } else if feed != nil {
+          LibraryEmptyState(category: category, filtering: isFiltering, reset: resetFilters)
         }
       }
       .padding(.horizontal, 28)
-      .padding(.top, 22)
+      .padding(.top, sidebarShown ? 22 : 46)
       .padding(.bottom, 28)
     }
     .id(category)
     .transaction(value: category) { $0.animation = nil }
+    .animation(Motion.fold, value: sidebarShown)
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      Color.clear.frame(height: TaskDock.arrange(jobs?.value ?? []) == nil ? 0 : TaskDock.room)
+      Color.clear.frame(height: bottomInset)
     }
     .defaultScrollAnchor(standIns?.galleryAtEnd == true ? .bottom : .top)
     .scrollIndicators(.automatic)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(Palette.canvas)
+    .overlay {
+      if taskDockOpen {
+        Color.clear
+          .contentShape(Rectangle())
+          .onTapGesture { taskDockOpen = false }
+      }
+    }
     .overlay(alignment: .bottom) {
       VStack(spacing: 10) {
+        if selection.chosen.count >= 2 {
+          BulkActionBar(
+            count: selection.chosen.count,
+            delete: { delete(Array(selection.chosen)) },
+            clear: { selection.clear() }
+          )
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
         if let deletion = deletions?.latest {
           DeletedNotice(words: deletion.words) { deletions?.undo() }
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
         TaskDock(
-          jobs: jobs?.value ?? [],
-          items: Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
-          actions: cardActions)
+          jobs: jobs?.value ?? [], items: index.allItemsByID, actions: cardActions,
+          picking: picking?.value ?? [:], keyPointActions: keyPointActions, externalOpen: $taskDockOpen)
       }
       .padding(.bottom, 20)
     }
     .animation(Motion.standard, value: deletions?.latest)
     .animation(Motion.standard, value: followed.isEmpty)
-    .background(WindowKeys(handle: key))
+    .animation(Motion.standard, value: selection.chosen.count >= 2)
+    .background(WindowKeys(whileTyping: true, handle: key))
     .navigationTitle(category.map { Text(Messages.name(of: $0)) } ?? Text(.loci("sidebar.library")))
     .acceptingDrops()
     .subscribing(AllItems(), into: $feed)
     .subscribing(AllJobs(), into: $jobs)
-    .subscribing(StorageUse(), into: $storage)
+    .subscribing(AllReadingStates(), into: $readingStates)
+    .subscribing(AllKeyPointPicking(), into: $picking)
     .subscribing(AllFollows(), into: $follows)
     .onAppear {
+      rebuildIndex()
       guard !didShow else { return }
       didShow = true
       libraryShown()
     }
-    .task(id: Set(itemIDs)) { await readProgress(itemIDs) }
-    .onChange(of: itemIDs) { selection.keep(itemIDs) }
+    .onChange(of: feed?.value) { rebuildIndex() }
+    .onChange(of: jobs?.value) { index.updateJobs(jobs?.value ?? []) }
+    .onChange(of: readingStates?.value) { rebuildIndex() }
+    .onChange(of: category) { rebuildIndex() }
+    .onChange(of: filter) { rebuildIndex() }
+    .onChange(of: sort) { rebuildIndex() }
+    .onChange(of: ascending) { rebuildIndex() }
+    .onChange(of: searchText) { rebuildIndex() }
+    .onChange(of: searchHits) { rebuildIndex() }
+    .onChange(of: index.itemIDs) { selection.keep(index.itemIDs) }
+    .task(id: searchText) { await runSearch(searchText) }
     .task(id: deletions?.latest) {
       guard let deletion = deletions?.latest else { return }
       try? await Task.sleep(for: .seconds(6))
@@ -105,27 +149,68 @@ struct LibraryScreen: View {
     }
   }
 
+  private var bottomInset: CGFloat {
+    if dockShown { return TaskDock.room }
+    if selection.chosen.count >= 2 { return 64 }
+    return 0
+  }
+
   private var controls: some View {
-    HStack(spacing: Spacing.m) {
-      LinkField(category: category, add: add, chooseFiles: chooseFiles, focusRequest: linkFocus)
-      Picker(selection: $presentation) {
-        ForEach(LibraryPresentation.allCases, id: \.self) { option in
-          Label {
-            Text(option.name)
-          } icon: {
-            Image(systemName: option.symbol)
-          }
-          .labelStyle(.iconOnly)
-          .tag(option)
-        }
-      } label: {
-        Text(.loci("library.presentation"))
-      }
-      .pickerStyle(.segmented)
-      .labelsHidden()
-      .controlSize(.large)
-      .fixedSize()
+    let tight = controlsWidth < 560
+    return HStack(spacing: tight ? Spacing.xs : Spacing.s) {
+      LinkField(category: category, add: add, chooseFiles: chooseFiles, focusRequest: linkFocus, compact: tight)
+      LibrarySearchBar(
+        text: $searchText, open: $searchOpen, matchCount: index.items.count, focusRequest: searchFocus)
+      LibraryFilterSortControls(
+        filter: $filter, sort: $sort, ascending: $ascending, compact: controlsWidth < 740)
+      PresentationPicker(selection: $presentation)
     }
+    .onGeometryChange(for: CGFloat.self) {
+      $0.size.width
+    } action: {
+      controlsWidth = $0
+    }
+  }
+
+  private func rebuildIndex() {
+    index.rebuild(
+      allItems: feed?.value ?? [],
+      jobs: jobs?.value ?? [],
+      states: readingStates?.value ?? [:],
+      category: category,
+      filter: filter,
+      sort: sort,
+      ascending: ascending,
+      searchText: searchText,
+      hits: searchHits)
+  }
+
+  private func runSearch(_ raw: String) async {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else {
+      if !searchHits.isEmpty { searchHits = [] }
+      return
+    }
+    try? await Task.sleep(for: .milliseconds(180))
+    guard !Task.isCancelled else { return }
+    let hits = (try? await host.run(Search(text: trimmed, limit: 50))) ?? []
+    if !Task.isCancelled { searchHits = hits }
+  }
+
+  private func toggleSort(_ column: LibrarySort) {
+    if sort == column {
+      ascending.toggle()
+    } else {
+      sort = column
+      ascending = column.defaultAscending
+    }
+  }
+
+  private func resetFilters() {
+    filter = .all
+    searchText = ""
+    searchOpen = false
+    searchHits = []
   }
 
   /// The follows of this page's kind: channels over videos, shows over podcasts.
@@ -155,16 +240,6 @@ struct LibraryScreen: View {
     }
   }
 
-  private var shown: [Item] {
-    let items = feed?.value ?? []
-    guard let category else { return items }
-    return items.filter { LibraryCategory($0.kind) == category }
-  }
-
-  private var jobsByItem: [EntityID: Job] {
-    Dictionary((jobs?.value ?? []).map { ($0.item, $0) }, uniquingKeysWith: { _, latest in latest })
-  }
-
   private var actions: ItemActions {
     ItemActions(
       rename: { renaming = $0.id }, changeCover: changeCover, delete: delete,
@@ -175,20 +250,21 @@ struct LibraryScreen: View {
       })
   }
 
-  /// Freeing space or saving again is offered while no work is going on.
-  private func menu(
-    for item: Item, jobsByItem: [EntityID: Job], storageByItem: [EntityID: ItemSpace]
-  ) -> ItemMenu {
-    let quiet = !CardState(jobsByItem[item.id]).isBusy
-    let space = quiet ? storageByItem[item.id] : nil
-    return ItemMenu(item: item, acted: selection.acted(on: item.id), actions: actions, space: space)
+  private func menu(for item: Item, space: ItemSpace?) -> ItemMenu {
+    let quiet = !CardState(index.jobsByItem[item.id]).isBusy
+    return ItemMenu(item: item, acted: selection.acted(on: item.id), actions: actions, space: quiet ? space : nil)
   }
 
   private var cardActions: CardActions {
     CardActions(
       pause: { item in run { () async throws(HostError) in _ = try await host.run(PauseJob(item: item.id)) } },
       resume: { item in run { () async throws(HostError) in _ = try await host.run(RetryJob(item: item.id)) } },
-      cancel: { delete([$0.id]) }, fix: act)
+      cancel: { delete([$0.id]) }, fix: act,
+      dismiss: { item in run { () async throws(HostError) in _ = try await host.run(CancelJob(item: item.id)) } })
+  }
+
+  private var keyPointActions: KeyPointDockActions {
+    KeyPointDockActions.on(host, failed: ShowFailure(action: failed))
   }
 
   private func click(_ item: EntityID, in items: [Item]) {
@@ -198,41 +274,36 @@ struct LibraryScreen: View {
     }
   }
 
-  /// ⌘⌫ deletes the chosen items; Escape lets go of them.
+  /// ⌘F opens search; ⌘⌫ deletes chosen items; Escape dismisses dock, search, or selection.
   private func key(_ event: NSEvent) -> Bool {
-    guard !selection.chosen.isEmpty else { return false }
-    if event.specialKey == .delete, KeyMonitor.modifiers(of: event) == .command, changesAllowed {
-      delete(Array(selection.chosen))
+    let modifiers = KeyMonitor.modifiers(of: event)
+    if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "f" {
+      withAnimation(Motion.quick) { searchOpen = true }
+      searchFocus += 1
       return true
     }
     if event.charactersIgnoringModifiers == "\u{1B}" {
-      selection.clear()
+      if taskDockOpen {
+        taskDockOpen = false
+        return true
+      }
+      if searchOpen || !searchText.isEmpty {
+        searchText = ""
+        withAnimation(Motion.quick) { searchOpen = false }
+        return true
+      }
+      if !selection.chosen.isEmpty {
+        selection.clear()
+        return true
+      }
+      return false
+    }
+    guard !KeyMonitor.isTyping(into: event.window?.firstResponder), !selection.chosen.isEmpty else { return false }
+    if event.specialKey == .delete, modifiers == .command, changesAllowed {
+      delete(Array(selection.chosen))
       return true
     }
     return false
-  }
-
-  /// The saved reading state of the items in the current view, loaded concurrently.
-  private func readProgress(_ items: [EntityID]) async {
-    let host = host
-    let states = await withTaskGroup(of: (EntityID, ReadingState?).self, returning: [EntityID: ReadingState].self) {
-      group in
-      var iterator = items.makeIterator()
-      for _ in 0..<min(8, items.count) {
-        if let item = iterator.next() {
-          group.addTask { (item, try? await host.run(ReadReadingState(content: .item(item)))) }
-        }
-      }
-      var result: [EntityID: ReadingState] = [:]
-      for await (item, state) in group {
-        if let state { result[item] = state }
-        if !Task.isCancelled, let next = iterator.next() {
-          group.addTask { (next, try? await host.run(ReadReadingState(content: .item(next)))) }
-        }
-      }
-      return result
-    }
-    if !Task.isCancelled { progress = Progress(states: states) }
   }
 
   private func act(_ fix: JobLine.Fix, on item: Item) {

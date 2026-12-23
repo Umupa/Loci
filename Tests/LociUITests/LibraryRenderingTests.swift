@@ -16,7 +16,7 @@ struct LibraryRenderingTests {
     try await scroll(.list)
   }
 
-  @Test func aListRowRequestsOnlyItsFortyPointCover() async throws {
+  @Test func aListRowRequestsOnlyItsWideThumbnailCover() async throws {
     let size = CGSize(width: 600, height: 180)
     let library = try SampleLibrary()
     let covers = Covers()
@@ -31,7 +31,7 @@ struct LibraryRenderingTests {
 
     try await eventually("the list thumbnail") { covers.image(of: library.video.id) != nil }
     let image = try #require(covers.image(of: library.video.id))
-    #expect(max(image.size.width, image.size.height) == 80)
+    #expect(max(image.size.width, image.size.height) == 112)
   }
 
   private func scroll(_ presentation: LibraryPresentation) async throws {

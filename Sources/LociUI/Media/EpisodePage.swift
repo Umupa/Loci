@@ -2,29 +2,10 @@ import LociModel
 import LociReaderKit
 import SwiftUI
 
-/// What an episode's page shows and what it can do.
-struct EpisodeModel {
-  let item: Item
-  let player: Player
-  let length: Duration
-  let timeline: Timeline
-  let onlyKeyPoints: Binding<Bool>?
-  let transcript: ReadableTranscript?
-  let chapters: [Outline.Chapter]
-  let notes: [Note]
-  let mode: Binding<SubtitleMode>
-  let state: EpisodeState
-  let actions: (ReadableTranscript) -> PassageActions
-  let toggle: () -> Void
-  let play: (Duration) -> Void
-  let fix: (JobLine.Fix) -> Void
-}
-
 /// A podcast episode: the head with a small cover and the play button, full-width progress controls, the
 /// chapters, then the transcript in paragraphs of talk. The sentence playing is washed in amber and kept in
 /// view until the reader scrolls; a click plays from a sentence; a drag across sentences chooses them for a
-/// highlight or a question. Without a transcript the page offers to recognize one, shows recognition growing
-/// it, or says what stopped it.
+/// highlight or a question.
 struct EpisodePage: View {
   @Environment(\.host) private var host
   @Environment(\.showFailure) private var showFailure
@@ -34,10 +15,29 @@ struct EpisodePage: View {
   let model: EpisodeModel
   @Binding var follow: TranscriptFollow
   @Binding var chosen: ClosedRange<Int>?
-  @State private var lines: [Int: [CGRect]] = [:]
+  @Binding var searching: Bool
+  @State private var linesBox = SentenceLinesBox()
   @State private var visibleBox = ScrollRectBox()
-  @State private var cachedParagraphs = Remembered<ParagraphInput, [TranscriptParagraph]> { input in
-    TranscriptParagraph.of(input.segments, chapters: input.chapters)
+  @State private var playingSentence: Int?
+  @State private var columnWidth: CGFloat = Size.episodeColumn
+  @State private var barSize = CGSize(width: 44, height: 36)
+  @State private var chosenRects: [CGRect] = []
+  @State private var flashedParagraph: Int?
+  @State private var focusedSpeaker: Int?
+  @State private var query = ""
+  @State private var matchCursor = 0
+  @State private var cachedParagraphs = Remembered<ParagraphInput, [PreparedParagraph]> { input in
+    TranscriptParagraph.of(input.transcript.segments, chapters: input.chapters).map { paragraph in
+      let sentences = paragraph.sentences.map { index in
+        let text =
+          input.mode == .translation
+          ? input.transcript.translated(index) ?? input.transcript.segments[index].text
+          : input.transcript.segments[index].text
+        return (index: index, text: text)
+      }
+      let translation = input.mode == .both ? paragraph.translation(in: input.transcript) : nil
+      return PreparedParagraph(paragraph: paragraph, sentences: sentences, translation: translation)
+    }
   }
   @State private var cachedNoted = Remembered<NotedInput, Set<Int>> { input in
     var found: Set<Int> = []
@@ -53,8 +53,16 @@ struct EpisodePage: View {
   @State private var controlsVisible = true
 
   private struct ParagraphInput: Equatable {
-    let segments: [Transcript.Segment]
+    let transcript: ReadableTranscript
     let chapters: [Outline.Chapter]
+    let mode: SubtitleMode
+  }
+
+  private struct PreparedParagraph: Identifiable {
+    let paragraph: TranscriptParagraph
+    let sentences: [(index: Int, text: String)]
+    let translation: String?
+    var id: Int { paragraph.id }
   }
 
   private struct NotedInput: Equatable {
@@ -65,37 +73,50 @@ struct EpisodePage: View {
   private static var space: String { "episode" }
 
   var body: some View {
-    let paragraphs =
-      model.transcript.map { cachedParagraphs(ParagraphInput(segments: $0.segments, chapters: model.chapters)) } ?? []
-    let playing = playingSentence
+    let prepared =
+      model.transcript.map {
+        cachedParagraphs(ParagraphInput(transcript: $0, chapters: model.chapters, mode: model.mode.wrappedValue))
+      } ?? []
+    let matches =
+      searching
+      ? model.transcript.map { TranscriptSearch.matches(in: $0, query: query) } ?? [] : []
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         VStack(alignment: .leading, spacing: Spacing.m) {
           EpisodeHead(
             item: model.item, length: model.length, playing: model.player.playing, canPlay: model.player.canPlay,
             language: model.state.language, mode: model.mode, toggle: model.toggle,
-            translate: { run(TranslateTranscript(item: model.item.id)) })
+            translate: { run(TranslateTranscript(item: model.item.id)) },
+            pauseTranslation: model.pauseJob, resumeTranslation: model.resumeJob,
+            cancelTranslation: model.cancelJob)
           EpisodeControls(player: model.player, timeline: model.timeline, onlyKeyPoints: model.onlyKeyPoints)
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { controlsHeight = $0 }
         if !model.chapters.isEmpty {
-          EpisodeChapters(
-            chapters: model.chapters, current: model.chapters.last { $0.start <= model.player.time },
-            moving: model.player.playing, play: model.play
-          )
+          EpisodeChaptersLeaf(chapters: model.chapters, player: model.player) { chapter in
+            model.play(chapter.start)
+            jumpToChapter(chapter, in: prepared)
+          }
           .padding(.top, Spacing.l)
           .padding(.horizontal, -Spacing.xs)
         }
-        RecognitionRule(progress: recognizing).padding(.vertical, Spacing.l)
-        main(paragraphs: paragraphs, playing: playing)
+        RecognitionRule(progress: recognizing, pause: recognizing != nil ? model.pauseJob : nil)
+          .padding(.vertical, Spacing.m)
+        main(prepared: prepared)
       }
       .frame(maxWidth: Size.episodeColumn)
+      .onGeometryChange(for: CGFloat.self, of: \.size.width) { columnWidth = $0 }
       .padding(.horizontal, Spacing.xl)
-      .padding(.top, 60)
+      .padding(.top, searching ? 76 : 60)
       .padding(.bottom, Spacing.xxl)
       .frame(maxWidth: .infinity)
       .overlay(alignment: .topLeading) { passageBar }
       .coordinateSpace(.named(Self.space))
+    }
+    .background {
+      if let transcript = model.transcript {
+        PlayingSentenceTracker(segments: transcript.segments, player: model.player, playing: $playingSentence)
+      }
     }
     .scrollPosition($position)
     .scrollIndicators(.never)
@@ -105,41 +126,78 @@ struct EpisodePage: View {
     .onScrollGeometryChange(for: CGRect.self, of: { $0.visibleRect.integral }) { _, rect in
       visibleBox.rect = rect
     }
-    .onScrollGeometryChange(for: Bool.self) {
-      guard controlsHeight > 0 else { return true }
-      return $0.contentOffset.y + $0.contentInsets.top <= max(60 + controlsHeight - 28, 1)
-    } action: { _, shown in
-      controlsVisible = shown
+    .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { _, offset in
+      guard controlsHeight > 0 else { return }
+      let threshold = max(60 + controlsHeight - 28, 1)
+      let hysteresis: CGFloat = 12
+      if controlsVisible && offset > threshold + hysteresis {
+        controlsVisible = false
+      } else if !controlsVisible && offset < threshold - hysteresis {
+        controlsVisible = true
+      }
     }
     .onPreferenceChange(SentenceLines.self) { found in
-      lines = found
-      keepInView(paragraphs)
+      linesBox.lines = found
+      refreshChosenRects()
     }
-    .onChange(of: playing) { keepInView(paragraphs) }
-    .onChange(of: follow) { keepInView(paragraphs) }
-    .onChange(of: model.player.playing) { keepInView(paragraphs) }
+    .onChange(of: chosen) { refreshChosenRects() }
+    .onChange(of: playingSentence) { keepInView(prepared) }
+    .onChange(of: follow) { keepInView(prepared) }
+    .onChange(of: model.player.playing) { keepInView(prepared) }
+    .onChange(of: query) { _, _ in
+      matchCursor = 0
+      if let transcript = model.transcript {
+        scrollToMatch(matches: TranscriptSearch.matches(in: transcript, query: query), in: prepared)
+      }
+    }
+    .onChange(of: searching) { _, open in
+      if !open {
+        query = ""
+        matchCursor = 0
+      }
+    }
     .onAppear { nowPlaying?.setEpisodeControlsVisible(controlsVisible, for: model.item.id) }
     .onChange(of: controlsVisible) { nowPlaying?.setEpisodeControlsVisible(controlsVisible, for: model.item.id) }
     .onChange(of: model.item.id) { old, new in
       nowPlaying?.setEpisodeControlsVisible(false, for: old)
       controlsVisible = true
+      focusedSpeaker = nil
       nowPlaying?.setEpisodeControlsVisible(true, for: new)
     }
     .onDisappear { nowPlaying?.setEpisodeControlsVisible(false, for: model.item.id) }
+    .overlay(alignment: .top) {
+      if searching, model.transcript != nil {
+        TranscriptSearchBar(
+          query: $query, matchCount: matches.count, currentMatch: min(matchCursor, max(matches.count - 1, 0)),
+          previous: { stepMatch(-1, in: matches, prepared: prepared) },
+          next: { stepMatch(1, in: matches, prepared: prepared) },
+          close: { searching = false }
+        )
+        .frame(maxWidth: 380)
+        .padding(.top, Spacing.s)
+        .transition(.move(edge: .top).combined(with: .opacity))
+      }
+    }
     .overlay(alignment: .bottom) {
-      if !follow.following, playing != nil {
+      if !follow.following, playingSentence != nil {
         BackToPlaying { follow.resume() }.padding(.bottom, Spacing.m).transition(.opacity)
       }
     }
     .animation(reduceMotion ? nil : Motion.quick, value: follow.following)
+    .onExitCommand {
+      if searching {
+        searching = false
+      } else if chosen != nil {
+        chosen = nil
+      }
+    }
   }
 
-  /// How far recognition has got, while it runs.
   private var recognizing: Fraction? {
     if case .growing(let progress) = model.state.body { progress } else { nil }
   }
 
-  @ViewBuilder private func main(paragraphs: [TranscriptParagraph], playing: Int?) -> some View {
+  @ViewBuilder private func main(prepared: [PreparedParagraph]) -> some View {
     switch model.state.body {
     case .offer:
       RecognitionOffer(spokenIn: model.item.language) { run(RecognizeTranscript(item: model.item.id, language: $0)) }
@@ -147,19 +205,18 @@ struct EpisodePage: View {
       EpisodeTrouble(fix: fix, problem: problem, act: model.fix)
         .padding(.bottom, model.transcript == nil ? 0 : Spacing.l)
         .transition(.opacity)
-      if let transcript = model.transcript { transcriptView(transcript, paragraphs: paragraphs, playing: playing) }
+      if let transcript = model.transcript { transcriptView(transcript, prepared: prepared) }
     case .growing:
       if let transcript = model.transcript {
-        transcriptView(transcript, paragraphs: paragraphs, playing: playing)
+        transcriptView(transcript, prepared: prepared)
       } else {
         GrowingLines()
       }
     case .transcript:
-      if let transcript = model.transcript { transcriptView(transcript, paragraphs: paragraphs, playing: playing) }
+      if let transcript = model.transcript { transcriptView(transcript, prepared: prepared) }
     }
   }
 
-  /// Sends nothing while the Mac behind the window cannot take changes, whichever control asked.
   private func run<C: Command>(_ command: C) {
     guard changesAllowed else { return }
     Task {
@@ -171,24 +228,25 @@ struct EpisodePage: View {
     }
   }
 
-  private var playingSentence: Int? {
-    model.transcript.flatMap { TranscriptFollow.playing(in: $0.segments, at: model.player.time) }
-  }
-
-  private func transcriptView(
-    _ transcript: ReadableTranscript, paragraphs: [TranscriptParagraph], playing: Int?
-  ) -> some View {
+  private func transcriptView(_ transcript: ReadableTranscript, prepared: [PreparedParagraph]) -> some View {
     let allNoted = cachedNoted(NotedInput(segments: transcript.segments, notes: model.notes))
+    let activeQuery = searching ? query : ""
     return LazyVStack(alignment: .leading, spacing: Spacing.l) {
-      ForEach(paragraphs) { paragraph in
+      ForEach(prepared) { entry in
+        let paragraph = entry.paragraph
+        let speakerNumber = paragraph.speaker
         EpisodeParagraph(
-          paragraph: paragraph, sentences: words(of: paragraph, in: transcript),
-          translation: model.mode.wrappedValue == .both ? paragraph.translation(in: transcript) : nil,
-          speaker: paragraph.speaker.map {
-            SpeakerName(item: model.item.id, number: $0, name: transcript.transcript.name(ofSpeaker: $0))
+          paragraph: paragraph, sentences: entry.sentences, translation: entry.translation,
+          speaker: speakerNumber.map { num in
+            SpeakerName(
+              item: model.item.id, number: num, name: transcript.transcript.name(ofSpeaker: num),
+              focused: focusedSpeaker == num,
+              toggleFocus: { focusedSpeaker = focusedSpeaker == num ? nil : num })
           },
-          playing: playing.flatMap { paragraph.sentences.contains($0) ? $0 : nil },
-          chosen: chosen, noted: noted(paragraph, in: allNoted), space: Self.space
+          playing: playingSentence.flatMap { paragraph.sentences.contains($0) ? $0 : nil },
+          chosen: chosen, noted: noted(paragraph, in: allNoted), space: Self.space,
+          dimmed: focusedSpeaker != nil && speakerNumber != focusedSpeaker,
+          flashed: flashedParagraph == paragraph.id, query: activeQuery
         )
         .equatable()
         .id(Self.id(of: paragraph))
@@ -199,23 +257,39 @@ struct EpisodePage: View {
     .contentShape(Rectangle())
     .gesture(choosing)
     .onTapGesture(coordinateSpace: .named(Self.space)) { point in
-      guard let index = sentence(at: point) else { return }
+      guard let index = sentence(at: point) else {
+        chosen = nil
+        return
+      }
       chosen = nil
       follow.resume()
       model.play(transcript.segments[index].start)
     }
   }
 
-  /// The words each sentence shows: the translation alone when only it shows and there is one.
-  private func words(of paragraph: TranscriptParagraph, in transcript: ReadableTranscript) -> [(
-    index: Int, text: String
-  )] {
-    paragraph.sentences.map { index in
-      let text =
-        model.mode.wrappedValue == .translation
-        ? transcript.translated(index) ?? transcript.segments[index].text : transcript.segments[index].text
-      return (index, text)
+  private func jumpToChapter(_ chapter: Outline.Chapter, in prepared: [PreparedParagraph]) {
+    guard let target = prepared.first(where: { $0.paragraph.start >= chapter.start }) else { return }
+    let move = reduceMotion ? nil : Motion.standard
+    withAnimation(move) { position.scrollTo(id: Self.id(of: target.paragraph), anchor: .top) }
+    flashedParagraph = target.paragraph.id
+    Task {
+      try? await Task.sleep(for: .milliseconds(900))
+      if flashedParagraph == target.paragraph.id { flashedParagraph = nil }
     }
+  }
+
+  private func stepMatch(_ delta: Int, in matches: [Int], prepared: [PreparedParagraph]) {
+    guard !matches.isEmpty else { return }
+    matchCursor = (matchCursor + delta + matches.count) % matches.count
+    scrollToMatch(matches: matches, in: prepared)
+  }
+
+  private func scrollToMatch(matches: [Int], in prepared: [PreparedParagraph]) {
+    guard !matches.isEmpty else { return }
+    let index = matches[min(matchCursor, matches.count - 1)]
+    guard let entry = prepared.first(where: { $0.paragraph.sentences.contains(index) }) else { return }
+    follow.scrolledByHand()
+    position.scrollTo(id: Self.id(of: entry.paragraph), anchor: UnitPoint(x: 0, y: 0.25))
   }
 
   private func noted(_ paragraph: TranscriptParagraph, in allNoted: Set<Int>) -> Set<Int> {
@@ -225,39 +299,55 @@ struct EpisodePage: View {
 
   private static func id(of paragraph: TranscriptParagraph) -> String { "p\(paragraph.id)" }
 
+  private func refreshChosenRects() {
+    guard let chosen,
+      let first = Self.union(linesBox.lines[chosen.lowerBound]),
+      let last = Self.union(linesBox.lines[chosen.upperBound])
+    else {
+      if !chosenRects.isEmpty { chosenRects = [] }
+      return
+    }
+    let next = [first, last]
+    if chosenRects != next { chosenRects = next }
+  }
+
   @ViewBuilder private var passageBar: some View {
-    if let chosen, dragStart == nil, let transcript = model.transcript,
-      let end = Self.union(lines[chosen.upperBound])
-    {
+    if let chosen, dragStart == nil, let transcript = model.transcript, chosenRects.count == 2 {
+      let first = chosenRects[0]
+      let last = chosenRects[1]
+      let visible = visibleBox.rect
+      let bounds = CGRect(
+        x: Spacing.m, y: max(visible.minY + (searching ? 56 : 12), 0),
+        width: max(visible.width > 0 ? visible.width - Spacing.m * 2 : columnWidth, 120),
+        height: max(visible.height, 800))
+      let placement = PassagePopover.frame(of: barSize, over: [first, last], within: bounds)
       PassageBar(
         actions: model.actions(transcript),
         mode: .selection(NSRange(location: chosen.lowerBound, length: chosen.count)),
         typing: {},
         done: { self.chosen = nil }
       )
+      .onGeometryChange(for: CGSize.self, of: \.size) { barSize = $0 }
       .background(
         RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.floating)
           .shadow(color: .black.opacity(0.18), radius: 18, y: 12)
       )
-      .offset(x: end.minX, y: end.maxY + Spacing.xs)
+      .offset(x: placement.minX, y: placement.minY)
     }
   }
 
-  /// Following leaves the page where it is while the sentence playing is in view, and brings it a third of
-  /// the way down once it leaves; a paragraph not drawn yet is brought in first.
-  private func keepInView(_ paragraphs: [TranscriptParagraph]) {
+  private func keepInView(_ prepared: [PreparedParagraph]) {
     let visible = visibleBox.rect
     guard follow.following, model.player.playing, visible.height > 0, let playing = playingSentence else { return }
     let move = reduceMotion ? nil : Motion.standard
-    if let frame = Self.union(lines[playing]) {
+    if let frame = Self.union(linesBox.lines[playing]) {
       guard frame.minY < visible.minY + Spacing.xxl || frame.maxY > visible.maxY - Self.coveredBelow else { return }
       withAnimation(move) { position.scrollTo(y: max(frame.minY - visible.height / 3, 0)) }
-    } else if let paragraph = paragraphs.first(where: { $0.sentences.contains(playing) }) {
-      withAnimation(move) { position.scrollTo(id: Self.id(of: paragraph), anchor: .top) }
+    } else if let entry = prepared.first(where: { $0.paragraph.sentences.contains(playing) }) {
+      withAnimation(move) { position.scrollTo(id: Self.id(of: entry.paragraph), anchor: .top) }
     }
   }
 
-  /// The foot of the page under «back to playing».
   private static var coveredBelow: CGFloat { 90 }
 
   private static func union(_ rects: [CGRect]?) -> CGRect? {
@@ -277,6 +367,6 @@ struct EpisodePage: View {
   }
 
   private func sentence(at point: CGPoint) -> Int? {
-    lines.first { $0.value.contains { $0.insetBy(dx: -2, dy: -3).contains(point) } }?.key
+    linesBox.lines.first { $0.value.contains { $0.insetBy(dx: -2, dy: -3).contains(point) } }?.key
   }
 }

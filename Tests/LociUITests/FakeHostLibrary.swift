@@ -45,18 +45,23 @@ extension FakeHost {
     Job(item: item, stage: .download, state: .queued)
   }
   func pauseJob(_ item: EntityID) async throws(HostError) -> Done { Done() }
+  func cancelJob(_ item: EntityID) async throws(HostError) -> Done { Done() }
   func translateArticle(_ item: EntityID) async throws(HostError) -> Done { Done() }
   func recognizeTranscript(_ command: RecognizeTranscript) async throws(HostError) -> Done { Done() }
   func translateTranscript(_ item: EntityID) async throws(HostError) -> Done { Done() }
   func tidyArticle(_ item: EntityID) async throws(HostError) -> Done { Done() }
   func pickKeyPoints(_ command: PickKeyPoints) async throws(HostError) -> Done { Done() }
+  func pauseKeyPoints(_ item: EntityID) async throws(HostError) -> Done { Done() }
+  func resumeKeyPoints(_ item: EntityID) async throws(HostError) -> Done { Done() }
+  func cancelKeyPoints(_ item: EntityID) async throws(HostError) -> Done { Done() }
+  func allKeyPointPicking() async throws(HostError) -> [EntityID: KeyPointPicking] { [:] }
 
   func keyPointsPage(_ item: EntityID) async throws(HostError) -> KeyPointsPage {
     let choice = KeyPointChoice(model: nil, count: .some)
     let model = modelOptions.model(preferring: choice.model, for: .tool)
     switch keyPoints {
     case .none: return KeyPointsPage(keyPoints: nil, picking: nil, choice: choice, model: model)
-    case .picking: return KeyPointsPage(keyPoints: nil, picking: .running, choice: choice, model: model)
+    case .picking: return KeyPointsPage(keyPoints: nil, picking: .running(), choice: choice, model: model)
     case .picked:
       return KeyPointsPage(
         keyPoints: try? library?.keyPoints(of: item), picking: nil, choice: choice, model: model)

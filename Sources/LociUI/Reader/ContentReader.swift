@@ -36,7 +36,7 @@ struct ContentReader: View {
   /// Whether a thin amber line along the top shows how far down the text has been read.
   let showsProgress: Bool
   private let renderMermaid: MermaidRenderer.Render
-  @State private var progress = 0.0
+  @State private var progress = ScrollProgressBox()
   @AppStorage(SubtitleMode.key) private var mode = SubtitleMode.both
   @AppStorage(SubtitleStyle.key) private var style = SubtitleStyle.standard
   @State private var keyPoints: Feed<KeyPointsPage>?
@@ -55,9 +55,17 @@ struct ContentReader: View {
   @State private var available = CGFloat.infinity
   @AppStorage private var panelWidth: Double
   @AppStorage(ReadingWidth.key) private var readingWidth = ReadingWidth.comfortable
+  @AppStorage(ReaderTypography.fontSizeKey) private var fontSize = ReaderTypography.defaultSize
+  @AppStorage(ReaderTypeface.key) private var typeface = ReaderTypeface.serif
   @State private var passageBar = PassagePopover()
   @State private var marks: [ReaderMark] = []
   @State private var placedNotes: [PlacedNote] = []
+  @State private var openedPicture: OpenedPicture?
+  @State private var showingFind = false
+  @State private var findQuery = ""
+  @State private var findMatches: [NSRange] = []
+  @State private var activeFindIndex: Int?
+  @State private var findFocusSerial = 0
 
   init(
     content: ContentRef, item: Item? = nil, title: String?, markdown: String, byline: NSAttributedString? = nil,
@@ -127,6 +135,10 @@ struct ContentReader: View {
     .onChange(of: images.keys.sorted()) { refreshText() }
     .onChange(of: shownTranslation) { refreshText() }
     .onChange(of: mermaidImages) { refreshText() }
+    .onChange(of: colorScheme) { refreshText() }
+    .onChange(of: fontSize) { refreshText() }
+    .onChange(of: typeface) { refreshText() }
+    .onChange(of: findQuery) { recomputeFind(jump: true) }
     .task(id: mermaidRequest) {
       let request = mermaidRequest
       let images = await renderMermaid(request.sources.sorted(), request.dark)
@@ -136,6 +148,11 @@ struct ContentReader: View {
     .onChange(of: notes) { remark() }
     .subscribing(NotesOn(content: content), into: $notes)
     .subscribing(ItemKeyPoints(item: itemID), into: $keyPoints)
+    .sheet(item: $openedPicture) { PictureSheet(image: $0.image) }
+    .background {
+      ReaderFindShortcuts(
+        open: openFind, next: { stepFind(by: 1) }, previous: { stepFind(by: -1) }, active: showingFind)
+    }
   }
 
   private var points: [KeyPoint] { keyPoints?.value?.keyPoints?.points ?? [] }
@@ -146,14 +163,35 @@ struct ContentReader: View {
         .overlay(alignment: .topTrailing) { corner }
     } else if let text {
       Reader(
-        text: text, start: start, width: readingWidth, marks: marks, reveal: reveal, selected: standIns?.selection,
+        text: text, start: start, width: readingWidth, marks: marks, searchMatches: findMatches,
+        activeSearchIndex: activeFindIndex, reveal: reveal, selected: standIns?.selection,
         events: events, passageBar: passageBar
       )
       .transition(.opacity)
       .onDisappear { passageBar.close() }
-      .overlay(alignment: .topTrailing) { corner }
+      .overlay(alignment: .leading) {
+        if text.headings.count >= 3, available >= 520 {
+          ReaderTOC(headings: text.headings, progress: progress, textLength: text.string.length) { heading in
+            show(NSRange(location: heading.offset, length: 0), original: nil)
+          }
+        }
+      }
+      .overlay(alignment: .topTrailing) {
+        VStack(alignment: .trailing, spacing: Spacing.xs) {
+          corner
+          if showingFind {
+            ReaderFindBar(
+              query: $findQuery, matchCount: findMatches.count, currentIndex: activeFindIndex,
+              focusTrigger: findFocusSerial, previous: { stepFind(by: -1) }, next: { stepFind(by: 1) },
+              close: closeFind
+            )
+            .padding(.trailing, Spacing.s)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+          }
+        }
+      }
       .overlay(alignment: .top) {
-        if showsProgress { ReadingLine(share: standIns?.readThrough ?? progress) }
+        if showsProgress { ObservedReadingLine(progress: progress, overrideShare: standIns?.readThrough) }
       }
     } else if let placeholder {
       placeholder
@@ -162,31 +200,27 @@ struct ContentReader: View {
     }
   }
 
-  /// The top corner over the text: playing only the key points, tidying and translating. One of the two waits
-  /// while the other runs.
   private var corner: some View {
-    HStack(spacing: Spacing.xs) {
-      if !points.isEmpty { OnlyKeyPointsButton(on: $onlyKeyPoints) }
-      if let tidiness, !onlyKeyPoints {
-        TidyButton(progress: tidiness.progress, translating: language?.running ?? false) {
-          Task {
-            do throws(HostError) {
-              _ = try await host.run(TidyArticle(item: itemID))
-            } catch {
-              showFailure(error)
-            }
-          }
-        }
-      }
-      if let language, !onlyKeyPoints {
-        TranslateButton(language: language, mode: $mode, order: $style.order) {
-          Task { _ = try? await host.run(TranslateArticle(item: itemID)) }
-        }
-        .disabled(tidiness?.running ?? false)
+    ContentReaderCorner(
+      hasPoints: !points.isEmpty, showTypography: item != nil && !onlyKeyPoints, tidiness: tidiness,
+      language: language, onlyKeyPoints: $onlyKeyPoints, fontSize: $fontSize, typeface: $typeface,
+      readingWidth: $readingWidth, mode: $mode, order: $style.order, panelOpen: panelOpen,
+      tidy: { runCommand(TidyArticle(item: itemID)) },
+      translate: { runCommand(TranslateArticle(item: itemID)) },
+      pause: { runCommand(PauseJob(item: itemID)) },
+      resume: { runCommand(RetryJob(item: itemID)) },
+      cancel: { runCommand(CancelJob(item: itemID)) }
+    )
+  }
+
+  private func runCommand<C: Command>(_ command: C) {
+    Task {
+      do throws(HostError) {
+        _ = try await host.run(command)
+      } catch {
+        showFailure(error)
       }
     }
-    .padding(.top, Spacing.s)
-    .padding(.trailing, panelOpen ? Spacing.s : Spacing.s * 2 + Size.iconButton)
   }
 
   private var beside: Bool { pane.fitsBeside(in: available) }
@@ -226,9 +260,50 @@ struct ContentReader: View {
   }
 
   private func setText() -> ReadingText {
-    ReadingText(
-      markdown: markdown, byline: byline, images: images, serif: serif, translation: shownTranslation, cite: cite,
-      diagrams: mermaidImages)
+    let useSerif = item != nil ? typeface == .serif : serif
+    let size = item != nil ? CGFloat(fontSize) : ReadingStyle.bodySize
+    return ReadingText(
+      markdown: markdown, byline: byline, images: images, serif: useSerif, bodySize: size, dark: colorScheme == .dark,
+      translation: shownTranslation, cite: cite, diagrams: mermaidImages)
+  }
+
+  private func openFind() {
+    guard !onlyKeyPoints, text != nil else { return }
+    withAnimation(Motion.quick) { showingFind = true }
+    findFocusSerial += 1
+    recomputeFind(jump: false)
+  }
+
+  private func closeFind() {
+    withAnimation(Motion.quick) { showingFind = false }
+    findQuery = ""
+    findMatches = []
+    activeFindIndex = nil
+  }
+
+  private func recomputeFind(jump: Bool) {
+    guard showingFind, let text else {
+      findMatches = []
+      activeFindIndex = nil
+      return
+    }
+    let matches = ReaderSearch.matches(of: findQuery, in: text.plain)
+    findMatches = matches
+    guard !matches.isEmpty else {
+      activeFindIndex = nil
+      return
+    }
+    let index = min(activeFindIndex ?? 0, matches.count - 1)
+    activeFindIndex = index
+    if jump { show(matches[index], original: nil) }
+  }
+
+  private func stepFind(by delta: Int) {
+    guard !findMatches.isEmpty else { return }
+    let current = activeFindIndex ?? 0
+    let next = (current + delta + findMatches.count) % findMatches.count
+    activeFindIndex = next
+    show(findMatches[next], original: nil)
   }
 
   private struct MermaidRequest: Equatable {
@@ -240,6 +315,7 @@ struct ContentReader: View {
     guard text != nil else { return }
     text = setText()
     remark()
+    if showingFind { recomputeFind(jump: false) }
   }
 
   private var mermaidRequest: MermaidRequest {
@@ -279,7 +355,7 @@ struct ContentReader: View {
       reachedEnd: {
         Task { _ = try? await host.run(MarkRead(content: content)) }
       },
-      scrolledThrough: { share in if showsProgress { progress = share } },
+      scrolledThrough: { share in if showsProgress { progress.update(share) } },
       openLink: { url in
         if let locator = Locator(url.absoluteString) {
           openPage.follow(locator, in: content, reveal: show)
@@ -290,7 +366,10 @@ struct ContentReader: View {
       passage: passageActions(original: false),
       tablePassage: passageActions(original: true),
       noteClicked: { choose($0, writing: false) },
-      pictureHighlighted: { choose($0, writing: true) })
+      pictureHighlighted: { choose($0, writing: true) },
+      pictureOpened: { address in
+        if let image = images[address] { openedPicture = OpenedPicture(image: image) }
+      })
   }
 
   /// Turns the panel to the highlight's card; `writing` readies its field for typing.

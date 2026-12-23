@@ -25,7 +25,7 @@ struct LinkRecognitionTests {
     }
   }
 
-  @Test func aLinkYtDlpDoesNotKnowIsReadAsAnArticle() async throws {
+  @Test func anOrdinaryArticleSkipsYtDlpCompletely() async throws {
     try await withMediaHost { host, world in
       let item = try await host.run(AddLink(url: Links.url(Links.article)))
 
@@ -33,20 +33,22 @@ struct LinkRecognitionTests {
       let page = try await host.itemPage(item.id)
       #expect(page.item.kind == .article)
       #expect(page.item.title == "Borg, Omega, and Kubernetes")
-      #expect(world.programs.calls(with: "--use-extractors").count == 1)
+      #expect(world.programs.calls(with: "--use-extractors").isEmpty)
       #expect(world.programs.calls(with: "--print").isEmpty)
     }
   }
 
   @Test func aSiteYtDlpKnowsWithNoVideoOnThePageIsReadAsAnArticle() async throws {
     try await withMediaHost { host, world in
+      let note = "https://www.xiaohongshu.com/explore/6411cf99"
       world.programs.site(
-        Links.article, FakeSite(title: "", refusal: "ERROR: [XiaoHongShu] 6411cf99: No video formats found!"))
+        note, FakeSite(title: "", refusal: "ERROR: [XiaoHongShu] 6411cf99: No video formats found!"))
 
-      let item = try await host.run(AddLink(url: Links.url(Links.article)))
+      let item = try await host.run(AddLink(url: Links.url(note)))
 
       #expect(await job(host, item.id, where: isDone) != nil)
       #expect(try await host.itemPage(item.id).item.kind == .article)
+      #expect(world.programs.calls(with: "--use-extractors").count == 1)
     }
   }
 

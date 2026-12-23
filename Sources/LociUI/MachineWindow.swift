@@ -11,7 +11,9 @@ struct MachineWindow: View {
   @Environment(\.standIns) private var standIns
   @State private var window = WindowState()
   @State private var restored = false
-  @State private var items: Feed<[Item]>?
+  @State private var knownItemIDs: Set<EntityID>?
+  @State private var frontCategory: LibraryCategory?
+  @State private var standInListeningItems: [Item] = []
   @State private var health: Feed<Health>?
   @State private var dialogs = Dialogs()
   @State private var covers = Covers()
@@ -21,7 +23,8 @@ struct MachineWindow: View {
   @State private var browser: BrowserSession
   @State private var nowPlaying = NowPlaying()
   @State private var windowActions = WindowActionBox()
-  @AppStorage(PaneWidth.sidebar.key) private var sidebarWidth = Double(PaneWidth.sidebar.ideal)
+  @AppStorage(PaneWidth.sidebar.key) private var storedSidebarWidth = Double(PaneWidth.sidebar.ideal)
+  @State private var draggedSidebarWidth: Double?
   @AppStorage("sidebarShown") private var sidebarPreferred = true
   @State private var fit = PaneFit.sidebar
   @State private var width = CGFloat.infinity
@@ -46,13 +49,17 @@ struct MachineWindow: View {
   /// The window and what it keeps up with.
   private var following: some View {
     windowed
-      .subscribing(AllItems(), into: $items)
+      .background {
+        WindowItemsSync(
+          frontID: frontItemID, listeningID: standIns?.listening, itemIDs: $knownItemIDs,
+          frontCategory: $frontCategory, listeningItems: $standInListeningItems)
+      }
       .subscribing(HealthReport(), into: $health)
       .onAppear(perform: restore)
       .task { await openModelSetup() }
       .onChange(of: openedFiles?.waiting, initial: true) { openBooks() }
       .onChange(of: window) { memory.remember(window) }
-      .onChange(of: itemIDs) { _, items in
+      .onChange(of: knownItemIDs) { _, items in
         if let items { window = window.keeping(items: items) }
       }
       .onChange(of: health?.value?.readingStateLost) { _, lost in
@@ -106,8 +113,9 @@ struct MachineWindow: View {
         PageScreen(page: page).environment(\.openPlace, openPlace)
       }
       .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+      .environment(\.sidebarHidden, !sidebarShown)
       .nowPlaying(
-        nowPlaying, items: items?.value ?? [], front: window.pages.last?.itemID, barInCorner: !sidebarShown
+        nowPlaying, items: standInListeningItems, front: window.pages.last?.itemID, barInCorner: !sidebarShown
       ) { window = window.opening($0) }
     }
     .playCard(nowPlaying: nowPlaying, front: window.pages.last?.itemID) {
@@ -121,16 +129,22 @@ struct MachineWindow: View {
     .onChange(of: width) { refit() }
     .onChange(of: reading) { refit() }
     .overlayPreferenceValue(WindowCornerItems.self, alignment: .topLeading) { placeButtons in
-      HStack(spacing: Spacing.xxs) {
-        if !sidebarShown {
-          SidebarToggle(shown: false, toggle: toggleSidebar).glassEffect(.regular, in: .capsule)
-        }
-        ForEach(WindowCornerItem.row(back: goBack, place: placeButtons, pagesOver: !window.pages.isEmpty)) {
-          WindowCornerButton(button: $0)
+      let buttons = WindowCornerItem.row(back: goBack, place: placeButtons, pagesOver: !window.pages.isEmpty)
+      Group {
+        if sidebarShown {
+          HStack(spacing: Spacing.xxs) {
+            ForEach(buttons) { WindowCornerButton(button: $0) }
+          }
+        } else {
+          HStack(spacing: Spacing.xxs) {
+            SidebarToggle(shown: false, toggle: toggleSidebar)
+            ForEach(buttons) { WindowCornerButton(button: $0, inCapsule: true) }
+          }
+          .glassEffect(.regular, in: .capsule)
         }
       }
       .padding(.leading, sidebarShown ? sidebarEdge + Spacing.s : Size.sidebarToggleLeading)
-      .padding(.top, Spacing.xs)
+      .padding(.top, Size.topBarTop)
     }
     .ignoresSafeArea(edges: .top)
     .background(Palette.canvas)
@@ -150,11 +164,16 @@ struct MachineWindow: View {
       sidebarList
       MachineFoot()
     }
-    .frame(width: PaneWidth.sidebar.clamped(sidebarWidth))
+    .frame(width: PaneWidth.sidebar.clamped(currentSidebarWidth))
     .background(Palette.sidebarWash, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     .padding(Spacing.xs)
-    .overlay(alignment: .trailing) { PaneResizer(pane: .sidebar, width: $sidebarWidth) }
+    .overlay(alignment: .trailing) {
+      PaneResizer(pane: .sidebar, width: sidebarWidthBinding) { committed in
+        storedSidebarWidth = committed
+        draggedSidebarWidth = nil
+      }
+    }
   }
 
   /// The sidebar's rows, above its foot.
@@ -172,9 +191,17 @@ struct MachineWindow: View {
       }
   }
 
+  private var currentSidebarWidth: Double {
+    draggedSidebarWidth ?? storedSidebarWidth
+  }
+
+  private var sidebarWidthBinding: Binding<Double> {
+    Binding(get: { currentSidebarWidth }, set: { draggedSidebarWidth = $0 })
+  }
+
   /// Where the sidebar's floating card ends.
   private var sidebarEdge: CGFloat {
-    PaneWidth.sidebar.clamped(sidebarWidth) + Spacing.xs * 2
+    PaneWidth.sidebar.clamped(currentSidebarWidth) + Spacing.xs * 2
   }
 
   private var sidebarShown: Bool { fit.shows(sidebarPreferred) }
@@ -204,11 +231,14 @@ struct MachineWindow: View {
     Binding(get: { shownPlace }, set: { window = WindowState(place: $0) })
   }
 
+  private var frontItemID: EntityID? {
+    guard case .library = window.place, case .item(let id)? = window.pages.last else { return nil }
+    return id
+  }
+
   private var shownPlace: Place {
-    guard case .library = window.place, case .item(let id)? = window.pages.last,
-      let item = items?.value?.first(where: { $0.id == id })
-    else { return window.place }
-    return .library(LibraryCategory(item.kind))
+    guard let frontCategory, frontItemID != nil else { return window.place }
+    return .library(frontCategory)
   }
 
   private var navigator: Navigator {
@@ -282,11 +312,6 @@ struct MachineWindow: View {
     }
   }
 
-  /// The items there are, once the list has arrived.
-  private var itemIDs: Set<EntityID>? {
-    items?.value.map { Set($0.map(\.id)) }
-  }
-
   private func openModelSetup() async {
     guard let access = await host.modelSettingsAccess(), await access.needsModelSetup(),
       !Task.isCancelled, window == WindowState()
@@ -300,7 +325,42 @@ struct MachineWindow: View {
     guard !restored else { return }
     restored = true
     let recalled = memory.recall()
-    window = itemIDs.map(recalled.keeping(items:)) ?? recalled
+    window = knownItemIDs.map(recalled.keeping(items:)) ?? recalled
     dialogs.following = standIns?.followCard
+  }
+}
+
+/// Watches `AllItems` outside `MachineWindow`'s body so single-item updates never rebuild the window or `PageStack`.
+private struct WindowItemsSync: View {
+  let frontID: EntityID?
+  let listeningID: EntityID?
+  @Binding var itemIDs: Set<EntityID>?
+  @Binding var frontCategory: LibraryCategory?
+  @Binding var listeningItems: [Item]
+  @State private var items: Feed<[Item]>?
+
+  var body: some View {
+    Color.clear
+      .frame(width: 0, height: 0)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+      .subscribing(AllItems(), into: $items)
+      .onChange(of: items?.value, initial: true) { sync() }
+      .onChange(of: frontID, initial: true) { sync() }
+      .onChange(of: listeningID, initial: true) { sync() }
+  }
+
+  private func sync() {
+    guard let all = items?.value else { return }
+    let ids = Set(all.map(\.id))
+    if itemIDs != ids { itemIDs = ids }
+    let category = frontID.flatMap { id in all.first { $0.id == id }.flatMap { LibraryCategory($0.kind) } }
+    if frontCategory != category { frontCategory = category }
+    if let listeningID {
+      let matched = all.filter { $0.id == listeningID }
+      if listeningItems != matched { listeningItems = matched }
+    } else if !listeningItems.isEmpty {
+      listeningItems = []
+    }
   }
 }

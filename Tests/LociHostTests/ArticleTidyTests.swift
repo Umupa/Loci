@@ -48,6 +48,62 @@ struct ArticleTidyTests {
       #expect(page.translation?.passages.map(\.source).last == "Paragraph 8 about queueing.")
       #expect(page.translation?.passages.count == 9)
       #expect(world.agent.requests.contains("tidy"))
+      #expect(world.agent.requests.filter { $0.hasPrefix("passages") }.count == 2)
+    }
+  }
+
+  @Test func tidyingMigratesUserHighlightsWithoutOrphaningThem() async throws {
+    try await withMediaHost { host, world in
+      let item = try await host.run(AddTextItem(fileName: "notes.md", text: Self.notes))
+      let quote = try TextQuote("Paragraph 1 about **queueing**.")
+      _ = try await host.run(
+        AddNote(locator: .item(item.id, .quote(quote)), excerpt: quote.text, thought: "Keep this"))
+      world.agent.answerTidying { piece in
+        piece.replacing("**queueing**", with: "queueing").replacing("Continue reading: Another article", with: "")
+      }
+
+      _ = try await host.run(TidyArticle(item: item.id))
+      let page = try #require(await Self.tidied(host, item.id))
+      let notes = try await host.notes(on: .item(item.id))
+      #expect(notes.count == 1)
+      guard case .item(_, .quote(let relocated)) = notes[0].locator else {
+        Issue.record("expected quote locator")
+        return
+      }
+      #expect(relocated.range(in: page.text ?? "") != nil)
+      #expect(notes[0].thought == "Keep this")
+    }
+  }
+
+  @Test func pausingAndResumingTidyReusesCompletedChunkCheckpoints() async throws {
+    let longArticle =
+      (1...20).map { index in
+        "## Section \(index)\n\n" + String(repeating: "Detailed explanation for section \(index). ", count: 14)
+      }.joined(separator: "\n\n") + "\n\nContinue reading: footer\n"
+    try await withModelHost(parallelism: 1) { host, _, network, _ in
+      _ = try await configureModels(host)
+      let item = try await host.run(AddTextItem(fileName: "long.md", text: longArticle))
+      await network.allowNext(0)
+      _ = try await host.run(TidyArticle(item: item.id))
+      let started = await value(host.subscribe(OneItem(item: item.id))) { $0.tidying?.isRunning == true }
+      #expect(started != nil)
+      await network.allowNext(1)
+      let progressed = await value(host.subscribe(OneItem(item: item.id))) {
+        ($0.tidying?.counts?.done ?? 0) >= 1
+      }
+      let totalPieces = progressed?.tidying?.counts?.total ?? 0
+      #expect(totalPieces > 1)
+      _ = try await host.run(PauseJob(item: item.id))
+      let paused = await value(host.subscribe(OneItem(item: item.id))) {
+        $0.tidying?.isPaused == true
+      }
+      #expect(paused != nil)
+      await network.allowAll()
+      _ = try await host.run(RetryJob(item: item.id))
+      let finished = await Self.tidied(host, item.id)
+      #expect(finished != nil)
+      let tidyCalls = await network.prompts.count { $0.contains("Wrap the tidied Markdown inside `<tidied>`") }
+      #expect(tidyCalls <= totalPieces + 1)
     }
   }
 

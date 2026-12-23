@@ -163,10 +163,10 @@ struct EpisodeMeta: View {
   var body: some View {
     HStack(spacing: 5) {
       if let length = episode.length { Text(verbatim: MediaTime.text(length)).font(Typography.clock) }
-      if episode.length != nil, episode.published != nil { Text(verbatim: "·") }
+      if episode.length != nil, episode.published != nil { Text(verbatim: "·").foregroundStyle(Palette.inkFaint) }
       if let published = episode.published { EpisodeDate.day(published) }
     }
     .font(Typography.caption)
-    .foregroundStyle(Palette.inkFaint)
+    .foregroundStyle(Palette.inkMuted)
   }
 }

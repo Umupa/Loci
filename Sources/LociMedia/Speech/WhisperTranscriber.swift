@@ -35,23 +35,46 @@ public struct WhisperTranscriber: Transcribing {
     let audio = try AudioSamples(media)
     let total = audio.duration
     listener.total.store(total.roundedMillisecondsValue, ordering: .relaxed)
-    var contextParameters = whisper_context_default_params()
-    contextParameters.use_gpu = true
-    guard let context = whisper_init_from_file_with_params(model.path(percentEncoded: false), contextParameters) else {
-      throw TranscribeError(reason: "the speech model could not be loaded; download it again")
-    }
-    defer { whisper_free(context) }
+    let context = try SpeechModelCache.shared.checkout(model: model)
+    defer { SpeechModelCache.shared.checkin(context, for: model) }
+    let threads = Int32(max(1, min(8, ProcessInfo.processInfo.activeProcessorCount - 2)))
     let named = spoken.map { String($0.split(separator: "-").first ?? "").lowercased() }
     var language: UnsafeMutablePointer<CChar>? = strdup(named ?? "auto")
     defer { free(language) }
+    var detectedLanguage = named != nil
+    let searchWindow = Duration.seconds(15)
     var offset = start
     while offset < total, !listener.stopped.load(ordering: .relaxed) {
-      let samples = try audio.read(from: offset, length: stretch)
+      let hasMore = offset + stretch < total
+      let readLength = hasMore ? stretch + searchWindow : stretch
+      var samples = try audio.read(from: offset, length: readLength)
       guard !samples.isEmpty else { break }
+      if hasMore {
+        let targetIndex = Int(Double(stretch.roundedMillisecondsValue) / 1000 * AudioSamples.rate)
+        let windowSamples = Int(Double(searchWindow.roundedMillisecondsValue) / 1000 * AudioSamples.rate)
+        let cut = AudioSamples.quietCutIndex(in: samples, targetIndex: targetIndex, windowSamples: windowSamples)
+        if cut > 0, cut < samples.count { samples.removeSubrange(cut...) }
+      }
+      if !detectedLanguage {
+        let probeCount = min(samples.count, Int(30 * AudioSamples.rate))
+        let detected = samples.withUnsafeBufferPointer { buffer -> String? in
+          guard whisper_pcm_to_mel(context, buffer.baseAddress, Int32(probeCount), threads) == 0 else { return nil }
+          let langID = whisper_lang_auto_detect(context, 0, threads, nil)
+          guard langID >= 0, let name = whisper_lang_str(langID) else { return nil }
+          return String(cString: name)
+        }
+        if let detected {
+          listener.continuation.yield(.language(detected))
+          free(language)
+          language = strdup(detected)
+          detectedLanguage = true
+        }
+      }
+      let sliceMilliseconds = max(1, samples.count * 1000 / Int(AudioSamples.rate))
       listener.offset.store(offset.roundedMillisecondsValue, ordering: .relaxed)
-      listener.length.store(samples.count * 1000 / Int(AudioSamples.rate), ordering: .relaxed)
+      listener.length.store(sliceMilliseconds, ordering: .relaxed)
       var parameters = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
-      parameters.n_threads = Int32(max(1, min(8, ProcessInfo.processInfo.activeProcessorCount - 2)))
+      parameters.n_threads = threads
       parameters.token_timestamps = true
       parameters.print_progress = false
       parameters.print_realtime = false
@@ -78,13 +101,14 @@ public struct WhisperTranscriber: Transcribing {
       }
       if listener.stopped.load(ordering: .relaxed) { return }
       guard status == 0 else { throw TranscribeError(reason: "speech recognition failed (\(status))") }
-      if offset == start, named == nil, let detected = whisper_lang_str(whisper_full_lang_id(context)) {
+      if !detectedLanguage, let detected = whisper_lang_str(whisper_full_lang_id(context)) {
         let tag = String(cString: detected)
         listener.continuation.yield(.language(tag))
         free(language)
         language = strdup(tag)
+        detectedLanguage = true
       }
-      offset += stretch
+      offset += .milliseconds(sliceMilliseconds)
     }
   }
 }

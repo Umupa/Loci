@@ -26,11 +26,11 @@ struct StageRuler: View {
   }
 
   enum Scale {
-    case cover, card, page
+    case cover, compact, card, page
 
     var bar: CGFloat {
       switch self {
-      case .cover: 3
+      case .cover, .compact: 3
       case .card: 4
       case .page: 5
       }
@@ -85,7 +85,7 @@ struct StageRuler: View {
       ForEach(segments, id: \.stage) { segment in
         VStack(alignment: .leading, spacing: size == .page ? 7 : 6) {
           SegmentBar(mark: segment.mark, height: size.bar, onCover: size == .cover)
-          if size != .cover {
+          if size == .card || size == .page {
             label(segment)
               .lineLimit(1)
               .fixedSize(horizontal: !segments.contains(where: { $0.stage == .fetchPage }), vertical: true)
@@ -100,7 +100,7 @@ struct StageRuler: View {
     let font = Font.system(size: size.font)
     switch segment.mark {
     case .upcoming:
-      name.font(font).foregroundStyle(Palette.inkFaint)
+      name.font(font).foregroundStyle(Palette.inkMuted.opacity(0.82))
     case .done:
       HStack(spacing: 3) {
         Image(systemName: "checkmark").font(.system(size: size.font - 2, weight: .bold))
@@ -134,6 +134,8 @@ struct StageRuler: View {
 /// One segment's bar.
 private struct SegmentBar: View {
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.controlActiveState) private var activeState
+  @Environment(\.colorScheme) private var colorScheme
   let mark: StageRuler.Mark
   let height: CGFloat
   let onCover: Bool
@@ -150,8 +152,15 @@ private struct SegmentBar: View {
           }
         } else if case .paused(let progress) = mark {
           GeometryReader { frame in
-            Hatch().foregroundStyle(Palette.inkFaint).opacity(0.8)
-              .frame(width: frame.size.width * (progress?.value ?? 1))
+            let stripe =
+              onCover
+              ? Palette.onCover.opacity(0.75)
+              : Palette.inkMuted.opacity(colorScheme == .dark ? 0.75 : 0.65)
+            ZStack(alignment: .leading) {
+              shape.fill(onCover ? Palette.onCover.opacity(0.18) : Palette.inkMuted.opacity(0.16))
+              Hatch().foregroundStyle(stripe)
+            }
+            .frame(width: frame.size.width * (progress?.value ?? 1))
           }
         }
       }
@@ -169,7 +178,7 @@ private struct SegmentBar: View {
 
   /// A band of light running left to right, over and over.
   private func sheen(width: CGFloat) -> some View {
-    TimelineView(.animation) { context in
+    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || activeState == .inactive)) { context in
       let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
       LinearGradient(
         colors: [.white.opacity(0), .white.opacity(0.6), .white.opacity(0)], startPoint: .leading, endPoint: .trailing

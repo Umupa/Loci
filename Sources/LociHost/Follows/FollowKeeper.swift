@@ -44,44 +44,124 @@ actor FollowKeeper {
     }
   }
 
-  /// Reads the follow's newest episodes and keeps the new ones, or why they could not be read.
+  /// Reads the follow's newest episodes using conditional HTTP validators and keeps any new ones, or why they
+  /// could not be read.
   func look(_ follow: Follow) async {
-    let found: Result<[Episode], FollowFailure>
+    let saved = store.followValidator(for: follow.id)
+    let cache = FollowCache(etag: saved.etag, lastModified: saved.lastModified)
+    let outcome: Result<FollowLatest, FollowFailure>
     do throws(FollowFailure) {
-      found = .success(try await reader.latest(follow.source))
+      outcome = .success(try await reader.latest(follow.source, ifUnchanged: cache))
     } catch {
-      found = .failure(error)
+      outcome = .failure(error)
     }
     guard let current = store.follows().first(where: { $0.id == follow.id }) else { return }
-    if await keep(found, of: current, fresh: true, listed: false) { await notify([.follows]) }
+    switch outcome {
+    case .success(.unchanged):
+      let time = now()
+      let changed =
+        (try? database.changeFollowState(current.id) { state in
+          state.tried = time
+          state.problem = nil
+        }) ?? false
+      if changed { await notify([.follows]) }
+    case .success(.episodes(let episodes, let nextCache)):
+      store.saveFollowValidator(
+        FollowValidator(etag: nextCache.etag, lastModified: nextCache.lastModified), for: current.id)
+      if await keep(.success(episodes), of: current, fresh: true, listed: false) { await notify([.follows]) }
+    case .failure(let failure):
+      if await keep(.failure(failure), of: current, fresh: true, listed: false) { await notify([.follows]) }
+    }
   }
 
-  /// Reads the follow's newest and past episodes; the past ones only once an hour unless asked `again`.
+  /// Reads the follow's newest and past episodes; skips redundant `latest` calls for Apple/RSS when `past`
+  /// already returns the full feed, and runs YouTube `past` and `latest` concurrently.
   func refresh(_ id: EntityID, again: Bool) async throws(HostError) {
     guard let follow = store.follows().first(where: { $0.id == id }) else { throw .notFound("follow \(id)") }
     let state = (try? database.followState(id)) ?? .init()
     let time = now()
     let listedLately = state.listed.map { time.millisecondsSince1970 - $0.millisecondsSince1970 < Self.every } ?? false
+    let needsPast = again || state.problem != nil || !listedLately
+    let needsLatest =
+      again || state.tried.map { time.millisecondsSince1970 - $0.millisecondsSince1970 >= Self.every } ?? true
     var changed = false
-    if again || state.problem != nil || !listedLately {
-      let found: Result<[Episode], FollowFailure>
-      do throws(FollowFailure) {
-        found = .success(try await reader.past(follow, ytDlp: await ytDlp()))
-      } catch {
-        found = .failure(error)
+    switch follow.source {
+    case .apple, .feed:
+      if needsPast {
+        let found = await readPast(follow)
+        changed = await keep(found, of: follow, fresh: false, listed: true)
+        if case .success = found {
+          _ = try? database.changeFollowState(follow.id) { $0.tried = now() }
+        }
+      } else if needsLatest {
+        changed = await readAndKeepLatest(follow)
       }
-      changed = await keep(found, of: follow, fresh: false, listed: true)
-    }
-    if again || state.tried.map({ time.millisecondsSince1970 - $0.millisecondsSince1970 >= Self.every }) ?? true {
-      let found: Result<[Episode], FollowFailure>
-      do throws(FollowFailure) {
-        found = .success(try await reader.latest(follow.source))
-      } catch {
-        found = .failure(error)
+    case .youtube:
+      if needsPast && needsLatest {
+        let tool = await ytDlp()
+        async let pastResult = readPast(follow, ytDlp: tool)
+        async let latestResult = readLatest(follow)
+        let (pastFound, latestFound) = await (pastResult, latestResult)
+        changed = await keep(pastFound, of: follow, fresh: false, listed: true)
+        changed = await applyLatest(latestFound, of: follow) || changed
+      } else if needsPast {
+        changed = await keep(await readPast(follow), of: follow, fresh: false, listed: true)
+      } else if needsLatest {
+        changed = await readAndKeepLatest(follow)
       }
-      changed = await keep(found, of: follow, fresh: true, listed: false) || changed
+    case .xiaoyuzhou:
+      if needsPast {
+        changed = await keep(await readPast(follow), of: follow, fresh: false, listed: true)
+      }
+      if needsLatest {
+        changed = await readAndKeepLatest(follow) || changed
+      }
     }
     if changed { await notify([.follows]) }
+  }
+
+  private func readPast(_ follow: Follow) async -> Result<[Episode], FollowFailure> {
+    await readPast(follow, ytDlp: await ytDlp())
+  }
+
+  private func readPast(_ follow: Follow, ytDlp tool: YtDlp?) async -> Result<[Episode], FollowFailure> {
+    do throws(FollowFailure) {
+      return .success(try await reader.past(follow, ytDlp: tool))
+    } catch {
+      return .failure(error)
+    }
+  }
+
+  private func readLatest(_ follow: Follow) async -> Result<FollowLatest, FollowFailure> {
+    let saved = store.followValidator(for: follow.id)
+    let cache = FollowCache(etag: saved.etag, lastModified: saved.lastModified)
+    do throws(FollowFailure) {
+      return .success(try await reader.latest(follow.source, ifUnchanged: cache))
+    } catch {
+      return .failure(error)
+    }
+  }
+
+  private func readAndKeepLatest(_ follow: Follow) async -> Bool {
+    await applyLatest(await readLatest(follow), of: follow)
+  }
+
+  private func applyLatest(_ outcome: Result<FollowLatest, FollowFailure>, of follow: Follow) async -> Bool {
+    switch outcome {
+    case .success(.unchanged):
+      let time = now()
+      return
+        (try? database.changeFollowState(follow.id) { state in
+          state.tried = time
+          state.problem = nil
+        }) ?? false
+    case .success(.episodes(let episodes, let nextCache)):
+      store.saveFollowValidator(
+        FollowValidator(etag: nextCache.etag, lastModified: nextCache.lastModified), for: follow.id)
+      return await keep(.success(episodes), of: follow, fresh: true, listed: false)
+    case .failure(let failure):
+      return await keep(.failure(failure), of: follow, fresh: true, listed: false)
+    }
   }
 
   /// Whether what the person sees changed.
@@ -140,6 +220,7 @@ actor FollowKeeper {
     }
     guard let stopped else { throw .notFound("follow \(id)") }
     try? database.forgetFollow(id)
+    store.forgetFollowValidator(id)
     await notify([.follows])
     return stopped
   }

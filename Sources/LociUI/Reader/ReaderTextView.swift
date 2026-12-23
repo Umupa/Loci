@@ -19,14 +19,24 @@ final class ReaderTextView: NSTextView {
   var markClicked: (EntityID) -> Void = { _ in }
   /// Runs when the mouse comes onto a picture in the text, or leaves the one it was on.
   var pictureHovered: (ReaderPictureSpot?) -> Void = { _ in }
+  /// Runs when a picture in the text is clicked without dragging a selection.
+  var pictureClicked: (String) -> Void = { _ in }
+  /// Runs when the mouse moves onto or off a code block.
+  var codeHovered: (ReaderCodeSpot?) -> Void = { _ in }
   var hoveredPicture: ReaderPictureSpot?
+  var hoveredCode: ReaderCodeSpot?
+  var codeBlocks: [ReaderCodeBlock] = []
+  var searchMatches: [NSRange] = []
+  var activeSearchIndex: Int?
+  var searchMatchBands: [CGRect] = []
+  var activeSearchBands: [CGRect] = []
   /// The pictures in highlights, framed in amber, with the highlight each is in.
-  private(set) var markedPictures: [(note: EntityID, frame: CGRect)] = []
-  private var underlines: [CGRect] = []
+  var markedPictures: [(note: EntityID, frame: CGRect)] = []
+  var underlines: [CGRect] = []
   var tableSelectionEnded: (ReaderTableView) -> Void = { _ in }
   var tableLinkOpened: (URL) -> Void = { _ in }
   private(set) var tables = NSHashTable<ReaderTableView>.weakObjects()
-  private var marks: [ReaderMark] = []
+  var marks: [ReaderMark] = []
   /// How wide the column is; changing it keeps the paragraph at the top where it was.
   var readingWidth = ReadingWidth.comfortable {
     didSet {
@@ -41,17 +51,20 @@ final class ReaderTextView: NSTextView {
     super.viewDidMoveToWindow()
     windowChanged(window)
   }
-  private var noteDots: [EntityID: NoteDot] = [:]
+  var noteDots: [EntityID: NoteDot] = [:]
   /// The width the whole text was last laid out at; `nil` since the text was set.
   private var wholeLaidOutAt: CGFloat?
+  var lastVisibleMarkRange: NSRange?
+  var lastMarkWidth: CGFloat = 0
 
   /// Shows a new text in place of the old one.
   func setText(_ text: NSAttributedString) {
     tables.removeAllObjects()
     textStorage?.setAttributedString(text)
     wholeLaidOutAt = nil
+    lastVisibleMarkRange = nil
   }
-  private(set) var highlights: [(note: EntityID, rects: [CGRect], bands: [CGRect])] = []
+  var highlights: [(note: EntityID, rects: [CGRect], bands: [CGRect])] = []
 
   convenience init() {
     ReaderTableAttachment.registerViewProvider()
@@ -92,6 +105,12 @@ final class ReaderTextView: NSTextView {
     return super.writeSelection(to: pboard, type: type)
   }
 
+  func selectedPlainText(for range: NSRange) -> String {
+    if range == selectedRange(), let selectionWithSource { return selectionWithSource }
+    guard let textStorage, NSMaxRange(range) <= textStorage.length else { return "" }
+    return (textStorage.string as NSString).substring(with: range)
+  }
+
   private var selectionWithSource: String? {
     let range = selectedRange()
     guard let textStorage, range.length > 0, NSMaxRange(range) <= textStorage.length else { return nil }
@@ -122,9 +141,15 @@ final class ReaderTextView: NSTextView {
     selecting = false
     dragEnded()
     let point = convert(event.locationInWindow, from: nil)
-    if selectedRange().length == 0, let hit = highlights.first(where: { $0.rects.contains { $0.contains(point) } }) {
-      markClicked(hit.note)
-      return
+    if selectedRange().length == 0 {
+      if let spot = pictureSpot(at: point) {
+        pictureClicked(spot.address)
+        return
+      }
+      if let hit = highlights.first(where: { $0.rects.contains { $0.contains(point) } }) {
+        markClicked(hit.note)
+        return
+      }
     }
     selectionEnded()
   }
@@ -142,18 +167,29 @@ final class ReaderTextView: NSTextView {
 
   override func mouseMoved(with event: NSEvent) {
     super.mouseMoved(with: event)
-    hover(pictureSpot(at: convert(event.locationInWindow, from: nil)))
+    let point = convert(event.locationInWindow, from: nil)
+    hover(pictureSpot(at: point))
+    let code = codeSpot(at: point)
+    if code?.block != hoveredCode?.block {
+      hoveredCode = code
+      codeHovered(code)
+    }
   }
 
   override func mouseExited(with event: NSEvent) {
     super.mouseExited(with: event)
     hover(nil)
+    if hoveredCode != nil {
+      hoveredCode = nil
+      codeHovered(nil)
+    }
   }
 
   /// Draws the saved highlights behind the text: a wash behind words, an amber line under words with a
   /// thought, and around a picture an amber frame with a bar in the margin beside it.
   override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)
+    drawSearchMatches(in: rect)
     Tones.readerMark.setFill()
     for band in highlights.flatMap(\.bands) where band.intersects(rect) {
       NSBezierPath(roundedRect: band, xRadius: 3, yRadius: 3).fill()
@@ -165,73 +201,9 @@ final class ReaderTextView: NSTextView {
     }
   }
 
-  /// The line's ink area with a little padding, leaving the spacing between lines clear.
-  static func band(behind line: CGRect, baseline: CGFloat, font: NSFont) -> CGRect {
-    let top = max(line.minY, baseline - font.ascender)
-    let bottom = min(line.maxY, baseline - font.descender + 1)
-    return CGRect(x: line.minX - 2, y: top, width: line.width + 4, height: bottom - top)
-  }
-
-  private func font(at location: Int) -> NSFont {
+  func font(at location: Int) -> NSFont {
     guard let storage = textStorage, location < storage.length else { return ReadingStyle.body }
     return storage.attribute(.font, at: location, effectiveRange: nil) as? NSFont ?? ReadingStyle.body
-  }
-
-  /// Lays the highlights and note dots over the text where it is now. Called again whenever the text may
-  /// have moved.
-  func placeMarginMarks(_ marks: [ReaderMark]) {
-    if self.marks != marks {
-      self.marks = marks
-      for table in tables.allObjects { table.placeMarks(marks) }
-    }
-    var pictures: [(note: EntityID, frame: CGRect)] = []
-    let laidOut = marks.map { mark -> (note: EntityID, rects: [CGRect], bands: [CGRect]) in
-      let lines = segments(of: mark.range).filter { line in
-        line.rect.width > 0
-          && !(textStorage?.attribute(.attachment, at: line.location, effectiveRange: nil)
-            is ReaderTableAttachment)
-      }
-      var framed: [CGRect] = []
-      var rects: [CGRect] = []
-      var bands: [CGRect] = []
-      for line in lines {
-        if let frame = pictureFrame(at: line.location) {
-          framed.append(frame)
-          pictures.append((mark.note, frame))
-        } else {
-          let band = Self.band(behind: line.rect, baseline: line.baseline, font: font(at: line.location))
-          bands.append(band)
-          rects.append(line.rect.union(band))
-        }
-      }
-      rects.append(contentsOf: framed)
-      return (mark.note, rects, bands)
-    }
-    let lines = zip(marks, laidOut).filter { $0.0.thought != nil }.flatMap(\.1.bands).map(Self.underline)
-    let drawn = highlights.flatMap(\.bands) + markedPictures.map { Self.markedArea(of: $0.frame) }
-    let drawing = laidOut.flatMap(\.bands) + pictures.map { Self.markedArea(of: $0.frame) }
-    if drawn != drawing || lines != underlines {
-      for area in drawn + drawing { setNeedsDisplay(area.insetBy(dx: -1, dy: -2)) }
-    }
-    highlights = laidOut
-    markedPictures = pictures
-    underlines = lines
-    var placed: [EntityID: NoteDot] = [:]
-    for (mark, layout) in zip(marks, laidOut) {
-      let note = mark.note
-      guard mark.marginMark, let band = layout.bands.last else { continue }
-      let size = NoteDot.size
-      let frame = CGRect(x: band.maxX - size, y: band.maxY + 2, width: size, height: size)
-      let view = noteDots[note] ?? NoteDot(frame: frame)
-      if view.superview == nil {
-        view.clicked = { [weak self] in self?.markClicked(note) }
-        addSubview(view)
-      }
-      view.frame = frame
-      placed[note] = view
-    }
-    for (note, view) in noteDots where placed[note] == nil { view.removeFromSuperview() }
-    noteDots = placed
   }
 
   /// Washes `range` in amber at `strength` from 0 to 1, so the eye finds a passage just jumped to.

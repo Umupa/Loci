@@ -121,6 +121,74 @@ struct FollowReaderTests {
     #expect(arguments.contains("--flat-playlist"))
     #expect(arguments.last == "https://www.youtube.com/@GPUMODE/videos")
   }
+
+  @Test func conditionalLatestReturnsUnchangedOnHTTP304() async throws {
+    let url = "https://example.com/feed.xml"
+    let network = ConditionalPages(etag: "\"abc123\"", fixture: ("follow-podcast-feed", "xml"))
+    let reader = FollowReader(network: network)
+
+    let first = try await reader.latest(.feed(try #require(URL(string: url))), ifUnchanged: FollowCache())
+    guard case .episodes(let episodes, let cache) = first else {
+      Issue.record("expected initial episodes")
+      return
+    }
+    #expect(episodes.count == 2)
+    #expect(cache.etag == "\"abc123\"")
+
+    let second = try await reader.latest(.feed(try #require(URL(string: url))), ifUnchanged: cache)
+    guard case .unchanged(let kept) = second else {
+      Issue.record("expected 304 unchanged")
+      return
+    }
+    #expect(kept.etag == "\"abc123\"")
+    #expect(network.sentIfNoneMatch == [nil, "\"abc123\""])
+  }
+
+  @Test func rfc822DatesParseWithoutDateFormatter() {
+    let gmt = FeedContents.date("Tue, 05 Mar 2024 10:00:00 +0000")
+    let offset = FeedContents.date("Tue, 05 Mar 2024 05:00:00 EST")
+    #expect(gmt == Timestamp(millisecondsSince1970: 1_709_632_800_000))
+    #expect(offset == gmt)
+  }
+}
+
+private final class ConditionalPages: Network {
+  let etag: String
+  let fixture: (String, String)
+  private let headers = Mutex<[String?]>([])
+
+  init(etag: String, fixture: (String, String)) {
+    self.etag = etag
+    self.fixture = fixture
+  }
+
+  var sentIfNoneMatch: [String?] { headers.withLock { $0 } }
+
+  func data(for request: URLRequest) async throws(FetchError) -> (Data, HTTPURLResponse) {
+    try await rawData(for: request)
+  }
+
+  func rawData(for request: URLRequest) async throws(FetchError) -> (Data, HTTPURLResponse) {
+    guard let url = request.url else { throw FetchError(reason: "no address") }
+    let sent = request.value(forHTTPHeaderField: "If-None-Match")
+    headers.withLock { $0.append(sent) }
+    if sent == etag {
+      guard let response = HTTPURLResponse(url: url, statusCode: 304, httpVersion: nil, headerFields: ["ETag": etag])
+      else { throw FetchError(reason: "bad 304") }
+      return (Data(), response)
+    }
+    guard let file = Bundle.module.url(forResource: fixture.0, withExtension: fixture.1, subdirectory: "Fixtures"),
+      let data = try? Data(contentsOf: file),
+      let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["ETag": etag])
+    else { throw FetchError(reason: "no fixture") }
+    return (data, response)
+  }
+
+  func download(_ request: URLRequest, progress: @escaping @Sendable (Fraction?) -> Void) async throws(FetchError)
+    -> URL
+  {
+    throw FetchError(reason: "unused")
+  }
 }
 
 /// Answers GETs from fixtures by the start of their address, and remembers what was asked how.

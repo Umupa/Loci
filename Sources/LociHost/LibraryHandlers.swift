@@ -106,6 +106,11 @@ extension LocalHost {
     return Done()
   }
 
+  public func cancelJob(_ item: EntityID) async throws(HostError) -> Done {
+    await library.queue.cancel(item)
+    return Done()
+  }
+
   public func jobs() async throws(HostError) -> [Job] {
     await library.queue.all
   }

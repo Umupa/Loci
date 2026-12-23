@@ -17,6 +17,22 @@ extension StoreDatabase {
     }
   }
 
+  /// Every item's reading state in one SQLite read, keyed by item ID.
+  public func allReadingStates() throws -> [EntityID: ReadingState] {
+    try queue.read { db in
+      var states: [EntityID: ReadingState] = [:]
+      for row in try Row.fetchAll(db, sql: "SELECT content, position, finished, updated_at FROM reading_state") {
+        guard let content = ContentKey.content(row["content"]), case .item(let itemID) = content,
+          let updatedAt = Timestamp(row["updated_at"] as String)
+        else { continue }
+        let position: String? = row["position"]
+        states[itemID] = ReadingState(
+          position: position.flatMap(Locator.init), finished: row["finished"], updatedAt: updatedAt)
+      }
+      return states
+    }
+  }
+
   /// Throws `misplacedPosition` when the position points into other content.
   public func save(_ state: ReadingState, for content: ContentRef) throws {
     if let position = state.position, position.content != content {

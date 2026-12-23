@@ -154,4 +154,24 @@ struct PageTidyingTests {
     #expect(!markdown.contains("#### Python"))
     #expect(!markdown.contains("Copy"))
   }
+
+  @Test(.timeLimit(.minutes(1)))
+  func lazyImagesWithDataSrcAndPictureSrcsetArePromoted() async throws {
+    let markdown = try await Self.markdown(
+      """
+      <figure>
+        <img alt="WeChat diagram" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="
+          data-src="https://mmbiz.qpic.cn/mmbiz_png/example/640?wx_fmt=png">
+      </figure>
+      <figure>
+        <picture>
+          <source srcset="https://cdn.example.com/pic-400.jpg 400w, https://cdn.example.com/pic-1600.jpg 1600w">
+          <img alt="Responsive photo">
+        </picture>
+      </figure>
+      """)
+
+    #expect(markdown.contains("https://mmbiz.qpic.cn/mmbiz_png/example/640?wx_fmt=png"))
+    #expect(markdown.contains("https://cdn.example.com/pic-1600.jpg"))
+  }
 }

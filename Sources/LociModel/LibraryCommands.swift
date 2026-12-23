@@ -78,6 +78,20 @@ public struct PauseJob: RemoteCommand {
   }
 }
 
+/// Cancels an item's job without deleting the item, stopping running work and clearing the job's state.
+public struct CancelJob: RemoteCommand {
+  public static let name = "library.cancelJob"
+  public let item: EntityID
+
+  public init(item: EntityID) {
+    self.item = item
+  }
+
+  public func run(on handler: any CommandHandler) async throws(HostError) -> Done {
+    try await handler.cancelJob(item)
+  }
+}
+
 /// Translates an article into the reader's language, passage by passage, keeping what was translated before.
 /// The page shows each passage as it arrives.
 public struct TranslateArticle: RemoteCommand {

@@ -118,4 +118,21 @@ struct ArticleAssemblerTests {
   @Test func chineseBylinesAreSplitToo() {
     #expect(ArticleAssembler.authors("张三、李四，王五") == ["张三", "李四", "王五"])
   }
+
+  @Test func singleQuotedImgTagsAreLocalizedAndOversizedImagesAreSkipped() async throws {
+    let huge = Data(repeating: 0xAA, count: WebPictureReader.largestPicture + 1)
+    let network = FakeNetwork([
+      "https://cdn.example.com/ok.png": .image("OK"),
+      "https://cdn.example.com/huge.png": FakeNetwork.Answer(status: 200, type: "image/png", body: huge),
+    ])
+    let article = try await Self.assemble(
+      Extraction(
+        title: "S",
+        markdown: "<img alt='a' src='https://cdn.example.com/ok.png'> ![big](https://cdn.example.com/huge.png)"),
+      network: network)
+
+    #expect(article.images.count == 1)
+    #expect(article.markdown.contains("src='images/"))
+    #expect(article.markdown.contains("https://cdn.example.com/huge.png"))
+  }
 }

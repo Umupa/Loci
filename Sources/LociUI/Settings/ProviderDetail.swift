@@ -99,7 +99,7 @@ struct ProviderDetail: View {
       Text(label)
         .font(.system(size: 12.5))
         .foregroundStyle(Palette.inkMuted)
-        .frame(width: 52, height: 30, alignment: .leading)
+        .frame(width: 64, height: 30, alignment: .leading)
       content()
     }
   }

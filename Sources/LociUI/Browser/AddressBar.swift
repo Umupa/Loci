@@ -5,6 +5,7 @@ import SwiftUI
 struct AddressBar<Trailing: View>: View {
   let session: BrowserSession
   let tab: BrowserTab
+  var leadingInset: CGFloat = 14
   @ViewBuilder let trailing: () -> Trailing
   @State private var editing: String?
   @FocusState private var focused: Bool
@@ -13,13 +14,10 @@ struct AddressBar<Trailing: View>: View {
     HStack(spacing: Spacing.xxs) {
       IconButton(symbol: Symbols.back, title: .loci("browser.back"), tint: Palette.ink) { tab.back() }
         .disabled(!tab.canGoBack)
-        .opacity(tab.canGoBack ? 1 : 0.35)
       IconButton(symbol: Symbols.forward, title: .loci("browser.forward"), tint: Palette.ink) { tab.forward() }
         .disabled(!tab.canGoForward || tab.atStart)
-        .opacity(tab.canGoForward && !tab.atStart ? 1 : 0.35)
       IconButton(symbol: Symbols.home, title: .loci("browser.home"), tint: Palette.ink) { tab.home() }
         .disabled(tab.atStart)
-        .opacity(tab.atStart ? 0.35 : 1)
       if tab.atStart {
         Spacer(minLength: 0)
       } else {
@@ -29,7 +27,8 @@ struct AddressBar<Trailing: View>: View {
     }
     .frame(height: Size.addressHeight)
     .padding(.top, Spacing.s)
-    .padding(.horizontal, 14)
+    .padding(.leading, leadingInset)
+    .padding(.trailing, 14)
     .padding(.bottom, 10)
     .onChange(of: session.addressFocus) { startEditing() }
   }
@@ -48,6 +47,10 @@ struct AddressBar<Trailing: View>: View {
             if let editing { session.go(to: editing) }
             focused = false
           }
+          .onExitCommand {
+            editing = nil
+            focused = false
+          }
         if !focused {
           shownAddress.lineLimit(1).truncationMode(.tail).allowsHitTesting(false)
         }
@@ -61,7 +64,10 @@ struct AddressBar<Trailing: View>: View {
     .padding(.trailing, 6)
     .frame(height: Size.addressHeight)
     .background(Capsule().fill(Palette.surface).shadow(color: .black.opacity(0.04), radius: 1, y: 1))
-    .overlay(Capsule(style: .circular).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
+    .overlay(
+      Capsule(style: .circular)
+        .strokeBorder(focused ? Palette.accentLine : Palette.lineStrong, lineWidth: focused ? 1 : Size.hairline)
+    )
     .overlay(alignment: .bottom) { LoadingLine(progress: tab.progress) }
     .clipShape(Capsule())
     .padding(.horizontal, 6)
@@ -73,7 +79,7 @@ struct AddressBar<Trailing: View>: View {
     focused = true
   }
 
-  /// `youtube.com/@cncf/videos`: the site in ink, the rest faint.
+  /// `youtube.com/@cncf/videos`: the site in ink, the rest muted.
   private var shownAddress: Text {
     guard let url = tab.address else { return Text(verbatim: "") }
     let host = (url.host() ?? "").replacing(/^www\./, with: "")
@@ -81,7 +87,7 @@ struct AddressBar<Trailing: View>: View {
     if let query = url.query() { rest += "?" + query }
     if rest == "/" { rest = "" }
     return Text(
-      joining: Text(verbatim: host).foregroundStyle(Palette.ink), Text(verbatim: rest).foregroundStyle(Palette.inkFaint)
+      joining: Text(verbatim: host).foregroundStyle(Palette.ink), Text(verbatim: rest).foregroundStyle(Palette.inkMuted)
     )
   }
 }
@@ -114,6 +120,7 @@ struct IconButton: View {
   var glyphLocale: Locale?
   let action: () -> Void
   @Environment(\.locale) private var locale
+  @Environment(\.isEnabled) private var enabled
   @State private var hovering = false
 
   var body: some View {
@@ -121,12 +128,13 @@ struct IconButton: View {
       Image(systemName: symbol)
         .environment(\.locale, glyphLocale ?? locale)
         .font(.system(size: symbolSize))
-        .foregroundStyle(hovering ? Palette.ink : tint)
+        .foregroundStyle(enabled && hovering ? Palette.ink : tint)
         .frame(width: size, height: size)
-        .background(Circle().fill(hovering ? Palette.fillStrong : .clear))
+        .background(Circle().fill(enabled && hovering ? Palette.fillStrong : .clear))
         .contentShape(Circle())
     }
     .buttonStyle(PressStyle())
+    .opacity(enabled ? 1 : 0.38)
     .onHover { hovering = $0 }
     .help(Text(title))
     .accessibilityLabel(Text(title))

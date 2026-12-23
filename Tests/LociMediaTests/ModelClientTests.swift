@@ -47,19 +47,93 @@ struct ModelClientTests {
   @Test func aServiceLimitingRequestsIsAskedAgainAfterAPause() async throws {
     let network = ModelNetwork(refusals: [429, 503])
     let waits = Waits()
-    let client = ModelClient(network: network, pause: { await waits.record($0) })
+    let client = ModelClient(network: network, pause: { await waits.record($0) }, jitter: { 1.0 })
     #expect(try await client.answer("Translate.", using: try service(.openAI), key: "k") == "OK")
     #expect(await network.requests.count == 3)
-    #expect(await waits.seen == [.seconds(2), .seconds(5)])
+    #expect(await waits.seen == [.seconds(1), .seconds(2)])
   }
 
-  @Test func aServiceStillBusyAfterTwoMoreTriesFails() async throws {
+  @Test func aServiceStillBusyAfterFourMoreTriesFails() async throws {
     let network = ModelNetwork(status: 429)
-    let client = ModelClient(network: network, pause: { _ in })
+    let client = ModelClient(network: network, pause: { _ in }, jitter: { 1.0 })
     await #expect(throws: FetchError(reason: "HTTP 429")) {
       try await client.answer("Translate.", using: try service(.openAI), key: "k")
     }
-    #expect(await network.requests.count == 3)
+    #expect(await network.requests.count == 5)
+  }
+
+  @Test func realHTTPServerRetries429And503AndPreserves400ErrorBody() async throws {
+    let retryHost = ScriptedServer.host(answering: [
+      .init(status: 429, headers: ["Retry-After": "1"], chunks: [Data(#"{"error":{"message":"slow down"}}"#.utf8)]),
+      .init(status: 503, chunks: [Data("busy".utf8)]),
+      .init(status: 200, chunks: [Data(#"{"choices":[{"message":{"content":"Recovered"}}]}"#.utf8)]),
+    ])
+    let waits = Waits()
+    let network = SystemNetwork(session: ScriptedServer.session())
+    let client = ModelClient(network: network, pause: { await waits.record($0) }, jitter: { 1.0 })
+    var provider = ModelProvider(custom: EntityID(), api: .openAI)
+    provider.address = ModelAddress("https://\(retryHost.host()!)/v1")
+    let svc = ModelService(on: provider, at: try #require(provider.address), model: "test-model")
+    #expect(try await client.answer("Hi", using: svc, key: "secret-key") == "Recovered")
+    #expect(ScriptedServer.requests(to: retryHost).count == 3)
+    #expect(await waits.seen.first == .seconds(1))
+
+    let badHost = ScriptedServer.host(answering: [
+      .init(
+        status: 400,
+        chunks: [Data(#"{"error":{"message":"Invalid key secret-key for model"}}"#.utf8)])
+    ])
+    provider.address = ModelAddress("https://\(badHost.host()!)/v1")
+    let badSvc = ModelService(on: provider, at: try #require(provider.address), model: "test-model")
+    await #expect(throws: FetchError(reason: "HTTP 400: Invalid key … for model")) {
+      try await client.answer("Hi", using: badSvc, key: "secret-key")
+    }
+    #expect(ScriptedServer.requests(to: badHost).count == 1)
+  }
+
+  @Test func streamingParsesOpenAIAndAnthropicSSEAndSystemMessages() async throws {
+    let openAIHost = ScriptedServer.host(answering: [
+      .init(
+        status: 200,
+        headers: ["Content-Type": "text/event-stream"],
+        chunks: [
+          Data("data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n".utf8),
+          Data("data: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\ndata: [DONE]\n\n".utf8),
+        ])
+    ])
+    let client = ModelClient(network: SystemNetwork(session: ScriptedServer.session()), pause: { _ in })
+    var provider = ModelProvider(custom: EntityID(), api: .openAI)
+    provider.address = ModelAddress("https://\(openAIHost.host()!)/v1")
+    let openAISvc = ModelService(on: provider, at: try #require(provider.address), model: "m")
+    var collected = ""
+    for try await chunk in client.streamAnswer(
+      "Hi", system: "Be brief.", using: openAISvc, key: "k", temperature: 0.15)
+    {
+      collected += chunk
+    }
+    #expect(collected == "Hello")
+
+    let anthropicHost = ScriptedServer.host(answering: [
+      .init(
+        status: 200,
+        headers: ["Content-Type": "text/event-stream"],
+        chunks: [
+          Data(
+            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Bon\"}}\n\n"
+              .utf8),
+          Data(
+            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"jour\"}}\n\n"
+              .utf8),
+        ])
+    ])
+    var aProvider = ModelProvider(custom: EntityID(), api: .anthropic)
+    aProvider.address = ModelAddress("https://\(anthropicHost.host()!)/v1")
+    let aSvc = ModelService(on: aProvider, at: try #require(aProvider.address), model: "claude")
+    var aCollected = ""
+    for try await chunk in client.streamAnswer("Hi", system: "System.", using: aSvc, key: "k", temperature: 0.15) {
+      aCollected += chunk
+    }
+    #expect(aCollected == "Bonjour")
   }
 
   @Test func aRefusedRequestIsNotAskedAgain() async throws {

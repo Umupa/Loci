@@ -21,9 +21,11 @@ struct StorageSection: View {
     Group {
       VStack(alignment: .leading, spacing: 18) {
         summary(report)
-        SettingsGroup(title: .loci("storage.items"), inset: 66) {
-          ForEach(report.items, id: \.item) { space in
-            if let item = byID[space.item] { itemRow(item, space) }
+        if !report.items.isEmpty {
+          SettingsGroup(title: .loci("storage.items"), inset: 66) {
+            ForEach(report.items, id: \.item) { space in
+              if let item = byID[space.item] { itemRow(item, space) }
+            }
           }
         }
       }
@@ -44,9 +46,13 @@ struct StorageSection: View {
     let used = parts.map(\.1).reduce(0, +)
     return VStack(alignment: .leading, spacing: 12) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(verbatim: Bytes.text(used)).font(.system(size: 28, weight: .semibold)).foregroundStyle(Palette.ink)
+        Text(verbatim: Bytes.text(used))
+          .font(.system(size: 28, weight: .semibold).monospacedDigit())
+          .foregroundStyle(Palette.ink)
         if let capacity = report.capacity {
-          Text(verbatim: "/ " + Bytes.text(capacity)).font(.system(size: 13)).foregroundStyle(Palette.inkMuted)
+          Text(verbatim: "/ " + Bytes.text(capacity))
+            .font(.system(size: 13).monospacedDigit())
+            .foregroundStyle(Palette.inkMuted)
         }
       }
       GeometryReader { frame in
@@ -67,7 +73,7 @@ struct StorageSection: View {
           HStack(spacing: 6) {
             Circle().fill(part.2).frame(width: 8, height: 8)
             Text(part.0).foregroundStyle(Palette.inkMuted)
-            Text(verbatim: Bytes.text(part.1)).font(.system(size: 11.5).monospaced()).foregroundStyle(Palette.inkFaint)
+            Text(verbatim: Bytes.text(part.1)).font(.system(size: 11.5).monospaced()).foregroundStyle(Palette.inkMuted)
           }
         }
       }

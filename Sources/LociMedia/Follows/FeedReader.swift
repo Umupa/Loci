@@ -24,20 +24,83 @@ struct FeedContents: Hashable, Sendable {
     episodes = reader.entries.compactMap(\.episode)
   }
 
-  /// RFC 822 dates as RSS writes them, and ISO 8601 as Atom does.
+  /// RFC 822 dates as RSS writes them, and ISO 8601 as Atom does, parsed without per-call `DateFormatter`
+  /// allocation.
   static func date(_ text: String) -> Timestamp? {
     let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return nil }
     if let moment = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text) {
       return Timestamp(moment)
     }
     if let moment = try? Date.ISO8601FormatStyle().parse(text) { return Timestamp(moment) }
-    for format in ["EEE, dd MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss Z"] {
-      let formatter = DateFormatter()
-      formatter.locale = Locale(identifier: "en_US_POSIX")
-      formatter.dateFormat = format
-      if let moment = formatter.date(from: text) { return Timestamp(moment) }
+    return parseRFC822(text).map(Timestamp.init)
+  }
+
+  private static let months: [String: Int] = [
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+  ]
+
+  private static let zones: [String: Int] = [
+    "gmt": 0, "utc": 0, "ut": 0, "z": 0,
+    "est": -5 * 3600, "edt": -4 * 3600,
+    "cst": -6 * 3600, "cdt": -5 * 3600,
+    "mst": -7 * 3600, "mdt": -6 * 3600,
+    "pst": -8 * 3600, "pdt": -7 * 3600,
+  ]
+
+  private static func parseRFC822(_ text: String) -> Date? {
+    var remainder = Substring(text)
+    if let comma = remainder.firstIndex(of: ",") {
+      remainder = remainder[remainder.index(after: comma)...]
     }
-    return nil
+    let parts = remainder.split(whereSeparator: \.isWhitespace)
+    guard parts.count >= 4,
+      let day = Int(parts[0]), (1...31).contains(day),
+      let month = months[parts[1].lowercased()],
+      let rawYear = Int(parts[2])
+    else { return nil }
+    let year = rawYear < 100 ? (rawYear >= 70 ? 1900 + rawYear : 2000 + rawYear) : rawYear
+    let clock = parts[3].split(separator: ":")
+    guard (2...3).contains(clock.count),
+      let hour = Int(clock[0]), (0...23).contains(hour),
+      let minute = Int(clock[1]), (0...59).contains(minute)
+    else { return nil }
+    let second: Int
+    if clock.count == 3 {
+      guard let parsed = Int(clock[2]), (0...60).contains(parsed) else { return nil }
+      second = parsed
+    } else {
+      second = 0
+    }
+    let offsetSeconds: Int
+    if parts.count >= 5 {
+      let zone = String(parts[4])
+      if let parsedOffset = parseTimezoneOffset(zone) {
+        offsetSeconds = parsedOffset
+      } else if let named = zones[zone.lowercased()] {
+        offsetSeconds = named
+      } else {
+        return nil
+      }
+    } else {
+      offsetSeconds = 0
+    }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    let components = DateComponents(year: year, month: month, day: day, hour: hour, minute: minute, second: second)
+    guard let utc = calendar.date(from: components) else { return nil }
+    return utc.addingTimeInterval(TimeInterval(-offsetSeconds))
+  }
+
+  private static func parseTimezoneOffset(_ token: String) -> Int? {
+    guard token.count == 5, let signChar = token.first, signChar == "+" || signChar == "-" else { return nil }
+    let digits = token.dropFirst()
+    guard let hours = Int(digits.prefix(2)), let minutes = Int(digits.suffix(2)),
+      (0...23).contains(hours), (0...59).contains(minutes)
+    else { return nil }
+    let total = (hours * 60 + minutes) * 60
+    return signChar == "-" ? -total : total
   }
 
   /// `1:13:30`, `45:02` or plain seconds.

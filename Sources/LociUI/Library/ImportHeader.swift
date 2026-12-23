@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// The top of the import panel: the cover, the title in the serif, and the channel and length. While the link
 /// is being read, shimmering placeholders stand in their places.
 struct ImportHeader: View {
+  @Environment(\.locale) private var locale
   let pending: PendingImport
   let reading: ImportSheet.Reading
 
@@ -42,12 +43,18 @@ struct ImportHeader: View {
   private var heading: Text? {
     let face = Serif.Face(size: 18, weight: .semibold)
     if case .files(let files) = pending, files.count > 1 {
-      return Text(.loci("import.files \(files.count)")).font(face.latin)
+      return Text(serif: localized(.loci("import.files \(files.count)")), face)
     }
     if case .links(let links) = pending {
-      return Text(.loci("import.videos \(links.count)")).font(face.latin)
+      return Text(serif: localized(.loci("import.videos \(links.count)")), face)
     }
     return title.map { Text(serif: $0, face) }
+  }
+
+  private func localized(_ resource: LocalizedStringResource) -> String {
+    var resource = resource
+    resource.locale = locale
+    return String(localized: resource)
   }
 
   private var title: String? {
@@ -153,9 +160,14 @@ private struct CoverArt: View {
     if square {
       GeometryReader { frame in
         ZStack {
-          Image(nsImage: image).resizable().scaledToFill()
-            .frame(width: frame.size.width * 1.3, height: frame.size.height * 1.3)
-            .blur(radius: 14).saturation(1.3).brightness(-0.12)
+          if let wash = CoverWash.of(image) {
+            Image(nsImage: wash).resizable().scaledToFill()
+              .frame(width: frame.size.width, height: frame.size.height)
+          } else {
+            Image(nsImage: image).resizable().scaledToFill()
+              .frame(width: frame.size.width * 1.65, height: frame.size.height * 1.65)
+              .blur(radius: 24).saturation(1.3).brightness(-0.14)
+          }
           Image(nsImage: image).resizable().scaledToFill()
             .frame(width: frame.size.height * 0.84, height: frame.size.height * 0.84)
             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
@@ -192,8 +204,9 @@ struct Shimmer: View {
   }
 }
 
-/// The line in the import panel for why something is taken in, in the serif's italic.
+/// The line in the import panel for why something is taken in, italic for Latin text and upright for CJK.
 struct WhyField: View {
+  @Environment(\.locale) private var locale
   @Binding var text: String
 
   var body: some View {
@@ -204,7 +217,7 @@ struct WhyField: View {
         .foregroundStyle(text.isEmpty ? Palette.inkFaint : Palette.accent)
       TextField(text: $text, prompt: prompt.foregroundStyle(Palette.inkFaint), axis: .vertical) { prompt }
         .textFieldStyle(.plain)
-        .font(.system(size: 14, design: .serif).italic())
+        .font(usesItalic ? .system(size: 14, design: .serif).italic() : .system(size: 14, design: .serif))
         .foregroundStyle(Palette.ink)
         .lineLimit(1...3)
     }
@@ -214,5 +227,10 @@ struct WhyField: View {
     .overlay {
       RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.line, lineWidth: Size.hairline)
     }
+  }
+
+  private var usesItalic: Bool {
+    if let code = locale.language.languageCode?.identifier, ["zh", "ja", "ko"].contains(code) { return false }
+    return !text.unicodeScalars.contains(where: Serif.isCJK)
   }
 }

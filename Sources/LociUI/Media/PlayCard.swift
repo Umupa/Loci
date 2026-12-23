@@ -22,7 +22,8 @@ struct PlayBarAnchorKey: PreferenceKey {
 
 /// The floating glass playback card opened from the play bar: wide enough for Chinese titles, a full
 /// progress scrubber with chapters and key points, centered skips with unobstructed speed control, and a
-/// clear distinction between collapsing the card and stopping playback.
+/// clear distinction between collapsing the card and stopping playback. Time observation is isolated in leaf
+/// views so the card header and cover never rebuild at 4Hz.
 struct PlayCard: View {
   let episode: Item
   let player: Player
@@ -33,17 +34,11 @@ struct PlayCard: View {
   @State private var media: Feed<MediaPage>?
 
   var body: some View {
+    let line = timeline
     VStack(alignment: .leading, spacing: 0) {
-      header
-      Scrubber(timeline: timeline, time: player.time, seek: player.seek)
+      header(timeline: line)
+      PlayCardProgressLeaf(player: player, timeline: line)
         .padding(.top, Spacing.s)
-      HStack {
-        Text(verbatim: MediaTime.text(player.time))
-        Spacer(minLength: 0)
-        Text(verbatim: MediaTime.remaining(at: player.time, of: timeline.length))
-      }
-      .font(.system(size: 11).monospacedDigit())
-      .foregroundStyle(Palette.inkFaint)
       transport
         .padding(.top, Spacing.s)
     }
@@ -52,7 +47,7 @@ struct PlayCard: View {
     .subscribing(ItemMedia(item: episode.id), into: $media)
   }
 
-  private var header: some View {
+  private func header(timeline: Timeline) -> some View {
     HStack(alignment: .top, spacing: Spacing.s) {
       Button(action: goToEpisode) {
         SquareCover(item: episode, corner: Radius.cover)
@@ -73,21 +68,15 @@ struct PlayCard: View {
             .foregroundStyle(Palette.ink)
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
-          if let subtitle {
-            Text(verbatim: subtitle)
-              .font(.system(size: 12))
-              .foregroundStyle(Palette.inkMuted)
-              .lineLimit(1)
-          }
+          PlayCardSubtitleLeaf(episode: episode, player: player, timeline: timeline)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       RoundIconButton(
-        symbol: Symbols.openOut, title: .loci("player.openEpisode"), size: 26, symbolSize: 12, action: goToEpisode
-      )
-      .foregroundStyle(Palette.inkMuted)
+        symbol: Symbols.openOut, title: .loci("player.openEpisode"), size: 26, symbolSize: 12, muted: true,
+        action: goToEpisode)
     }
   }
 
@@ -105,11 +94,12 @@ struct PlayCard: View {
       HStack {
         SpeedChip(player: player)
         Spacer(minLength: 0)
-        RoundIconButton(symbol: Symbols.stop, title: .loci("player.close"), size: 28, symbolSize: 12) {
+        RoundIconButton(
+          symbol: Symbols.cancel, title: .loci("player.close"), size: 28, symbolSize: 12, muted: true
+        ) {
           closeCard()
           stop()
         }
-        .foregroundStyle(Palette.inkMuted)
       }
     }
   }
@@ -117,6 +107,45 @@ struct PlayCard: View {
   private func goToEpisode() {
     closeCard()
     openEpisode()
+  }
+
+  private var timeline: Timeline {
+    Timeline(
+      length: player.length ?? episode.length ?? .zero, outline: media?.value?.outline,
+      keyPoints: keyPoints?.value?.keyPoints?.points ?? [])
+  }
+}
+
+private struct PlayCardProgressLeaf: View {
+  let player: Player
+  let timeline: Timeline
+
+  var body: some View {
+    VStack(spacing: 0) {
+      Scrubber(timeline: timeline, time: player.time, seek: player.seek)
+      HStack {
+        Text(verbatim: MediaTime.text(player.time))
+        Spacer(minLength: 0)
+        Text(verbatim: MediaTime.remaining(at: player.time, of: timeline.length))
+      }
+      .font(.system(size: 11).monospacedDigit())
+      .foregroundStyle(Palette.inkMuted)
+    }
+  }
+}
+
+private struct PlayCardSubtitleLeaf: View {
+  let episode: Item
+  let player: Player
+  let timeline: Timeline
+
+  var body: some View {
+    if let subtitle {
+      Text(verbatim: subtitle)
+        .font(.system(size: 12))
+        .foregroundStyle(Palette.inkMuted)
+        .lineLimit(1)
+    }
   }
 
   private var subtitle: String? {
@@ -130,12 +159,6 @@ struct PlayCard: View {
       guard timeline.length > .zero else { return nil }
       return timeline.length.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
     }
-  }
-
-  private var timeline: Timeline {
-    Timeline(
-      length: player.length ?? episode.length ?? .zero, outline: media?.value?.outline,
-      keyPoints: keyPoints?.value?.keyPoints?.points ?? [])
   }
 }
 

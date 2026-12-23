@@ -60,7 +60,7 @@ struct FollowCard: View {
           Text(serif: preview.name, Typography.mediaTitle).foregroundStyle(Palette.ink).lineLimit(1)
           Text(verbatim: preview.handle ?? preview.page.host() ?? "")
             .font(Typography.mono)
-            .foregroundStyle(Palette.inkFaint)
+            .foregroundStyle(Palette.inkMuted)
         } else {
           Shimmer().frame(width: 180, height: 20).clipShape(Capsule())
           Shimmer().frame(width: 110, height: 11).clipShape(Capsule())

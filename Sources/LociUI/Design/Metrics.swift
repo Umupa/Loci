@@ -52,11 +52,17 @@ enum Radius {
 
 enum Size {
   static let sidebarIdeal: CGFloat = 228
+  /// The vertical center of every top-bar control, aligned with the window's traffic lights.
+  static let topBarCenterY: CGFloat = 28
+  /// The top inset for a `Size.iconButton`-tall control so its center lands on `topBarCenterY`.
+  static let topBarTop: CGFloat = topBarCenterY - iconButton / 2
   /// Room at the top of the sidebar for the window's close, minimize and zoom buttons.
-  static let trafficLights: CGFloat = 36
+  static let trafficLights: CGFloat = (topBarCenterY - Spacing.xs) * 2
   /// Where the close button sits: inside the floating sidebar, as far from its edge as the panel is from the
   /// window's.
   static let windowButtons = CGPoint(x: 22, y: 22)
+  /// Leading clearance a full-width top bar keeps when the sidebar is hidden, past traffic lights and the toggle.
+  static let sidebarHiddenLeading: CGFloat = 118
   static let cardMinimumWidth: CGFloat = 200
   static let panelWidth: CGFloat = 384
   static let updateButton: CGFloat = 28
@@ -267,6 +273,8 @@ enum Motion {
 
 extension EnvironmentValues {
   @Entry var suppressMotion = false
+  /// True while the window's sidebar is folded away, so top bars keep clear of the traffic lights and toggle.
+  @Entry var sidebarHidden = false
 
   var reducesMotion: Bool { suppressMotion || accessibilityReduceMotion }
 }

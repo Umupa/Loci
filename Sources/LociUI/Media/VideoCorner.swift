@@ -30,6 +30,10 @@ enum Corner: String, CaseIterable {
     case .bottomTrailing: .bottomTrailing
     }
   }
+
+  var isBottom: Bool {
+    self == .bottomLeading || self == .bottomTrailing
+  }
 }
 
 /// A video left while playing, small in a corner of the window, its sound and subtitles going on. It can be
@@ -41,6 +45,8 @@ struct VideoCorner: View {
   let player: Player
   /// The video is in the system's picture in picture, so the corner keeps out of sight.
   let inSystem: Bool
+  /// Extra clearance at the bottom when `TaskDock` is visible, avoiding overlap.
+  var bottomClearance: CGFloat = 0
   let open: () -> Void
   let close: () -> Void
   let handOver: (Bool) -> Void
@@ -59,8 +65,11 @@ struct VideoCorner: View {
         .frame(width: Size.videoCorner.width, height: Size.videoCorner.height)
         .offset(drag)
         .gesture(moving(in: frame.size))
-        .padding(Spacing.m)
+        .padding(.horizontal, Spacing.m)
+        .padding(.top, Spacing.m)
+        .padding(.bottom, Spacing.m + (corner.isBottom ? bottomClearance : 0))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: corner.alignment)
+        .animation(reduceMotion ? nil : Motion.standard, value: bottomClearance)
     }
     .opacity(inSystem ? 0 : 1)
     .allowsHitTesting(!inSystem)
@@ -142,11 +151,12 @@ struct VideoCorner: View {
   private func center(of corner: Corner, in size: CGSize) -> CGPoint {
     let reach = CGSize(
       width: Size.videoCorner.width / 2 + Spacing.m, height: Size.videoCorner.height / 2 + Spacing.m)
+    let bottomLift = corner.isBottom ? bottomClearance : 0
     switch corner {
     case .topLeading: return CGPoint(x: reach.width, y: reach.height)
     case .topTrailing: return CGPoint(x: size.width - reach.width, y: reach.height)
-    case .bottomLeading: return CGPoint(x: reach.width, y: size.height - reach.height)
-    case .bottomTrailing: return CGPoint(x: size.width - reach.width, y: size.height - reach.height)
+    case .bottomLeading: return CGPoint(x: reach.width, y: size.height - reach.height - bottomLift)
+    case .bottomTrailing: return CGPoint(x: size.width - reach.width, y: size.height - reach.height - bottomLift)
     }
   }
 }
@@ -175,8 +185,16 @@ private struct CornerLines: View, Equatable {
   let lines: [SubtitleLine]
   let style: SubtitleStyle
 
+  private var cornerStyle: SubtitleStyle {
+    var adjusted = style
+    adjusted.preset = .band
+    return adjusted
+  }
+
   var body: some View {
-    if !lines.isEmpty { SubtitleOverlay(lines: lines, style: style, referenceWidth: 600) }
+    if !lines.isEmpty {
+      SubtitleOverlay(lines: lines, style: cornerStyle, referenceWidth: 880, maxLines: 1)
+    }
   }
 
   nonisolated static func == (left: CornerLines, right: CornerLines) -> Bool {

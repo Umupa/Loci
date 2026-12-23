@@ -75,4 +75,23 @@ struct StorageScenarioTests {
       #expect(world.programs.calls(with: "--print").count == 2)
     }
   }
+
+  @Test func storageReusesCachedMediaSizesWithoutRescanningUnchangedFolders() async throws {
+    try await withMediaHost(transcriber: FakeTranscriber(spoken)) { host, world in
+      let first = try await downloaded(host, world)
+      let before = try await host.storage()
+      let scansAfterFirst = await host.storageCache.directoryScans
+      #expect(before.items.map(\.item) == [first.id])
+      #expect(scansAfterFirst == 1)
+
+      _ = try await host.run(AddTextItem(fileName: "note.md", text: "# Unrelated article\n"))
+      _ = try await host.run(
+        AddNote(
+          locator: .item(first.id, .time(try TimeSpan(start: .seconds(1), end: .seconds(2)))), excerpt: "second"))
+
+      let after = try await host.storage()
+      #expect(after.items == before.items)
+      #expect(await host.storageCache.directoryScans == scansAfterFirst)
+    }
+  }
 }

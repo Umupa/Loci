@@ -15,13 +15,40 @@ extension Store {
     try write(Data(markdown.utf8), to: folder.appending(path: Self.contentFile))
   }
 
-  /// Puts `markdown` in place of an article's text, keeping its pictures. Its translations were made from the
-  /// text it had and go with it.
-  public func replaceArticleText(_ markdown: String, of item: EntityID) throws {
+  /// Removes every file in the work folder whose name starts with `prefix`.
+  public func removeWork(withPrefix prefix: String, of item: EntityID) throws {
+    let folder = try itemFolder(item).appending(path: Self.workFolder, directoryHint: .isDirectory)
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) else {
+      return
+    }
+    for name in names where name.hasPrefix(prefix) {
+      try? FileManager.default.removeItem(at: folder.appending(path: name))
+    }
+  }
+
+  /// Every saved article translation for `item`, across all languages.
+  public func articleTranslations(of item: EntityID) throws -> [ArticleTranslation] {
+    let folder = try itemFolder(item).appending(path: Self.translationsFolder, directoryHint: .isDirectory)
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) else {
+      return []
+    }
+    return names.sorted().compactMap { name in
+      guard name.hasSuffix(".json") else { return nil }
+      return try? decodeJSON(ArticleTranslation.self, at: folder.appending(path: name))
+    }
+  }
+
+  /// Puts `markdown` in place of an article's text, keeping its pictures and any migrated translations passed in.
+  public func replaceArticleText(
+    _ markdown: String, of item: EntityID, keepingTranslations kept: [ArticleTranslation] = []
+  ) throws {
     let folder = try itemFolder(item)
     try write(Data(markdown.utf8), to: folder.appending(path: Self.contentFile))
     let translations = folder.appending(path: Self.translationsFolder, directoryHint: .isDirectory)
     if let existing = existing(translations) { try FileManager.default.removeItem(at: existing) }
+    for translation in kept where !translation.passages.isEmpty {
+      try save(translation, of: item)
+    }
   }
 
   /// `nil` while the text is still being fetched.

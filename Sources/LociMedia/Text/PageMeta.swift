@@ -10,13 +10,18 @@ public struct PagePreview: Hashable, Sendable {
   public let site: String
   public let summary: String?
   public let image: URL?
+  /// Whether `<head>` advertises an embedded video or player (`og:video` / `twitter:player`).
+  public let hasEmbeddedMedia: Bool
 
-  public init(url: URL, title: String?, site: String, summary: String?, image: URL?) {
+  public init(
+    url: URL, title: String?, site: String, summary: String?, image: URL?, hasEmbeddedMedia: Bool = false
+  ) {
     self.url = url
     self.title = title
     self.site = site
     self.summary = summary
     self.image = image
+    self.hasEmbeddedMedia = hasEmbeddedMedia
   }
 }
 
@@ -30,12 +35,14 @@ public enum PageMeta {
       names.lazy.compactMap { tags[$0] }.first { !$0.isEmpty }
     }
     let site = first("og:site_name") ?? domain(of: url)
+    let hasMedia = first("og:video", "og:video:url", "og:video:secure_url", "twitter:player") != nil
     return PagePreview(
       url: url,
       title: (first("og:title", "twitter:title") ?? title(in: head)).map { trimmed($0, site: site, url: url) },
       site: site,
       summary: first("og:description", "twitter:description", "description"),
-      image: coverImages(in: tags, at: url).first)
+      image: coverImages(in: tags, at: url).first,
+      hasEmbeddedMedia: hasMedia)
   }
 
   public static func coverImages(html: String, at url: URL) -> [URL] {

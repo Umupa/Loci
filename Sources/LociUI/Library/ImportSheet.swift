@@ -7,6 +7,7 @@ import SwiftUI
 /// placeholders and fills in when the link has been read. A link already in the library shows only that item.
 struct ImportSheet: View {
   @Environment(\.host) private var host
+  @Environment(\.reducesMotion) private var reduceMotion
   @Environment(\.showFailure) private var showFailure
   let pending: PendingImport
   let close: () -> Void
@@ -28,15 +29,19 @@ struct ImportSheet: View {
   }
 
   var body: some View {
+    let visible = reduceMotion || shown
     ZStack {
-      Palette.scrim.contentShape(Rectangle()).ignoresSafeArea()
+      Palette.scrim.contentShape(Rectangle()).ignoresSafeArea().onTapGesture(perform: close)
       sheet
-        .scaleEffect(shown ? 1 : 0.94)
-        .offset(y: shown ? 0 : 10)
-        .opacity(shown ? 1 : 0)
+        .scaleEffect(visible ? 1 : 0.94)
+        .offset(y: visible ? 0 : 10)
+        .opacity(visible ? 1 : 0)
     }
     .onExitCommand(perform: close)
-    .onAppear { withAnimation(.spring(duration: 0.45, bounce: 0.28)) { shown = true } }
+    .onAppear {
+      guard !reduceMotion else { return }
+      withAnimation(.spring(duration: 0.45, bounce: 0.28)) { shown = true }
+    }
     .subscribing(MediaSettings(), into: $setup)
     .task { await load() }
   }
@@ -87,7 +92,17 @@ struct ImportSheet: View {
   private var footer: some View {
     HStack(spacing: Spacing.xs) {
       if case .saved = reading {
-        Spacer()
+        HStack(spacing: 6) {
+          Image(systemName: Symbols.done)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(Palette.canvas)
+            .frame(width: 18, height: 18)
+            .background(Circle().fill(Palette.ready))
+          Text(.loci("import.alreadySaved"))
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Palette.inkMuted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
       } else {
         HStack(spacing: 6) {
           Image(systemName: Symbols.disk).font(.system(size: 12))

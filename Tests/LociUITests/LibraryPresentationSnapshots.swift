@@ -1,5 +1,6 @@
 import AppKit
 import LociModel
+import SwiftUI
 import Testing
 
 @testable import LociUI
@@ -27,6 +28,15 @@ struct LibraryPresentationSnapshots {
       standIns: StandIns(), defaults: defaults, activity: activity, until: { _ in quiet.settled() })
   }
 
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func listShowsRunningPausedAndFailedJobs(appearance: Snapshot.Appearance) async throws {
+    let defaults = LibrarySnapshots.defaults(panel: true)
+    defaults.set(LibraryPresentation.list.rawValue, forKey: LibraryPresentation.key)
+    try await LibrarySnapshots.shoot(
+      "library-list-work", try SampleLibrary().withGalleryWork(), at: WindowState(place: .library(nil)),
+      appearance: appearance, standIns: StandIns(), defaults: defaults)
+  }
+
   @Test(arguments: Snapshot.Appearance.allCases, [false, true])
   func papersKeepTheirTypeInTheArticlesList(appearance: Snapshot.Appearance, english: Bool) async throws {
     let defaults = LibrarySnapshots.defaults(panel: true)
@@ -35,6 +45,70 @@ struct LibraryPresentationSnapshots {
     try await LibrarySnapshots.shoot(
       name, try Self.library(), at: WindowState(place: .library(.article)), appearance: appearance,
       english: english, defaults: defaults)
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func collapsedSidebarKeepsLinkFieldClearOfToggle(appearance: Snapshot.Appearance) async throws {
+    let defaults = LibrarySnapshots.defaults(panel: true)
+    defaults.set(false, forKey: "sidebarShown")
+    try await LibrarySnapshots.shoot(
+      "library-sidebar-collapsed", try Self.library(), at: WindowState(place: .library(nil)), appearance: appearance,
+      standIns: StandIns(), size: CGSize(width: 900, height: 640), defaults: defaults)
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func narrowTaskDockShowsJobsAndKeyPointPicking(appearance: Snapshot.Appearance) async throws {
+    let library = try SampleLibrary().withGalleryWork()
+    let items = Dictionary(library.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let actions = CardActions(pause: { _ in }, resume: { _ in }, cancel: { _ in }, fix: { _, _ in })
+    let kpActions = KeyPointDockActions(pause: { _ in }, resume: { _ in }, cancel: { _ in })
+    let jobs = [library.jobs[0], library.jobs[2]]
+    let picking: [EntityID: KeyPointPicking] = [
+      library.article.id: .running(stage: .analyzing, progress: Fraction(0.6), done: 3, total: 5),
+      library.podcast.id: .paused(stage: .analyzing, progress: Fraction(0.4), done: 2, total: 5),
+    ]
+    let view = ZStack(alignment: .bottom) {
+      Palette.canvas
+      TaskDock(
+        jobs: jobs, items: items, actions: actions, picking: picking, keyPointActions: kpActions
+      )
+      .padding(.bottom, 20)
+    }
+    .environment(\.covers, Covers())
+    .environment(\.standIns, StandIns(pointedCard: library.article.id, taskDockOpen: true))
+    .lociHost(FakeHost(try Sample(problems: false), library: library))
+    let file = try await Snapshot.render(
+      view, named: "task-dock-narrow", size: CGSize(width: 480, height: 480), appearance: appearance,
+      settle: .milliseconds(600))
+    #expect(try Data(contentsOf: file).count > 10_000)
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func bulkSelectionBarFloatsOverSelectedCards(appearance: Snapshot.Appearance) async throws {
+    let library = try SampleLibrary()
+    let cards = Array(library.items.prefix(6))
+    let actions = ItemActions(rename: { _ in }, changeCover: { _ in }, delete: { _ in })
+    let card = CardActions(pause: { _ in }, resume: { _ in }, cancel: { _ in }, fix: { _, _ in })
+    let view = ZStack(alignment: .bottom) {
+      ScrollView {
+        LibraryEntries(
+          items: cards, jobs: [:], progress: Progress(states: library.states),
+          chosen: [cards[0].id, cards[1].id, cards[2].id], renaming: nil,
+          click: { _ in }, actions: card, menu: { ItemMenu(item: $0, acted: [$0.id], actions: actions) },
+          renamed: { _, _ in }
+        )
+        .padding(28)
+      }
+      BulkActionBar(count: 3, delete: {}, clear: {}).padding(.bottom, 20)
+    }
+    .background(Palette.canvas)
+    .environment(\.covers, Covers())
+    .environment(\.standIns, StandIns())
+    .lociHost(FakeHost(try Sample(problems: false), library: library))
+    let file = try await Snapshot.render(
+      view, named: "library-bulk-bar", size: CGSize(width: 900, height: 600), appearance: appearance,
+      settle: .milliseconds(800))
+    #expect(try Data(contentsOf: file).count > 10_000)
   }
 
   private static func library() throws -> SampleLibrary {

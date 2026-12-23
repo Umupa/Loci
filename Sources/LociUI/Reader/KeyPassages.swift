@@ -49,7 +49,8 @@ struct KeyPassagesReader: View {
           }
         }
         .frame(maxWidth: Typography.readingWidth, alignment: .leading)
-        .padding(.horizontal, 40)
+        .padding(.leading, 48)
+        .padding(.trailing, 40)
         .padding(.top, 64)
         .padding(.bottom, 80)
         .frame(maxWidth: .infinity)
@@ -76,6 +77,7 @@ struct KeyPassagesReader: View {
         Text(verbatim: "\(number)")
           .font(.system(size: 12, weight: .bold).monospaced())
           .foregroundStyle(Palette.accentInk)
+          .frame(width: 24, alignment: .trailing)
           .offset(x: -30, y: 14)
       }
       .padding(.horizontal, -Spacing.m)
@@ -83,26 +85,13 @@ struct KeyPassagesReader: View {
 
   private func passage(_ text: String) -> some View {
     Text(Self.inline(text))
-      .font(Font(NSFont.serif(ofSize: 17)))
       .lineSpacing(17 * 0.4)
       .fixedSize(horizontal: false, vertical: true)
       .textSelection(.enabled)
   }
 
   private func fold(_ count: Int, open: @escaping () -> Void) -> some View {
-    Button(action: open) {
-      HStack(spacing: 10) {
-        Rectangle().fill(Palette.lineStrong).frame(height: Size.hairline)
-        Text(.loci("keypoints.folded \(count)")).font(.system(size: 11.5).monospaced()).foregroundStyle(
-          Palette.inkFaint
-        )
-        .fixedSize()
-        Rectangle().fill(Palette.lineStrong).frame(height: Size.hairline)
-      }
-      .frame(height: 20)
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
+    FoldDivider(count: count, open: open)
   }
 
   private func flash(_ number: Int) {
@@ -113,10 +102,37 @@ struct KeyPassagesReader: View {
     }
   }
 
-  /// A heading or paragraph's Markdown as styled words, without the heading marks.
+  /// A heading or paragraph's Markdown as styled words, without the heading marks, using Songti for CJK.
   static func inline(_ markdown: String) -> AttributedString {
     let bare = markdown.replacing(/^#{1,6}\s+/, with: "")
-    return (try? AttributedString(markdown: bare)) ?? AttributedString(bare)
+    var attributed = (try? AttributedString(markdown: bare)) ?? AttributedString(bare)
+    Serif.setFonts(in: &attributed, Serif.Face(size: 17)) { _ in true }
+    return attributed
+  }
+}
+
+private struct FoldDivider: View {
+  let count: Int
+  let open: () -> Void
+  @State private var hovering = false
+
+  var body: some View {
+    Button(action: open) {
+      HStack(spacing: 10) {
+        Rectangle().fill(hovering ? Palette.inkMuted : Palette.lineStrong).frame(height: Size.hairline)
+        Text(.loci("keypoints.folded \(count)"))
+          .font(.system(size: 11.5).monospaced())
+          .foregroundStyle(hovering ? Palette.ink : Palette.inkMuted)
+          .fixedSize()
+        Rectangle().fill(hovering ? Palette.inkMuted : Palette.lineStrong).frame(height: Size.hairline)
+      }
+      .padding(.horizontal, Spacing.xs)
+      .frame(height: 24)
+      .background(RoundedRectangle(cornerRadius: Radius.row).fill(hovering ? Palette.fill : .clear))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { hovering = $0 }
   }
 }
 

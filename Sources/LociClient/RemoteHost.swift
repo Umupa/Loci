@@ -37,7 +37,11 @@ public struct RemoteHost: LociModel.Host {
     switch answer {
     case .success(let body):
       let reply = try WireCodec.reply(C.Reply.self, from: body)
-      if route.effect == .reads { await keep(body, C.name, request) }
+      if route.effect == .reads {
+        let keep = self.keep
+        let name = C.name
+        Task(priority: .utility) { await keep(body, name, request) }
+      }
       return reply
     case .failure(.offline) where route.effect == .reads:
       guard let kept = folder.cached(C.name, request: request, on: machine) else { throw .offline }

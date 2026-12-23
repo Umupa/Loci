@@ -41,7 +41,14 @@ struct ModelChoiceMenu: View {
       if plain {
         PlainTriggerLabel { plainFace }
       } else {
-        PopupLabel { compactFace }
+        PopupChrome {
+          HStack(spacing: 6) {
+            compactFace
+          }
+          .font(.system(size: 12.5))
+          .foregroundStyle(Palette.ink)
+          .lineLimit(1)
+        }
       }
     }
     .menuStyle(.button)
@@ -65,7 +72,7 @@ struct ModelChoiceMenu: View {
   @ViewBuilder
   private var compactFace: some View {
     if let face {
-      ModelMark(preset: face.group.preset, name: face.group.name, size: 16)
+      ModelMark(preset: face.group.preset, name: face.group.name, size: 15)
       Text(verbatim: face.model).font(.system(size: 12).monospaced())
     } else if selection == nil, shown == nil, let following {
       Text(following)

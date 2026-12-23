@@ -105,45 +105,51 @@ private struct ReaderPanelHeader: View {
   var body: some View {
     let collapseLabel = LociCopy.string("panel.collapse", locale: locale)
     ZStack {
-      HStack(spacing: 2) {
-        ForEach(options, id: \.value) { option in
-          let chosen = option.value == tab
-          Button {
-            withAnimation(reduceMotion ? nil : Motion.quick) { tab = option.value }
-          } label: {
-            Text(verbatim: LociCopy.string(option.key, locale: locale))
-              .font(.system(size: 12, weight: chosen ? .medium : .regular))
-              .foregroundStyle(chosen ? Palette.ink : Palette.inkMuted)
-              .padding(.horizontal, 10)
-              .padding(.vertical, 4)
-              .background {
-                if reduceMotion {
-                  Capsule()
-                    .fill(Palette.surface)
-                    .cardShadow(Capsule())
-                    .opacity(chosen ? 1 : 0)
-                } else if chosen {
-                  Capsule()
-                    .fill(Palette.surface)
-                    .cardShadow(Capsule())
-                    .matchedGeometryEffect(id: "thumb", in: thumb)
+      if options.count == 1, let only = options.first {
+        Text(verbatim: LociCopy.string(only.key, locale: locale))
+          .font(.system(size: 13, weight: .medium))
+          .foregroundStyle(Palette.ink)
+      } else {
+        HStack(spacing: 2) {
+          ForEach(options, id: \.value) { option in
+            let chosen = option.value == tab
+            Button {
+              withAnimation(reduceMotion ? nil : Motion.quick) { tab = option.value }
+            } label: {
+              Text(verbatim: LociCopy.string(option.key, locale: locale))
+                .font(.system(size: 12, weight: chosen ? .medium : .regular))
+                .foregroundStyle(chosen ? Palette.ink : Palette.inkMuted)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background {
+                  if reduceMotion {
+                    Capsule()
+                      .fill(Palette.surface)
+                      .cardShadow(Capsule())
+                      .opacity(chosen ? 1 : 0)
+                  } else if chosen {
+                    Capsule()
+                      .fill(Palette.surface)
+                      .cardShadow(Capsule())
+                      .matchedGeometryEffect(id: "thumb", in: thumb)
+                  }
                 }
-              }
-              .contentShape(Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(chosen ? .isSelected : [])
           }
-          .buttonStyle(.plain)
-          .accessibilityAddTraits(chosen ? .isSelected : [])
         }
+        .padding(2)
+        .background(Capsule().fill(Palette.fillStrong))
       }
-      .padding(2)
-      .background(Capsule().fill(Palette.fillStrong))
       HStack {
         Spacer(minLength: 0)
         PanelButton(title: .loci("panel.collapse"), cachedLabel: collapseLabel, action: collapse)
       }
     }
-    .padding(.horizontal, 18)
-    .frame(height: 60)
+    .padding(.horizontal, Spacing.s)
+    .frame(height: 56)
   }
 
   private static let baseTabs: [(value: SideTab, key: String)] = [
@@ -161,33 +167,54 @@ private struct ReaderHighlightsTab: View {
   let reveal: (PlacedNote) -> Void
   @State private var selected: EntityID?
 
+  init(
+    content: ContentRef, item: Item?, whole: Note?, notes: [PlacedNote], images: [String: NSImage],
+    chosen: ChosenNote?, reveal: @escaping (PlacedNote) -> Void
+  ) {
+    self.content = content
+    self.item = item
+    self.whole = whole
+    self.notes = notes
+    self.images = images
+    self.chosen = chosen
+    self.reveal = reveal
+    _selected = State(initialValue: chosen?.note)
+  }
+
   var body: some View {
     ScrollViewReader { proxy in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: Spacing.xs) {
-          if let item { WholeCard(item: item, thought: whole?.thought) }
-          ForEach(notes) { placed in
-            NoteCard(
-              content: content, placed: placed, images: images, selected: selected == placed.id,
-              writing: chosen?.writing == true && chosen?.note == placed.id,
-              flash: chosen?.note == placed.id ? chosen?.serial : nil
-            ) {
-              selected = placed.id
-              if placed.range != nil { reveal(placed) }
-            }
-            .id(placed.id)
+        Group {
+          if notes.count < 200 {
+            VStack(alignment: .leading, spacing: Spacing.xs) { cards }
+          } else {
+            LazyVStack(alignment: .leading, spacing: Spacing.xs) { cards }
           }
         }
         .padding(.horizontal, Spacing.s)
         .padding(.bottom, Spacing.l)
       }
       .scrollIndicators(.never)
-      .onAppear { selected = selected ?? chosen?.note }
       .onChange(of: chosen) { _, chosen in
         guard let chosen else { return }
         selected = chosen.note
         withAnimation(Motion.standard) { proxy.scrollTo(chosen.note, anchor: .center) }
       }
+    }
+  }
+
+  @ViewBuilder private var cards: some View {
+    if let item { WholeCard(item: item, thought: whole?.thought) }
+    ForEach(notes) { placed in
+      NoteCard(
+        content: content, placed: placed, images: images, selected: selected == placed.id,
+        writing: chosen?.writing == true && chosen?.note == placed.id,
+        flash: chosen?.note == placed.id ? chosen?.serial : nil
+      ) {
+        selected = placed.id
+        if placed.range != nil { reveal(placed) }
+      }
+      .id(placed.id)
     }
   }
 }

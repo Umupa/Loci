@@ -8,8 +8,10 @@ struct PaperFetcher: Sendable {
 
   func paper(at url: URL) async throws(FetchError) -> FetchedPaper {
     if let arxiv = ArxivID(url) {
-      let pdf = try await self.pdf(at: arxiv.pdf)
-      let entry = try? await self.entry(for: arxiv)
+      async let fetchedPDF = self.pdfResult(at: arxiv.pdf)
+      async let fetchedEntry = self.optionalEntry(for: arxiv)
+      let pdf = try await fetchedPDF.get()
+      let entry = await fetchedEntry
       let info = PDFInfo(pdf)
       return FetchedPaper(
         title: entry?.title ?? info?.title ?? "arXiv \(arxiv.value)", authors: entry?.authors ?? info?.authors ?? [],
@@ -22,12 +24,42 @@ struct PaperFetcher: Sendable {
   }
 
   func pdf(at url: URL) async throws(FetchError) -> Data {
-    let (data, response) = try await network.data(for: URLRequest(url: url))
-    if let failure = PageReader.failure(status: response.statusCode) { throw failure }
+    let file: URL
+    do throws(FetchError) {
+      file = try await network.download(URLRequest(url: url)) { _ in }
+    } catch {
+      if let mapped = Self.mappedFailure(from: error) { throw mapped }
+      throw error
+    }
+    let data: Data
+    do {
+      data = try Data(contentsOf: file, options: .mappedIfSafe)
+    } catch {
+      throw FetchError(reason: error.localizedDescription)
+    }
     guard data.starts(with: Data("%PDF-".utf8)) else {
       throw FetchError(reason: "The link did not lead to a PDF; the site may want you to sign in.", needsLogin: true)
     }
     return data
+  }
+
+  private func pdfResult(at url: URL) async -> Result<Data, FetchError> {
+    do throws(FetchError) {
+      return .success(try await pdf(at: url))
+    } catch {
+      return .failure(error)
+    }
+  }
+
+  private func optionalEntry(for arxiv: ArxivID) async -> ArxivEntry? {
+    try? await entry(for: arxiv)
+  }
+
+  private static func mappedFailure(from error: FetchError) -> FetchError? {
+    guard let match = error.reason.firstMatch(of: /^HTTP (\d{3})$/),
+      let status = Int(match.1)
+    else { return nil }
+    return PageReader.failure(status: status)
   }
 
   private func entry(for arxiv: ArxivID) async throws(FetchError) -> ArxivEntry? {

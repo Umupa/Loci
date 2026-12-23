@@ -32,6 +32,8 @@ struct BookChrome: View {
           .transition(.opacity)
         }
         IconButton(symbol: Symbols.contents, title: .loci("book.contents")) { showingContents.toggle() }
+          .disabled(reader.contents.toc.isEmpty)
+          .opacity(reader.contents.toc.isEmpty ? 0.38 : 1)
           .popover(isPresented: $showingContents, arrowEdge: .bottom) {
             BookContentsList(reader: reader) { showingContents = false }
           }
@@ -43,7 +45,8 @@ struct BookChrome: View {
         }
       }
       .padding(.horizontal, Spacing.m)
-      .frame(height: BookPageStyle.top)
+      .padding(.top, 14)
+      .frame(height: BookPageStyle.top, alignment: .top)
       Spacer()
       BookProgressBar(reader: reader)
         .padding(.horizontal, reader.style.margin)
@@ -59,37 +62,44 @@ struct BookContentsList: View {
   let chose: () -> Void
 
   var body: some View {
-    let current = reader.contents.toc.lastIndex { $0.chapter <= reader.chapter }
-    ScrollViewReader { scroller in
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          ForEach(Array(reader.contents.toc.enumerated()), id: \.offset) { index, entry in
-            Button {
-              chose()
-              Task { await reader.show(entry) }
-            } label: {
-              Text(verbatim: entry.title)
-                .font(entry.depth == 0 ? Typography.bodyEmphasis : Typography.body)
-                .foregroundStyle(index == current ? Palette.ink : Palette.inkMuted)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, CGFloat(entry.depth) * Spacing.m)
-                .padding(.vertical, 7)
-                .padding(.horizontal, Spacing.s)
-                .background(
-                  RoundedRectangle(cornerRadius: Radius.row).fill(index == current ? Palette.fillStrong : .clear)
-                )
-                .contentShape(Rectangle())
+    if reader.contents.toc.isEmpty {
+      Text(.loci("book.noContents"))
+        .font(Typography.body)
+        .foregroundStyle(Palette.inkMuted)
+        .frame(width: 240, height: 120)
+    } else {
+      let current = reader.contents.toc.lastIndex { $0.chapter <= reader.chapter }
+      ScrollViewReader { scroller in
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(reader.contents.toc.enumerated()), id: \.offset) { index, entry in
+              Button {
+                chose()
+                Task { await reader.show(entry) }
+              } label: {
+                Text(verbatim: entry.title)
+                  .font(entry.depth == 0 ? Typography.bodyEmphasis : Typography.body)
+                  .foregroundStyle(index == current ? Palette.accentInk : Palette.inkMuted)
+                  .lineLimit(2)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                  .padding(.leading, CGFloat(entry.depth) * Spacing.m)
+                  .padding(.vertical, 7)
+                  .padding(.horizontal, Spacing.s)
+                  .background(
+                    RoundedRectangle(cornerRadius: Radius.row).fill(index == current ? Palette.tint : .clear)
+                  )
+                  .contentShape(Rectangle())
+              }
+              .buttonStyle(PressStyle())
+              .id(index)
             }
-            .buttonStyle(PressStyle())
-            .id(index)
           }
+          .padding(Spacing.xs)
         }
-        .padding(Spacing.xs)
+        .onAppear { if let current { scroller.scrollTo(current, anchor: .center) } }
       }
-      .onAppear { if let current { scroller.scrollTo(current, anchor: .center) } }
+      .frame(width: 300, height: 420)
     }
-    .frame(width: 300, height: 420)
   }
 }
 
@@ -101,7 +111,7 @@ struct BookSettingsForm: View {
   @Binding var flow: BookFlow
 
   var body: some View {
-    VStack(alignment: .leading, spacing: Spacing.m) {
+    VStack(alignment: .leading, spacing: Spacing.s) {
       HStack(spacing: Spacing.s) {
         IconButton(symbol: Symbols.textSmaller, title: .loci("book.smaller"), glyphLocale: Symbols.latinGlyphs) {
           size = max(BookSettings.sizes.lowerBound, size - 1)
@@ -116,30 +126,57 @@ struct BookSettingsForm: View {
         }
         .disabled(size >= BookSettings.sizes.upperBound)
       }
-      Picker(selection: $spacing) {
-        ForEach(BookSettings.Spacing.allCases, id: \.self) { Text($0.name).tag($0) }
-      } label: {
-        EmptyView()
-      }
-      .pickerStyle(.segmented)
-      .labelsHidden()
-      Picker(selection: $face) {
-        ForEach(BookSettings.Face.allCases, id: \.self) { Text($0.name).tag($0) }
-      } label: {
-        EmptyView()
-      }
-      .pickerStyle(.segmented)
-      .labelsHidden()
-      Picker(selection: $flow) {
-        ForEach(BookFlow.allCases, id: \.self) { Text($0.name).tag($0) }
-      } label: {
-        EmptyView()
-      }
-      .pickerStyle(.segmented)
-      .labelsHidden()
+      BookChoicePicker(
+        selection: $spacing,
+        options: BookSettings.Spacing.allCases.map { ($0, $0.name) })
+      BookChoicePicker(
+        selection: $face,
+        options: BookSettings.Face.allCases.map { ($0, $0.name) })
+      BookChoicePicker(
+        selection: $flow,
+        options: BookFlow.allCases.map { ($0, $0.name) })
     }
     .padding(Spacing.m)
     .frame(width: 240)
+  }
+}
+
+/// Full-width capsule picker matching `CapsulePicker`, dividing the popover's width evenly across choices.
+private struct BookChoicePicker<Value: Hashable>: View {
+  @Binding var selection: Value
+  let options: [(value: Value, title: LocalizedStringResource)]
+  @Namespace private var thumb
+
+  var body: some View {
+    HStack(spacing: 2) {
+      ForEach(options, id: \.value) { option in
+        let chosen = option.value == selection
+        Button {
+          withAnimation(Motion.quick) { selection = option.value }
+        } label: {
+          Text(option.title)
+            .font(.system(size: 13, weight: chosen ? .medium : .regular))
+            .foregroundStyle(chosen ? Palette.ink : Palette.inkMuted)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, Spacing.xs)
+            .padding(.vertical, 5)
+            .background {
+              if chosen {
+                Capsule(style: .circular)
+                  .fill(Palette.thumb)
+                  .shadow(color: Palette.warmShadow.opacity(0.08), radius: 2, y: 1)
+                  .matchedGeometryEffect(id: "thumb", in: thumb)
+              }
+            }
+            .contentShape(Capsule(style: .circular))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+      }
+    }
+    .padding(2)
+    .background(Capsule(style: .circular).fill(Palette.fillStrong))
   }
 }
 
@@ -151,45 +188,57 @@ struct BookProgressBar: View {
   @State private var hovering = false
 
   var body: some View {
-    GeometryReader { frame in
-      let share = dragging ?? reader.share.value
-      let x = frame.size.width * share
-      ZStack(alignment: .leading) {
-        Capsule().fill(Palette.fillStrong).frame(height: 3)
-        Capsule().fill(Palette.inkMuted).frame(width: max(3, x), height: 3)
-        Circle()
-          .fill(Palette.ink)
-          .frame(width: 11, height: 11)
-          .offset(x: x - 5.5)
-          .opacity(hovering || dragging != nil ? 1 : 0)
-        if let dragging, let title = title(at: dragging) {
-          Text(verbatim: title)
-            .font(Typography.body)
-            .foregroundStyle(Palette.ink)
-            .lineLimit(1)
-            .padding(.horizontal, Spacing.s)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(Palette.floating))
-            .overlay(Capsule(style: .circular).strokeBorder(Palette.line))
-            .fixedSize()
-            .position(x: min(max(x, 80), frame.size.width - 80), y: frame.size.height / 2 - 24)
+    let share = dragging ?? reader.share.value
+    let active = hovering || dragging != nil
+    HStack(spacing: Spacing.s) {
+      GeometryReader { frame in
+        let x = frame.size.width * share
+        ZStack(alignment: .leading) {
+          Capsule().fill(Palette.fillStrong).frame(height: 3)
+          Capsule()
+            .fill(Palette.accent.opacity(active ? 1 : 0.7))
+            .frame(width: max(3, x), height: 3)
+          Circle()
+            .fill(Palette.accent)
+            .frame(width: 11, height: 11)
+            .offset(x: x - 5.5)
+            .opacity(active ? 1 : 0)
+          if let dragging, let title = title(at: dragging) {
+            let half = min(110, frame.size.width / 2)
+            let clampedX = min(max(x, half), frame.size.width - half)
+            Text(verbatim: title)
+              .font(Typography.body)
+              .foregroundStyle(Palette.ink)
+              .lineLimit(1)
+              .truncationMode(.tail)
+              .padding(.horizontal, Spacing.s)
+              .padding(.vertical, 5)
+              .background(Capsule(style: .circular).fill(Palette.floating))
+              .overlay(Capsule(style: .circular).strokeBorder(Palette.line))
+              .frame(maxWidth: 220)
+              .position(x: clampedX, y: frame.size.height / 2 - 24)
+          }
         }
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .gesture(
+          DragGesture(minimumDistance: 0)
+            .onChanged { dragging = min(max($0.location.x / max(frame.size.width, 1), 0), 1) }
+            .onEnded { _ in
+              guard let dragging else { return }
+              self.dragging = nil
+              Task { await reader.show(share: Fraction(dragging)) }
+            })
       }
-      .frame(maxHeight: .infinity)
-      .contentShape(Rectangle())
-      .onHover { hovering = $0 }
-      .gesture(
-        DragGesture(minimumDistance: 0)
-          .onChanged { dragging = min(max($0.location.x / max(frame.size.width, 1), 0), 1) }
-          .onEnded { _ in
-            guard let dragging else { return }
-            self.dragging = nil
-            Task { await reader.show(share: Fraction(dragging)) }
-          })
+      Text(share, format: .percent.precision(.fractionLength(0)))
+        .font(Typography.caption.monospacedDigit())
+        .foregroundStyle(active ? Palette.ink : Palette.inkMuted)
+        .frame(minWidth: 32, alignment: .trailing)
     }
     .accessibilityElement()
     .accessibilityLabel(Text(.loci("book.progress")))
-    .accessibilityValue(Text(reader.share.value, format: .percent.precision(.fractionLength(0))))
+    .accessibilityValue(Text(share, format: .percent.precision(.fractionLength(0))))
   }
 
   private func title(at share: Double) -> String? {

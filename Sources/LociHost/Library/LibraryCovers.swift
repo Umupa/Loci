@@ -38,40 +38,54 @@ extension LibraryContext {
   }
 
   func backfillCovers(in folders: [URL]) async {
-    for folder in folders {
-      if Task.isCancelled { return }
-      guard let item = store.itemForCoverBackfill(in: folder), (try? store.coverFile(of: item.id)) == nil
-      else { continue }
-      let cover: FetchedFile?
-      switch item.kind {
-      case .video, .audio:
-        guard let source = item.source else { continue }
-        let thumbnail: URL?
-        if let json = try? store.workText(named: JobRun.info, of: item.id),
-          let info = try? MediaInfo(json: Data(json.utf8))
-        {
-          thumbnail = info.thumbnail
-        } else if let tool = try? await ytDlp(needing: [.ytDlp]) {
-          thumbnail = try? await tool.resolve(source).info.thumbnail
-        } else {
-          thumbnail = nil
-        }
-        let podcast = if case .audio = item.kind { true } else { false }
-        cover = await artwork(at: source, thumbnail: thumbnail, podcast: podcast)
-      case .book:
-        continue
-      case .paper:
-        guard let source = item.source else { continue }
-        cover = await covers.finder.webpage(at: source, includeBody: true)
-      case .article, .repository:
-        if let source = item.source, let head = await covers.finder.webpage(at: source) {
-          cover = head
-        } else {
-          cover = await bodyCover(of: item, at: item.source)
+    await withTaskGroup(of: Void.self) { group in
+      var iterator = folders.makeIterator()
+      for _ in 0..<4 {
+        guard let folder = iterator.next() else { break }
+        group.addTask { await self.backfillOneCover(in: folder) }
+      }
+      for await _ in group {
+        if Task.isCancelled { break }
+        if let folder = iterator.next() {
+          group.addTask { await self.backfillOneCover(in: folder) }
         }
       }
-      if let cover, (try? await covers.keep(cover, of: item.id)) == true { await notify([.item(item.id)]) }
     }
     if !Task.isCancelled { try? store.markCoversBackfilled() }
+  }
+
+  private func backfillOneCover(in folder: URL) async {
+    guard !Task.isCancelled, let item = store.itemForCoverBackfill(in: folder),
+      (try? store.coverFile(of: item.id)) == nil
+    else { return }
+    let cover: FetchedFile?
+    switch item.kind {
+    case .video, .audio:
+      guard let source = item.source else { return }
+      let thumbnail: URL?
+      if let json = try? store.workText(named: JobRun.info, of: item.id),
+        let info = try? MediaInfo(json: Data(json.utf8))
+      {
+        thumbnail = info.thumbnail
+      } else if let tool = try? await ytDlp(needing: [.ytDlp]) {
+        thumbnail = try? await tool.resolve(source).info.thumbnail
+      } else {
+        thumbnail = nil
+      }
+      let podcast = if case .audio = item.kind { true } else { false }
+      cover = await artwork(at: source, thumbnail: thumbnail, podcast: podcast)
+    case .book:
+      return
+    case .paper:
+      guard let source = item.source else { return }
+      cover = await covers.finder.webpage(at: source, includeBody: true)
+    case .article, .repository:
+      if let source = item.source, let head = await covers.finder.webpage(at: source) {
+        cover = head
+      } else {
+        cover = await bodyCover(of: item, at: item.source)
+      }
+    }
+    if let cover, (try? await covers.keep(cover, of: item.id)) == true { await notify([.itemMedia(item.id)]) }
   }
 }

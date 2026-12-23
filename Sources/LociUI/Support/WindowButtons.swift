@@ -65,7 +65,8 @@ final class WindowButtonsAnchor: NSView {
     let spacing = buttons[1].frame.minX - buttons[0].frame.minX
     guard spacing > 0 else { return }
     for (index, button) in buttons.enumerated() {
-      let y = bar.isFlipped ? inset.y : bar.bounds.height - inset.y - button.frame.height
+      let top = Size.topBarCenterY - button.frame.height / 2
+      let y = bar.isFlipped ? top : bar.bounds.height - top - button.frame.height
       let origin = CGPoint(x: inset.x + CGFloat(index) * spacing, y: y)
       if button.frame.origin != origin { button.setFrameOrigin(origin) }
     }

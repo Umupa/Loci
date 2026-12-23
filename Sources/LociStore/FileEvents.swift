@@ -12,7 +12,7 @@ enum FileEvent: Sendable {
 /// The bridge to FSEvents, the one place GCD is allowed: FSEvents delivers its callbacks only on a
 /// dispatch queue, and each callback goes straight into an `AsyncStream`.
 enum FileEvents {
-  static func stream(under root: String, latency: TimeInterval = 0.1) -> AsyncStream<FileEvent> {
+  static func stream(under root: String, latency: TimeInterval = 0.15) -> AsyncStream<FileEvent> {
     let (events, continuation) = AsyncStream.makeStream(of: FileEvent.self)
     let sink = Sink(continuation)
     guard sink.start(watching: root, latency: latency) else {
@@ -48,7 +48,7 @@ enum FileEvents {
           version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: Self.retain, release: Self.release,
           copyDescription: nil)
         let flags = FSEventStreamCreateFlags(
-          kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagWatchRoot)
+          kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot)
         guard
           let created = FSEventStreamCreate(
             nil, Self.callback, &context, [root] as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow),

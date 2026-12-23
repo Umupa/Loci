@@ -24,7 +24,7 @@ public struct MobileCommands: Commands {
       Button(.mobile("hub.open")) { target?.shell.openHub() }
         .keyboardShortcut(",")
       Divider()
-      Button(.mobile("project.back")) { target?.shell.back() }
+      Button(.mobile("reader.back")) { target?.shell.back() }
         .keyboardShortcut("[")
       Button(.mobile("command.putAway")) { target?.shell.putAway() }
         .keyboardShortcut(.cancelAction)

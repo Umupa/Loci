@@ -88,4 +88,48 @@ struct SearchTests {
       #expect(hits.contains { $0.target == .item(library.article.id) && $0.field == .body })
     }
   }
+
+  @Test func longDocumentSearchExtractsExactWindowSnippetAndQuote() throws {
+    try withStore { store in
+      let item = try Fixture.item(9)
+      let prefix = String(repeating: "无关的前导正文段落内容。", count: 2000)
+      let targetSentence = "调度器的基本问题是把任务放到合适的机器上。"
+      let suffix = String(repeating: "无关的后续正文段落内容。", count: 2000)
+      try store.add(item, content: prefix + "\n" + targetSentence + "\n" + suffix)
+
+      let database = try StoreDatabase.inMemory()
+      try database.rebuild(from: store)
+
+      let hits = try database.search("合适的机器")
+      let hit = try #require(hits.first)
+      #expect(hit.target == .item(item.id))
+      #expect(hit.field == .body)
+      #expect(hit.snippet.hasPrefix("…"))
+      #expect(hit.snippet.hasSuffix("…"))
+      #expect(hit.snippet.contains("合适的机器"))
+      guard case .item(let foundItem, .quote(let quote)) = hit.locator else {
+        Issue.record("expected quote locator")
+        return
+      }
+      #expect(foundItem == item.id)
+      #expect(quote.text == "合适的机器")
+      #expect(quote.before?.hasSuffix("调度器的基本问题是把任务放到") == true)
+    }
+  }
+
+  @Test func longDocumentDiacriticSearchFallsBackCleanly() throws {
+    try withStore { store in
+      let item = try Fixture.item(12)
+      let padding = String(repeating: "plain filler paragraph text. ", count: 100)
+      try store.add(item, content: padding + "Meet at the café tomorrow morning. " + padding)
+
+      let database = try StoreDatabase.inMemory()
+      try database.rebuild(from: store)
+
+      let hits = try database.search("cafe")
+      let hit = try #require(hits.first)
+      #expect(hit.target == .item(item.id))
+      #expect(hit.snippet.contains("café"))
+    }
+  }
 }

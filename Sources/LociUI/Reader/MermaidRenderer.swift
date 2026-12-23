@@ -14,6 +14,8 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
   private static var cacheOrder: [CacheKey] = []
   private static let cacheLimit = 64
   private static var reusable: MermaidRenderer?
+  private static var idleRelease: Task<Void, Never>?
+  private static let idleTimeout: Duration = .seconds(60)
 
   private let page: URL
   private let webView: WKWebView
@@ -45,6 +47,8 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
     guard !missing.isEmpty,
       let page = Bundle.module.url(forResource: "renderer", withExtension: "html", subdirectory: "Mermaid")
     else { return images }
+    idleRelease?.cancel()
+    idleRelease = nil
     let renderer: MermaidRenderer
     if let warm = reusable, warm.alive, warm.page == page {
       reusable = nil
@@ -63,8 +67,21 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
         remember(rendered, for: CacheKey(source: source, dark: dark))
       }
     }
-    if renderer.alive, reusable == nil { reusable = renderer }
+    if renderer.alive, reusable == nil {
+      reusable = renderer
+      scheduleIdleRelease()
+    }
     return images
+  }
+
+  private static func scheduleIdleRelease() {
+    idleRelease?.cancel()
+    idleRelease = Task {
+      try? await Task.sleep(for: idleTimeout)
+      guard !Task.isCancelled else { return }
+      reusable = nil
+      idleRelease = nil
+    }
   }
 
   private static func remember(_ image: NSImage, for key: CacheKey) {

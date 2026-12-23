@@ -95,6 +95,7 @@ public protocol CommandHandler: Sendable {
   func itemPage(_ item: EntityID) async throws(HostError) -> ItemPage
   func search(_ command: Search) async throws(HostError) -> [SearchHit]
   func readingState(of content: ContentRef) async throws(HostError) -> ReadingState?
+  func allReadingStates() async throws(HostError) -> [EntityID: ReadingState]
   func saveReadingPosition(_ command: SaveReadingPosition) async throws(HostError) -> Done
   func markRead(_ content: ContentRef) async throws(HostError) -> Done
   func notes(on content: ContentRef) async throws(HostError) -> [Note]
@@ -113,12 +114,17 @@ public protocol CommandHandler: Sendable {
   func bookFile(_ command: ReadBookFile) async throws(HostError) -> Data
   func retryJob(_ item: EntityID) async throws(HostError) -> Job
   func pauseJob(_ item: EntityID) async throws(HostError) -> Done
+  func cancelJob(_ item: EntityID) async throws(HostError) -> Done
   func translateArticle(_ item: EntityID) async throws(HostError) -> Done
   func tidyArticle(_ item: EntityID) async throws(HostError) -> Done
   func recognizeTranscript(_ command: RecognizeTranscript) async throws(HostError) -> Done
   func translateTranscript(_ item: EntityID) async throws(HostError) -> Done
   func pickKeyPoints(_ command: PickKeyPoints) async throws(HostError) -> Done
+  func pauseKeyPoints(_ item: EntityID) async throws(HostError) -> Done
+  func resumeKeyPoints(_ item: EntityID) async throws(HostError) -> Done
+  func cancelKeyPoints(_ item: EntityID) async throws(HostError) -> Done
   func keyPointsPage(_ item: EntityID) async throws(HostError) -> KeyPointsPage
+  func allKeyPointPicking() async throws(HostError) -> [EntityID: KeyPointPicking]
   func modelOptions() async throws(HostError) -> ModelOptions
   func jobs() async throws(HostError) -> [Job]
   func job(of item: EntityID) async throws(HostError) -> Job?

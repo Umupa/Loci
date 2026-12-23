@@ -42,32 +42,8 @@ enum Palette {
   /// choice that is on. Use `accentInk` when amber is the color of text.
   static let accent = Color(nsColor: Tones.accent)
   static let accentInk = Color(nsColor: Tones.accentInk)
-  /// A price or value that went up: red, as markets in China write it.
-  static let rise = Color(dark: 0xF0675A, light: 0xD0453A)
-  /// A price or value that went down: green.
-  static let fall = Color(dark: 0x3DBB7F, light: 0x23905E)
-  /// The block a quote's change is written on, as soft in the dark as the design's.
-  static let riseBlockColor = NSColor(dark: 0xE78472, light: 0xD0453A)
-  static let fallBlockColor = NSColor(dark: 0x74C296, light: 0x23905E)
-  static let riseBlock = Color(nsColor: riseBlockColor)
-  static let fallBlock = Color(nsColor: fallBlockColor)
   /// Words and glyphs on an amber fill, such as a button's.
   static let onAccent = Color(nsColor: Tones.onAccent)
-  /// The dot by the companion's face while it is awake or a little tired.
-  static let presenceAwake = Color(nsColor: Tones.presenceAwake)
-  /// The dot while it is sleepy or asleep, or its Mac is offline.
-  static let presenceAway = Color(nsColor: Tones.presenceAway)
-  /// Around the dot by the face at the top of the sidebar, the color of the sidebar there.
-  static let sidebarRing = Color(nsColor: Tones.sidebarTop)
-  /// Loci's messages, and the person's, a shade apart.
-  static let bubble = Color(nsColor: Tones.bubble)
-  static let bubbleMine = Color(nsColor: Tones.bubbleMine)
-  /// Around Loci's message in light, where white would melt into the paper.
-  static let bubbleEdge = Color(nsColor: NSColor(dark: 0x000000, light: 0x000000, alpha: (dark: 0, light: 0.05)))
-  /// The field at the foot of a conversation: a wash over the blur behind it, and its edge, low in dark so
-  /// it sits in the page rather than shining over it.
-  static let composerGlass = Color(nsColor: NSColor(dark: 0x22201D, light: 0xFAF9F6, alpha: (dark: 0.62, light: 0.72)))
-  static let composerEdge = Color(nsColor: NSColor(dark: 0xFFFFFF, light: 0x000000, alpha: (dark: 0.08, light: 0.07)))
   /// Behind what is selected: a wash of amber, never a solid block.
   static let tint = Color(nsColor: Tones.tint)
   /// Behind text selected in the reader: a wash of ink, so it never reads as a highlight.
@@ -86,8 +62,6 @@ enum Palette {
   static let cardEdge = Color(nsColor: NSColor(rgb: 0xFFF5E6)).opacity(0.06)
   /// The brown a card's shadow is tinted, so it reads warm on the paper.
   static let warmShadow = Color(nsColor: NSColor(rgb: 0x281E0F))
-  /// The brown under Loci's portrait.
-  static let portraitShadow = Color(nsColor: NSColor(rgb: 0x78460A))
 
   /// Behind a cover while it loads, and under a player.
   static let coverBackdrop = Color(nsColor: Tones.coverBackdrop)
@@ -96,8 +70,6 @@ enum Palette {
   /// Words over a cover or a picture, the same in light and dark because the picture is.
   static let onCover = Color(nsColor: NSColor(rgb: 0xFFF6EA))
   static let onCoverMuted = Color(nsColor: NSColor(rgb: 0xFFF0E0)).opacity(0.7)
-  /// The word on the label marking the item to start with, on `onCover`.
-  static let firstInk = Color(nsColor: NSColor(rgb: 0x94590A))
   /// The dark wash a cover's title sits on.
   static let coverShade = Color(nsColor: NSColor(rgb: 0x0E0A07))
   /// The face of a menu or a sheet Loci draws itself: the color of `floating`, but solid, so nothing under it
@@ -105,13 +77,7 @@ enum Palette {
   static let menuFace = Color(nsColor: Tones.menuFace)
   /// Over the window behind a sheet.
   static let scrim = Color(nsColor: Tones.scrim)
-  /// Over a conversation behind the runtime island: deep enough that the island reads as lifted above it.
-  static let islandScrim = Color(nsColor: Tones.islandScrim)
-  /// The tiles that ripple under Extra High thinking.
-  static let effortExtraHigh = Color(nsColor: Tones.effortExtraHigh)
-  /// The tiles that ripple under Max thinking.
-  static let effortMax = Color(nsColor: Tones.effortMax)
-  /// Over a conversation behind a web page opened on it: dark enough that the page stands apart even where the
+  /// Over the window behind a web page opened on it: dark enough that the page stands apart even where the
   /// blur under it is not drawn.
   static let pageScrim = Color(nsColor: Tones.pageScrim)
   /// Menus and bars that float over the page.
@@ -119,10 +85,8 @@ enum Palette {
 
   /// A finished stage on the stage ruler.
   static let accentLine = Color(nsColor: Tones.accentLine)
-  /// A faint amber glow: the ring around a new project's field, and the heart of the light under the bar.
+  /// A faint amber glow: the heart of the light under the bar.
   static let glow = Color(nsColor: Tones.glow)
-  /// The bright point of the arc running round a composer that a drag of pictures is over.
-  static let accentGlint = Color(dark: 0xFFE2A8, light: 0xFFD27A)
   /// Work that failed.
   static let failure = Color(nsColor: Tones.failure)
   /// Paper and ink for the cover of an item without a picture.
@@ -136,11 +100,6 @@ enum Palette {
     static let amber = Color(nsColor: NSColor(rgb: 0xE9A23B))
     static let coral = Color(nsColor: NSColor(rgb: 0xFF7B5C))
     static let gold = Color(nsColor: NSColor(rgb: 0xFFD27A))
-  }
-
-  /// The band of a calendar page on an approval card, red as the system's calendar draws it.
-  enum Mark {
-    static let calendar = Color(nsColor: NSColor(rgb: 0xE5484D))
   }
 
   /// The colors sites mark themselves with, the same in light and dark as their marks are.
@@ -168,7 +127,7 @@ enum Palette {
     (sidebarInkMuted, Color(nsColor: Tones.sidebarBottom), "muted on the sidebar's bottom"),
     (sidebarSectionInk, Color(nsColor: Tones.sidebarTop), "section on the sidebar's top"),
     (sidebarSectionInk, Color(nsColor: Tones.sidebarBottom), "section on the sidebar's bottom"),
-    (ink, bubble, "Loci's message"), (ink, bubbleMine, "the person's message"), (ink, tint, "selected text"),
+    (ink, tint, "selected text"),
     (ink, selection, "text selected in the reader"), (ink, mark, "highlighted text"),
     (ink, Color(nsColor: Tones.readerMark), "highlighted text in the reader"),
     (inkMuted, canvas, "muted on canvas"), (inkMuted, surface, "muted on surface"),
@@ -198,8 +157,6 @@ enum Tones {
   static let fill = NSColor(dark: 0xFFF5E6, light: 0x1D1B18, alpha: (dark: 0.05, light: 0.045))
   static let fillStrong = NSColor(dark: 0xFFF5E6, light: 0x1D1B18, alpha: (dark: 0.09, light: 0.08))
   static let accent = NSColor(dark: 0xEBA53A, light: 0xD98E1F)
-  static let bubble = NSColor(dark: 0x211F1C, light: 0xFFFFFF)
-  static let bubbleMine = NSColor(dark: 0x2E2B27, light: 0xEEECE7)
   static let accentInk = NSColor(dark: 0xF3D9AE, light: 0x94590A)
   static let onAccent = NSColor(dark: 0x1A1206, light: 0x1A1206)
   static let tint = NSColor(dark: 0xEBA53A, light: 0xD98E1F, alpha: (dark: 0.17, light: 0.15))
@@ -208,8 +165,6 @@ enum Tones {
   static let readerMark = NSColor(dark: 0xF3BA65, light: 0xD98E1F, alpha: (dark: 0.30, light: 0.20))
   static let flash = NSColor(dark: 0xEBA53A, light: 0xD98E1F, alpha: (dark: 0.6, light: 0.6))
   static let ready = NSColor(dark: 0x6CC783, light: 0x34A853)
-  static let presenceAwake = NSColor(dark: 0x4FBF6E, light: 0x2E9E50)
-  static let presenceAway = NSColor(dark: 0x7A766F, light: 0xA9A59E)
   static let thumb = NSColor(dark: 0x5A544D, light: 0xFFFFFF)
   static let ring = NSColor(dark: 0xFFF5E6, light: 0xFFFFFF, alpha: (dark: 0.14, light: 0.9))
   static let coverBackdrop = NSColor(dark: 0x2A2420, light: 0x2A2420)
@@ -219,9 +174,6 @@ enum Tones {
   static let coverPlaceholder = NSColor(dark: 0x2A2420, light: 0xEFEAE2)
   static let menuFace = NSColor(dark: 0x2C2824, light: 0xFDFBF8)
   static let scrim = NSColor(dark: 0x000000, light: 0x281C0C, alpha: (dark: 0.32, light: 0.10))
-  static let islandScrim = NSColor(dark: 0x000000, light: 0x281C0C, alpha: (dark: 0.36, light: 0.12))
-  static let effortExtraHigh = NSColor(dark: 0xB57BF8, light: 0xA855F7)
-  static let effortMax = NSColor(dark: 0xF4B942, light: 0xF4B942)
   static let pageScrim = NSColor(dark: 0x000000, light: 0x281C0C, alpha: (dark: 0.45, light: 0.22))
   static let floating = NSColor(dark: 0x2C2824, light: 0xFDFBF8, alpha: (dark: 0.96, light: 0.96))
   static let codeKeyword = NSColor(dark: 0xE09A6A, light: 0x9C4524)

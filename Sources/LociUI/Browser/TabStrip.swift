@@ -3,18 +3,24 @@ import SwiftUI
 /// The browser's tabs side by side, each its page's title, the one in front raised.
 struct TabStrip: View {
   let session: BrowserSession
+  var leadingInset: CGFloat = 14
 
   var body: some View {
-    HStack(spacing: Spacing.xxs) {
-      ForEach(session.tabs) { tab in
-        TabChip(
-          tab: tab, front: tab === session.current, select: { session.select(tab) }, close: { session.close(tab) })
+    ScrollView(.horizontal) {
+      HStack(spacing: Spacing.xxs) {
+        ForEach(session.tabs) { tab in
+          TabChip(
+            tab: tab, front: tab === session.current, select: { session.select(tab) }, close: { session.close(tab) })
+        }
       }
+      .frame(height: Size.tabHeight)
     }
+    .scrollIndicators(.never)
     .frame(maxWidth: .infinity, alignment: .leading)
     .frame(height: Size.tabHeight)
-    .padding(.horizontal, 14)
-    .padding(.top, Spacing.s)
+    .padding(.leading, leadingInset)
+    .padding(.trailing, 14)
+    .padding(.top, Size.topBarTop)
   }
 }
 
@@ -50,7 +56,7 @@ private struct TabChip: View {
     }
     .padding(.leading, 10)
     .padding(.trailing, Spacing.xxs)
-    .frame(maxWidth: 220, maxHeight: .infinity)
+    .frame(minWidth: 110, maxWidth: 220, maxHeight: .infinity)
     .background(shape.fill(front ? Palette.surface : hovering ? Palette.fillStrong : .clear))
     .overlay(shape.strokeBorder(front ? Palette.lineStrong : .clear, lineWidth: Size.hairline))
     .contentShape(shape)

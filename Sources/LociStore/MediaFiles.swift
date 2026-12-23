@@ -1,5 +1,33 @@
+import Darwin
 import Foundation
 import LociModel
+
+/// Cached stat fingerprint and byte count for one item's media file, avoiding repeated directory scans.
+public struct MediaSpaceRecord: Equatable, Sendable {
+  let folderPath: String
+  let folderStamp: FolderIndex.Stamp
+  let mediaPath: String?
+  let mediaStamp: LinkStamp?
+  public let bytes: Int64?
+
+  struct LinkStamp: Equatable, Sendable {
+    let device: Int32
+    let inode: UInt64
+    let mtimeSec: Int
+    let mtimeNsec: Int
+    let size: Int64
+    let blocks: Int64
+    let mode: mode_t
+
+    static func of(_ path: String) -> LinkStamp? {
+      var info = Darwin.stat()
+      guard fstatat(AT_FDCWD, path, &info, AT_SYMLINK_NOFOLLOW) == 0 else { return nil }
+      return LinkStamp(
+        device: info.st_dev, inode: info.st_ino, mtimeSec: info.st_mtimespec.tv_sec,
+        mtimeNsec: info.st_mtimespec.tv_nsec, size: info.st_size, blocks: info.st_blocks, mode: info.st_mode)
+    }
+  }
+}
 
 /// The files a video or audio item gathers as its job runs, each written by one stage: `cover.*` and the
 /// platform's chapters on resolving, `media.*` on downloading, `transcript.json` on recognizing,
@@ -79,7 +107,41 @@ extension Store {
   /// How many bytes the item's media takes in its folder; `nil` without a file of its own there, as for one
   /// played online or linked to where it is.
   public func mediaBytes(of item: EntityID) throws -> Int64? {
-    guard let file = try mediaFile(of: item),
+    try Self.allocatedBytes(of: mediaFile(of: item))
+  }
+
+  /// Stat-validated lookup of an item's media size. Reuses `previous` without scanning the item folder when
+  /// the media file (or folder, when no media file exists) is unchanged on disk.
+  public func mediaSpaceRecord(
+    of item: EntityID, previous: MediaSpaceRecord?, forceScan: Bool = false
+  ) throws -> (record: MediaSpaceRecord, scanned: Bool) {
+    if !forceScan, let previous {
+      if let mediaPath = previous.mediaPath {
+        if let current = MediaSpaceRecord.LinkStamp.of(mediaPath), current == previous.mediaStamp {
+          return (previous, false)
+        }
+      } else if FolderIndex.Stamp.of(previous.folderPath) == previous.folderStamp {
+        return (previous, false)
+      }
+    }
+    let folder = try itemFolder(item)
+    let folderPath = folder.path(percentEncoded: false)
+    let folderStamp =
+      FolderIndex.Stamp.of(folderPath)
+      ?? FolderIndex.Stamp(device: 0, inode: 0, mtimeSec: 0, mtimeNsec: 0, size: 0)
+    let file = named(Self.mediaName, in: folder)
+    let mediaPath = file?.path(percentEncoded: false)
+    let mediaStamp = mediaPath.flatMap(MediaSpaceRecord.LinkStamp.of)
+    let bytes = Self.allocatedBytes(of: file)
+    return (
+      MediaSpaceRecord(
+        folderPath: folderPath, folderStamp: folderStamp, mediaPath: mediaPath, mediaStamp: mediaStamp, bytes: bytes),
+      true
+    )
+  }
+
+  private static func allocatedBytes(of file: URL?) -> Int64? {
+    guard let file,
       let values = try? file.resourceValues(forKeys: [.isSymbolicLinkKey, .totalFileAllocatedSizeKey, .fileSizeKey]),
       values.isSymbolicLink != true
     else { return nil }

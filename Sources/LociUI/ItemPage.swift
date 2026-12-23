@@ -53,7 +53,8 @@ struct ItemView: View {
             ? ArticleLanguage(translation: page.translation, progress: page.translating) : nil,
           tidiness: page.item.kind == .article ? ArticleTidiness(progress: page.tidying) : nil,
           openingQuote: openingQuote,
-          placeholder: openedWhileFetching ? FetchingItem(item: page.item, job: nil) : nil
+          placeholder: openedWhileFetching ? FetchingItem(item: page.item, job: nil) : nil,
+          showsProgress: true
         )
       } else {
         FetchingItem(item: page.item, job: job?.value ?? nil)
@@ -64,8 +65,11 @@ struct ItemView: View {
     .task(id: page.text) { await loadImages() }
   }
 
-  /// Reads the pictures the article keeps beside it in parallel and applies them together to avoid rebuilding
-  /// the document once per image.
+  private static let imageConcurrency = 6
+  private static let maxImagePixels = 1440
+
+  /// Reads the pictures the article keeps beside it with bounded concurrency and downsamples them to the
+  /// reading column width before replacing the document.
   private func loadImages() async {
     guard let text = page.text else { return }
     var names: [String] = []
@@ -78,15 +82,21 @@ struct ItemView: View {
     let itemID = page.item.id
     let host = host
     let loaded = await withTaskGroup(of: (String, NSImage?).self, returning: [String: NSImage].self) { group in
-      for name in names {
+      var nextIndex = 0
+      func startNext() {
+        guard nextIndex < names.count else { return }
+        let name = names[nextIndex]
+        nextIndex += 1
         group.addTask {
           guard let data = try? await host.run(ReadItemImage(item: itemID, name: name)) else { return (name, nil) }
-          return (name, await Self.decodeImage(data))
+          return (name, await Self.decodeImage(data, maxPixels: Self.maxImagePixels))
         }
       }
+      for _ in 0..<min(Self.imageConcurrency, names.count) { startNext() }
       var result: [String: NSImage] = [:]
       for await (name, image) in group {
         if let image { result[name] = image }
+        startNext()
       }
       return result
     }
@@ -95,11 +105,21 @@ struct ItemView: View {
   }
 
   @concurrent
-  private static func decodeImage(_ data: Data) async -> NSImage? {
-    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-      let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
+  static func decodeImage(_ data: Data, maxPixels: Int = 1440) async -> NSImage? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return NSImage(data: data) }
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+    ]
+    guard
+      let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        ?? CGImageSourceCreateImageAtIndex(source, 0, nil)
     else { return NSImage(data: data) }
-    return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+    let scale: CGFloat = cgImage.width > 720 ? 2 : 1
+    return NSImage(
+      cgImage: cgImage, size: NSSize(width: CGFloat(cgImage.width) / scale, height: CGFloat(cgImage.height) / scale))
   }
 }
 
@@ -163,18 +183,26 @@ struct FetchingItem: View {
   }
 
   private var skeleton: some View {
-    VStack(alignment: .leading, spacing: 13) {
-      ForEach([1.0, 0.93, 0.59, 0.98, 0.87, 0.68], id: \.self) { width in
-        GeometryReader { line in
-          Capsule()
-            .fill(Palette.fillStrong)
-            .frame(width: line.size.width * width)
-        }
-        .frame(height: 8)
+    VStack(alignment: .leading, spacing: Spacing.m) {
+      HStack(spacing: Spacing.xs) {
+        ProgressView().controlSize(.mini)
+        Text(.loci("article.fetching"))
+          .font(Typography.caption)
+          .foregroundStyle(Palette.inkMuted)
       }
+      VStack(alignment: .leading, spacing: 13) {
+        ForEach([1.0, 0.93, 0.59, 0.98, 0.87, 0.68], id: \.self) { width in
+          GeometryReader { line in
+            Shimmer()
+              .clipShape(Capsule())
+              .frame(width: line.size.width * width)
+          }
+          .frame(height: 8)
+        }
+      }
+      .accessibilityHidden(true)
     }
     .padding(.top, Spacing.l)
-    .accessibilityHidden(true)
   }
 }
 
@@ -184,9 +212,9 @@ enum Byline {
   static func of(_ item: Item) -> NSAttributedString? {
     let line = NSMutableAttributedString()
     let mono = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
-    let faint: [NSAttributedString.Key: Any] = [.font: mono, .foregroundColor: Tones.inkFaint]
+    let mutedMono: [NSAttributedString.Key: Any] = [.font: mono, .foregroundColor: Tones.inkMuted]
     func separate() {
-      if line.length > 0 { line.append(NSAttributedString(string: "  ·  ", attributes: faint)) }
+      if line.length > 0 { line.append(NSAttributedString(string: "  ·  ", attributes: mutedMono)) }
     }
     if !item.authors.isEmpty {
       line.append(
@@ -197,12 +225,12 @@ enum Byline {
     let place = item.site ?? item.source?.host()?.replacing(/^www\./, with: "")
     if let place {
       separate()
-      line.append(NSAttributedString(string: place, attributes: faint))
+      line.append(NSAttributedString(string: place, attributes: mutedMono))
     }
     if let published = item.published {
       separate()
       line.append(
-        NSAttributedString(string: published.date.formatted(.iso8601.year().month().day()), attributes: faint))
+        NSAttributedString(string: published.date.formatted(.iso8601.year().month().day()), attributes: mutedMono))
     }
     if let source = item.source,
       let symbol = NSImage(systemSymbolName: Symbols.external, accessibilityDescription: nil)?
@@ -212,7 +240,7 @@ enum Byline {
       let attachment = NSTextAttachment()
       attachment.image = symbol
       attachment.bounds = CGRect(x: 0, y: -2, width: symbol.size.width, height: symbol.size.height)
-      line.append(NSAttributedString(string: "  ", attributes: faint))
+      line.append(NSAttributedString(string: "  ", attributes: mutedMono))
       let link = NSMutableAttributedString(attachment: attachment)
       link.addAttribute(.link, value: source, range: link.fullRange)
       line.append(link)

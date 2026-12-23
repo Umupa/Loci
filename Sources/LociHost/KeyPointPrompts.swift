@@ -2,7 +2,7 @@ import Foundation
 import LociModel
 
 /// What the transcript agent is asked when picking key points. A source that fits in one turn is picked from
-/// directly; a longer one gives candidates piece by piece, and a last turn picks among them.
+/// directly; a longer one gives candidates piece by piece, and a last turn picks among them by short integer ID.
 enum KeyPointPrompts {
   /// One turn over the whole source, or over one `piece` of it for candidates.
   static func pick(
@@ -28,22 +28,24 @@ enum KeyPointPrompts {
       """
   }
 
-  /// The last turn of a long source: picks among the candidates the pieces gave.
+  /// The last turn of a long source: picks among the numbered candidates the pieces gave.
   static func choose(
     among candidates: [KeyPoint], of source: KeyPointUnits, title: String, count: ClosedRange<Int>,
     for reader: KeyPointReader
   ) -> String {
-    let listed = candidates.map { "\(source.label($0.place)) \($0.title): \($0.reason)" }.joined(separator: "\n")
+    let listed = candidates.enumerated().map { index, point in
+      "id=\(index + 1) \(source.label(point.place)) \(point.title): \(point.reason)"
+    }.joined(separator: "\n")
     return """
-      These are candidate key points of \(source.described) "\(title)", each with its place and why it was \
-      suggested.
+      These are candidate key points of \(source.described) "\(title)", each with its candidate id, place, and why \
+      it was suggested.
 
-      Pick \(range(count)) of them, the ones most worth the reader's time, keeping each one's place exactly as \
-      given. Rewrite the title and the reason of each one you keep.
+      Pick \(range(count)) of them, the ones most worth the reader's time, referring to each by its integer `id`. \
+      Rewrite the title and the reason of each one you keep.
 
       \(voice(reader))
 
-      Return only one JSON object, no prose around it: {"keyPoints": [\(source.shape)]}
+      Return only one JSON object, no prose around it: {"keyPoints": [{"id": 1, "title": "…", "reason": "…"}]}
 
       The candidates:
       \(listed)
@@ -96,7 +98,7 @@ enum KeyPointUnits: Sendable {
   var layout: String {
     switch self {
     case .sentences: "one sentence per line with its start and end in seconds."
-    case .passages: "one passage per line with its number in brackets."
+    case .passages: "headings shown as context and body paragraphs numbered in brackets."
     }
   }
 
@@ -112,7 +114,7 @@ enum KeyPointUnits: Sendable {
     case .sentences:
       "Each runs from a sentence's start to a later sentence's end, usually half a minute to two minutes, and "
         + "they do not overlap."
-    case .passages: "Each is one paragraph, named by its number; headings are not key points."
+    case .passages: "Each is one numbered paragraph; unnumbered headings are structural context and not key points."
     }
   }
 
@@ -123,13 +125,28 @@ enum KeyPointUnits: Sendable {
     }
   }
 
-  /// The lines of units `range`, as the agent reads them.
+  /// Estimated character length of unit at `index`, used for token-budget chunking.
+  func charLength(at index: Int) -> Int {
+    switch self {
+    case .sentences(let segments): segments[index].text.count + 20
+    case .passages(let passages): passages[index].count + 8
+    }
+  }
+
+  /// The lines of units `range`, as the agent reads them. Headings in articles are shown without bracketed
+  /// numbers so the model distinguishes structure from pickable body paragraphs.
   func lines(_ range: Range<Int>) -> [String] {
     switch self {
     case .sentences(let segments):
       segments[range].map { "[\(TranscriptPrompts.seconds($0.start))-\(TranscriptPrompts.seconds($0.end))] \($0.text)" }
     case .passages(let passages):
-      range.map { "[\($0 + 1)] " + passages[$0].replacing("\n", with: " ") }
+      range.map { index in
+        let flat = passages[index].replacing("\n", with: " ")
+        if flat.hasPrefix("#") {
+          return "Heading: \(flat)"
+        }
+        return "[\(index + 1)] \(flat)"
+      }
     }
   }
 

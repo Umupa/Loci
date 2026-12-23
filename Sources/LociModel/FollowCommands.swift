@@ -117,7 +117,7 @@ public struct AllFollows: Subscription {
     changes.contains { change in
       switch change {
       case .follows, .everything: true
-      case .item, .notes, .reading, .job, .media: false
+      case .item, .itemMedia, .translation, .notes, .reading, .job, .media: false
       }
     }
   }
@@ -140,7 +140,7 @@ public struct OneFollow: Subscription {
     changes.contains { change in
       switch change {
       case .follows, .item, .everything: true
-      case .notes, .reading, .job, .media: false
+      case .itemMedia, .translation, .notes, .reading, .job, .media: false
       }
     }
   }

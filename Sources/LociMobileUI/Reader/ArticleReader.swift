@@ -92,8 +92,9 @@ struct ArticleReader: View {
       tapped: { shell.openNote = $0 },
       touched: { [chrome] x, width in _ = chrome.tap(at: x, in: width, turns: false) },
       began: { [chrome] in chrome.moved() },
-      scrolled: { [chrome] share in chrome.share = share },
-      rested: { offset in
+      scrolled: { [chrome] share in chrome.track(share) },
+      rested: { [chrome] offset in
+        chrome.syncShare()
         guard !offline, let place = ReadingMarks.place(at: offset, of: item.id, in: plain) else { return }
         Task { _ = try? await host.run(SaveReadingPosition(content: .item(item.id), position: place)) }
       },
@@ -131,22 +132,35 @@ struct ArticleReader: View {
     guard !missing.isEmpty else { return }
     let itemID = item.id
     let host = host
-    let loaded = await withTaskGroup(of: (String, Data?).self, returning: [String: Data].self) { group in
-      for name in missing {
-        group.addTask { (name, try? await host.run(ReadItemImage(item: itemID, name: name))) }
+    let concurrencyLimit = 6
+    let decoded = await withTaskGroup(of: (String, CGImage?).self, returning: [String: CGImage].self) { group in
+      var iterator = missing.makeIterator()
+      for _ in 0..<min(concurrencyLimit, missing.count) {
+        guard let name = iterator.next() else { break }
+        group.addTask { await Self.fetchThumbnail(name, of: itemID, host: host) }
       }
-      var found: [String: Data] = [:]
-      for await (name, data) in group {
-        if let data { found[name] = data }
+      var found: [String: CGImage] = [:]
+      for await (name, image) in group {
+        if let image { found[name] = image }
+        if let next = iterator.next() {
+          group.addTask { await Self.fetchThumbnail(next, of: itemID, host: host) }
+        }
       }
       return found
     }
-    guard !Task.isCancelled, !loaded.isEmpty else { return }
-    var decoded: [String: PlatformImage] = [:]
-    for (name, data) in loaded {
-      if let image = PlatformImage(data: data) { decoded[name] = image }
+    guard !Task.isCancelled, !decoded.isEmpty else { return }
+    var next: [String: PlatformImage] = [:]
+    for (name, cgImage) in decoded {
+      next[name] = Picture.platformImage(from: cgImage)
     }
-    if !decoded.isEmpty { images.merge(decoded) { _, new in new } }
+    images.merge(next) { _, updated in updated }
+  }
+
+  private nonisolated static func fetchThumbnail(
+    _ name: String, of item: EntityID, host: any LociModel.Host
+  ) async -> (String, CGImage?) {
+    guard let data = try? await host.run(ReadItemImage(item: item, name: name)) else { return (name, nil) }
+    return (name, await Picture.thumbnailCGImage(data, maxPixels: 1170))
   }
 
   private struct RenderKey: Hashable {

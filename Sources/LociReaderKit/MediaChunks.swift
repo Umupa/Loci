@@ -5,8 +5,7 @@ import LociModel
 /// relay every read costs a round trip whatever its size, so the chunks after the one asked for are read at the
 /// same time rather than one after another, and the first is read before the player asks. A read that fails on the
 /// way, as when the relay drops for a moment, is tried again a few times, waiting longer each time.
-@MainActor
-final class MediaChunks {
+actor MediaChunks {
   /// How many chunks are read at once from the one asked for.
   static let ahead = 3
   /// How many chunks are kept, the ones read longest ago going first.
@@ -31,6 +30,11 @@ final class MediaChunks {
     self.byteCount = byteCount
     self.wait = wait
     self.read = read
+  }
+
+  /// Starts reading the opening chunks before the player asks for its first bytes.
+  func prefetchInitial() {
+    for index in 0..<Self.ahead { start(index) }
   }
 
   /// Whether a read that failed this way may work if tried again: not when the file or the command is not there.

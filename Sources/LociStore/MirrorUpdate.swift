@@ -5,21 +5,34 @@ import LociModel
 /// What the files say about one item or notes file, read before the write transaction starts.
 /// Rebuilding and following changes both write through these, so they cannot drift apart.
 enum MirrorUpdate: Sendable {
-  case item(EntityID, Item?, content: String?)
-  case notes(ContentRef, [Note])
+  case item(EntityID, Item?, content: String?, stamp: String? = nil)
+  case notes(ContentRef, [Note], stamp: String? = nil)
 
   func write(_ db: Database) throws {
     switch self {
-    case .item(let id, let item, let content):
+    case .item(let id, let item, let content, let stamp):
+      let owner = ContentKey.key(.item(id))
       try db.execute(sql: "DELETE FROM item WHERE id = ?", arguments: [id.description])
-      try Self.unindex(owner: ContentKey.key(.item(id)), db)
-      if let item { try Self.insert(item, content: content, db) }
-    case .notes(let content, let notes):
+      try Self.unindex(owner: owner, db)
+      try db.execute(sql: "DELETE FROM mirror_stamp WHERE owner = ?", arguments: [owner])
+      if let item {
+        try Self.insert(item, content: content, db)
+        if let stamp { try Self.saveStamp(stamp, for: owner, db) }
+      }
+    case .notes(let content, let notes, let stamp):
       let key = ContentKey.key(content)
+      let owner = ContentKey.notes(content)
       try db.execute(sql: "DELETE FROM note WHERE content = ?", arguments: [key])
-      try Self.unindex(owner: ContentKey.notes(content), db)
+      try Self.unindex(owner: owner, db)
+      try db.execute(sql: "DELETE FROM mirror_stamp WHERE owner = ?", arguments: [owner])
       for (position, note) in notes.enumerated() { try Self.insert(note, on: content, at: position, db) }
+      if let stamp { try Self.saveStamp(stamp, for: owner, db) }
     }
+  }
+
+  private static func saveStamp(_ stamp: String, for owner: String, _ db: Database) throws {
+    try db.cachedStatement(sql: "INSERT OR REPLACE INTO mirror_stamp (owner, stamp) VALUES (?, ?)")
+      .execute(arguments: [owner, stamp])
   }
 
   private static func insert(_ item: Item, content: String?, _ db: Database) throws {

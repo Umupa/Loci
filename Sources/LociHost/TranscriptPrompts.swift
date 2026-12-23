@@ -27,7 +27,7 @@ enum TranscriptPrompts {
 
   static func json(_ value: some Encodable) -> String {
     let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+    encoder.outputFormatting = [.withoutEscapingSlashes]
     return (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
   }
 }
@@ -43,10 +43,66 @@ struct TranscriptAnswerError: Error {
 
 /// Reads and checks the transcript agent's answers.
 enum TranscriptAnswers {
-  /// The translated lines, exactly `count` of them, none empty.
+  private struct IndexedItem: Decodable {
+    let i: Int
+    let t: String
+  }
+
+  private struct IndexedReply: Decodable {
+    let items: [IndexedItem]
+  }
+
+  private struct LinesReply: Decodable {
+    let lines: [String]
+  }
+
+  /// Parses one NDJSON line of the form `{"i": 1, "t": "..."}`, returning 0-based index and trimmed text.
+  static func indexedLine(from line: String, count: Int) -> (index: Int, text: String)? {
+    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.hasPrefix("{"), trimmed.hasSuffix("}"),
+      let item = try? JSONDecoder().decode(IndexedItem.self, from: Data(trimmed.utf8))
+    else { return nil }
+    let text = item.t.trimmingCharacters(in: .whitespacesAndNewlines)
+    let zeroBased = item.i - 1
+    guard (0..<count).contains(zeroBased), !text.isEmpty else { return nil }
+    return (zeroBased, text)
+  }
+
+  /// Extracts whatever valid indexed items are present in `reply` (either `{"items":[...]}` or NDJSON lines)
+  /// so callers can selectively retry only missing indices rather than discarding the entire batch.
+  static func partialIndexedLines(in reply: String, count: Int) -> [Int: String]? {
+    if let parsed = try? decode(IndexedReply.self, from: reply) {
+      var mapped: [Int: String] = [:]
+      for item in parsed.items {
+        let zeroBased = item.i - 1
+        let text = item.t.trimmingCharacters(in: .whitespacesAndNewlines)
+        if (0..<count).contains(zeroBased), !text.isEmpty {
+          mapped[zeroBased] = text
+        }
+      }
+      if !mapped.isEmpty { return mapped }
+    }
+    var ndjson: [Int: String] = [:]
+    for rawLine in reply.split(whereSeparator: \.isNewline) {
+      if let entry = indexedLine(from: String(rawLine), count: count) {
+        ndjson[entry.index] = entry.text
+      }
+    }
+    return ndjson.isEmpty ? nil : ndjson
+  }
+
+  /// The translated lines, exactly `count` of them, none empty. Accepts `{"lines":[...]}`,
+  /// `{"items":[{"i":1,"t":"..."}]}`, or NDJSON `{"i":1,"t":"..."}` lines.
   static func lines(in reply: String, count: Int) throws(TranscriptAnswerError) -> [String] {
-    struct Lines: Decodable { let lines: [String] }
-    let lines = try decode(Lines.self, from: reply).lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    if let mapped = partialIndexedLines(in: reply, count: count) {
+      if mapped.count == count {
+        return (0..<count).compactMap { mapped[$0] }
+      }
+      throw TranscriptAnswerError("\(mapped.count) lines came back for \(count)")
+    }
+    let lines = try decode(LinesReply.self, from: reply).lines.map {
+      $0.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     guard lines.count == count else {
       throw TranscriptAnswerError("\(lines.count) lines came back for \(count)")
     }
@@ -54,7 +110,8 @@ enum TranscriptAnswers {
     return lines
   }
 
-  /// Chapters in order within the piece, from `start` to `end`.
+  /// Chapters in order within the piece, from `start` to `end`, allowing 1s slack on both boundaries and
+  /// sorting/deduplicating mildly out-of-order chapters instead of discarding the entire reply.
   static func outline(in reply: String, from start: Duration, to end: Duration) throws(TranscriptAnswerError)
     -> Outline
   {
@@ -68,14 +125,22 @@ enum TranscriptAnswers {
     let answer = try decode(Answer.self, from: reply)
     let slack = Duration.seconds(1)
     do {
-      let chapters = try answer.chapters.map { chapter throws -> Outline.Chapter in
+      var parsed: [Outline.Chapter] = []
+      for chapter in answer.chapters {
         let at = try time(chapter.start)
-        guard at >= start - slack, at <= end else {
+        guard at >= start - slack, at <= end + slack else {
           throw TranscriptAnswerError("a chapter starts at \(chapter.start)s, outside this part")
         }
-        return try Outline.Chapter(start: max(at, .zero), title: chapter.title)
+        let clamped = min(max(at, .zero), end)
+        parsed.append(try Outline.Chapter(start: clamped, title: chapter.title))
       }
-      return try Outline(chapters: chapters)
+      parsed.sort { $0.start < $1.start }
+      var deduped: [Outline.Chapter] = []
+      for chapter in parsed {
+        if let last = deduped.last, last.start == chapter.start || last.title == chapter.title { continue }
+        deduped.append(chapter)
+      }
+      return try Outline(chapters: deduped)
     } catch let error as TranscriptAnswerError {
       throw error
     } catch {
@@ -87,18 +152,34 @@ enum TranscriptAnswers {
   static func decode<Value: Decodable>(_ type: Value.Type, from reply: String) throws(TranscriptAnswerError)
     -> Value
   {
+    if let fenced = fencedJSON(in: reply), let decoded = try? JSONDecoder().decode(type, from: Data(fenced.utf8)) {
+      return decoded
+    }
     guard let open = reply.firstIndex(of: "{"), let close = reply.lastIndex(of: "}"), open < close else {
       throw TranscriptAnswerError("the answer has no JSON object in it")
     }
-    do {
-      return try JSONDecoder().decode(type, from: Data(reply[open...close].utf8))
-    } catch {
-      throw TranscriptAnswerError("the JSON is not in the asked shape")
+    if let decoded = try? JSONDecoder().decode(type, from: Data(reply[open...close].utf8)) {
+      return decoded
     }
+    if let lastOpen = reply[..<close].lastIndex(of: "{"),
+      let decoded = try? JSONDecoder().decode(type, from: Data(reply[lastOpen...close].utf8))
+    {
+      return decoded
+    }
+    throw TranscriptAnswerError("the JSON is not in the asked shape")
+  }
+
+  private static func fencedJSON(in reply: String) -> String? {
+    guard let start = reply.range(of: "```json") ?? reply.range(of: "```") else { return nil }
+    guard let lineEnd = reply[start.upperBound...].firstIndex(of: "\n") else { return nil }
+    let bodyStart = reply.index(after: lineEnd)
+    guard let close = reply[bodyStart...].range(of: "```") else { return nil }
+    let candidate = reply[bodyStart..<close.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+    return candidate.hasPrefix("{") && candidate.hasSuffix("}") ? candidate : nil
   }
 
   static func time(_ seconds: Double) throws(TranscriptAnswerError) -> Duration {
-    guard let milliseconds = Int(exactly: (seconds * 1000).rounded()) else {
+    guard seconds.isFinite, let milliseconds = Int(exactly: (seconds * 1000).rounded()) else {
       throw TranscriptAnswerError("a timestamp is outside the supported range")
     }
     return .milliseconds(milliseconds)

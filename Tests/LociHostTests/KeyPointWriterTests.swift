@@ -86,25 +86,38 @@ struct KeyPointWriterTests {
     #expect(spy.prompts.count == 4)
   }
 
-  @Test func anAnswerWithTooManyKeyPointsIsAskedAgainThenFails() async throws {
+  @Test func excessKeyPointsAreTruncatedInsteadOfDiscarded() async throws {
     let spy = Spy { _ in Self.stretches([0, 10, 20, 30, 40]) }
 
-    await #expect(
-      throws: HostError.invalidRequest("The agent's answer could not be used: 5 key points came back for 3…4")
-    ) {
-      try await Self.writer(spy).keyPoints(of: try Self.transcript(30), count: .few, for: Self.reader)
-    }
-    #expect(spy.prompts.count == 2)
+    let points = try await Self.writer(spy).keyPoints(of: try Self.transcript(30), count: .few, for: Self.reader)
+    #expect(points.count == 4)
+    #expect(spy.prompts.count == 1)
   }
 
-  @Test func overlappingKeyPointsAreAskedForAgain() async throws {
-    let replies = Replies([Self.stretches([0, 2, 20], length: 6), Self.stretches([0, 10, 20])])
-    let spy = Spy { _ in replies.next() }
+  @Test func overlappingKeyPointsAreClampedCleanly() async throws {
+    let spy = Spy { _ in Self.stretches([0, 5, 20], length: 6) }
 
     let points = try await Self.writer(spy).keyPoints(of: try Self.transcript(30), count: .few, for: Self.reader)
 
     #expect(points.count == 3)
-    #expect(spy.prompts.count == 2)
+    #expect(points[0].span?.end == .seconds(5))
+    #expect(points[1].span?.start == .seconds(5))
+    #expect(spy.prompts.count == 1)
+  }
+
+  @Test func reduceMatchesCandidatesByShortIntegerID() async throws {
+    let spy = Spy { prompt in
+      if prompt.contains("part 1 of 2") { return Self.stretches([0, 10]) }
+      if prompt.contains("part 2 of 2") { return Self.stretches([50, 90]) }
+      return
+        #"{"keyPoints":[{"id":2,"title":"Pick A","reason":"R1"},{"id":3,"title":"Pick B","reason":"R2"},{"id":4,"title":"Pick C","reason":"R3"}]}"#
+    }
+
+    let points = try await Self.writer(spy, outlinePiece: 25).keyPoints(
+      of: try Self.transcript(50), count: .few, for: Self.reader)
+
+    #expect(points.compactMap(\.span?.start) == [.seconds(10), .seconds(50), .seconds(90)])
+    #expect(spy.prompts.last?.contains("id=2 [10.0-14.0]") == true)
   }
 
   @Test func aShortSourceAsksForNoMoreThanItHas() async throws {
@@ -149,6 +162,7 @@ struct KeyPointWriterTests {
     #expect(points.compactMap(\.passage?.number) == [2, 7, 9])
     #expect(points.first?.passage?.text == "Paragraph 1.")
     #expect(spy.prompts.first?.contains("[7] Paragraph 6.") == true)
+    #expect(spy.prompts.first?.contains("Heading: # Tail at scale") == true)
   }
 
   @Test func aPassageThatIsNotThereIsRefused() async throws {

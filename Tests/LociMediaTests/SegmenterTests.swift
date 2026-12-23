@@ -88,4 +88,29 @@ struct SegmenterTests {
     #expect(words.first?.end == .milliseconds(210))
     #expect(words[1].start == .milliseconds(300))
   }
+
+  @Test func aLongUnpunctuatedSentenceSegmentsQuickly() {
+    let phrase = "the scheduler inspects every available node and evaluates resource pressure before placing each pod"
+    let text = Array(repeating: phrase, count: 35).joined(separator: " ")
+    let input = Self.words(text)
+    let start = ContinuousClock.now
+    let segments = Segmenter().segments(input)
+    let elapsed = ContinuousClock.now - start
+
+    #expect(segments.count > 10)
+    #expect(segments.allSatisfy { $0.text.count <= 84 })
+    #expect(elapsed < .seconds(2))
+  }
+
+  @Test func quietCutFindsTheSilenceWindowInsteadOfSlicingSpeech() {
+    let rate = Int(AudioSamples.rate)
+    var samples = [Float](repeating: 0.5, count: rate * 4)
+    let silenceStart = Int(Double(rate) * 2.4)
+    let silenceEnd = Int(Double(rate) * 2.7)
+    for index in silenceStart..<silenceEnd { samples[index] = 0.001 }
+
+    let cut = AudioSamples.quietCutIndex(in: samples, targetIndex: rate * 2, windowSamples: rate)
+
+    #expect(cut >= silenceStart && cut <= silenceEnd)
+  }
 }

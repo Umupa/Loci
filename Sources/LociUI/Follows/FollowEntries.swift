@@ -2,27 +2,49 @@ import AppKit
 import LociModel
 import SwiftUI
 
+/// How a follow page filters its episodes.
+enum FollowEntryFilter: Hashable {
+  case all, unsaved, fresh
+}
+
 /// A follow's episodes, newest first: a channel's with their pictures, a show's as date, title and length. What
 /// came since `seenBefore` has an amber dot and a fading amber line under it.
 struct FollowEntries: View {
   let page: FollowPage
   let seenBefore: Timestamp
+  var filter: FollowEntryFilter = .all
   @State private var shown = false
 
   var body: some View {
-    let fresh = page.entries.prefix { $0.isNew(since: seenBefore) }.count
-    LazyVStack(alignment: .leading, spacing: page.follow.source.isChannel ? Spacing.xs : 0) {
-      ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
-        if fresh > 0, index == fresh {
-          FreshSeam().padding(.vertical, Spacing.xs)
+    let entries = shownEntries
+    let fresh = entries.prefix { $0.isNew(since: seenBefore) }.count
+    if entries.isEmpty, filter != .all {
+      Text(.loci("follow.filterEmpty"))
+        .font(Typography.body)
+        .foregroundStyle(Palette.inkMuted)
+        .padding(.vertical, Spacing.l)
+    } else {
+      LazyVStack(alignment: .leading, spacing: page.follow.source.isChannel ? Spacing.xs : 0) {
+        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+          if filter != .fresh, fresh > 0, index == fresh {
+            FreshSeam().padding(.vertical, Spacing.xs)
+          }
+          FollowEntryRow(entry: entry, follow: page.follow, isNew: entry.isNew(since: seenBefore))
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : Motion.riseDistance)
+            .animation(Motion.arrive.delay(min(Double(index), 12) * 0.035), value: shown)
         }
-        FollowEntryRow(entry: entry, follow: page.follow, isNew: index < fresh)
-          .opacity(shown ? 1 : 0)
-          .offset(y: shown ? 0 : Motion.riseDistance)
-          .animation(Motion.arrive.delay(min(Double(index), 12) * 0.035), value: shown)
       }
+      .onAppear { shown = true }
     }
-    .onAppear { shown = true }
+  }
+
+  private var shownEntries: [FollowPage.Entry] {
+    switch filter {
+    case .all: page.entries
+    case .unsaved: page.entries.filter { $0.item == nil }
+    case .fresh: page.entries.filter { $0.isNew(since: seenBefore) }
+    }
   }
 }
 
@@ -83,7 +105,7 @@ private struct FollowEntryRow: View {
           .lineLimit(2)
           .multilineTextAlignment(.leading)
         if let published = entry.episode.published {
-          EpisodeDate.day(published).font(Typography.caption).foregroundStyle(Palette.inkFaint)
+          EpisodeDate.day(published).font(Typography.caption).foregroundStyle(Palette.inkMuted)
         }
       }
     }
@@ -93,7 +115,7 @@ private struct FollowEntryRow: View {
     HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
       Text(verbatim: entry.episode.published.map { EpisodeDate.short($0) } ?? "")
         .font(Typography.clock)
-        .foregroundStyle(Palette.inkFaint)
+        .foregroundStyle(Palette.inkMuted)
         .frame(width: 44, alignment: .leading)
         .background {
           Color.clear.frame(width: 36, height: 36).flightMark(.episode(entry.episode.key))
@@ -104,7 +126,7 @@ private struct FollowEntryRow: View {
       Spacer(minLength: Spacing.s)
       Text(verbatim: entry.episode.length.map(MediaTime.text) ?? "")
         .font(Typography.clock)
-        .foregroundStyle(Palette.inkFaint)
+        .foregroundStyle(Palette.inkMuted)
     }
   }
 
@@ -118,7 +140,7 @@ private struct FollowEntryRow: View {
     } else {
       Image(systemName: Symbols.add)
         .font(.system(size: 12, weight: .bold))
-        .foregroundStyle(Palette.accentInk)
+        .foregroundStyle(Palette.onAccent)
         .frame(width: 26, height: 26)
         .background(Circle().fill(Palette.accent))
         .opacity(hovering && takeIn != nil ? 1 : 0)

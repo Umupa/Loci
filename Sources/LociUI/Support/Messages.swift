@@ -45,12 +45,12 @@ enum Messages {
 
   static func name(of kind: ItemKind) -> LocalizedStringResource {
     switch kind {
-    case .article: name(of: LibraryCategory.article)
+    case .article: .loci("library.typeArticle")
     case .paper: .loci("library.typePaper")
-    case .video: name(of: LibraryCategory.video)
-    case .audio: name(of: LibraryCategory.audio)
+    case .video: .loci("library.typeVideo")
+    case .audio: .loci("library.typeAudio")
     case .repository: .loci("library.typeRepository")
-    case .book: name(of: LibraryCategory.book)
+    case .book: .loci("library.typeBook")
     }
   }
 }

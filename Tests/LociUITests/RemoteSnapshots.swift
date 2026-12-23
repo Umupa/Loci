@@ -100,11 +100,11 @@ struct RemoteSnapshots {
   /// R-S7: a passage can still be selected, but not highlighted.
   @Test(arguments: Snapshot.Appearance.allCases)
   func offlineSelection(appearance: Snapshot.Appearance) async throws {
-    let library = try SampleLibrary()
+    let sample = try Sample(problems: false)
     try await Self.shoot(
-      "offline-selection", try Self.machines(studio: .offline, studioLibrary: true), current: FakeMachines.studio,
-      at: LibrarySnapshots.reading(library.article.id),
-      standIns: StandIns(selection: "NGINX hands each request to a single worker process"),
+      "offline-selection", try Self.machines(studio: .offline), current: FakeMachines.studio,
+      at: LibrarySnapshots.reading(sample.borg.id),
+      standIns: StandIns(selection: "Google’s Borg system is a cluster manager"),
       appearance: appearance, shows: { !($0.childWindows ?? []).isEmpty })
   }
 

@@ -23,8 +23,37 @@ public final class BookReader: NSObject, WKNavigationDelegate, WKScriptMessageHa
   @ObservationIgnored public var finished: () -> Void = {}
   @ObservationIgnored public var openLink: (URL) -> Void = { _ in }
   @ObservationIgnored private var loading: CheckedContinuation<Bool, Never>?
-  @ObservationIgnored private var loadedAsHTML = false
   @ObservationIgnored private var busy = false
+
+  private enum Placement {
+    case page(Int)
+    case end
+    case share(Double)
+    case spot(BookSpot, fallbackPage: Int)
+    case anchor(String)
+
+    var script: String {
+      switch self {
+      case .page(let target):
+        "loci.go(Math.min(\(target), pages - 1))"
+      case .end:
+        "loci.go(pages - 1)"
+      case .share(let within):
+        "loci.go(Math.round(\(within) * (pages - 1)))"
+      case .spot(let spot, let fallback):
+        "loci.reveal(\(BookReader.json(spot.node)), \(spot.character)) ?? loci.go(Math.min(\(fallback), pages - 1))"
+      case .anchor(let id):
+        "loci.revealAnchor(\(BookReader.json(id))) ?? loci.go(0)"
+      }
+    }
+  }
+
+  private struct LayoutResult {
+    let broken: Bool
+    let pages: Int
+    let page: Int
+    let spot: [String: Any]?
+  }
 
   public init(item: EntityID, contents: BookContents, files: BookFiles, style: BookPageStyle) {
     self.item = item
@@ -78,16 +107,21 @@ public final class BookReader: NSObject, WKNavigationDelegate, WKScriptMessageHa
 
   private func leaveChapter(_ step: Int) async {
     if step > 0, chapter + 1 < contents.chapters.count {
-      await show(chapter: chapter + 1, page: 0)
+      await show(chapter: chapter + 1, at: .page(0))
     } else if step < 0, chapter > 0 {
-      await show(chapter: chapter - 1, page: .max)
+      await show(chapter: chapter - 1, at: .end)
     }
   }
 
   private func settled() async {
     guard style.scrolls, !busy, loading == nil else { return }
-    page = await number("loci.at()") ?? page
-    await note()
+    let raw =
+      (try? await webView.callAsyncJavaScript(
+        "return { page: loci.at(), spot: loci.spot() };", contentWorld: .page)) as? [String: Any]
+    if let at = (raw?["page"] as? NSNumber)?.intValue {
+      page = max(0, min(at, pages - 1))
+    }
+    record(found: raw?["spot"] as? [String: Any])
     if atEnd { finished() }
   }
 
@@ -101,8 +135,7 @@ public final class BookReader: NSObject, WKNavigationDelegate, WKScriptMessageHa
   public func show(share: Fraction) async {
     guard let place = contents.place(of: share) else { return }
     back = nil
-    await show(chapter: place.chapter) { pages in "loci.go(\(Int((place.within.value * Double(pages - 1)).rounded())))"
-    }
+    await show(chapter: place.chapter, at: .share(place.within.value))
   }
 
   public func goBack() async {
@@ -119,9 +152,15 @@ public final class BookReader: NSObject, WKNavigationDelegate, WKScriptMessageHa
     defer { busy = false }
     while true {
       let applied = self.style
-      pages = await arrange()
-      let start = "loci.go(\(min(page, pages - 1)))"
-      await place(spot.map { $0.chapter == chapter ? Self.reveal($0, or: start) : start } ?? start, remember: false)
+      let placement: Placement =
+        if let spot, spot.chapter == chapter {
+          .spot(spot, fallbackPage: page)
+        } else {
+          .page(page)
+        }
+      let result = await arrangeAndPlace(placement, checkBroken: false, remember: false)
+      pages = result.pages
+      page = result.page
       guard self.style != applied else { return }
     }
   }
@@ -137,43 +176,39 @@ public final class BookReader: NSObject, WKNavigationDelegate, WKScriptMessageHa
   }
 
   private func show(_ spot: BookSpot) async {
-    await show(chapter: spot.chapter) { _ in Self.reveal(spot, or: "loci.go(0)") }
+    await show(chapter: spot.chapter, at: .spot(spot, fallbackPage: 0))
   }
 
   private func show(chapter: Int, anchor: String?) async {
-    await show(chapter: chapter) { _ in
-      anchor.map { "loci.revealAnchor(\(Self.json($0))) ?? loci.go(0)" } ?? "loci.go(0)"
-    }
+    await show(chapter: chapter, at: anchor.map { .anchor($0) } ?? .page(0))
   }
 
   private func show(chapter target: Int, page wanted: Int) async {
-    await show(chapter: target) { pages in "loci.go(\(min(wanted, pages - 1)))" }
+    await show(chapter: target, at: wanted == .max ? .end : .page(wanted))
   }
 
-  /// Opens a chapter, lays it out and runs `place`, the script that puts the reader where they go and answers
-  /// with the page that is.
-  private func show(chapter target: Int, at place: (Int) -> String) async {
+  /// Opens a chapter, lays it out, moves to `placement`, and captures the resulting `BookSpot` in a single JS IPC.
+  private func show(chapter target: Int, at placement: Placement) async {
     guard contents.chapters.indices.contains(target), !busy else { return }
     busy = true
     defer { busy = false }
-    if target != chapter || webView.url == nil {
-      guard await load(target) else { return }
+    let needsLoad = target != chapter || webView.url == nil
+    if needsLoad {
+      let path = contents.chapters[target].path
+      guard let url = BookFiles.url(of: path), await navigate(to: url) else { return }
       chapter = target
     }
-    pages = await arrange()
-    await self.place(place(pages))
-    if contents.chapters.indices.contains(target + 1) { files.prefetch(contents.chapters[target + 1].path) }
-  }
-
-  private func load(_ target: Int) async -> Bool {
-    let path = contents.chapters[target].path
-    guard let url = BookFiles.url(of: path), await navigate(to: url) else { return false }
-    if await (try? webView.evaluateJavaScript("loci.broken()")) as? Bool == true,
-      let html = BookFiles.url(of: path, asHTML: true)
+    var result = await arrangeAndPlace(placement, checkBroken: needsLoad, remember: true)
+    if result.broken,
+      let html = BookFiles.url(of: contents.chapters[target].path, asHTML: true),
+      await navigate(to: html)
     {
-      return await navigate(to: html)
+      result = await arrangeAndPlace(placement, checkBroken: false, remember: true)
     }
-    return true
+    pages = result.pages
+    page = result.page
+    record(found: result.spot)
+    if contents.chapters.indices.contains(target + 1) { files.prefetch(contents.chapters[target + 1].path) }
   }
 
   private func navigate(to url: URL) async -> Bool {
@@ -184,41 +219,57 @@ public final class BookReader: NSObject, WKNavigationDelegate, WKScriptMessageHa
     }
   }
 
-  private func arrange() async -> Int {
-    let call =
-      "loci.layout(\(Self.json(style.css)), \(style.margin), \(Self.json(contents.language ?? "")), \(style.scrolls))"
-    _ = try? await webView.evaluateJavaScript(call)
-    let pages = (try? await webView.callAsyncJavaScript("return await loci.ready()", contentWorld: .page)) as? Int
-    return max(1, pages ?? 1)
+  private func arrangeAndPlace(
+    _ placement: Placement, checkBroken: Bool, remember: Bool
+  ) async -> LayoutResult {
+    let script = """
+      if (checkBroken && loci.broken()) return { broken: true };
+      loci.layout(css, margin, language, scrolls);
+      const pages = Math.max(1, await loci.ready());
+      const rawPage = \(placement.script);
+      const page = Math.max(0, Math.min(typeof rawPage === 'number' ? rawPage : 0, pages - 1));
+      const spot = remember ? loci.spot() : null;
+      return { broken: false, pages, page, spot };
+      """
+    let arguments: [String: Any] = [
+      "checkBroken": checkBroken,
+      "css": style.css,
+      "margin": style.margin,
+      "language": contents.language ?? "",
+      "scrolls": style.scrolls,
+      "remember": remember,
+    ]
+    let raw =
+      (try? await webView.callAsyncJavaScript(script, arguments: arguments, contentWorld: .page))
+      as? [String: Any]
+    let broken = raw?["broken"] as? Bool ?? false
+    let pages = max(1, (raw?["pages"] as? NSNumber)?.intValue ?? 1)
+    let page = max(0, min((raw?["page"] as? NSNumber)?.intValue ?? 0, pages - 1))
+    return LayoutResult(broken: broken, pages: pages, page: page, spot: raw?["spot"] as? [String: Any])
   }
 
   private func go(_ target: Int) async {
-    await place("loci.go(\(target))")
+    let script = """
+      const rawPage = loci.go(target);
+      const page = Math.max(0, Math.min(typeof rawPage === 'number' ? rawPage : 0, pages - 1));
+      return { page, spot: loci.spot() };
+      """
+    let raw =
+      (try? await webView.callAsyncJavaScript(
+        script, arguments: ["target": target, "pages": pages], contentWorld: .page)) as? [String: Any]
+    page = max(0, min((raw?["page"] as? NSNumber)?.intValue ?? target, pages - 1))
+    record(found: raw?["spot"] as? [String: Any])
   }
 
-  private func place(_ script: String, remember: Bool = true) async {
-    page = max(0, min(await number(script) ?? 0, pages - 1))
-    if remember { await note() }
-  }
-
-  static func reveal(_ spot: BookSpot, or fallback: String) -> String {
-    "loci.reveal(\(json(spot.node)), \(spot.character)) ?? \(fallback)"
-  }
-
-  private func note() async {
-    let found = (try? await webView.evaluateJavaScript("loci.spot()")) as? [String: Any]
-    let node = (found?["node"] as? [Int]).flatMap { $0.isEmpty ? nil : $0 } ?? [0]
-    let character = found?["character"] as? Int ?? 0
+  private func record(found: [String: Any]?) {
+    let node = (found?["node"] as? [NSNumber]).map { $0.map(\.intValue) }.flatMap { $0.isEmpty ? nil : $0 } ?? [0]
+    let character = (found?["character"] as? NSNumber)?.intValue ?? 0
     guard let spot = try? BookSpot(chapter: chapter, node: node, character: character, share: share) else { return }
     self.spot = spot
     moved(spot)
   }
 
-  private func number(_ script: String) async -> Int? {
-    (try? await webView.evaluateJavaScript(script)) as? Int
-  }
-
-  static func json(_ value: some Encodable) -> String {
+  nonisolated static func json(_ value: some Encodable) -> String {
     (try? JSONEncoder().encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "null"
   }
 

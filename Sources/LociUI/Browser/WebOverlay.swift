@@ -66,7 +66,6 @@ struct WebOverlay: View {
     HStack(spacing: Spacing.xxs) {
       IconButton(symbol: Symbols.back, title: .loci("browser.back"), tint: Palette.ink) { tab.back() }
         .disabled(!tab.canGoBack)
-        .opacity(tab.canGoBack ? 1 : 0.35)
       if let site {
         SiteBadge(site: site, size: 18, ring: .clear).padding(.leading, Spacing.xxs)
         Text(verbatim: site)
@@ -75,10 +74,25 @@ struct WebOverlay: View {
           .lineLimit(1)
           .truncationMode(.middle)
           .padding(.leading, 6)
+        if !tab.title.isEmpty, tab.title != site {
+          Text(verbatim: "·")
+            .font(.system(size: 12.5))
+            .foregroundStyle(Palette.inkFaint)
+            .padding(.leading, 4)
+          Text(verbatim: tab.title)
+            .font(.system(size: 12.5))
+            .foregroundStyle(Palette.inkMuted)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(.leading, 4)
+        }
       }
       Spacer(minLength: Spacing.s)
       if let finds {
-        KeepButton(finds: finds, choosing: choosing, keeping: keepingState) { click(finds) }.changesData()
+        KeepButton(finds: finds, choosing: choosing, keeping: keepingState, badgeRing: Palette.menuFace) {
+          click(finds)
+        }
+        .changesData()
       }
       IconButton(
         symbol: Symbols.external, title: .loci("overlay.openInBrowser"), tint: Palette.ink, action: openInBrowser)
@@ -246,7 +260,8 @@ private struct PeekingLinks: ViewModifier {
       .foregroundStyle(Palette.ink)
       .frame(width: 22, height: 22)
       .background(Palette.menuFace, in: RoundedRectangle(cornerRadius: Radius.small))
-      .opacity(pointingAtGrip || drag != .zero ? 1 : 0.55)
+      .opacity(pointingAtGrip || drag != .zero ? 1 : 0.28)
+      .animation(Motion.quick, value: pointingAtGrip)
       .padding(4)
       .overlay {
         WebOverlayGrip { change in

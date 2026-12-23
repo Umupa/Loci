@@ -16,7 +16,7 @@ struct TopBar: View {
         .overlay { ListenRing(diameter: Metrics.chrome) }
     }
     .sheet(isPresented: $shell.hubOpen) {
-      CompanionHub()
+      MobileHub()
         .presentationDetents([.medium, .large])
     }
   }

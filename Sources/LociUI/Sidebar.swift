@@ -23,7 +23,7 @@ struct Sidebar: View {
 
   private func rows(spread: Bool) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      SidebarLabel(text: Text(.loci("sidebar.library")))
+      SidebarLabel(text: Text(.loci("sidebar.library")), topPadding: Spacing.xs)
       row(.library(nil), Text(.loci("sidebar.allItems")), symbol: Symbols.library)
       ForEach(LibraryCategory.allCases, id: \.self) { category in
         row(
@@ -42,6 +42,7 @@ struct Sidebar: View {
         }
       }
       row(.browser, Text(.loci("sidebar.browser")), symbol: Symbols.browser)
+        .padding(.top, Spacing.xs)
       if spread { Spacer(minLength: 0) }
       SidebarLabel(text: Text(.loci("sidebar.settings")))
       row(.settings(.general), Text(.loci("settings.general")), symbol: Symbols.settings)
@@ -110,12 +111,13 @@ private struct SidebarRow: View {
 /// Above a group of rows.
 struct SidebarLabel: View {
   let text: Text
+  var topPadding: CGFloat = 14
 
   var body: some View {
     text
       .font(.system(size: 11.5, weight: .medium))
       .foregroundStyle(Palette.sidebarSectionInk)
-      .padding(.top, 14)
+      .padding(.top, topPadding)
       .padding(.horizontal, 10)
       .padding(.bottom, 5)
   }

@@ -6,19 +6,49 @@ import LociStore
 extension JobRun {
   static let articleHTML = "article.html"
 
+  /// Known multi-form media, social, and podcast domains that may resolve to video or audio via yt-dlp.
+  private static let mediaHostDomains: Set<String> = [
+    "x.com", "twitter.com", "t.co", "reddit.com", "redd.it", "tiktok.com", "douyin.com", "iesdouyin.com",
+    "weibo.com", "weibo.cn", "xiaohongshu.com", "xhslink.com", "twitch.tv", "soundcloud.com", "dailymotion.com",
+    "dai.ly", "ted.com", "instagram.com", "facebook.com", "fb.watch", "threads.net", "nicovideo.jp", "rumble.com",
+    "odysee.com", "loom.com", "wistia.com", "mixcloud.com", "bandcamp.com", "overcast.fm", "pocketcasts.com",
+    "pca.st", "castro.fm", "transistor.fm", "buzzsprout.com", "simplecast.com", "anchor.fm", "podbean.com",
+    "spreaker.com", "captivate.fm", "megaphone.fm", "libsyn.com", "acast.com", "omny.fm", "art19.com",
+    "fireside.fm", "open.spotify.com",
+  ]
+
+  static func mightHostMedia(_ url: URL) -> Bool {
+    guard let host = url.host()?.lowercased() else { return false }
+    return mediaHostDomains.contains { host == $0 || host.hasSuffix(".\($0)") }
+  }
+
   func fetchPage(_ item: Item) async throws(StageStop) -> ArticlePage? {
     guard let source = item.source,
       try stored({ try context.store.fetchedContent(of: item.id) }) == nil
     else { return nil }
     let html = try stored { try context.store.workText(named: Self.articleHTML, of: item.id) }
-    if html == nil, try await recognize(item) { return nil }
+    if html == nil, Self.mightHostMedia(source), try await recognize(item) { return nil }
     guard let fetcher = context.media.textFetching else {
       throw .failed("Fetching articles is not available in this build.")
     }
-    let page = try await fetch(source) { () async throws(FetchError) in
-      try await fetcher.articlePage(at: source, html: html)
+    let page: ArticlePage
+    do {
+      page = try await queue.gates.webFetch.through(priority: .foreground) {
+        try await fetch(source) { () async throws(FetchError) in
+          try await fetcher.articlePage(at: source, html: html)
+        }
+      }
+    } catch let stop as StageStop {
+      throw stop
+    } catch is CancellationError {
+      return nil
+    } catch {
+      throw .failed(error.localizedDescription)
     }
     guard !Task.isCancelled else { return nil }
+    if html == nil, !Self.mightHostMedia(source), page.preview.hasEmbeddedMedia, try await recognize(item) {
+      return nil
+    }
     if let title = page.preview.title {
       let preview = try stored {
         try Item(
@@ -33,7 +63,7 @@ extension JobRun {
       let cover = await context.covers.finder.first(at: page.coverImages, referer: page.preview.url),
       try await keepCover(cover)
     {
-      await context.notify([.item(item.id)])
+      await context.notify([.itemMedia(item.id)])
     }
     return page
   }
@@ -65,11 +95,27 @@ extension JobRun {
   }
 
   func findCover(_ item: Item, page: ArticlePage?) async throws(StageStop) {
-    if let source = page?.preview.url ?? item.source,
+    let address = page?.preview.url ?? item.source
+    if let address, let markdown = try? context.store.fetchedContent(of: item.id) {
+      let hasRemoteImages = ArticleAssembler.imageAddresses(in: markdown).contains {
+        !$0.hasPrefix("\(ArticleAssembler.imageFolder)/")
+      }
+      if hasRemoteImages {
+        let assembler = ArticleAssembler(network: context.media.network)
+        let (localized, downloaded) = await assembler.localizingImages(in: markdown, from: address)
+        if !Task.isCancelled, !downloaded.isEmpty {
+          let images = Dictionary(downloaded.map { ($0.name, $0.data) }, uniquingKeysWith: { first, _ in first })
+          try? context.store.saveArticle(localized, images: images, of: item.id)
+          await context.notify([.itemMedia(item.id)])
+        }
+      }
+    }
+    if let source = address,
       try stored({ try context.store.coverFile(of: item.id) }) == nil,
-      let cover = await context.bodyCover(of: item, at: source)
+      let cover = await context.bodyCover(of: item, at: source),
+      try await keepCover(cover)
     {
-      _ = try await keepCover(cover)
+      await context.notify([.itemMedia(item.id)])
     }
     if !Task.isCancelled { try stored { try context.store.removeWork(named: Self.articleHTML, of: item.id) } }
   }

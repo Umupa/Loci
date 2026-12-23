@@ -1,9 +1,9 @@
 import LociModel
 import SwiftUI
 
-/// One key point in the list: the picture at that moment with its number on it (an article's has the number
-/// alone), the title, why it is worth the reader's time, and where it is. The one playing is washed in amber,
-/// with how far it has got along its foot.
+/// One key point in the list: a video's frame at that moment with its number on it (podcasts and articles
+/// use the number alone), the title, why it is worth the reader's time, and where it is. The one playing is
+/// washed in amber, with how far it has got along its foot.
 struct KeyPointRow: View {
   let media: Item?
   let point: KeyPoint
@@ -17,11 +17,11 @@ struct KeyPointRow: View {
   var body: some View {
     Button(action: open) {
       HStack(alignment: .top, spacing: Spacing.s) {
-        if let media, point.span != nil {
+        if let media, case .video = media.kind, point.span != nil {
           thumbnail(media)
         } else {
           Text(verbatim: "\(number)")
-            .font(.system(size: 12, weight: .bold).monospaced())
+            .font(.system(size: 12, weight: .bold).monospacedDigit())
             .foregroundStyle(Palette.accentInk)
             .frame(width: 18, alignment: .leading)
             .padding(.top, 1)
@@ -37,8 +37,8 @@ struct KeyPointRow: View {
             .lineSpacing(1.5)
             .lineLimit(3)
           Text(verbatim: KeyPointWords.place(point))
-            .font(.system(size: 11.5).monospaced())
-            .foregroundStyle(progress != nil ? Palette.accentInk : Palette.inkFaint)
+            .font(.system(size: 11.5).monospacedDigit())
+            .foregroundStyle(progress != nil ? Palette.accentInk : Palette.inkMuted)
             .padding(.top, 1)
         }
         .multilineTextAlignment(.leading)
@@ -80,7 +80,7 @@ struct KeyPointRow: View {
             Palette.lineStrong, lineWidth: Size.hairline)
         )
       Text(verbatim: "\(number)")
-        .font(.system(size: 11, weight: .bold).monospaced())
+        .font(.system(size: 11, weight: .bold).monospacedDigit())
         .foregroundStyle(progress != nil ? Palette.onAccent : Palette.onCover)
         .frame(minWidth: 18, minHeight: 18)
         .background {
@@ -97,8 +97,8 @@ struct KeyPointRow: View {
   }
 }
 
-/// The picture at a key point's start: a frame of the video once it is drawn, and until then, or for audio, the
-/// cover as a 16:9 card shows it, a square one whole over a blur of itself.
+/// The picture at a key point's start: a frame of the video once it is drawn, and until then the cover as a
+/// 16:9 card shows it.
 private struct KeyPointPicture: View {
   let item: Item
   let at: Duration?

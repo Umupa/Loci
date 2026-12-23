@@ -19,6 +19,7 @@ struct FollowScreen: View {
   @State private var seenBefore: Timestamp?
   @State private var kept: Set<EpisodeKey>?
   @State private var reading = false
+  @State private var filter: FollowEntryFilter = .all
 
   var body: some View {
     Group {
@@ -51,8 +52,20 @@ struct FollowScreen: View {
             .padding(.top, Spacing.m)
             .transition(.opacity.combined(with: .move(edge: .top)))
         }
-        FollowEntries(page: page, seenBefore: seenBefore ?? page.follow.opened)
-          .padding(.top, Spacing.l)
+        if !page.entries.isEmpty {
+          CapsulePicker(
+            selection: $filter,
+            options: [
+              (.all, .loci("follow.filterAll")),
+              (.unsaved, .loci("follow.filterUnsaved")),
+              (.fresh, .loci("follow.filterFresh")),
+            ],
+            compact: true
+          )
+          .padding(.top, Spacing.m)
+        }
+        FollowEntries(page: page, seenBefore: seenBefore ?? page.follow.opened, filter: filter)
+          .padding(.top, page.entries.isEmpty ? Spacing.l : Spacing.m)
       }
       .frame(maxWidth: 1040, alignment: .leading)
       .padding(.horizontal, 40)
@@ -143,7 +156,7 @@ private struct FollowHead: View {
             .font(.system(size: 11))
           handle.font(Typography.mono)
         }
-        .foregroundStyle(Palette.inkFaint)
+        .foregroundStyle(Palette.inkMuted)
       }
       Spacer(minLength: Spacing.m)
       HStack(spacing: Spacing.xs) {
@@ -182,7 +195,7 @@ private struct FollowingButton: View {
     Button(action: stop) {
       Image(systemName: hovering ? Symbols.cancel : Symbols.done)
         .font(.system(size: 13, weight: .bold))
-        .foregroundStyle(hovering ? Palette.onAccent : Palette.accentInk)
+        .foregroundStyle(hovering ? Color.white : Palette.onAccent)
         .contentTransition(.symbolEffect(.replace))
         .frame(width: 34, height: 34)
         .background(Circle().fill(hovering ? Palette.failure : Palette.accent))

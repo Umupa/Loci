@@ -16,21 +16,32 @@ struct EpisodeParagraph: View, Equatable {
   let noted: Set<Int>
   /// Where its lines are drawn within the transcript.
   let space: String
+  var dimmed = false
+  var flashed = false
+  var query = ""
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
         if let speaker { speaker }
-        Text(verbatim: MediaTime.text(paragraph.start)).font(Typography.mono).foregroundStyle(Palette.inkFaint)
+        Text(verbatim: MediaTime.text(paragraph.start)).font(Typography.mono).foregroundStyle(Palette.inkMuted)
       }
       words
       if let translation { translated(translation).transition(.opacity.combined(with: .offset(y: -4))) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, flashed ? Spacing.xs : 0)
+    .padding(.vertical, flashed ? Spacing.xxs : 0)
+    .background(
+      RoundedRectangle(cornerRadius: Radius.cover, style: .continuous)
+        .fill(flashed ? Palette.accent.opacity(0.16) : .clear)
+    )
+    .opacity(dimmed ? 0.34 : 1)
+    .animation(Motion.flashFade, value: flashed)
   }
 
   private var words: some View {
-    Text(sentences: sentences)
+    Text(sentences: sentences, query: query)
       .font(Typography.episodeTranscript)
       .lineSpacing(6)
       .foregroundStyle(Palette.ink)
@@ -45,18 +56,31 @@ struct EpisodeParagraph: View, Equatable {
   }
 
   private func translated(_ text: String) -> some View {
-    Text(verbatim: text)
-      .font(Typography.transcriptTranslation)
-      .lineSpacing(4)
-      .foregroundStyle(Palette.inkMuted)
-      .fixedSize(horizontal: false, vertical: true)
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    return Group {
+      if trimmed.isEmpty {
+        Text(verbatim: text)
+      } else {
+        Text(TranscriptSearch.highlighted(text, query: trimmed))
+      }
+    }
+    .font(Typography.transcriptTranslation)
+    .lineSpacing(4)
+    .foregroundStyle(Palette.inkMuted)
+    .fixedSize(horizontal: false, vertical: true)
   }
 
   nonisolated static func == (left: EpisodeParagraph, right: EpisodeParagraph) -> Bool {
-    left.paragraph == right.paragraph && left.sentences.map(\.text) == right.sentences.map(\.text)
-      && left.translation == right.translation && left.speaker == right.speaker
-      && left.playing == right.playing && left.chosen == right.chosen
-      && left.noted == right.noted
+    guard left.paragraph == right.paragraph, left.sentences.count == right.sentences.count,
+      left.translation == right.translation, left.speaker == right.speaker,
+      left.playing == right.playing, left.chosen == right.chosen,
+      left.noted == right.noted, left.dimmed == right.dimmed,
+      left.flashed == right.flashed, left.query == right.query
+    else { return false }
+    for (a, b) in zip(left.sentences, right.sentences) {
+      if a.index != b.index || a.text != b.text { return false }
+    }
+    return true
   }
 }
 
@@ -66,34 +90,85 @@ struct SpeakerName: View, Equatable {
   let item: EntityID
   let number: Int
   let name: String?
+  var focused = false
+  var toggleFocus: (() -> Void)? = nil
   @State private var editing = false
+  @State private var hovering = false
   @State private var draft = ""
+  @FocusState private var fieldFocused: Bool
 
   var body: some View {
     Button {
       draft = name ?? ""
       editing = true
     } label: {
-      label.font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+      HStack(spacing: 5) {
+        Circle()
+          .fill(Self.dotColor(for: number))
+          .frame(width: 6, height: 6)
+        label.font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+        if hovering || focused {
+          Image(systemName: focused ? "line.3.horizontal.decrease.circle.fill" : "pencil")
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(focused ? Palette.accentInk : Palette.inkMuted)
+            .transition(.opacity)
+        }
+      }
+      .padding(.horizontal, hovering || focused ? 6 : 0)
+      .padding(.vertical, 2)
+      .background(
+        Capsule().fill(focused ? Palette.tint : hovering ? Palette.fillStrong : .clear)
+      )
+      .contentShape(Capsule())
     }
     .buttonStyle(.plain)
     .pointerStyle(.link)
+    .onHover { hovering = $0 }
+    .animation(Motion.quick, value: hovering)
     .help(Text(.loci("transcript.renameSpeaker")))
-    .changesData()
-    .alert(Text(.loci("transcript.renameSpeaker")), isPresented: $editing) {
-      TextField(text: $draft) { Text(.loci("transcript.speakerName")) }
-      Button(role: .cancel) {
-      } label: {
-        Text(.loci("dialog.cancel"))
+    .popover(isPresented: $editing, arrowEdge: .bottom) {
+      VStack(alignment: .leading, spacing: Spacing.xs) {
+        Text(.loci("transcript.renameSpeaker"))
+          .font(Typography.caption.weight(.semibold))
+          .foregroundStyle(Palette.inkMuted)
+        HStack(spacing: Spacing.xs) {
+          TextField(text: $draft) { Text(.loci("transcript.speakerName")) }
+            .textFieldStyle(.roundedBorder)
+            .font(Typography.body)
+            .frame(width: 176)
+            .focused($fieldFocused)
+            .onSubmit { saveAndClose() }
+          Button {
+            saveAndClose()
+          } label: {
+            Text(.loci("item.rename"))
+          }
+          .buttonStyle(AmberButtonStyle())
+          .disabled(proposedName.isEmpty || proposedName == name)
+          .changesData()
+        }
+        if let toggleFocus {
+          Divider()
+          Button {
+            toggleFocus()
+            editing = false
+          } label: {
+            HStack(spacing: 6) {
+              Image(systemName: focused ? "eye" : "line.3.horizontal.decrease.circle")
+                .font(.system(size: 12, weight: .medium))
+              Text(focused ? .loci("transcript.showAllSpeakers") : .loci("transcript.focusSpeaker"))
+                .font(.system(size: 12.5, weight: .medium))
+              Spacer(minLength: 0)
+            }
+            .foregroundStyle(focused ? Palette.accentInk : Palette.ink)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+        }
       }
-      Button {
-        rename(to: proposedName)
-      } label: {
-        Text(.loci("item.rename"))
-      }
-      .keyboardShortcut(.defaultAction)
-      .disabled(proposedName.isEmpty || proposedName == name)
-      .changesData()
+      .padding(Spacing.s)
+      .onAppear { fieldFocused = true }
     }
   }
 
@@ -106,6 +181,12 @@ struct SpeakerName: View, Equatable {
     draft.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
+  private func saveAndClose() {
+    guard !proposedName.isEmpty, proposedName != name else { return }
+    rename(to: proposedName)
+    editing = false
+  }
+
   private func rename(to name: String) {
     Task {
       do throws(HostError) {
@@ -116,19 +197,36 @@ struct SpeakerName: View, Equatable {
     }
   }
 
+  private static func dotColor(for number: Int) -> Color {
+    let palette: [Color] = [
+      Color(nsColor: NSColor(rgb: 0xC88A4B)),
+      Color(nsColor: NSColor(rgb: 0x6B8F8E)),
+      Color(nsColor: NSColor(rgb: 0x9C7A97)),
+      Color(nsColor: NSColor(rgb: 0x7A8E62)),
+      Color(nsColor: NSColor(rgb: 0xB8736A)),
+    ]
+    return palette[abs(number - 1) % palette.count]
+  }
+
   nonisolated static func == (left: SpeakerName, right: SpeakerName) -> Bool {
     left.item == right.item && left.number == right.number && left.name == right.name
+      && left.focused == right.focused
   }
 }
 
 extension Text {
-  /// Sentences run on into one text, each marked with its index.
-  init(sentences: [(index: Int, text: String)]) {
+  /// Sentences run on into one text, each marked with its index, with optional search hit highlight.
+  init(sentences: [(index: Int, text: String)], query: String = "") {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
     var whole = Text(verbatim: "")
     var before = ""
     for sentence in sentences {
-      let part = Text(verbatim: TranscriptParagraph.separator(after: before) + sentence.text)
-        .customAttribute(SentenceMark(index: sentence.index))
+      let body = TranscriptParagraph.separator(after: before) + sentence.text
+      let piece: Text =
+        trimmed.isEmpty
+        ? Text(verbatim: body)
+        : Text(TranscriptSearch.highlighted(body, query: trimmed))
+      let part = piece.customAttribute(SentenceMark(index: sentence.index))
       let joined: LocalizedStringKey = "\(whole)\(part)"
       whole = Text(joined)
       before = sentence.text
@@ -174,6 +272,12 @@ private struct SentenceMarks: TextRenderer {
   private func wash(_ bounds: CGRect) -> Path {
     Path(roundedRect: bounds.insetBy(dx: -3, dy: -2), cornerRadius: 4)
   }
+}
+
+/// Non-observed container for sentence line rects so scrolling never causes SwiftUI body invalidations.
+@MainActor
+final class SentenceLinesBox {
+  var lines: [Int: [CGRect]] = [:]
 }
 
 /// Where each sentence's words lie in the transcript, line by line.

@@ -1,5 +1,6 @@
 import Foundation
 import Markdown
+import NaturalLanguage
 
 /// The passages of an article that are translated: each heading and each paragraph, also inside lists and
 /// quotes, as the Markdown the parser writes back for it. Code, tables, raw HTML, pictures standing alone and
@@ -42,11 +43,81 @@ public enum ArticlePassages {
     markup.detachedFromParent.format().trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  /// A picture on its own, or a display formula, has nothing to translate.
+  /// A picture on its own, a display formula, or a bare URL or file path has nothing to translate.
   public static func isTranslatable(_ paragraph: Paragraph) -> Bool {
     if paragraph.childCount == 1, paragraph.child(at: 0) is Markdown.Image { return false }
     let plain = paragraph.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
     if plain.count > 4, plain.hasPrefix("$$"), plain.hasSuffix("$$") { return false }
+    if isBareURLOrPath(plain) { return false }
     return plain.contains { $0.isLetter }
+  }
+
+  /// Whether `passage` needs translation into BCP 47 `targetLanguage`, returning `false` for passages
+  /// that are already unmistakably written in `targetLanguage` or are bare URLs/paths.
+  public static func needsTranslation(_ passage: String, into targetLanguage: String) -> Bool {
+    let stripped = plainText(of: passage)
+    guard !stripped.isEmpty, !isBareURLOrPath(stripped) else { return false }
+    let targetPrimary = primaryTag(targetLanguage)
+    guard !targetPrimary.isEmpty else { return true }
+    if isAlreadyInTargetScript(stripped, primary: targetPrimary) { return false }
+    guard stripped.count >= 24 else { return true }
+    let recognizer = NLLanguageRecognizer()
+    recognizer.processString(stripped)
+    let hypotheses = recognizer.languageHypotheses(withMaximum: 2)
+    guard let dominant = recognizer.dominantLanguage,
+      let confidence = hypotheses[dominant], confidence >= 0.85
+    else { return true }
+    return primaryTag(dominant.rawValue) != targetPrimary
+  }
+
+  private static func isAlreadyInTargetScript(_ text: String, primary: String) -> Bool {
+    let letters = text.unicodeScalars.filter { CharacterSet.letters.contains($0) }
+    guard letters.count >= 6 else { return false }
+    switch primary {
+    case "zh":
+      let cjk = letters.count { isCJKUnified($0) }
+      let kana = letters.count { isKana($0) }
+      return kana == 0 && Double(cjk) / Double(letters.count) >= 0.8
+    case "ja":
+      let kana = letters.count { isKana($0) }
+      let cjk = letters.count { isCJKUnified($0) }
+      return kana >= 2 && Double(kana + cjk) / Double(letters.count) >= 0.8
+    case "ko":
+      let hangul = letters.count { (0xAC00...0xD7AF).contains($0.value) || (0x1100...0x11FF).contains($0.value) }
+      return Double(hangul) / Double(letters.count) >= 0.8
+    default:
+      return false
+    }
+  }
+
+  private static func isCJKUnified(_ scalar: Unicode.Scalar) -> Bool {
+    (0x4E00...0x9FFF).contains(scalar.value) || (0x3400...0x4DBF).contains(scalar.value)
+  }
+
+  private static func isKana(_ scalar: Unicode.Scalar) -> Bool {
+    (0x3040...0x309F).contains(scalar.value) || (0x30A0...0x30FF).contains(scalar.value)
+  }
+
+  private static func isBareURLOrPath(_ text: String) -> Bool {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace) else { return false }
+    if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") || trimmed.hasPrefix("www.") { return true }
+    if trimmed.hasPrefix("/") || trimmed.hasPrefix("./") || trimmed.hasPrefix("~/"), trimmed.contains("/") {
+      return true
+    }
+    return false
+  }
+
+  private static func plainText(of markdown: String) -> String {
+    let stripped = markdown.replacingOccurrences(
+      of: #"^#{1,6}\s+"#, with: "", options: .regularExpression)
+    return Document(parsing: stripped).format()
+      .replacingOccurrences(of: #"\[([^\]]+)\]\([^\)]+\)"#, with: "$1", options: .regularExpression)
+      .replacingOccurrences(of: #"[`*_~]"#, with: "", options: .regularExpression)
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  private static func primaryTag(_ tag: String) -> String {
+    String(tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? "").lowercased()
   }
 }

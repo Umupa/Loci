@@ -22,7 +22,8 @@ struct EpisodeState: Equatable {
     case none
     /// Another language, not translated yet.
     case offer
-    case translating(Fraction?)
+    case translating(Fraction?, step: Job.WorkStep? = nil)
+    case paused(Fraction?, step: Job.WorkStep? = nil)
     case failed(String)
     /// The original, both, or the translation can be chosen.
     case translated
@@ -50,11 +51,12 @@ struct EpisodeState: Equatable {
     if translated { return .translated }
     guard transcript, translatable else { return .none }
     switch job?.state {
-    case .queued: return .translating(nil)
-    case .running(let progress, _): return .translating(progress)
+    case .queued: return .translating(nil, step: job?.step)
+    case .running(let progress, _): return .translating(progress, step: job?.step)
+    case .paused(let progress): return .paused(progress, step: job?.step)
     case .failed(let failure): return .failed(failure.reason)
     case .waiting(.modelService): return .failed("No model service is configured to translate.")
-    case .waiting, .paused, .done, nil: return .offer
+    case .waiting, .done, nil: return .offer
     }
   }
 }

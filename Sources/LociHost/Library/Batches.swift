@@ -14,7 +14,7 @@ enum Batches {
     work: @escaping @Sendable (Int, Input) async throws(Failure) -> Output,
     keep: (Output) async throws(Failure) -> Void
   ) async throws(Failure) {
-    if parallelism == 1 {
+    if parallelism <= 1 {
       for (index, input) in inputs.enumerated() {
         if Task.isCancelled { return }
         try await keep(work(index, input))
@@ -49,6 +49,60 @@ enum Batches {
             group.addTask { (following, await result { () async throws(Failure) in try await work(following, input) }) }
           }
           next += 1
+        }
+      }
+      return nil
+    }
+    if let failure { throw failure }
+  }
+
+  /// Runs up to `parallelism` pieces at once without head-of-line blocking: as soon as any piece finishes,
+  /// `keep` receives its index and result and the next waiting piece is launched immediately.
+  static func runUnordered<Input: Sendable, Output: Sendable, Failure: Error>(
+    _ inputs: [Input], parallelism: Int, isolation: isolated (any Actor)? = #isolation,
+    work: @escaping @Sendable (Int, Input) async throws(Failure) -> Output,
+    keep: (Int, Output) async throws(Failure) -> Void
+  ) async throws(Failure) {
+    guard !inputs.isEmpty else { return }
+    let width = max(1, parallelism)
+    if width == 1 {
+      for (index, input) in inputs.enumerated() {
+        if Task.isCancelled { return }
+        try await keep(index, work(index, input))
+      }
+      return
+    }
+    let failure: Failure? = await withTaskGroup(
+      of: (Int, Result<Output, Failure>).self, isolation: isolation
+    ) { group in
+      var nextToStart = min(width, inputs.count)
+      for index in 0..<nextToStart {
+        let input = inputs[index]
+        group.addTask { (index, await result { () async throws(Failure) in try await work(index, input) }) }
+      }
+      while let (index, answer) = await group.next() {
+        if Task.isCancelled {
+          group.cancelAll()
+          return nil
+        }
+        let value: Output
+        do throws(Failure) {
+          value = try answer.get()
+        } catch {
+          group.cancelAll()
+          return error
+        }
+        if nextToStart < inputs.count {
+          let launch = nextToStart
+          nextToStart += 1
+          let input = inputs[launch]
+          group.addTask { (launch, await result { () async throws(Failure) in try await work(launch, input) }) }
+        }
+        do throws(Failure) {
+          try await keep(index, value)
+        } catch {
+          group.cancelAll()
+          return error
         }
       }
       return nil

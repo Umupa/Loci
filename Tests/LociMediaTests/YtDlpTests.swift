@@ -123,8 +123,17 @@ struct YtDlpTests {
   @Test func anEpisodeDownloadsOnlyItsSoundAsM4A() {
     let arguments = YtDlp.downloadArguments(.link(Self.link), audio: true, folder: Self.folder)
 
-    #expect(arguments.starts(with: ["-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "m4a"]))
+    #expect(arguments.starts(with: ["-f", "ba[ext=m4a]/ba[ext=mp3]/ba/b", "-x", "--audio-format", "m4a"]))
+    #expect(arguments.contains("--concurrent-fragments"))
     #expect(!arguments.contains("--merge-output-format"))
+  }
+
+  @Test func aNativeAudioContainerSkipsTranscoding() {
+    let arguments = YtDlp.downloadArguments(.link(Self.link), audio: true, nativeAudio: true, folder: Self.folder)
+
+    #expect(arguments.starts(with: ["-f", "ba[ext=m4a]/ba[ext=mp3]/ba/b"]))
+    #expect(!arguments.contains("-x"))
+    #expect(!arguments.contains("--audio-format"))
   }
 
   @Test func aDownloadUsesWhatResolvingReadInsteadOfReadingThePageAgain() async throws {
@@ -302,5 +311,32 @@ struct YtDlpTests {
     #expect(arguments.contains("--skip-download"))
     #expect(arguments.contains("--write-subs"))
     #expect(arguments.contains("vtt"))
+  }
+
+  @Test func systemRunnerCollectDropsProgressLinesAndPreservesOutput() async {
+    let (stream, continuation) = AsyncStream.makeStream(of: Data.self)
+    var payload = ""
+    for index in 0..<2000 {
+      payload += "[loci] {\"downloaded_bytes\": \(index), \"total_bytes\": 2000}\n"
+    }
+    payload += "/tmp/item/.work/media.mp4\n"
+    continuation.yield(Data(payload.utf8))
+    continuation.finish()
+
+    let seen = Mutex<Int>(0)
+    let kept = await SystemRunner.collect(stream, dropProgressLines: true) { _ in
+      seen.withLock { $0 += 1 }
+    }
+
+    #expect(seen.withLock { $0 } == 2001)
+    #expect(kept == "/tmp/item/.work/media.mp4\n")
+  }
+
+  @Test(arguments: [
+    "ERROR: HTTP Error 429: Too Many Requests",
+    "ERROR: HTTP Error 503: Service Unavailable",
+  ])
+  func rateLimitAndServiceUnavailableAreRetryableNetworkErrors(said: String) {
+    #expect(MediaError.fromYtDlp(said).kind == .network)
   }
 }

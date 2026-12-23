@@ -8,6 +8,8 @@ struct KeepButton: View {
   let finds: PageFinds
   let choosing: Bool
   var keeping: Keeping.State?
+  /// The surface behind the button, used to cut the badge out cleanly against its host bar.
+  var badgeRing: Color = Palette.canvas
   let action: () -> Void
   @Environment(\.reducesMotion) private var reduceMotion
   @State private var hovering = false
@@ -28,7 +30,7 @@ struct KeepButton: View {
               .foregroundStyle(Palette.onAccent)
               .frame(width: 13, height: 13)
               .background(Circle().fill(Palette.accent))
-              .overlay(Circle().strokeBorder(Palette.menuFace, lineWidth: 1.5).padding(-1.5))
+              .overlay(Circle().strokeBorder(badgeRing, lineWidth: 1.5).padding(-1.5))
               .offset(x: 4, y: -1)
               .transition(reduceMotion ? .identity : .scale.combined(with: .opacity))
           } else if keeping == nil, let count = finds.count {
@@ -38,7 +40,7 @@ struct KeepButton: View {
               .padding(.horizontal, 3)
               .frame(minWidth: 13, minHeight: 13)
               .background(Capsule().fill(Palette.accent))
-              .overlay(Capsule(style: .circular).strokeBorder(Palette.menuFace, lineWidth: 1.5).padding(-1.5))
+              .overlay(Capsule(style: .circular).strokeBorder(badgeRing, lineWidth: 1.5).padding(-1.5))
               .offset(x: 4, y: -1)
               .transition(reduceMotion ? .identity : .scale.combined(with: .opacity))
           }

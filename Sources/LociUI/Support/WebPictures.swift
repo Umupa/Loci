@@ -10,9 +10,12 @@ import SwiftUI
 final class WebPictures {
   private var images: [URL: NSImage] = [:]
   private var washes: [URL: NSImage] = [:]
+  private var sizes: [URL: Int] = [:]
   private var order: [URL] = []
   private var asked: Set<URL> = []
+  private var totalBytes = 0
   private static let capacity = 128
+  private static let byteLimit = 32 * 1024 * 1024
   private nonisolated static let maxPixels = 1024
 
   func image(of url: URL) -> NSImage? { images[url] }
@@ -27,23 +30,26 @@ final class WebPictures {
   func load(_ url: URL, from host: any LociModel.Host) async {
     guard asked.insert(url).inserted else { return }
     guard let data = try? await host.run(ReadWebPicture(url: url)) ?? nil,
-      let image = await Self.decode(data)
+      let decoded = await Self.decode(data)
     else {
       asked.remove(url)
       return
     }
-    images[url] = image
+    images[url] = decoded.image
+    sizes[url] = decoded.bytes
+    totalBytes += decoded.bytes
     order.append(url)
-    if order.count > Self.capacity {
+    while order.count > Self.capacity || totalBytes > Self.byteLimit, order.count > 1 {
       let evicted = order.removeFirst()
       images.removeValue(forKey: evicted)
       washes.removeValue(forKey: evicted)
+      if let removed = sizes.removeValue(forKey: evicted) { totalBytes -= removed }
       asked.remove(evicted)
     }
   }
 
   @concurrent
-  private static func decode(_ data: Data) async -> NSImage? {
+  private static func decode(_ data: Data) async -> (image: NSImage, bytes: Int)? {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -52,9 +58,12 @@ final class WebPictures {
       kCGImageSourceShouldCacheImmediately: true,
     ]
     guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-      return NSImage(data: data)
+      guard let fallback = NSImage(data: data) else { return nil }
+      let estimate = max(Int(fallback.size.width * fallback.size.height) * 4, data.count)
+      return (fallback, estimate)
     }
-    return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+    let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+    return (image, cgImage.bytesPerRow * cgImage.height)
   }
 }
 

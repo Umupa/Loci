@@ -137,21 +137,23 @@ extension LocalHost {
 
   private static func translating(_ job: Job) -> TranslationProgress? {
     switch job.state {
-    case .queued: .running(Fraction(0))
-    case .running(let fraction, _): .running(fraction ?? Fraction(0))
+    case .queued: .running(Fraction(0), done: job.step?.done, total: job.step?.total)
+    case .running(let fraction, _): .running(fraction ?? Fraction(0), done: job.step?.done, total: job.step?.total)
+    case .paused(let fraction): .paused(fraction ?? Fraction(0), done: job.step?.done, total: job.step?.total)
     case .failed(let failure): .failed(failure.reason)
     case .waiting(.modelService): .failed("No model service is configured to translate.")
-    case .paused, .waiting, .done: nil
+    case .waiting, .done: nil
     }
   }
 
   private static func tidying(_ job: Job) -> TidyProgress? {
     switch job.state {
-    case .queued: .running(Fraction(0))
-    case .running(let fraction, _): .running(fraction ?? Fraction(0))
+    case .queued: .running(Fraction(0), done: job.step?.done, total: job.step?.total)
+    case .running(let fraction, _): .running(fraction ?? Fraction(0), done: job.step?.done, total: job.step?.total)
+    case .paused(let fraction): .paused(fraction ?? Fraction(0), done: job.step?.done, total: job.step?.total)
     case .failed(let failure): .failed(failure.reason)
     case .waiting(.modelService): .failed("No model service is configured to tidy with.")
-    case .paused, .waiting, .done: nil
+    case .waiting, .done: nil
     }
   }
 

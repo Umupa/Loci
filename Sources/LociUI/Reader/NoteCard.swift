@@ -8,6 +8,7 @@ struct NoteCard: View {
   @Environment(\.host) private var host
   @Environment(\.showFailure) private var showFailure
   @Environment(\.changesAllowed) private var changesAllowed
+  @Environment(\.reducesMotion) private var reduceMotion
   let content: ContentRef
   let placed: PlacedNote
   /// The item's pictures by their address, for the pictures the highlight covers.
@@ -32,13 +33,14 @@ struct NoteCard: View {
         Text(verbatim: thought)
           .font(Typography.body)
           .foregroundStyle(Palette.inkMuted)
+          .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .leading)
           .contentShape(Rectangle())
           .onTapGesture { edit(thought) }
           .underCard()
       }
       if editing || (selected && placed.note.thought == nil && changesAllowed) {
-        field.underCard().transition(.opacity.combined(with: .move(edge: .top)))
+        field.underCard()
       }
     }
     .padding(.horizontal, 14)
@@ -58,9 +60,16 @@ struct NoteCard: View {
     .onTapGesture(perform: select)
     .onHover { hovering = $0 }
     .contextMenu { menu }
-    .animation(Motion.standard, value: selected)
+    .animation(reduceMotion ? nil : Motion.standard, value: selected)
     .task(id: writing) { if writing, changesAllowed { focused = true } }
-    .onChange(of: selected) { _, selected in if !selected { editing = false } }
+    .onChange(of: focused) { _, isFocused in
+      guard !isFocused else { return }
+      commitIfDirty()
+    }
+    .onChange(of: selected) { _, selected in
+      guard !selected else { return }
+      commitIfDirty()
+    }
     .onChange(of: flash) { _, flash in
       guard flash != nil else { return }
       flashing = true
@@ -112,16 +121,19 @@ struct NoteCard: View {
   private var field: some View {
     TextField(text: $draft, axis: .vertical) {
       Text(.loci("passage.thoughtPrompt"))
+        .foregroundStyle(Palette.inkMuted)
     }
     .textFieldStyle(.plain)
     .font(Typography.body)
     .foregroundStyle(Palette.ink)
     .lineLimit(1...6)
+    .fixedSize(horizontal: false, vertical: true)
     .focused($focused)
     .onSubmit(save)
     .onExitCommand {
       editing = false
       draft = ""
+      focused = false
     }
   }
 
@@ -131,6 +143,15 @@ struct NoteCard: View {
     draft = thought
     editing = true
     focused = true
+  }
+
+  private func commitIfDirty() {
+    let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    if editing || !text.isEmpty {
+      save()
+    } else {
+      editing = false
+    }
   }
 
   private func save() {

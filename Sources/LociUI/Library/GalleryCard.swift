@@ -5,9 +5,26 @@ import SwiftUI
 struct CardActions {
   let pause: (Item) -> Void
   let resume: (Item) -> Void
-  /// Cancelling takes the item back out of the library, with the notice that brings it back.
+  /// Cancelling in-progress intake takes the item back out of the library, with the notice that brings it back.
   let cancel: (Item) -> Void
   let fix: (JobLine.Fix, Item) -> Void
+  /// Cancels the job without deleting the item; falls back to `cancel` when not set.
+  var dismiss: ((Item) -> Void)?
+
+  init(
+    pause: @escaping (Item) -> Void, resume: @escaping (Item) -> Void, cancel: @escaping (Item) -> Void,
+    fix: @escaping (JobLine.Fix, Item) -> Void, dismiss: ((Item) -> Void)? = nil
+  ) {
+    self.pause = pause
+    self.resume = resume
+    self.cancel = cancel
+    self.fix = fix
+    self.dismiss = dismiss
+  }
+
+  func dismissJob(_ item: Item) {
+    (dismiss ?? cancel)(item)
+  }
 }
 
 extension CardActions {
@@ -37,7 +54,7 @@ extension CardActions {
             failed(error)
           }
         }
-      }, fix: { fixes.apply($0, to: $1) })
+      }, fix: { fixes.apply($0, to: $1) }, dismiss: { run(CancelJob(item: $0.id)) })
   }
 }
 
@@ -56,6 +73,8 @@ struct GalleryCard: View {
   let coverWidth: CGFloat
   /// Set while the title is being renamed: what to do with the new title, `nil` when it was left as it was.
   var renamed: ((String?) -> Void)?
+  /// A search hit excerpt, shown in place of the byline while searching.
+  var snippet: String?
   @State private var pointing = false
 
   private var state: CardState { CardState(job) }
@@ -65,18 +84,31 @@ struct GalleryCard: View {
     VStack(alignment: .leading, spacing: 0) {
       cover
       title.padding(.top, Self.titleGap)
+      footer
+        .frame(height: Self.bylineHeight, alignment: .topLeading)
+        .padding(.top, Self.bylineGap)
+    }
+    .frame(maxHeight: .infinity, alignment: .top)
+    .contentShape(Rectangle())
+    .onHover { pointing = $0 }
+  }
+
+  @ViewBuilder private var footer: some View {
+    if let snippet, !snippet.isEmpty {
+      HStack(spacing: 5) {
+        Image(systemName: Symbols.search).font(.system(size: 10)).foregroundStyle(Palette.accentInk)
+        Text(verbatim: snippet).lineLimit(1)
+      }
+      .font(.system(size: 11.5))
+      .foregroundStyle(Palette.inkMuted)
+    } else {
       HStack(spacing: 6) {
         Image(systemName: Symbols.kind(ItemKind(item.kind))).font(.system(size: 11))
         Text(verbatim: byline).lineLimit(1)
       }
       .font(.system(size: 11.5).monospaced())
       .foregroundStyle(Palette.inkMuted)
-      .frame(height: Self.bylineHeight, alignment: .topLeading)
-      .padding(.top, Self.bylineGap)
     }
-    .frame(maxHeight: .infinity, alignment: .top)
-    .contentShape(Rectangle())
-    .onHover { pointing = $0 }
   }
 
   /// A book's authors and how far into it the reader is; another item's length and source.
@@ -102,7 +134,8 @@ struct GalleryCard: View {
   static let coverRatio: CGFloat = 16 / 10
 
   @ViewBuilder private var art: some View {
-    let picture = Cover(item: item, corner: 0, squareInset: 0.09, squareCorner: 6, edge: coverWidth)
+    let picture = Cover(
+      item: item, corner: 0, squareInset: 0.09, squareCorner: 6, edge: coverWidth, watch: state.isBusy)
     if state.isBusy {
       let softened = item.kind != .article || covers?.image(of: item.id) == nil
       picture
@@ -118,6 +151,7 @@ struct GalleryCard: View {
 
   private var cover: some View {
     let shape = RoundedRectangle(cornerRadius: Radius.galleryCover, style: .continuous)
+    let ring = RoundedRectangle(cornerRadius: Radius.galleryCover + 2, style: .continuous)
     return
       art
       .frame(height: coverWidth / Self.coverRatio)
@@ -139,8 +173,16 @@ struct GalleryCard: View {
       }
       .animation(Motion.quick, value: hovering)
       .overlay { if case .needs(let fix) = state { center(fix) } }
-      .overlay { shape.strokeBorder(Palette.lineStrong, lineWidth: Size.hairline) }
-      .overlay { if chosen { shape.strokeBorder(Palette.accent, lineWidth: 3) } }
+      .overlay {
+        shape.strokeBorder(
+          hovering && !chosen ? Palette.inkMuted.opacity(0.45) : Palette.lineStrong,
+          lineWidth: hovering && !chosen ? 1 : Size.hairline)
+      }
+      .overlay {
+        if chosen {
+          ring.strokeBorder(Palette.accent, lineWidth: 2).padding(-2)
+        }
+      }
       .background {
         SoftShadow(shape: shape, color: Palette.warmShadow, opacity: 0.1, radius: 12, y: 6, steps: 4)
         SoftShadow(shape: shape, opacity: 0.08, radius: 1.5, y: 1, steps: 2)
@@ -200,11 +242,11 @@ struct GalleryCard: View {
   private var hoverButtons: some View {
     HStack(spacing: 6) {
       if case .paused = state {
-        GlassRound(symbol: "play.fill", size: 26) { actions.resume(item) }
+        GlassRound(symbol: "play.fill", size: 26, title: .loci("job.resume")) { actions.resume(item) }
       } else {
-        GlassRound(symbol: "pause.fill", size: 26) { actions.pause(item) }
+        GlassRound(symbol: "pause.fill", size: 26, title: .loci("job.pause")) { actions.pause(item) }
       }
-      GlassRound(symbol: "xmark", size: 26) { actions.cancel(item) }
+      GlassRound(symbol: "xmark", size: 26, title: .loci("job.cancel")) { actions.cancel(item) }
     }
     .padding(8)
   }
@@ -228,6 +270,8 @@ struct GalleryCard: View {
               .font(.system(size: 12, weight: .semibold))
               .foregroundStyle(Palette.onCover)
               .frame(width: 28, height: 28)
+              .background(Circle().fill(.white.opacity(0.16)))
+              .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: Size.hairline))
               .glassEffect(.clear, in: .circle)
           }
           .buttonStyle(PressStyle())
@@ -245,12 +289,12 @@ struct GalleryCard: View {
     Button {
       actions.fix(fix, item)
     } label: {
-      fix.label
+      fix.label(onCover: true)
         .font(.system(size: 12.5, weight: .semibold))
         .foregroundStyle(Palette.onCover)
         .padding(.horizontal, 14)
         .frame(height: 28)
-        .background(Capsule().fill(.white.opacity(0.16)))
+        .background(Capsule(style: .circular).fill(.white.opacity(0.16)))
         .overlay(Capsule(style: .circular).strokeBorder(.white.opacity(0.35), lineWidth: Size.hairline))
         .glassEffect(.clear, in: .capsule)
     }
@@ -284,6 +328,7 @@ struct GalleryArt: View {
 struct GlassRound: View {
   let symbol: String
   let size: CGFloat
+  var title: LocalizedStringResource?
   let action: () -> Void
 
   var body: some View {
@@ -298,6 +343,19 @@ struct GlassRound: View {
         .contentShape(Circle())
     }
     .buttonStyle(PressStyle())
+    .modifier(OptionalHelp(title: title))
     .changesData()
+  }
+}
+
+private struct OptionalHelp: ViewModifier {
+  let title: LocalizedStringResource?
+
+  func body(content: Content) -> some View {
+    if let title {
+      content.help(Text(title)).accessibilityLabel(Text(title))
+    } else {
+      content
+    }
   }
 }

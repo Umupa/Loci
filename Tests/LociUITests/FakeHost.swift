@@ -93,6 +93,9 @@ final class FakeHost: LociModel.Host, CommandHandler {
   func readingState(of content: ContentRef) async throws(HostError) -> ReadingState? {
     library?.states[content.item]
   }
+  func allReadingStates() async throws(HostError) -> [EntityID: ReadingState] {
+    library?.states ?? [:]
+  }
   func saveReadingPosition(_ command: SaveReadingPosition) async throws(HostError) -> Done { Done() }
   func markRead(_ content: ContentRef) async throws(HostError) -> Done { Done() }
   func notes(on content: ContentRef) async throws(HostError) -> [Note] {

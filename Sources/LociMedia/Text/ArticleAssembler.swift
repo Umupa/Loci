@@ -3,37 +3,64 @@ import LociModel
 
 /// Turns what defuddle found on a page into an article that reads offline: the images it shows are fetched
 /// and the text points at them as `images/<name>`.
-struct ArticleAssembler: Sendable {
+public struct ArticleAssembler: Sendable {
   let network: any Network
+  private let retryDelay: Duration
 
-  static let imageFolder = "images"
+  public static let imageFolder = "images"
+  static let maxConcurrentImages = 6
+  static let imageTimeout: TimeInterval = 10
+
+  public init(network: any Network, retryDelay: Duration = .milliseconds(500)) {
+    self.network = network
+    self.retryDelay = retryDelay
+  }
 
   func article(from extraction: Extraction, at page: URL) async throws(FetchError) -> FetchedArticle {
+    let draft = try articleTextOnly(from: extraction, at: page)
+    let (markdown, fetched) = await localizingImages(in: draft.markdown, from: page)
+    let images = draft.images + fetched.filter { file in !draft.images.contains { $0.name == file.name } }
+    return FetchedArticle(
+      title: draft.title, authors: draft.authors, site: draft.site, published: draft.published,
+      language: draft.language, markdown: markdown, images: images)
+  }
+
+  /// Assembles the article text and inline SVG drawings immediately without blocking on remote images.
+  func articleTextOnly(from extraction: Extraction, at page: URL) throws(FetchError) -> FetchedArticle {
     let body = extraction.markdown.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !body.isEmpty else { throw FetchError(reason: "The page has no text to read.", cause: .noArticleText) }
     let (drawnText, drawn) = Self.keepingDrawings(in: body)
-    let (markdown, fetched) = await localizingImages(in: drawnText, from: page)
-    let images = drawn + fetched.filter { file in !drawn.contains { $0.name == file.name } }
     return FetchedArticle(
       title: Self.title(of: extraction, at: page), authors: Self.authors(extraction.author),
       site: Self.nonEmpty(extraction.site), published: Self.date(extraction.published),
-      language: Self.language(extraction.language), markdown: markdown, images: images)
+      language: Self.language(extraction.language), markdown: drawnText, images: drawn)
   }
 
-  /// Fetches each remote image once, all at the same time. An image that cannot be fetched keeps its remote
-  /// address, so one missing picture does not cost the whole article.
-  private func localizingImages(in markdown: String, from page: URL) async -> (String, [FetchedFile]) {
+  /// Fetches each remote image once with bounded concurrency, per-image timeout and size cap. An image that
+  /// cannot be fetched keeps its remote address, so one missing picture does not cost the whole article.
+  public func localizingImages(in markdown: String, from page: URL) async -> (String, [FetchedFile]) {
     var addresses: [String: URL] = [:]
+    var order: [String] = []
     for address in Self.imageAddresses(in: markdown) where !address.hasPrefix("\(Self.imageFolder)/") {
-      if let url = URL(string: address, relativeTo: page)?.absoluteURL, url.isWebLink { addresses[address] = url }
+      if addresses[address] == nil, let url = URL(string: address, relativeTo: page)?.absoluteURL, url.isWebLink {
+        addresses[address] = url
+        order.append(address)
+      }
     }
+    guard !order.isEmpty else { return (markdown, []) }
     let fetched = await withTaskGroup(of: (String, FetchedFile?).self) { group in
-      for (address, url) in addresses {
-        group.addTask { (address, await image(at: url, referer: page)) }
+      var iterator = order.makeIterator()
+      for _ in 0..<min(Self.maxConcurrentImages, order.count) {
+        if let address = iterator.next(), let url = addresses[address] {
+          group.addTask { (address, await image(at: url, referer: page)) }
+        }
       }
       var fetched: [String: FetchedFile] = [:]
       for await (address, file) in group {
         if let file { fetched[address] = file }
+        if let nextAddress = iterator.next(), let nextURL = addresses[nextAddress] {
+          group.addTask { (nextAddress, await image(at: nextURL, referer: page)) }
+        }
       }
       return fetched
     }
@@ -48,8 +75,11 @@ struct ArticleAssembler: Sendable {
       guard let name = rewritten(match.output.1) else { return String(match.output.0) }
       return String(match.output.0).replacing(String(match.output.1), with: name, maxReplacements: 1)
     }.replacing(Self.imageTag) { match in
-      guard let name = rewritten(match.output.1) else { return String(match.output.0) }
-      return String(match.output.0).replacing("src=\"\(match.output.1)\"", with: "src=\"\(name)\"")
+      let quote = String(match.output.1)
+      let address = match.output.2
+      guard let name = rewritten(address) else { return String(match.output.0) }
+      return String(match.output.0).replacing(
+        "src=\(quote)\(address)\(quote)", with: "src=\(quote)\(name)\(quote)")
     }
     return (result, files)
   }
@@ -71,24 +101,34 @@ struct ArticleAssembler: Sendable {
   }
 
   private func image(at url: URL, referer: URL) async -> FetchedFile? {
-    var request = URLRequest(url: url)
+    var request = URLRequest(url: url, timeoutInterval: Self.imageTimeout)
     request.setValue(referer.absoluteString, forHTTPHeaderField: "Referer")
-    guard let (data, response) = try? await network.data(for: request), (200..<300).contains(response.statusCode),
-      !data.isEmpty, let type = response.mimeType, type.hasPrefix("image/")
-    else { return nil }
-    return FetchedFile(name: Self.fileName(for: url, type: type), data: data)
+    for attempt in 0..<2 {
+      if Task.isCancelled { return nil }
+      guard let (data, response) = try? await network.rawData(for: request) else { return nil }
+      if (response.statusCode == 429 || response.statusCode == 503) && attempt == 0 {
+        try? await Task.sleep(for: retryDelay)
+        continue
+      }
+      guard (200..<300).contains(response.statusCode),
+        !data.isEmpty, data.count <= WebPictureReader.largestPicture,
+        let type = response.mimeType, type.hasPrefix("image/")
+      else { return nil }
+      return FetchedFile(name: Self.fileName(for: url, type: type), data: data)
+    }
+    return nil
   }
 
   private static var markdownImage: Regex<(Substring, Substring)> {
     /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/
   }
-  private static var imageTag: Regex<(Substring, Substring)> { /<img[^>]*?\ssrc="([^"]+)"/ }
+  private static var imageTag: Regex<(Substring, Substring, Substring)> { /<img[^>]*?\ssrc=(["'])([^"']+)\1/ }
 
   /// The addresses of the images in Markdown image syntax and in `<img>` tags, in order of appearance.
-  static func imageAddresses(in markdown: String) -> [String] {
+  public static func imageAddresses(in markdown: String) -> [String] {
     let markdownImages = markdown.matches(of: markdownImage)
       .map { (String($0.output.1), $0.range.lowerBound) }
-    let tags = markdown.matches(of: imageTag).map { (String($0.output.1), $0.range.lowerBound) }
+    let tags = markdown.matches(of: imageTag).map { (String($0.output.2), $0.range.lowerBound) }
     return (markdownImages + tags).sorted { $0.1 < $1.1 }.map(\.0).filter { !$0.hasPrefix("data:") }
   }
 

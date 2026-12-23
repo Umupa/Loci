@@ -129,8 +129,8 @@ struct MediaScenarioTests {
     }
   }
 
-  /// L-S13: a card that shows the fetched title already has its cover; the window reads a cover once per
-  /// version of the item, so a cover arriving later would not show until the app restarts.
+  /// L-S13: the fetched title arrives immediately while the cover downloads concurrently and pushes via
+  /// `ItemCover` once ready.
   @Test func theFetchedTitleArrivesWithTheCover() async throws {
     try await withMediaHost(transcriber: FakeTranscriber(spoken)) { host, world in
       try world.installModel()
@@ -139,13 +139,10 @@ struct MediaScenarioTests {
       let items = host.subscribe(AllItems())
 
       let item = try await host.run(AddLink(url: Links.url(Links.youtube)))
-      Task {
-        try? await Task.sleep(for: .milliseconds(300))
-        await world.network.images.open()
-      }
-
+      let cover = host.subscribe(ItemCover(item: item.id))
       #expect(await value(items) { $0.first?.title == "Me at the zoo" } != nil)
-      #expect(try await host.run(ReadCover(item: item.id)) == FakeNetwork.cover)
+      await world.network.images.open()
+      #expect(await value(cover) { $0 == FakeNetwork.cover } != nil)
     }
   }
 

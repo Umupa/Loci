@@ -80,9 +80,9 @@ private struct PairedRow: View {
   @Binding var hovered: Peer?
   let peer: Peer
   let remove: () -> Void
+  @State private var confirmingRemove = false
 
-  /// The column of the choice, wider than its pop-up in either language (the system sizes it to its longest
-  /// choice), so the route marks of every row line up.
+  /// The column of the choice, wider than its pop-up in either language, so the route marks of every row line up.
   static let reachWidth: CGFloat = 184
 
   var body: some View {
@@ -101,30 +101,29 @@ private struct PairedRow: View {
           )
         Text(verbatim: name).lineLimit(1)
       }
-      .opacity(route == nil ? 0.42 : 1)
+      .opacity(route == nil ? 0.58 : 1)
     } trailing: {
       HStack(spacing: Spacing.s) {
         RouteMark(route: route)
         ZStack(alignment: .trailing) {
           Color.clear.frame(width: Self.reachWidth, height: 1)
           if let reach {
-            Picker(selection: reach) {
-              Text(.loci("remote.reachAutomatic")).tag(Reach.automatic)
-              Text(.loci("remote.reachLocalOnly")).tag(Reach.localOnly)
-            } label: {
-              Text(.loci("remote.reach"))
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .fixedSize()
+            PopupPicker(
+              selection: reach,
+              options: [
+                (Reach.automatic, Text(.loci("remote.reachAutomatic"))),
+                (Reach.localOnly, Text(.loci("remote.reachLocalOnly"))),
+              ])
           }
         }
         .frame(width: Self.reachWidth, alignment: .trailing)
-        Button(action: remove) {
+        Button {
+          confirmingRemove = true
+        } label: {
           Text(.loci("remote.remove"))
         }
         .buttonStyle(PushStyle())
-        .opacity(lit ? 1 : 0)
+        .opacity(lit ? 1 : 0.65)
       }
       .fixedSize()
     }
@@ -132,6 +131,10 @@ private struct PairedRow: View {
     .contentShape(Rectangle())
     .onHover { inside in
       if inside { hovered = peer } else if hovered == peer { hovered = nil }
+    }
+    .confirmationDialog(Text(.loci("remote.removeConfirm \(name)")), isPresented: $confirmingRemove) {
+      Button(.loci("remote.remove"), role: .destructive, action: remove)
+      Button(.loci("dialog.cancel"), role: .cancel) {}
     }
   }
 }

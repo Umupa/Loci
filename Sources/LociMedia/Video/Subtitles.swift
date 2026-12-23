@@ -3,12 +3,17 @@ import LociModel
 
 /// Reads WebVTT, which is what yt-dlp converts every site's subtitles to.
 public enum Subtitles {
-  /// One segment per cue. Markup is dropped, and lines a rolling caption repeats from the cue before are
-  /// kept only once.
+  /// One segment per cue. Handles WebVTT and SRT (including BOM and numeric cue indices); markup is dropped,
+  /// and lines a rolling caption repeats from the cue before are kept only once.
   public static func segments(fromWebVTT text: String) -> [Transcript.Segment] {
     var segments: [Transcript.Segment] = []
     var previous: [String] = []
-    let blocks = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n")
+    let normalized =
+      text
+      .replacingOccurrences(of: "\u{FEFF}", with: "")
+      .replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\r", with: "\n")
+    let blocks = normalized.components(separatedBy: "\n\n")
     for block in blocks {
       let lines = block.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
       guard let timing = lines.firstIndex(where: { $0.contains("-->") }),

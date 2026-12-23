@@ -28,9 +28,31 @@ actor Equipment {
 
   /// Every component; `again` looks afresh instead of trusting what was found before.
   func components(again: Bool) async -> [LocatedComponent] {
-    var found: [LocatedComponent] = []
-    for component in Component.allCases { found.append(await locate(component, again: again)) }
-    return found
+    var missing: [(Int, Component)] = []
+    var results: [Int: LocatedComponent] = [:]
+    for (index, component) in Component.allCases.enumerated() {
+      if !again, let known = located[component] {
+        results[index] = known
+      } else {
+        missing.append((index, component))
+      }
+    }
+    if !missing.isEmpty {
+      let locator = locator
+      let freshly = await withTaskGroup(of: (Int, Component, LocatedComponent).self) { group in
+        for (index, component) in missing {
+          group.addTask { (index, component, await locator.locate(component)) }
+        }
+        var found: [(Int, Component, LocatedComponent)] = []
+        for await entry in group { found.append(entry) }
+        return found
+      }
+      for (index, component, entry) in freshly {
+        located[component] = entry
+        results[index] = entry
+      }
+    }
+    return Component.allCases.indices.compactMap { results[$0] }
   }
 
   /// The program to run for a component, or `nil` when it is missing or being installed.
@@ -64,9 +86,16 @@ actor Equipment {
   private func download(_ component: Component) async throws(FetchError) {
     let package = ComponentPackage.of(component, arm: environment.arm)
     var lastFailure = FetchError(reason: "no address to download \(component.rawValue) from")
-    for url in package.urls {
+    for (index, url) in package.urls.enumerated() {
       do throws(FetchError) {
-        let file = try await environment.network.download(URLRequest(url: url)) { [weak self] share in
+        let part: URL
+        do {
+          part = try support.partFile(named: "component-\(component.rawValue)-\(index)")
+        } catch {
+          throw FetchError(reason: error.localizedDescription)
+        }
+        let file = try await environment.network.download(URLRequest(url: url), keepingPartAt: part) {
+          [weak self] share in
           Task { await self?.progress(component, share) }
         }
         defer { support.discard(file) }
@@ -134,7 +163,14 @@ actor Equipment {
     if case .running = modelWork[model] { return }
     await report(model, .running(nil))
     do throws(FetchError) {
-      let file = try await environment.network.download(URLRequest(url: model.source)) { [weak self] share in
+      let part: URL
+      do {
+        part = try support.partFile(named: "model-\(model.fileName)")
+      } catch {
+        throw FetchError(reason: error.localizedDescription)
+      }
+      let file = try await environment.network.download(URLRequest(url: model.source), keepingPartAt: part) {
+        [weak self] share in
         Task { await self?.progress(model, share) }
       }
       do {

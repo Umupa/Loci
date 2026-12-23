@@ -94,25 +94,27 @@ public struct YtDlp: Sendable {
   /// the page is not read again; when the addresses in it no longer work, the link is read afresh, still keeping
   /// the part. The part is thrown away only when the site will not carry it on.
   public func download(
-    _ url: URL, info: URL? = nil, audio: Bool, height: Int = 1080, into folder: URL,
+    _ url: URL, info: URL? = nil, audio: Bool, nativeAudio: Bool = false, height: Int = 1080, into folder: URL,
     progress: @escaping @Sendable (Fraction?, Job.Amount?) -> Void
   ) async throws(MediaError) -> URL {
     let tracker = DownloadProgress(audio: audio, report: progress)
     let result: ProgramResult
     do {
       result = try await run(
-        Self.downloadArguments(info.map(Source.info) ?? .link(url), audio: audio, height: height, folder: folder),
+        Self.downloadArguments(
+          info.map(Source.info) ?? .link(url), audio: audio, nativeAudio: nativeAudio, height: height, folder: folder),
         line: { line in tracker.hear(line) })
     } catch {
       let refused = error.reason.lowercased().contains("unable to download video data: http error 403")
       guard !Task.isCancelled, info != nil || refused else { throw error }
       do {
         let args = Self.downloadArguments(
-          .link(url), audio: audio, height: height, folder: folder, checkFormats: refused)
+          .link(url), audio: audio, nativeAudio: nativeAudio, height: height, folder: folder, checkFormats: refused)
         result = try await run(args, line: { line in tracker.hear(line) })
       } catch  where !Task.isCancelled && Self.partRefused(error) {
         let args = Self.downloadArguments(
-          .link(url), audio: audio, height: height, folder: folder, checkFormats: true, afresh: true)
+          .link(url), audio: audio, nativeAudio: nativeAudio, height: height, folder: folder, checkFormats: true,
+          afresh: true)
         result = try await run(args, line: { line in tracker.hear(line) })
       }
     }
@@ -134,22 +136,30 @@ public struct YtDlp: Sendable {
   }
 
   static func downloadArguments(
-    _ source: Source, audio: Bool, height: Int = 1080, folder: URL, checkFormats: Bool = false, afresh: Bool = false
+    _ source: Source, audio: Bool, nativeAudio: Bool = false, height: Int = 1080, folder: URL,
+    checkFormats: Bool = false, afresh: Bool = false
   ) -> [String] {
-    let format =
-      audio
-      ? ["-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "m4a"]
-      : [
+    let format: [String]
+    if audio {
+      let selector = ["-f", "ba[ext=m4a]/ba[ext=mp3]/ba/b"]
+      format = nativeAudio ? selector : selector + ["-x", "--audio-format", "m4a"]
+    } else {
+      format = [
         "-f", "bv*[height<=\(height)]+ba/b[height<=\(height)]/bv*+ba/b", "-S", "vcodec:h264,res:\(height),acodec:m4a",
         "--merge-output-format", "mp4",
       ]
+    }
     let from =
       switch source {
       case .link(let url): [url.absoluteString]
       case .info(let file): ["--load-info-json", file.path(percentEncoded: false)]
       }
     let resume = (checkFormats ? ["--check-formats"] : []) + [afresh ? "--no-continue" : "--continue"]
-    return format + resume + [
+    let resilience = [
+      "--concurrent-fragments", "8", "--retries", "10", "--fragment-retries", "10",
+      "--retry-sleep", "http:exp=1:30", "--retry-sleep", "fragment:exp=1:15",
+    ]
+    return format + resume + resilience + [
       "--no-playlist", "-P", folder.path(percentEncoded: false), "-o", "media.%(ext)s",
       "--print", "after_move:filepath", "--no-simulate", "--progress", "--newline",
       "--progress-template", "download:[loci] %(progress)j",

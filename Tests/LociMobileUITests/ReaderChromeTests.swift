@@ -52,4 +52,24 @@ struct ReaderChromeTests {
 
     #expect(!chrome.shown)
   }
+
+  @Test func trackingScrollWhileHiddenDoesNotPublishShareUntilShownOrSynced() {
+    let chrome = ReaderChrome()
+
+    chrome.track(0.42)
+    #expect(chrome.share == 0)
+
+    chrome.show()
+    #expect(chrome.share == 0.42)
+
+    chrome.track(0.65)
+    #expect(chrome.share == 0.65)
+
+    chrome.moved()
+    chrome.track(0.88)
+    #expect(chrome.share == 0.65)
+
+    chrome.syncShare()
+    #expect(chrome.share == 0.88)
+  }
 }

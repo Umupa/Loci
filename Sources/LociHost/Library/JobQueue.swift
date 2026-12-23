@@ -24,7 +24,9 @@ actor JobQueue {
 
   struct Gates {
     let recognition = Gate(limit: 1)
+    let diarization = Gate(limit: 1)
     let downloads = Gate(limit: 2)
+    let webFetch = Gate(limit: 4)
     let agents = Gate(limit: 1)
   }
 
@@ -40,7 +42,7 @@ actor JobQueue {
     }
     for job in saved {
       let stages = stages(of: job.item, at: job.stage)
-      jobs[job.item] = Job(item: job.item, stage: job.stage, state: job.state, stages: stages)
+      jobs[job.item] = Job(item: job.item, stage: job.stage, state: job.state, stages: stages, step: job.step)
       switch job.state {
       case .queued, .running, .waiting: start(job.item, at: job.stage)
       case .failed, .paused, .done: continue
@@ -163,6 +165,20 @@ actor JobQueue {
     await set(job.with(.paused(progress: progress)))
   }
 
+  /// Cancels the job without deleting the item, stopping active work, cleaning temporary checkpoints,
+  /// and clearing the job entry.
+  func cancel(_ item: EntityID) async {
+    guard let job = jobs[item], job.state != .done else { return }
+    work[item]?.task.cancel()
+    work[item] = nil
+    switch job.stage {
+    case .tidy: try? context.store.removeWork(withPrefix: "tidy-", of: item)
+    case .translate: try? context.store.removeWork(withPrefix: "translating-", of: item)
+    default: break
+    }
+    await set(job.with(.done))
+  }
+
   /// Starts again every job waiting for something that `met` says is there now.
   func wake(where met: (Job.Need) -> Bool) {
     for job in jobs.values {
@@ -252,13 +268,15 @@ actor JobQueue {
     await set(job)
   }
 
-  /// How far the running stage has got. Kept in memory only, told when it moves a whole percent, and
-  /// dropped when the job has moved on since.
-  func progress(_ item: EntityID, stage: Job.Stage, _ share: Fraction?, amount: Job.Amount? = nil) async {
-    guard let job = jobs[item], job.stage == stage, case .running(let before, _) = job.state,
-      Equipment.moved(from: before, to: share)
-    else { return }
-    jobs[item] = job.with(.running(progress: share, amount: amount))
+  /// How far the running stage has got. Kept in memory only, told when it moves a whole percent or step,
+  /// and dropped when the job has moved on since.
+  func progress(
+    _ item: EntityID, stage: Job.Stage, _ share: Fraction?, amount: Job.Amount? = nil, step: Job.WorkStep? = nil
+  ) async {
+    guard let job = jobs[item], job.stage == stage, case .running(let before, _) = job.state else { return }
+    let moved = Equipment.moved(from: before, to: share) || (step != nil && job.step != step)
+    guard moved else { return }
+    jobs[item] = job.with(.running(progress: share, amount: amount), step: step)
     await context.notify([.job(item)])
   }
 
@@ -292,7 +310,8 @@ actor JobQueue {
 
   private func set(_ job: Job) async {
     let stages = stages(of: job.item, at: job.stage)
-    let job = job.stages.isEmpty ? Job(item: job.item, stage: job.stage, state: job.state, stages: stages) : job
+    let job =
+      job.stages.isEmpty ? Job(item: job.item, stage: job.stage, state: job.state, stages: stages, step: job.step) : job
     jobs[job.item] = job
     do {
       if job.state == .done {

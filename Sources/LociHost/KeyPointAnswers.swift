@@ -1,9 +1,11 @@
 import Foundation
 import LociModel
 
-/// Reads and checks the key points in an agent's answer.
+/// Reads and checks the key points in an agent's answer with tolerant truncation, overlap clamping,
+/// and short integer candidate ID matching.
 enum KeyPointAnswers {
   private struct Point: Decodable {
+    let id: Int?
     let start: Double?
     let end: Double?
     let passage: Int?
@@ -15,25 +17,34 @@ enum KeyPointAnswers {
     let keyPoints: [Point]
   }
 
-  /// Key points within units `range` of `units`, as many as `count` allows, in order and apart. When
-  /// `among` is given, each one is at the place of one of those.
+  /// Key points within units `range` of `units`, truncating excess items to `count.upperBound`, clamping minor
+  /// timestamp overlaps, and matching candidates by `id` (or place fallback) when `among` is provided.
   static func points(
     in reply: String, of units: KeyPointUnits, within range: Range<Int>, count: ClosedRange<Int>,
     among: [KeyPoint]? = nil
   ) throws(TranscriptAnswerError) -> [KeyPoint] {
     let answer = try TranscriptAnswers.decode(Answer.self, from: reply)
-    guard count.contains(answer.keyPoints.count) else {
+    guard answer.keyPoints.count >= count.lowerBound else {
       throw TranscriptAnswerError(
         "\(answer.keyPoints.count) key points came back for \(count.lowerBound)…\(count.upperBound)")
     }
     var points: [KeyPoint] = []
     for point in answer.keyPoints {
-      var place = try self.place(of: point, in: units, within: range)
-      if let among {
-        guard let match = among.first(where: { same($0.place, place) }) else {
+      let place: KeyPoint.Place
+      if let among, let candidateID = point.id {
+        guard (1...among.count).contains(candidateID) else {
           throw TranscriptAnswerError("a key point is not one of the candidates")
         }
-        place = match.place
+        place = among[candidateID - 1].place
+      } else {
+        var resolved = try self.place(of: point, in: units, within: range)
+        if let among {
+          guard let match = among.first(where: { same($0.place, resolved) }) else {
+            throw TranscriptAnswerError("a key point is not one of the candidates")
+          }
+          resolved = match.place
+        }
+        place = resolved
       }
       do {
         points.append(try KeyPoint(place: place, title: point.title, reason: point.reason))
@@ -41,13 +52,67 @@ enum KeyPointAnswers {
         throw TranscriptAnswerError("\(error)")
       }
     }
-    let sorted = points.sorted { order($0.place) < order($1.place) }
-    do {
-      _ = try KeyPoints(points: sorted, choice: .standard)
-    } catch {
-      throw TranscriptAnswerError("\(error)")
+    let normalized = try normalize(points, limit: count.upperBound)
+    guard normalized.count >= count.lowerBound else {
+      throw TranscriptAnswerError(
+        "\(normalized.count) key points remained for \(count.lowerBound)…\(count.upperBound)")
     }
-    return sorted
+    if !normalized.isEmpty {
+      do {
+        _ = try KeyPoints(points: normalized, choice: .standard)
+      } catch {
+        throw TranscriptAnswerError("\(error)")
+      }
+    }
+    return normalized
+  }
+
+  private static func normalize(_ raw: [KeyPoint], limit: Int) throws(TranscriptAnswerError) -> [KeyPoint] {
+    guard !raw.isEmpty else { return [] }
+    let trimmed = raw.count > limit ? Array(raw.prefix(limit)) : raw
+    let sorted = trimmed.sorted { order($0.place) < order($1.place) }
+    var result: [KeyPoint] = []
+    for point in sorted {
+      guard let previous = result.last else {
+        result.append(point)
+        continue
+      }
+      switch (previous.place, point.place) {
+      case (.passage(let a), .passage(let b)):
+        if b.number == a.number { continue }
+        result.append(point)
+      case (.time(let a), .time(let b)):
+        let aEnd = a.end ?? a.start
+        let bEnd = b.end ?? b.start
+        if b.start >= aEnd {
+          result.append(point)
+        } else if b.start > a.start {
+          do {
+            let clampedPrev = try KeyPoint(
+              place: .time(try TimeSpan(start: a.start, end: b.start)),
+              title: previous.title, reason: previous.reason)
+            result[result.count - 1] = clampedPrev
+            result.append(point)
+          } catch {
+            continue
+          }
+        } else if bEnd <= aEnd {
+          continue
+        } else {
+          do {
+            let shifted = try KeyPoint(
+              place: .time(try TimeSpan(start: aEnd, end: bEnd)),
+              title: point.title, reason: point.reason)
+            result.append(shifted)
+          } catch {
+            continue
+          }
+        }
+      default:
+        result.append(point)
+      }
+    }
+    return result
   }
 
   private static func place(of point: Point, in units: KeyPointUnits, within range: Range<Int>)

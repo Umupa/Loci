@@ -35,6 +35,7 @@ extension View {
 /// A button in the window's top-left corner, the size of the sidebar's own.
 struct WindowCornerButton: View {
   let button: WindowCornerItem
+  var inCapsule = false
   @State private var hovering = false
 
   var body: some View {
@@ -43,7 +44,15 @@ struct WindowCornerButton: View {
         .font(.system(size: 13, weight: .medium))
         .foregroundStyle(hovering ? Palette.ink : Palette.inkMuted)
         .frame(width: Size.iconButton, height: Size.iconButton)
-        .background(RoundedRectangle(cornerRadius: Radius.row).fill(hovering ? Palette.fillStrong : .clear))
+        .background {
+          if hovering {
+            if inCapsule {
+              Circle().fill(Palette.fillStrong)
+            } else {
+              RoundedRectangle(cornerRadius: Radius.row).fill(Palette.fillStrong)
+            }
+          }
+        }
         .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle())

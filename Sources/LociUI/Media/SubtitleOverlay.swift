@@ -8,6 +8,8 @@ struct SubtitleOverlay: View {
   let style: SubtitleStyle
   /// The width of picture the letter sizes are given for; a smaller one letters a small picture larger.
   var referenceWidth: CGFloat = 880
+  /// Optional line limit per subtitle line, used in compact corner video.
+  var maxLines: Int? = nil
   /// Changes how far above the foot the lines sit; `nil` where they stay put.
   var move: ((Int) -> Void)?
   @State private var dragging = false
@@ -49,11 +51,12 @@ struct SubtitleOverlay: View {
     VStack(spacing: 4 * scale) {
       ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
         let lettering = line.translated ? style.translation : style.original
-        let size = CGFloat(lettering.size) * scale
+        let size = max(CGFloat(lettering.size) * scale, 8)
         Text(verbatim: line.text)
           .font(lettering.font.font(size: size, bold: lettering.bold, heavy: style.preset == .big && index == 0))
           .foregroundStyle(lettering.color.color)
           .multilineTextAlignment(.center)
+          .lineLimit(maxLines)
           .lineSpacing(size * 0.15)
           .modifier(SubtitleBacking(preset: style.preset, size: size, first: index == 0))
       }
@@ -95,7 +98,7 @@ struct SubtitleOverlay: View {
   private static let guideColor = Color(nsColor: NSColor(rgb: 0xFFD27A))
 }
 
-/// What sits behind or around each line of a subtitle, by preset.
+/// What sits behind or around each line of a subtitle, by preset, ensuring legibility even over bright slides.
 private struct SubtitleBacking: ViewModifier {
   let preset: SubtitleStyle.Preset
   let size: CGFloat
@@ -105,20 +108,28 @@ private struct SubtitleBacking: ViewModifier {
     switch preset {
     case .outline:
       content
-        .shadow(color: .black, radius: 1)
-        .shadow(color: .black, radius: 1)
-        .shadow(color: .black.opacity(0.8), radius: 1.5, y: 1)
+        .shadow(color: .black, radius: 0.8, x: -0.9, y: -0.9)
+        .shadow(color: .black, radius: 0.8, x: 0.9, y: -0.9)
+        .shadow(color: .black, radius: 0.8, x: -0.9, y: 0.9)
+        .shadow(color: .black, radius: 0.8, x: 0.9, y: 0.9)
+        .shadow(color: .black.opacity(0.85), radius: 2.5, y: 1)
     case .band:
       content
         .padding(.horizontal, size * 0.45)
-        .padding(.vertical, size * 0.05)
+        .padding(.vertical, size * 0.08)
         .background(
           RoundedRectangle(cornerRadius: 4, style: .continuous).fill(
-            Color(nsColor: NSColor(rgb: 0x0A0806)).opacity(0.66)))
+            Color(nsColor: NSColor(rgb: 0x0A0806)).opacity(0.72)))
     case .big:
       content
-        .shadow(color: .black.opacity(first ? 0.7 : 0.6), radius: first ? 5 : 2, y: first ? 2 : 1)
-        .shadow(color: .black.opacity(0.8), radius: 1)
+        .padding(.horizontal, size * 0.36)
+        .padding(.vertical, size * 0.06)
+        .background(
+          RoundedRectangle(cornerRadius: max(4, size * 0.28), style: .continuous)
+            .fill(Color(nsColor: NSColor(rgb: 0x0B0907)).opacity(0.42))
+        )
+        .shadow(color: .black.opacity(0.9), radius: 1.2, x: 0, y: 0.8)
+        .shadow(color: .black.opacity(first ? 0.75 : 0.65), radius: first ? 4 : 2.5, y: first ? 2 : 1)
     case .glass:
       content
         .padding(.horizontal, size * 0.6)
@@ -129,7 +140,7 @@ private struct SubtitleBacking: ViewModifier {
             .environment(\.colorScheme, .dark)
             .overlay(
               RoundedRectangle(cornerRadius: size * 0.5, style: .continuous).fill(
-                Color(nsColor: NSColor(rgb: 0x1E1814)).opacity(0.38))
+                Color(nsColor: NSColor(rgb: 0x1E1814)).opacity(0.52))
             )
             .overlay(
               RoundedRectangle(cornerRadius: size * 0.5, style: .continuous).strokeBorder(

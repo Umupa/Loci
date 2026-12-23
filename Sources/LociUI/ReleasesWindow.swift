@@ -54,7 +54,7 @@ public struct ReleasesWindow: View {
       HStack(alignment: .firstTextBaseline, spacing: 0) {
         Text(verbatim: notes.released.map { ReleasesWindow.day($0) } ?? "")
           .font(Typography.mono)
-          .foregroundStyle(Palette.inkFaint)
+          .foregroundStyle(Palette.inkMuted)
           .frame(width: 150, alignment: .leading)
         VStack(alignment: .leading, spacing: Spacing.s) {
           Text(verbatim: "Loci \(notes.version.description)")

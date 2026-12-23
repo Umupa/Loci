@@ -79,7 +79,7 @@ final class ReaderTableContent {
         block.setWidth(ReaderTableContent.padding.height, type: .absoluteValueType, for: .padding, edge: .maxY)
         if row == 0 { block.backgroundColor = Tones.fill }
         if row + 1 < rows.count {
-          block.setWidth(1, type: .absoluteValueType, for: .border, edge: .maxY)
+          block.setWidth(Size.hairline, type: .absoluteValueType, for: .border, edge: .maxY)
           block.setBorderColor(row == 0 ? Tones.lineStrong : Tones.line, for: .maxY)
         }
         let style = NSMutableParagraphStyle()
@@ -171,6 +171,24 @@ private final class ReaderTableLayout {
 }
 
 private final class ReaderTableScrollView: NSScrollView {
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    wantsLayer = true
+    layer?.cornerRadius = ReaderTableContent.radius
+    layer?.masksToBounds = true
+    layer?.borderWidth = Size.hairline
+    layer?.borderColor = Tones.lineStrong.cgColor
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    effectiveAppearance.performAsCurrentDrawingAppearance {
+      layer?.borderColor = Tones.lineStrong.cgColor
+    }
+  }
+
   override func scrollWheel(with event: NSEvent) {
     if hasHorizontalScroller, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
       super.scrollWheel(with: event)
@@ -211,18 +229,9 @@ final class ReaderTableView: NSTextView, NSTextViewDelegate {
     delegate = self
   }
 
-  /// A rounded hairline frames the table, and the header's tint keeps inside its corners.
+  /// The header's tint and cells sit inside the scroll view's rounded hairline border.
   override func draw(_ dirtyRect: NSRect) {
-    let frame = NSBezierPath(
-      roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: ReaderTableContent.radius,
-      yRadius: ReaderTableContent.radius)
-    NSGraphicsContext.saveGraphicsState()
-    frame.addClip()
     super.draw(dirtyRect)
-    NSGraphicsContext.restoreGraphicsState()
-    Tones.lineStrong.setStroke()
-    frame.lineWidth = 1
-    frame.stroke()
   }
 
   func measure(_ viewportWidth: CGFloat) {

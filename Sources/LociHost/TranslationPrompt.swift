@@ -10,37 +10,114 @@ public struct TranslationPrompt: Sendable {
   public let kind: Kind
   public let language: String
   let instructions: String
-  private let context: String?
+  /// Short glossary and tone summary shared across batches so the system prefix hits prompt caching.
+  let glossary: String?
+  /// Read-only sliding window of the preceding 1–2 sentences/passages for pronoun and tone continuity.
+  let previous: [String]
   let cacheIdentity: [String]
 
-  init(kind: Kind, language: String, instructions: String, context: [String]? = nil) {
+  init(
+    kind: Kind, language: String, instructions: String, glossary: String? = nil, previous: [String] = []
+  ) {
     self.kind = kind
     self.language = language
     self.instructions = instructions.replacing("{{language}}", with: language)
-    let context = context.map { TranscriptPrompts.json(["context": $0]) }
-    self.context = context
-    cacheIdentity = ["1", kind.rawValue, language, instructions, TranslationCacheKey([context ?? ""]).digest]
+    let cleanedGlossary = glossary?.trimmingCharacters(in: .whitespacesAndNewlines)
+    self.glossary = cleanedGlossary.flatMap { $0.isEmpty ? nil : $0 }
+    self.previous = Array(previous.suffix(2))
+    let glossaryKey = self.glossary.map { TranslationCacheKey([$0]).digest } ?? ""
+    cacheIdentity = ["2", kind.rawValue, language, instructions, glossaryKey]
   }
 
-  func request(for input: [String]) -> String {
-    let background =
-      context.map {
-        """
+  func with(glossary: String? = nil, previous: [String] = []) -> TranslationPrompt {
+    TranslationPrompt(
+      kind: kind, language: language, instructions: instructions,
+      glossary: glossary ?? self.glossary, previous: previous)
+  }
 
-        Use this complete source as context for terminology and meaning. Translate only the separate input below.
-        \($0)
+  /// Stable prefix sent as the system message so Anthropic/OpenAI prompt caching reuses it across batches.
+  var systemMessage: String {
+    var parts = [instructions]
+    if !instructions.contains(language) {
+      parts.append("Translate into the language with BCP 47 tag `\(language)`.")
+    }
+    if let glossary {
+      parts.append("Terminology and style guide (follow consistently):\n\(glossary)")
+    }
+    return parts.joined(separator: "\n\n")
+  }
 
+  func request(for input: [String], streaming: Bool = false) -> String {
+    let languageLine =
+      instructions.contains(language) ? "" : "Translate into the language with BCP 47 tag `\(language)`.\n"
+    let window: String
+    if previous.isEmpty {
+      window = ""
+    } else {
+      window =
+        "Preceding context (read-only, do NOT translate):\n"
+        + previous.joined(separator: "\n") + "\n\n"
+    }
+    let items = input.enumerated().map { IndexedLine(i: $0.offset + 1, t: $0.element) }
+    if streaming {
+      return """
+        \(languageLine)\(window)Return one JSON object per line (NDJSON), in order, for every item 1...\(input.count), \
+        none empty, no prose or code fences: {"i":1,"t":"…"}
+
+        The input:
+        \(TranscriptPrompts.json(items))
         """
-      } ?? ""
+    }
     return """
-      \(instructions)
-      \(background)
-      Translate into the language with BCP 47 tag `\(language)`.
-      Return one translation per input in the same order, exactly \(input.count), none empty.
-      Return only one JSON object, no prose around it: {"lines": ["…", …]}
+      \(languageLine)\(window)Return one translation per input for every item 1...\(input.count), none empty.
+      Return only one JSON object, no prose around it: {"items":[{"i":1,"t":"…"}]} or {"lines":["…"]}
 
       The input:
       \(TranscriptPrompts.json(["lines": input]))
       """
+  }
+
+  /// Builds a lightweight one-shot prompt to extract a concise glossary and tone note (~200-300 tokens).
+  static func glossaryRequest(for source: [String], kind: Kind, language: String) -> String {
+    let sample = sampledText(from: source, budget: 3600)
+    return """
+      From this \(kind.rawValue) excerpt, list at most 20 key domain terms, names, or recurring phrases with their \
+      preferred translations into BCP 47 language `\(language)`, plus one sentence describing the domain and tone.
+      Keep the total response under 250 words. Plain bullet list only, no extra commentary.
+
+      Excerpt:
+      \(sample)
+      """
+  }
+
+  private static func sampledText(from source: [String], budget: Int) -> String {
+    guard !source.isEmpty else { return "" }
+    var picked: [String] = []
+    var used = 0
+    func appendIfFits(_ text: String) -> Bool {
+      let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty else { return true }
+      let piece = String(trimmed.prefix(400))
+      guard used + piece.count + 1 <= budget else { return false }
+      picked.append(piece)
+      used += piece.count + 1
+      return true
+    }
+    let headCount = min(6, source.count)
+    for index in 0..<headCount where !appendIfFits(source[index]) { break }
+    if source.count > headCount {
+      let strideStep = max(1, (source.count - headCount) / 8)
+      var index = headCount
+      while index < source.count {
+        if !appendIfFits(source[index]) { break }
+        index += strideStep
+      }
+    }
+    return picked.joined(separator: "\n")
+  }
+
+  private struct IndexedLine: Encodable {
+    let i: Int
+    let t: String
   }
 }

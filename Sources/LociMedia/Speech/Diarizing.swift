@@ -14,11 +14,11 @@ public struct FluidDiarizer: Diarizing {
     -> [SpeakerTurn]
   {
     let manager = OfflineDiarizerManager()
-    let models = try await OfflineDiarizerModels.load(from: models) { update in
-      if case .downloading = update.phase { progress(Fraction(update.fractionCompleted * 0.2)) }
+    let loaded = try await DiarizerModelCache.shared.load(from: models) { fraction in
+      progress(Fraction(fraction * 0.2))
     }
     try Task.checkCancellation()
-    manager.initialize(models: models)
+    manager.initialize(models: loaded)
     progress(Fraction(0.2))
     let diarization = try await manager.process(audio) { processed, total in
       if total > 0 { progress(Fraction(0.2 + 0.75 * Double(processed) / Double(total))) }

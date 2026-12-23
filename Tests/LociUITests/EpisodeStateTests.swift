@@ -69,4 +69,18 @@ struct EpisodeStateTests {
     #expect(model.body == .stopped(.downloadModel(.recommended), nil, transcript: false))
     #expect(paused.body == .stopped(.resume, nil, transcript: true))
   }
+
+  @Test func aPausedOrSteppedTranslationExposesItsStepCountAndPausedState() {
+    let step = Job.WorkStep(done: 120, total: 600)
+    let running = EpisodeState(
+      transcript: true, translated: false, translatable: true,
+      job: Job(item: Self.item, stage: .translate, state: .running(progress: Fraction(0.2)), step: step))
+    let paused = EpisodeState(
+      transcript: true, translated: false, translatable: true,
+      job: Job(item: Self.item, stage: .translate, state: .paused(progress: Fraction(0.2)), step: step))
+
+    #expect(running.language == .translating(Fraction(0.2), step: step))
+    #expect(paused.language == .paused(Fraction(0.2), step: step))
+    #expect(paused.body == .transcript)
+  }
 }

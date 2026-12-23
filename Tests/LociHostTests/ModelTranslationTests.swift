@@ -27,7 +27,7 @@ struct ModelTranslationTests {
       #expect(translation.passages.map(\.source) == ["# Article"] + paragraphs)
       #expect(translation.passages.map(\.text) == translation.passages.map { "translated " + $0.source })
       #expect(await network.peak == 2)
-      #expect(await network.translationInputs.map(\.count).sorted() == [4, 18, 20, 20, 20])
+      #expect(await network.translationInputs.map(\.count).sorted() == [3, 19, 20, 20, 20])
     }
   }
 
@@ -109,14 +109,13 @@ struct ModelTranslationTests {
 
       settings.translation.smart = true
       _ = try await host.saveModelSettings(settings)
-      _ = try await article(host, title: "Meaning one", paragraphs: [paragraph, "Context for the first meaning."])
-      _ = try await article(host, title: "Meaning two", paragraphs: [paragraph, "Context for the second meaning."])
+      let manyOne = (1...6).map { "First article paragraph \($0) about queueing." }
+      let manyTwo = (1...6).map { "Second article paragraph \($0) about databases." }
+      _ = try await article(host, title: "Meaning one", paragraphs: [paragraph] + manyOne)
+      _ = try await article(host, title: "Meaning two", paragraphs: [paragraph] + manyTwo)
       let prompts = await network.prompts
-      #expect(prompts.count == 6)
-      #expect(prompts.suffix(3).allSatisfy { $0.contains("Write naturally in ja.") && $0.contains(#"{"lines":"#) })
-      #expect(prompts[4].contains("Context for the first meaning."))
-      #expect(prompts[4].contains("BCP 47 tag `ja`"))
-      #expect(prompts[5].contains("Context for the second meaning."))
+      #expect(prompts.contains { $0.contains("Terminology and style guide") })
+      #expect(prompts.contains { $0.contains("Preceding context (read-only") })
     }
   }
 
@@ -145,7 +144,9 @@ struct ModelTranslationTests {
       #expect(points?.keyPoints?.points.map(\.title) == ["First", "Second", "Third"])
       #expect(world.agent.requests.isEmpty)
       let prompts = await network.prompts
-      #expect(prompts.count { $0.contains("Translate speech into fr.") && $0.contains("Sentence 121.") } == 3)
+      let translatePrompts = prompts.filter { $0.contains("Translate speech into fr.") }
+      #expect(translatePrompts.count == 3)
+      #expect(translatePrompts.allSatisfy { $0.count < 4000 })
       #expect(prompts.allSatisfy { !$0.contains("Only for articles.") })
       let picking = try #require(prompts.last)
       #expect(picking.contains("To see how the first upload was framed."))

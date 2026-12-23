@@ -10,6 +10,10 @@ extension LocalHost {
     try attempt { try database.readingState(of: content) }
   }
 
+  public func allReadingStates() async throws(HostError) -> [EntityID: ReadingState] {
+    try attempt { try database.allReadingStates() }
+  }
+
   /// Reading state lives only in the database, so no file change tells the subscriptions; this does.
   public func saveReadingPosition(_ command: SaveReadingPosition) async throws(HostError) -> Done {
     try attempt {

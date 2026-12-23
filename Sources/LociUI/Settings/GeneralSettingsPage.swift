@@ -65,6 +65,7 @@ struct GeneralSettingsPage: View {
           Text(
             verbatim: folder.map { NSString(string: $0.text).abbreviatingWithTildeInPath } ?? ""
           )
+          .font(Typography.mono)
           .lineLimit(1)
           .truncationMode(.middle)
           .textSelection(.enabled)

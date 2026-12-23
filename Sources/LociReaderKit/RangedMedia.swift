@@ -5,10 +5,9 @@ import UniformTypeIdentifiers
 /// Media downloaded on another Mac, played by asking its host for each range of bytes the player wants.
 ///
 /// The player reads through a scheme of its own, so every request comes here instead of to the network. The
-/// host is asked for whole chunks (`MediaChunks`), and each request is answered from them. A request the player
-/// gives up on, as when the reader jumps elsewhere, stops being answered.
-@MainActor
-public final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate {
+/// host is asked for whole chunks (`MediaChunks`), and each request is answered from them on a dedicated serial
+/// background queue so 512 KB chunk slicing and responses never run on the main thread.
+public final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate, Sendable {
   public static let scheme = "loci-media"
   /// How much one command asks for, so a long read can be given up part way and the player can start early.
   public static let chunk = 512 * 1024
@@ -16,10 +15,10 @@ public final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate {
   private let info: MediaFileInfo
   private let url: URL
   private let chunks: MediaChunks
-  private var reading: [ObjectIdentifier: Task<Void, Never>] = [:]
+  private let loader: Loader
 
   /// The extension of the file on the other Mac, which says what is in it.
-  public nonisolated var fileExtension: String { info.fileExtension }
+  public var fileExtension: String { info.fileExtension }
 
   public init?(item: EntityID, info: MediaFileInfo, host: any LociModel.Host) {
     var parts = URLComponents()
@@ -29,17 +28,20 @@ public final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate {
     guard let url = parts.url else { return nil }
     self.info = info
     self.url = url
-    chunks = MediaChunks(size: Self.chunk, byteCount: info.byteCount) { offset, length throws(HostError) in
+    let chunks = MediaChunks(size: Self.chunk, byteCount: info.byteCount) { offset, length throws(HostError) in
       try await host.run(ReadMediaBytes(item: item, offset: offset, length: length))
     }
+    self.chunks = chunks
+    self.loader = Loader(info: info, chunks: chunks)
   }
 
   /// An asset whose bytes all come through this object, which the asset keeps for as long as it plays. The
   /// first chunks start reading at once, before the player asks for its first bytes and then for the rest.
   public func asset() -> AVURLAsset {
-    for index in 0..<MediaChunks.ahead { chunks.start(index) }
+    let chunks = self.chunks
+    Task { await chunks.prefetchInitial() }
     let asset = AVURLAsset(url: url)
-    asset.resourceLoader.setDelegate(self, queue: DispatchQueue.main)
+    asset.resourceLoader.setDelegate(self, queue: loader.queue)
     return asset
   }
 
@@ -48,21 +50,39 @@ public final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate {
     stride(from: start, to: end, by: chunk).map { offset in (offset, Int(min(Int64(chunk), end - offset))) }
   }
 
-  public nonisolated func resourceLoader(
+  public func resourceLoader(
     _ resourceLoader: AVAssetResourceLoader,
     shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest
   ) -> Bool {
-    MainActor.assumeIsolated { start(loadingRequest) }
+    loader.assumeIsolated { loader in loader.start(loadingRequest) }
     return true
   }
 
-  public nonisolated func resourceLoader(
+  public func resourceLoader(
     _ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest
   ) {
-    MainActor.assumeIsolated { reading.removeValue(forKey: ObjectIdentifier(loadingRequest))?.cancel() }
+    loader.assumeIsolated { loader in loader.cancel(loadingRequest) }
+  }
+}
+
+/// Runs `AVAssetResourceLoader` request fulfillment on its own serial background queue.
+private actor Loader {
+  nonisolated let queue: DispatchSerialQueue
+  private let info: MediaFileInfo
+  private let chunks: MediaChunks
+  private var reading: [ObjectIdentifier: Task<Void, Never>] = [:]
+
+  nonisolated var unownedExecutor: UnownedSerialExecutor {
+    queue.asUnownedSerialExecutor()
   }
 
-  private func start(_ request: AVAssetResourceLoadingRequest) {
+  init(info: MediaFileInfo, chunks: MediaChunks) {
+    self.queue = DispatchSerialQueue(label: "loci.ranged-media", qos: .userInitiated)
+    self.info = info
+    self.chunks = chunks
+  }
+
+  func start(_ request: AVAssetResourceLoadingRequest) {
     if let content = request.contentInformationRequest {
       content.contentType = UTType(filenameExtension: info.fileExtension)?.identifier
       content.contentLength = info.byteCount
@@ -76,11 +96,11 @@ public final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate {
       data.requestsAllDataToEndOfResource
       ? info.byteCount : min(info.byteCount, data.requestedOffset + Int64(data.requestedLength))
     let key = ObjectIdentifier(request)
-    let size = Int64(Self.chunk)
+    let size = Int64(RangedMedia.chunk)
     reading[key] = Task { [chunks] in
       defer { reading[key] = nil }
       var offset = data.currentOffset
-      guard let needed = MediaChunks.covering(from: offset, to: end, size: Self.chunk) else {
+      guard let needed = MediaChunks.covering(from: offset, to: end, size: RangedMedia.chunk) else {
         return request.finishLoading()
       }
       for index in needed {
@@ -88,7 +108,7 @@ public final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate {
         do throws(HostError) {
           bytes = try await chunks.chunk(index, readingAheadTo: needed.upperBound)
         } catch {
-          chunks.forget(index)
+          await chunks.forget(index)
           if !Task.isCancelled { request.finishLoading(with: error) }
           return
         }
@@ -101,5 +121,9 @@ public final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate {
       }
       request.finishLoading()
     }
+  }
+
+  func cancel(_ request: AVAssetResourceLoadingRequest) {
+    reading.removeValue(forKey: ObjectIdentifier(request))?.cancel()
   }
 }

@@ -2,20 +2,64 @@ import Foundation
 import LociModel
 import LociStore
 
-/// O-S6–O-S8: what the media takes, and giving it back or keeping it again.
-extension LocalHost {
-  public func storage() async throws(HostError) -> StorageReport {
-    let items = try await listItems()
-    let spaces = items.compactMap { item -> ItemSpace? in
+/// Caches per-item media sizes validated by stat/lstat so storage reports avoid scanning unchanged folders.
+actor StorageCache {
+  private var records: [EntityID: MediaSpaceRecord] = [:]
+  private var dirty: Set<EntityID> = []
+  private var allDirty = false
+  private(set) var directoryScans = 0
+
+  func invalidate(_ id: EntityID) {
+    dirty.insert(id)
+  }
+
+  func invalidateAll() {
+    allDirty = true
+    dirty.removeAll()
+  }
+
+  func spaces(for items: [Item], in store: Store) -> [ItemSpace] {
+    let forceAll = allDirty
+    allDirty = false
+    var activeIDs: Set<EntityID> = []
+    var result: [ItemSpace] = []
+    result.reserveCapacity(items.count)
+    for item in items {
       let audio: Bool
       switch item.kind {
       case .video: audio = false
       case .audio: audio = true
-      case .article, .paper, .repository, .book: return nil
+      case .article, .paper, .repository, .book: continue
       }
-      return ItemSpace(
-        item: item.id, isAudio: audio, bytes: try? store.mediaBytes(of: item.id), fromLink: item.source != nil)
+      activeIDs.insert(item.id)
+      let wasDirty = dirty.remove(item.id) != nil
+      let previous = records[item.id]
+      let forceScan = forceAll || (wasDirty && previous?.bytes == nil)
+      let bytes: Int64?
+      if let probed = try? store.mediaSpaceRecord(of: item.id, previous: previous, forceScan: forceScan) {
+        records[item.id] = probed.record
+        if probed.scanned { directoryScans += 1 }
+        bytes = probed.record.bytes
+      } else {
+        records.removeValue(forKey: item.id)
+        bytes = nil
+      }
+      result.append(ItemSpace(item: item.id, isAudio: audio, bytes: bytes, fromLink: item.source != nil))
     }
+    if records.count > activeIDs.count {
+      for id in records.keys where !activeIDs.contains(id) {
+        records.removeValue(forKey: id)
+      }
+    }
+    return result
+  }
+}
+
+/// O-S6–O-S8: what the media takes, and giving it back or keeping it again.
+extension LocalHost {
+  public func storage() async throws(HostError) -> StorageReport {
+    let items = try await listItems()
+    let spaces = await storageCache.spaces(for: items, in: store)
     let disk = store.disk()
     return StorageReport(
       capacity: disk.capacity, available: disk.available, items: spaces,

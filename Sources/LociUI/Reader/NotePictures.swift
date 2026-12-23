@@ -54,14 +54,14 @@ struct NotePictures: View {
   }
 }
 
-/// A picture opened from a highlight.
-private struct OpenedPicture: Identifiable {
+/// A picture opened from a highlight or the article body.
+struct OpenedPicture: Identifiable {
   let id = UUID()
   let image: NSImage
 }
 
 /// A picture as large as the window allows; a click or Escape puts it away.
-private struct PictureSheet: View {
+struct PictureSheet: View {
   @Environment(\.dismiss) private var dismiss
   let image: NSImage
 

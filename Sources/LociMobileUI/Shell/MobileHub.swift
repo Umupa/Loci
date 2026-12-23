@@ -1,9 +1,12 @@
 import LociModel
 import SwiftUI
 
+/// Compatibility alias kept for the feature map in `docs/features.md`.
+typealias CompanionHub = MobileHub
+
 /// What the top-right settings button opens: the episode playing, the Macs the phone is paired with, and how the
 /// app looks on this device.
-struct CompanionHub: View {
+struct MobileHub: View {
   @Environment(\.pairedMacs) private var macs
   @Environment(\.dismiss) private var dismiss
   @Environment(\.listening) private var listening

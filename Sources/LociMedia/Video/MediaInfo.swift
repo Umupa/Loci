@@ -4,6 +4,19 @@ import NaturalLanguage
 
 /// What `yt-dlp -J` says about a link, reduced to what an item needs.
 public struct MediaInfo: Hashable, Sendable {
+  /// A direct subtitle track advertised in `info.json`, downloadable over HTTP without starting yt-dlp again.
+  public struct SubtitleSource: Hashable, Sendable {
+    public let url: URL
+    public let ext: String
+    public let headers: [String: String]
+
+    public init(url: URL, ext: String, headers: [String: String]) {
+      self.url = url
+      self.ext = ext
+      self.headers = headers
+    }
+  }
+
   public let title: String
   /// The show, channel or uploader, as it names itself.
   public let site: String?
@@ -18,8 +31,13 @@ public struct MediaInfo: Hashable, Sendable {
   public let stream: OnlineStream?
   /// No format has a picture, so this is something to listen to.
   public let isAudio: Bool
+  /// Whether an AVFoundation-native audio container (`m4a`, `mp3`, `aac`) is offered directly, avoiding FFmpeg
+  /// transcoding on audio downloads.
+  public let hasNativeAudio: Bool
   /// Every language the site has its own subtitles in, as the site names them.
   public let subtitleLanguages: [String]
+  /// Direct subtitle URLs by language, preferring `vtt` then `srt`.
+  public let subtitleSources: [String: SubtitleSource]
   /// About how many bytes a download at each quality takes; a quality the site does not offer is missing.
   public let sizes: [ImportChoice.Quality: Int64]
 
@@ -48,10 +66,32 @@ public struct MediaInfo: Hashable, Sendable {
     }
     let formats = raw.formats ?? [raw.asFormat]
     isAudio = formats.allSatisfy { !$0.hasVideo }
+    hasNativeAudio = formats.contains { !$0.hasVideo && $0.isNativeAudioContainer }
     stream = Self.stream(from: formats)
     subtitleLanguages = Self.realSubtitles(Array((raw.subtitles ?? [:]).keys))
+    subtitleSources = Self.subtitleSources(from: raw.subtitles ?? [:], defaultHeaders: raw.httpHeaders ?? [:])
     subtitleLanguage = Self.subtitleLanguage(subtitleLanguages, language: raw.language, title: title)
     sizes = Self.sizes(of: formats, seconds: raw.duration)
+  }
+
+  private static func subtitleSources(
+    from subtitles: [String: [Raw.Subtitle]], defaultHeaders: [String: String]
+  ) -> [String: SubtitleSource] {
+    let allowed = Set(["Referer", "User-Agent", "Origin", "Accept-Language"])
+    let baseHeaders = defaultHeaders.filter { allowed.contains($0.key) }
+    var sources: [String: SubtitleSource] = [:]
+    for (language, tracks) in subtitles {
+      guard !["live_chat", "danmaku", "comments"].contains(language) else { continue }
+      let pick =
+        tracks.first { $0.ext?.lowercased() == "vtt" && $0.url != nil }
+        ?? tracks.first { $0.ext?.lowercased() == "srt" && $0.url != nil }
+      guard let pick, let rawURL = pick.url, let url = URL(string: rawURL), let ext = pick.ext?.lowercased()
+      else { continue }
+      var headers = baseHeaders
+      for (key, value) in pick.httpHeaders ?? [:] where allowed.contains(key) { headers[key] = value }
+      sources[language] = SubtitleSource(url: url, ext: ext, headers: headers)
+    }
+    return sources
   }
 
   private static func site(of raw: Raw) -> String? {
@@ -144,6 +184,8 @@ public struct MediaInfo: Hashable, Sendable {
 
     struct Subtitle: Decodable {
       let ext: String?
+      let url: String?
+      let httpHeaders: [String: String]?
     }
 
     struct Format: Decodable {
@@ -166,6 +208,10 @@ public struct MediaInfo: Hashable, Sendable {
       var isH264: Bool { (vcodec ?? "").hasPrefix("avc1") || vcodec == "h264" }
       var isAAC: Bool { (acodec ?? "").hasPrefix("mp4a") || acodec == "aac" || (acodec == nil && ext == "m4a") }
       var isMP3: Bool { acodec == "mp3" || (acodec == nil && ext == "mp3") }
+      var isNativeAudioContainer: Bool {
+        guard let ext = ext?.lowercased() else { return false }
+        return ext == "m4a" || ext == "mp3" || ext == "aac"
+      }
       var isPlainHTTP: Bool { self.protocol.map { $0 == "https" || $0 == "http" } ?? true }
 
       static let audioExtensions: Set = ["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"]

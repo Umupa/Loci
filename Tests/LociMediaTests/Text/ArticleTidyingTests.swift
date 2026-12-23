@@ -95,4 +95,71 @@ struct ArticleTidyingTests {
         "Plain words stay the same.", "Bold words became plain.", nil,
       ])
   }
+
+  @Test func preCleanerCleansLinksNoiseCaptionsCodeAndLatexAtZeroCost() {
+    let dirty = """
+      Read [broken
+      link ⁠（在新窗口中打开）](https://example.com/a) and \\(x + y\\).
+
+      \\[E = mc^2\\]
+
+      ```
+      1
+      2
+      3
+      ```
+
+      #### Python
+
+      ```
+      print("hi")
+      ```
+
+      ![Diagram](images/d.png)
+
+      *Diagram*
+      """
+    let cleaned = ArticlePreCleaner.clean(dirty)
+    #expect(cleaned.contains("[broken link](https://example.com/a)"))
+    #expect(cleaned.contains("$x + y$"))
+    #expect(cleaned.contains("$$E = mc^2$$"))
+    #expect(cleaned.contains("```python\nprint(\"hi\")\n```"))
+    #expect(!cleaned.contains("\n1\n2\n3\n"))
+    #expect(!cleaned.contains("*Diagram*"))
+  }
+
+  @Test func placeholdersProtectCodeAndImagesAcrossRoundTrip() {
+    let sample = "Intro\n\n```swift\nlet x = 1\n```\n\n![Chart](images/c.png)\n\nOutro"
+    let protected = ArticlePreCleaner.protect(sample)
+    #expect(protected.text.contains("⟦CODE_0⟧"))
+    #expect(protected.text.contains("⟦IMG_0⟧"))
+    #expect(!protected.text.contains("let x = 1"))
+    #expect(protected.restore(protected.text) == sample)
+  }
+
+  @Test func validationFixesAllFiveFalsePositives() {
+    let withHTMLAndUTM = """
+      <figure><img src='https://example.com/hero.png?a=1&amp;b=2' /><figcaption>A long figure caption inside HTML block with many visible words to preserve.</figcaption></figure>
+
+      <img src="https://example.com/author-avatar.png" />
+
+      Visit https://example.com/docs?utm_source=newsletter or <a href='https://example.com/ref'>ref</a>.
+
+      ```swift
+      let a = 1   
+      ```
+      """
+    let cleaned = """
+      ![Hero](https://example.com/hero.png?a=1&b=2)
+
+      A long figure caption inside HTML block with many visible words to preserve.
+
+      Visit [docs](https://example.com/docs) or [ref](https://example.com/ref).
+
+      ```swift
+      let a = 1
+      ```
+      """
+    #expect(ArticleTidying.problem(tidying: withHTMLAndUTM, into: cleaned, isEdge: true) == nil)
+  }
 }

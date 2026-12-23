@@ -16,6 +16,7 @@ public struct StoreDatabase: Sendable {
       } else {
         try Schema.prepare(queue)
       }
+      try Schema.ensureMirrorStampTable(queue)
     } catch let error as DatabaseOpenError {
       throw error
     } catch {

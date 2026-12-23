@@ -105,6 +105,91 @@ import Testing
     #expect(podcast.byline == "1:12:03 · Latent Space")
   }
 
+  @Test func listItemKindsUseSingularEnglishNames() {
+    let en = Locale(identifier: "en")
+    func word(_ kind: ItemKind) -> String {
+      var resource = Messages.name(of: kind)
+      resource.locale = en
+      return String(localized: resource)
+    }
+    #expect(word(.article) == "Article")
+    #expect(word(.paper) == "Paper")
+    #expect(word(.video) == "Video")
+    #expect(word(.audio) == "Podcast")
+    #expect(word(.book) == "Book")
+  }
+
+  @Test func waitingFixesProvideDefaultGuidanceWithoutAProblem() {
+    #expect(JobLine.Fix.downloadModel(.largeV3TurboQuantized).why(nil) != nil)
+    #expect(JobLine.Fix.downloadComponent(.ytDlp).why(nil) != nil)
+    #expect(JobLine.Fix.configureModels.why(nil) != nil)
+  }
+
+  @Test func libraryQueryFiltersByReadingStatusAndSortsItems() throws {
+    let items = [video, article, podcast]
+    var progress = Progress()
+    progress.states[video.id] = try state(at: 1026, updated: 10)
+    progress.states[podcast.id] = ReadingState(position: nil, finished: true, updatedAt: stamp(20))
+
+    let unread = LibraryQuery.resolve(
+      items: items, category: nil, progress: progress, filter: .unread, sort: .added, ascending: false,
+      searchText: "", hits: []
+    ).items
+    #expect(unread.map(\.id) == [article.id])
+
+    let reading = LibraryQuery.resolve(
+      items: items, category: nil, progress: progress, filter: .reading, sort: .added, ascending: false,
+      searchText: "", hits: []
+    ).items
+    #expect(reading.map(\.id) == [video.id])
+
+    let finished = LibraryQuery.resolve(
+      items: items, category: nil, progress: progress, filter: .finished, sort: .added, ascending: false,
+      searchText: "", hits: []
+    ).items
+    #expect(finished.map(\.id) == [podcast.id])
+
+    let byTitle = LibraryQuery.resolve(
+      items: items, category: nil, progress: progress, filter: .all, sort: .title, ascending: true,
+      searchText: "", hits: []
+    ).items
+    #expect(byTitle.map(\.title) == ["Inference", "Pingora", "Scheduling at Scale"])
+
+    let byRecent = LibraryQuery.resolve(
+      items: items, category: nil, progress: progress, filter: .all, sort: .recent, ascending: false,
+      searchText: "", hits: []
+    ).items
+    #expect(byRecent.map(\.id) == [podcast.id, video.id, article.id])
+  }
+
+  @Test func libraryQueryCombinesInstantLocalSearchWithFullTextHitsAndSnippets() {
+    let items = [video, article, podcast]
+    let hit = SearchHit(target: .item(video.id), field: .body, snippet: "kubernetes pod scheduling loop", locator: nil)
+    let resolved = LibraryQuery.resolve(
+      items: items, category: nil, progress: Progress(), filter: .all, sort: .added, ascending: false,
+      searchText: "pingora", hits: [hit])
+
+    #expect(resolved.items.map(\.id) == [video.id, article.id])
+    #expect(resolved.snippets[video.id] == "kubernetes pod scheduling loop")
+    #expect(resolved.snippets[article.id] == nil)
+  }
+
+  @MainActor
+  @Test func coversReturnsCachedPictureSynchronouslyAndDoesNotSubscribeWhenQuiet() async throws {
+    let library = try SampleLibrary()
+    var coverless = library
+    coverless.covers[library.article.id] = nil
+    let host = CountingCoverHost(base: FakeHost(try Sample(problems: false), library: coverless))
+    let covers = Covers()
+
+    let picture = try #require(await covers.load(library.video.id, pixels: 128, watch: false, from: host))
+    #expect(covers.cachedPicture(for: library.video.id, pixels: 128) === picture)
+
+    let missing = await covers.load(library.article.id, pixels: 128, watch: false, from: host)
+    #expect(missing == nil)
+    #expect(host.coverSubscriptions == 0)
+  }
+
   private func state(at seconds: Int, updated: Int) throws -> ReadingState {
     ReadingState(
       position: .item(video.id, .time(try TimeSpan(start: .seconds(seconds)))), finished: false,
@@ -114,4 +199,29 @@ import Testing
   private func stamp(_ offset: Int) -> Timestamp {
     Timestamp(millisecondsSince1970: 1_763_337_600_000 + Int64(offset) * 1000)
   }
+}
+
+@MainActor
+private final class CountingCoverHost: LociModel.Host {
+  let base: FakeHost
+  private(set) var coverSubscriptions = 0
+
+  init(base: FakeHost) { self.base = base }
+
+  func run<C: Command>(_ command: C) async throws(HostError) -> C.Reply {
+    try await base.run(command)
+  }
+
+  nonisolated func subscribe<S: Subscription>(_ subscription: S) -> AsyncStream<Feed<S.Value>> {
+    if subscription is ItemCover {
+      Task { @MainActor in coverSubscriptions += 1 }
+    }
+    return base.subscribe(subscription)
+  }
+
+  func upload(_ file: LocalFile) async throws(HostError) -> Upload { try await base.upload(file) }
+  func upload(_ bytes: Data, named name: String) async throws(HostError) -> Upload {
+    try await base.upload(bytes, named: name)
+  }
+  func localFile(_ place: LocalPlace) async -> LocalFile? { await base.localFile(place) }
 }

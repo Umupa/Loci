@@ -76,11 +76,42 @@ final class MemoryModelKeys: ModelKeyStore {
 /// and answers anything else with OK.
 actor TranslationModelNetwork: Network {
   let batches = Latch(open: true)
+  private var permits: Int?
+  private var permitWaiters: [CheckedContinuation<Void, Never>] = []
   private var active = 0
   private(set) var peak = 0
   private(set) var keys: [String] = []
   private(set) var prompts: [String] = []
   private(set) var translationInputs: [[String]] = []
+
+  func allowNext(_ count: Int) {
+    permits = count
+    drainPermits()
+  }
+
+  func allowAll() {
+    permits = nil
+    let waiters = permitWaiters
+    permitWaiters.removeAll()
+    for waiter in waiters { waiter.resume() }
+  }
+
+  private func drainPermits() {
+    while let remaining = permits, remaining > 0, !permitWaiters.isEmpty {
+      permits = remaining - 1
+      permitWaiters.removeFirst().resume()
+    }
+  }
+
+  private func waitForPermit() async {
+    await batches.wait()
+    guard let remaining = permits else { return }
+    if remaining > 0 {
+      permits = remaining - 1
+      return
+    }
+    await withCheckedContinuation { permitWaiters.append($0) }
+  }
 
   func data(for request: URLRequest) async throws(FetchError) -> (Data, HTTPURLResponse) {
     if request.httpMethod == "GET", let url = request.url,
@@ -93,13 +124,16 @@ actor TranslationModelNetwork: Network {
       let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil),
       let body = request.httpBody,
       let payload = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-      let prompt = (payload["messages"] as? [[String: String]])?.first?["content"]
+      let messages = payload["messages"] as? [[String: String]],
+      let userPrompt = messages.last?["content"]
     else { throw FetchError(reason: "invalid request") }
+    let systemPrompt = messages.first(where: { $0["role"] == "system" })?["content"] ?? ""
+    let prompt = systemPrompt.isEmpty ? userPrompt : systemPrompt + "\n\n" + userPrompt
     keys.append(request.value(forHTTPHeaderField: "Authorization") ?? "")
     prompts.append(prompt)
     let reply: String
-    if let start = prompt.range(of: "The input:\n", options: .backwards),
-      let inputs = try? JSONDecoder().decode([String: [String]].self, from: Data(prompt[start.upperBound...].utf8)),
+    if let start = userPrompt.range(of: "The input:\n", options: .backwards),
+      let inputs = try? JSONDecoder().decode([String: [String]].self, from: Data(userPrompt[start.upperBound...].utf8)),
       let lines = inputs["lines"]
     {
       translationInputs.append(lines)
@@ -110,12 +144,40 @@ actor TranslationModelNetwork: Network {
       try? await Task.sleep(for: lines.first?.hasPrefix("#") == true ? .milliseconds(110) : .milliseconds(45))
       let json = try? JSONEncoder().encode(["lines": lines.map { "translated " + $0 }])
       reply = String(decoding: json ?? Data(), as: UTF8.self)
-    } else if prompt.contains(#"{"chapters":"#) {
+    } else if userPrompt.contains("list at most 20 key domain terms") {
+      let snippet = userPrompt.split(separator: "\n").last.map(String.init) ?? "domain"
+      reply = "- glossary: \(snippet)"
+    } else if userPrompt.contains("Wrap the tidied Markdown inside `<tidied>`"),
+      let start = userPrompt.range(of: "The piece:\n", options: .backwards)
+    {
+      active += 1
+      peak = max(peak, active)
+      defer { active -= 1 }
+      await waitForPermit()
+      let piece = String(userPrompt[start.upperBound...])
+      reply = "<tidied>\n" + piece.replacing("Continue reading: footer", with: "") + "\n</tidied>"
+    } else if userPrompt.contains(#"{"chapters":"#) {
       reply = #"{"chapters":[{"start":0,"title":"Model chapter"}]}"#
-    } else if prompt.contains(#"{"keyPoints":"#) {
-      reply =
-        #"{"keyPoints":[{"start":0,"end":1,"title":"First","reason":"A"},"#
-        + #"{"start":2,"end":3,"title":"Second","reason":"B"},{"start":4,"end":5,"title":"Third","reason":"C"}]}"#
+    } else if userPrompt.contains(#"{"keyPoints":"#) {
+      active += 1
+      peak = max(peak, active)
+      defer { active -= 1 }
+      await waitForPermit()
+      if userPrompt.contains("The candidates:") {
+        reply =
+          #"{"keyPoints":[{"id":1,"title":"First","reason":"A"},"#
+          + #"{"id":2,"title":"Second","reason":"B"},{"id":3,"title":"Third","reason":"C"}]}"#
+      } else if userPrompt.contains("The article:") {
+        let numbers = userPrompt.matches(of: /\[(\d+)\]/).prefix(3).compactMap { Int($0.output.1) }
+        let items = numbers.enumerated().map { idx, num in
+          #"{"passage":\#(num),"title":"P\#(idx + 1)","reason":"R\#(idx + 1)"}"#
+        }
+        reply = #"{"keyPoints":[\#(items.joined(separator: ","))]}"#
+      } else {
+        reply =
+          #"{"keyPoints":[{"start":0,"end":1,"title":"First","reason":"A"},"#
+          + #"{"start":2,"end":3,"title":"Second","reason":"B"},{"start":4,"end":5,"title":"Third","reason":"C"}]}"#
+      }
     } else {
       reply = "OK"
     }

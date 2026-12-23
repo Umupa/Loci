@@ -17,19 +17,14 @@ struct ImportSteps: View {
     let sizes: [ImportChoice.Quality: Int64]
   }
 
+  private var showsSubtitles: Bool { offersSubtitles && media?.isAudio == false }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       if let media { keeping(media) }
-      if offersSubtitles, media?.isAudio == false { subtitles }
+      if showsSubtitles { subtitles }
       recognition
       translation
-    }
-    .background(alignment: .topLeading) {
-      Rectangle().fill(Palette.lineStrong)
-        .frame(width: 1.5)
-        .padding(.leading, 15.25)
-        .padding(.top, 22)
-        .padding(.bottom, 26)
     }
     .animation(Motion.standard, value: draft)
     .subscribing(AvailableModels(), into: $options)
@@ -37,7 +32,8 @@ struct ImportSteps: View {
 
   private func keeping(_ media: Media) -> some View {
     ImportStep(
-      symbol: Symbols.download, title: media.isAudio ? .loci("import.audio") : .loci("import.video"), on: true
+      symbol: Symbols.download, title: media.isAudio ? .loci("import.audio") : .loci("import.video"), on: true,
+      connectedAbove: false, connectedBelow: true
     ) {
       EmptyView()
     } content: {
@@ -52,7 +48,7 @@ struct ImportSteps: View {
           }
           ChoiceCard(chosen: draft.keeping == .online, action: { draft.keeping = .online }) {
             Label {
-              Text(.loci("import.watchOnline"))
+              Text(media.isAudio ? .loci("import.listenOnline") : .loci("import.watchOnline"))
             } icon: {
               Image(systemName: Symbols.online)
             }
@@ -75,9 +71,12 @@ struct ImportSteps: View {
   }
 
   private var subtitles: some View {
-    ImportStep(symbol: Symbols.subtitles, title: .loci("import.siteSubtitles"), on: draft.subtitles) {
+    ImportStep(
+      symbol: Symbols.subtitles, title: .loci("import.siteSubtitles"), on: draft.subtitles,
+      connectedAbove: media != nil, connectedBelow: true
+    ) {
       if draft.offered.count > 1 {
-        PopupPicker(
+        ImportPicker(
           selection: Binding(get: { draft.subtitleLanguage ?? "" }, set: { draft.subtitleLanguage = $0 }),
           options: draft.offered.map { ($0, Text(verbatim: Languages.name(of: $0))) })
       } else if let only = draft.offered.first {
@@ -90,18 +89,21 @@ struct ImportSteps: View {
   }
 
   private var recognition: some View {
-    ImportStep(symbol: Symbols.recognizing, title: .loci("import.recognition"), on: draft.recognizes) {
+    ImportStep(
+      symbol: Symbols.recognizing, title: .loci("import.recognition"), on: draft.recognizes,
+      connectedAbove: media != nil || showsSubtitles, connectedBelow: true
+    ) {
       StepSwitch(on: Binding(get: { draft.recognizes }, set: { draft.recognize($0) }))
     } content: {
       SettingsWell {
         SettingRow(label: .loci("import.language")) {
-          PopupPicker(
+          ImportPicker(
             selection: $draft.recognizing.language,
             options: [(String?.none, Text(.loci("import.detectLanguage")))]
               + Languages.spoken.map { (String?.some($0), Text(verbatim: Languages.name(of: $0))) })
         }
         SettingRow(label: .loci("import.model")) {
-          PopupPicker(
+          ImportPicker(
             selection: $draft.recognizing.model,
             options: SpeechModel.allCases.map { ($0, modelTitle($0)) })
         }
@@ -110,12 +112,17 @@ struct ImportSteps: View {
   }
 
   private var translation: some View {
-    ImportStep(symbol: Symbols.translate, title: .loci("import.translation"), on: draft.translates) {
+    ImportStep(
+      symbol: Symbols.translate, title: .loci("import.translation"), on: draft.canTranslate && draft.translates,
+      connectedAbove: true, connectedBelow: false
+    ) {
       StepSwitch(on: $draft.translates)
+        .disabled(!draft.canTranslate)
+        .opacity(draft.canTranslate ? 1 : 0.45)
     } content: {
       SettingsWell {
         SettingRow(label: .loci("import.translateInto")) {
-          PopupPicker(
+          ImportPicker(
             selection: $draft.translating.language,
             options: Languages.targets(keeping: draft.translating.language).map {
               ($0, Text(verbatim: Languages.name(of: $0)))

@@ -70,6 +70,24 @@ struct ImportDraftTests {
     #expect(draft.choice.recognition == nil)
   }
 
+  @Test func turningOffBothSubtitlesAndRecognitionTurnsOffTranslation() {
+    var draft = ImportDraft(Self.first, offered: ["en"], spoken: "en", speechModel: .small, readerLanguage: "zh-Hans")
+    #expect(draft.translates)
+    #expect(draft.canTranslate)
+
+    draft.useSubtitles(false)
+    #expect(draft.recognizes)
+    #expect(draft.translates)
+
+    draft.recognize(false)
+    #expect(!draft.canTranslate)
+    #expect(!draft.translates)
+    #expect(draft.choice.translation == nil)
+
+    draft.translates = true
+    #expect(!draft.translates)
+  }
+
   @Test func theSpaceUsedFollowsTheQualityAndNothingIsKeptOnline() {
     let sizes: [ImportChoice.Quality: Int64] = [.hd1080: 400, .hd720: 200, .audio: 15]
     var draft = ImportDraft(Self.first, offered: ["en"], spoken: "en", speechModel: .small, readerLanguage: "zh-Hans")

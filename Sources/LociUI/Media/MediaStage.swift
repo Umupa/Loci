@@ -17,68 +17,135 @@ struct StageModel {
   let onlyKeyPoints: Binding<Bool>?
   /// How subtitles look is open beside the stage.
   let styling: Bool
+  var fullScreen = false
   let openStyle: () -> Void
   /// Plays or pauses, through the window, where what plays is kept.
   let toggle: () -> Void
+  var toggleFullScreen: () -> Void = {}
 }
 
 /// A video's page: the picture, the progress bar, the controls, and the title with where it comes from.
+/// Constrains the 16:9 frame bidirectionally so controls and title stay visible even at the minimum window size,
+/// and isolates 4Hz `player.time` observation inside small leaf views.
 struct VideoStage: View {
   let model: StageModel
+  @State private var fullControlsVisible = true
+  @State private var hideTask: Task<Void, Never>?
+  @State private var shortcutsOpen = false
 
   var body: some View {
+    if model.fullScreen {
+      immersiveStage
+    } else {
+      windowedStage
+    }
+  }
+
+  private var windowedStage: some View {
     GeometryReader { frame in
-      let width = max(frame.size.width - 52, 0)
+      let tight = frame.size.height < 520
+      let topInset: CGFloat = 44
+      let bottomInset: CGFloat = tight ? 16 : 32
+      let chromeReserve: CGFloat = tight ? 136 : 168
+      let maxWidth = max(frame.size.width - 52, 0)
+      let maxHeight = max(frame.size.height - topInset - bottomInset - chromeReserve, 120)
+      let width = min(maxWidth, maxHeight * 16 / 9)
+      let height = width * 9 / 16
       VStack(alignment: .leading, spacing: 0) {
-        picture.frame(width: width, height: width * 9 / 16)
-        Scrubber(
-          timeline: model.timeline, time: model.player.time, onlyKeyPoints: model.onlyKeyPoints?.wrappedValue == true,
-          seek: model.player.seek
+        picture.frame(width: width, height: height)
+        VideoScrubberLeaf(
+          player: model.player, timeline: model.timeline,
+          onlyKeyPoints: model.onlyKeyPoints?.wrappedValue == true
         )
         .padding(.horizontal, 2)
-        .padding(.top, Spacing.m)
+        .padding(.top, tight ? Spacing.s : Spacing.m)
         controls(compact: width < Self.compactWidth).padding(.top, 6)
         Text(serif: model.item.title, Typography.mediaTitle)
           .foregroundStyle(Palette.ink)
+          .lineLimit(tight ? 1 : 2)
           .fixedSize(horizontal: false, vertical: true)
           .padding(.horizontal, 2)
-          .padding(.top, 18)
-          .padding(.bottom, 7)
+          .padding(.top, tight ? 10 : 18)
+          .padding(.bottom, tight ? 4 : 7)
         ItemMeta(item: model.item).padding(.horizontal, 2)
-        WhyLine(item: model.item).padding(.horizontal, 2).padding(.top, 10)
+        if !tight {
+          WhyLine(item: model.item).padding(.horizontal, 2).padding(.top, 10)
+        }
       }
       .frame(width: width)
-      .padding(.top, 30)
-      .padding(.bottom, 40)
+      .padding(.top, topInset)
+      .padding(.bottom, bottomInset)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
 
+  private var immersiveStage: some View {
+    ZStack(alignment: .bottom) {
+      Color.black.ignoresSafeArea()
+      picture
+        .aspectRatio(16 / 9, contentMode: .fit)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      if fullControlsVisible {
+        VStack(spacing: Spacing.xxs) {
+          VideoScrubberLeaf(
+            player: model.player, timeline: model.timeline,
+            onlyKeyPoints: model.onlyKeyPoints?.wrappedValue == true)
+          controls(compact: false)
+        }
+        .padding(.horizontal, Spacing.m)
+        .padding(.vertical, Spacing.s)
+        .frame(maxWidth: 780)
+        .solidGlass(in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+        .padding(.horizontal, Spacing.l)
+        .padding(.bottom, Spacing.l)
+        .transition(.opacity.combined(with: .offset(y: 12)))
+      }
+    }
+    .onContinuousHover { phase in
+      switch phase {
+      case .active: wakeFullControls()
+      case .ended: break
+      }
+    }
+    .onTapGesture { wakeFullControls() }
+    .onAppear { wakeFullControls() }
+    .onDisappear { hideTask?.cancel() }
+  }
+
+  private func wakeFullControls() {
+    if !fullControlsVisible {
+      withAnimation(Motion.quick) { fullControlsVisible = true }
+    }
+    hideTask?.cancel()
+    hideTask = Task {
+      try? await Task.sleep(for: .seconds(2))
+      guard !Task.isCancelled, !model.menuOpen, !shortcutsOpen else { return }
+      withAnimation(Motion.quick) { fullControlsVisible = false }
+    }
+  }
+
   private var picture: some View {
-    Cover(item: model.item, corner: Radius.cover)
+    Cover(item: model.item, corner: model.fullScreen ? 0 : Radius.cover)
       .overlay {
         if !model.player.soundOnly { VideoSurface(player: model.player.engine) }
       }
       .overlay(alignment: .bottom) {
-        if model.subtitlesShown, let lines = currentLines {
-          SubtitleOverlay(lines: lines, style: model.style) { model.style.lift = $0 }
+        if model.subtitlesShown, let transcript = model.transcript {
+          VideoSubtitleLeaf(
+            transcript: transcript, player: model.player, mode: model.subtitles, style: model.style
+          ) { model.style.lift = $0 }
         }
       }
-      .clipShape(RoundedRectangle(cornerRadius: Radius.cover, style: .continuous))
-      .overlay(
-        RoundedRectangle(cornerRadius: Radius.cover, style: .continuous)
-          .strokeBorder(Palette.lineStrong, lineWidth: Size.hairline)
-      )
-      .shadow(color: Color(nsColor: NSColor(rgb: 0x281905)).opacity(0.18), radius: 25, y: 18)
-      .shadow(color: .black.opacity(0.1), radius: 3, y: 2)
-  }
-
-  private var currentLines: [SubtitleLine]? {
-    guard let transcript = model.transcript,
-      let index = TranscriptFollow.playing(in: transcript.segments, at: model.player.time),
-      transcript.segments[index].end >= model.player.time
-    else { return nil }
-    return transcript.lines(index, mode: model.subtitles, order: model.style.order)
+      .clipShape(RoundedRectangle(cornerRadius: model.fullScreen ? 0 : Radius.cover, style: .continuous))
+      .overlay {
+        if !model.fullScreen {
+          RoundedRectangle(cornerRadius: Radius.cover, style: .continuous)
+            .strokeBorder(Palette.lineStrong, lineWidth: Size.hairline)
+        }
+      }
+      .shadow(color: Color(nsColor: NSColor(rgb: 0x281905)).opacity(model.fullScreen ? 0 : 0.18), radius: 25, y: 18)
+      .shadow(color: .black.opacity(model.fullScreen ? 0 : 0.1), radius: 3, y: 2)
   }
 
   /// Below this the picture is too narrow for every control; skipping, the chapter and the speed fold away
@@ -98,17 +165,9 @@ struct VideoStage: View {
           model.player.skip(by: .seconds(5))
         }
       }
-      Text(verbatim: MediaTime.progress(at: model.player.time, of: model.timeline.length))
-        .font(Typography.clock)
-        .foregroundStyle(Palette.inkMuted)
-        .padding(.leading, Spacing.xs)
-        .fixedSize()
-      if !compact, let chapter = model.timeline.chapter(at: model.player.time) {
-        Text(verbatim: chapter.title)
-          .font(.system(size: 12))
-          .foregroundStyle(Palette.inkFaint)
-          .lineLimit(1)
-          .padding(.leading, Spacing.xs)
+      VideoClockLeaf(player: model.player, length: model.timeline.length)
+      if !compact {
+        VideoChapterLeaf(player: model.player, timeline: model.timeline)
       }
       Spacer(minLength: Spacing.xs)
       if let only = model.onlyKeyPoints { OnlyKeyPointsButton(on: only) }
@@ -117,166 +176,86 @@ struct VideoStage: View {
       RoundIconButton(
         symbol: Symbols.subtitleStyle, title: .loci("caption.title"), symbolSize: 14, on: model.styling,
         action: model.openStyle)
-      RoundIconButton(symbol: Symbols.fullScreen, title: .loci("player.fullScreen"), symbolSize: 15) {
-        NSApp.keyWindow?.toggleFullScreen(nil)
+      if !compact {
+        RoundIconButton(
+          symbol: "keyboard", title: .loci("player.shortcuts"), symbolSize: 13, on: shortcutsOpen
+        ) { shortcutsOpen.toggle() }
+        .popover(isPresented: $shortcutsOpen, arrowEdge: .top) { VideoShortcutHelp() }
       }
+      RoundIconButton(
+        symbol: model.fullScreen ? Symbols.collapse : Symbols.fullScreen,
+        title: .loci("player.fullScreen"), symbolSize: 15, action: model.toggleFullScreen)
     }
   }
 }
 
-/// The speed, stepping up on each click and back to the start after the fastest.
-struct SpeedChip: View {
+private struct VideoScrubberLeaf: View {
   let player: Player
+  let timeline: Timeline
+  let onlyKeyPoints: Bool
 
   var body: some View {
-    Chip(action: {
-      player.set(player.speed == .double ? .half : player.speed.faster)
-    }) {
-      Text(verbatim: player.speed.label).font(.system(size: 12, weight: .medium).monospaced())
-    }
-    .help(Text(.loci("player.speed")))
+    Scrubber(timeline: timeline, time: player.time, onlyKeyPoints: onlyKeyPoints, seek: player.seek)
   }
 }
 
-/// Which subtitles show, with a menu of the three ways and none.
-struct SubtitleChip: View {
-  let model: StageModel
-  let symbol: Bool
-  /// Says which subtitles show; a narrow stage leaves only the symbol.
-  var named = true
+private struct VideoClockLeaf: View {
+  let player: Player
+  let length: Duration
 
   var body: some View {
-    Chip(open: model.menuOpen, action: { withAnimation(Motion.quick) { model.menuOpen.toggle() } }) {
-      if symbol { Image(systemName: Symbols.subtitles).font(.system(size: 13)) }
-      if named || !symbol { Text(model.subtitlesShown || !symbol ? shown.name : .loci("subtitles.off")) }
-      ChipChevron()
-    }
-    .overlay(alignment: .bottomTrailing) {
-      if model.menuOpen {
-        SubtitleMenu(model: model)
-          .offset(y: -36)
-          .alignmentGuide(.bottom) { $0[.bottom] }
-          .transition(.scale(scale: 0.96, anchor: .bottom).combined(with: .opacity))
-      }
-    }
-    .zIndex(1)
+    Text(verbatim: MediaTime.progress(at: player.time, of: length))
+      .font(Typography.clock)
+      .foregroundStyle(Palette.inkMuted)
+      .padding(.leading, Spacing.xs)
+      .fixedSize()
   }
 }
 
-extension SubtitleChip {
-  /// Without a translation there is only the original to show.
-  fileprivate var shown: SubtitleMode {
-    model.transcript?.translation == nil ? .original : model.subtitles
-  }
-}
-
-/// Original, side by side, translation, or no subtitles over the picture.
-private struct SubtitleMenu: View {
-  let model: StageModel
+private struct VideoChapterLeaf: View {
+  let player: Player
+  let timeline: Timeline
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      ForEach(SubtitleMode.allCases, id: \.self) { mode in
-        entry(mode.name, on: model.subtitlesShown && model.subtitles == mode) {
-          model.subtitles = mode
-          model.subtitlesShown = true
-        }
-      }
-      Rectangle().fill(Palette.lineStrong).frame(height: Size.hairline).padding(.horizontal, Spacing.xs)
-        .padding(.vertical, 5)
-      entry(.loci("subtitles.off"), on: !model.subtitlesShown) { model.subtitlesShown = false }
-    }
-    .padding(5)
-    .frame(width: 168)
-    .background(
-      RoundedRectangle(cornerRadius: Radius.group, style: .continuous).fill(Palette.floating)
-        .shadow(color: .black.opacity(0.24), radius: 25, y: 18)
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: Radius.group, style: .continuous).strokeBorder(
-        Palette.lineStrong, lineWidth: Size.hairline)
-    )
-    .fixedSize()
-  }
-
-  private func entry(_ title: LocalizedStringResource, on: Bool, choose: @escaping () -> Void) -> some View {
-    MenuEntry(title: title, on: on) {
-      choose()
-      withAnimation(Motion.quick) { model.menuOpen = false }
+    if let chapter = timeline.chapter(at: player.time) {
+      Text(verbatim: chapter.title)
+        .font(.system(size: 12))
+        .foregroundStyle(Palette.inkMuted)
+        .lineLimit(1)
+        .padding(.leading, Spacing.xs)
     }
   }
 }
 
-/// A row of a small menu: a check when on, a gray wash under the pointer.
-private struct MenuEntry: View {
-  let title: LocalizedStringResource
-  let on: Bool
-  let choose: () -> Void
-  @State private var hovering = false
+private struct VideoSubtitleLeaf: View {
+  let transcript: ReadableTranscript
+  let player: Player
+  let mode: SubtitleMode
+  let style: SubtitleStyle
+  let move: (Int) -> Void
 
   var body: some View {
-    Button(action: choose) {
-      HStack(spacing: Spacing.xs) {
-        Text(verbatim: on ? "✓" : "").font(.system(size: 12)).foregroundStyle(Palette.ink)
-          .frame(width: 12)
-        Text(title).font(.system(size: 13)).foregroundStyle(Palette.ink)
-        Spacer(minLength: 0)
-      }
-      .padding(.horizontal, Spacing.xs)
-      .frame(height: 26)
-      .background(RoundedRectangle(cornerRadius: Radius.thumbnail).fill(hovering ? Palette.fillStrong : .clear))
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .onHover { hovering = $0 }
+    VideoSubtitleLines(lines: lines, style: style, move: move).equatable()
+  }
+
+  private var lines: [SubtitleLine] {
+    guard let index = TranscriptFollow.playing(in: transcript.segments, at: player.time),
+      transcript.segments[index].end >= player.time
+    else { return [] }
+    return transcript.lines(index, mode: mode, order: style.order)
   }
 }
 
-/// Under a title: who made it, where it was published, and a link to the original.
-struct ItemMeta: View {
-  let item: Item
+private struct VideoSubtitleLines: View, Equatable {
+  let lines: [SubtitleLine]
+  let style: SubtitleStyle
+  let move: (Int) -> Void
+
+  nonisolated static func == (left: VideoSubtitleLines, right: VideoSubtitleLines) -> Bool {
+    left.lines == right.lines && left.style == right.style
+  }
 
   var body: some View {
-    HStack(spacing: 6) {
-      if let site = item.site {
-        SourceName(item: item, name: site)
-        if !parts.isEmpty { Text(verbatim: "·") }
-      }
-      Text(verbatim: parts.joined(separator: " · ")).lineLimit(1)
-      if let source = item.source {
-        Button {
-          NSWorkspace.shared.open(source)
-        } label: {
-          Image(systemName: Symbols.external).font(.system(size: 12)).foregroundStyle(Palette.inkMuted)
-        }
-        .buttonStyle(.plain)
-        .help(Text(.loci("item.openOriginal")))
-      }
-    }
-    .font(.system(size: 11.5).monospaced())
-    .foregroundStyle(Palette.inkFaint)
-  }
-
-  private var parts: [String] {
-    var parts = item.authors.filter { $0 != item.site }
-    if let host = item.source?.host() { parts.append(host.replacing(/^www\./, with: "")) }
-    return parts
-  }
-}
-
-/// The video's frames, drawn by AVKit with no controls of its own.
-private struct VideoSurface: NSViewRepresentable {
-  let player: AVPlayer
-
-  func makeNSView(context: Context) -> AVPlayerView {
-    let view = AVPlayerView()
-    view.controlsStyle = .none
-    view.videoGravity = .resizeAspect
-    view.player = player
-    return view
-  }
-
-  func updateNSView(_ view: AVPlayerView, context: Context) {
-    if view.player !== player { view.player = player }
+    if !lines.isEmpty { SubtitleOverlay(lines: lines, style: style, move: move) }
   }
 }

@@ -2,9 +2,10 @@ import LociModel
 import SwiftUI
 
 /// The rule under an episode's head. While speech is recognized it is the measure of how far: amber runs
-/// from the left and the share stands at its right end.
+/// from the left and the stage label with share and an optional pause button stand at its right end.
 struct RecognitionRule: View {
   let progress: Fraction?
+  var pause: (() -> Void)? = nil
   @Environment(\.reducesMotion) private var reduceMotion
 
   var body: some View {
@@ -25,12 +26,32 @@ struct RecognitionRule: View {
       }
       .overlay(alignment: .bottomTrailing) {
         if let progress {
-          Text(verbatim: "\(Int((progress.value * 100).rounded()))%")
-            .font(Typography.mono)
+          HStack(spacing: 6) {
+            Text(
+              joining: Text(.loci("job.recognizing")),
+              Text(verbatim: " · \(Int((progress.value * 100).rounded()))%")
+            )
+            .font(.system(size: 11.5, weight: .medium))
+            .monospacedDigit()
             .foregroundStyle(Palette.accentInk)
             .contentTransition(.numericText())
-            .padding(.bottom, 5)
-            .transition(.opacity)
+            if let pause {
+              Button(action: pause) {
+                Image(systemName: Symbols.pause)
+                  .font(.system(size: 9, weight: .semibold))
+                  .foregroundStyle(Palette.inkMuted)
+                  .frame(width: 18, height: 18)
+                  .background(Circle().fill(Palette.fillStrong))
+                  .contentShape(Circle())
+              }
+              .buttonStyle(PressStyle())
+              .changesData()
+              .help(Text(.loci("job.pause")))
+              .accessibilityLabel(Text(.loci("job.pause")))
+            }
+          }
+          .padding(.bottom, 5)
+          .transition(.opacity)
         }
       }
   }
@@ -155,7 +176,7 @@ struct EpisodeTrouble: View {
         .help(problem.map { Text(verbatim: $0.reason) } ?? Text(verbatim: ""))
       Spacer(minLength: Spacing.s)
       if case .downloadModel(let model) = fix {
-        Text(verbatim: model.sizeText).font(Typography.mono).foregroundStyle(Palette.inkFaint)
+        Text(verbatim: model.sizeText).font(Typography.mono).foregroundStyle(Palette.inkMuted)
       }
       Button(action: { act(fix) }) { button }
         .buttonStyle(AmberButtonStyle())

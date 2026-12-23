@@ -18,4 +18,9 @@ extension Store {
     guard let file = existing(try itemFolder(item).appending(path: Self.keyPointsFile)) else { return }
     try FileManager.default.removeItem(at: file)
   }
+
+  /// Removes any saved key point picking checkpoints for `item`.
+  public func removeKeyPointCheckpoints(of item: EntityID) throws {
+    try removeWork(withPrefix: "keypoints-", of: item)
+  }
 }

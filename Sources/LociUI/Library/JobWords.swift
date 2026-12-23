@@ -22,13 +22,20 @@ extension JobLine.Activity {
 extension JobLine.Fix {
   /// The words on the button.
   @ViewBuilder var label: some View {
+    label(onCover: false)
+  }
+
+  /// The words on the button, brightening the secondary size text when drawn over a dark cover.
+  @ViewBuilder func label(onCover: Bool) -> some View {
     switch self {
     case .downloadComponent: Text(.loci("job.downloadComponent"))
     case .downloadModel(let model):
       HStack(spacing: 0) {
         Text(.loci("job.downloadModel"))
         Text(verbatim: " · ")
-        Text(verbatim: model.sizeText).font(Typography.mono).foregroundStyle(Palette.inkMuted)
+        Text(verbatim: model.sizeText)
+          .font(Typography.mono)
+          .foregroundStyle(onCover ? Palette.onCover.opacity(0.88) : Palette.inkMuted)
       }
     case .signIn: Text(.loci("job.signIn"))
     case .configureModels: Text(.loci("keypoints.configureModels"))
@@ -45,6 +52,11 @@ extension JobLine.Fix {
     switch self {
     case .update(let component): Text(joining: Text(verbatim: component.name + " "), Text(.loci("job.outdated")))
     case .signIn(let site): Text(joining: Text(.loci("job.needsLogin")), Text(verbatim: " " + site))
+    case .downloadModel: problem.map { Text($0.summary) } ?? Text(.loci("episode.needsSpeechModel"))
+    case .downloadComponent(let component):
+      problem.map { Text($0.summary) }
+        ?? Text(joining: Text(.loci("job.needsComponent")), Text(verbatim: " " + component.name))
+    case .configureModels: problem.map { Text($0.summary) } ?? Text(.loci("job.needsModelService"))
     default: problem.map { Text($0.summary) }
     }
   }

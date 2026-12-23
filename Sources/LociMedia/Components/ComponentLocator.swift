@@ -56,9 +56,14 @@ public struct ComponentLocator: Sendable {
   }
 
   public func locateAll() async -> [LocatedComponent] {
-    var found: [LocatedComponent] = []
-    for component in Component.allCases { found.append(await locate(component)) }
-    return found
+    await withTaskGroup(of: (Int, LocatedComponent).self) { group in
+      for (index, component) in Component.allCases.enumerated() {
+        group.addTask { (index, await locate(component)) }
+      }
+      var byIndex: [Int: LocatedComponent] = [:]
+      for await (index, located) in group { byIndex[index] = located }
+      return Component.allCases.indices.compactMap { byIndex[$0] }
+    }
   }
 
   private func version(of executable: URL) async -> String? {

@@ -72,6 +72,9 @@ struct PaneResizer: View {
   @Binding var width: Double
   /// The widest the pane can be where it is now.
   var maximum = CGFloat.infinity
+  /// Called once when a drag finishes or a double-click resets the width, so callers can persist without writing
+  /// on every frame of the drag.
+  var onCommit: ((Double) -> Void)?
   @State private var start: CGFloat?
 
   var body: some View {
@@ -86,9 +89,16 @@ struct PaneResizer: View {
             start = from
             width = Double(min(pane.width(from: from, dragged: drag.translation.width), maximum))
           }
-          .onEnded { _ in start = nil }
+          .onEnded { _ in
+            start = nil
+            onCommit?(width)
+          }
       )
-      .onTapGesture(count: 2) { width = Double(pane.ideal) }
+      .onTapGesture(count: 2) {
+        let reset = Double(pane.ideal)
+        width = reset
+        onCommit?(reset)
+      }
       .accessibilityHidden(true)
   }
 }

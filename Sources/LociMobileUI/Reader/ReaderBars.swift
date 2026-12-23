@@ -5,6 +5,7 @@ import SwiftUI
 struct ReaderBars: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.chromeInsets) private var insets
+  @Environment(\.mobileLayout) private var layout
   let chrome: ReaderChrome
   let title: String
   let back: () -> Void
@@ -54,22 +55,39 @@ struct ReaderBars: View {
 
   private var head: some View {
     HStack(spacing: 0) {
-      Button(action: back) {
-        Image(systemName: "chevron.left")
-          .font(.system(size: 17, weight: .semibold))
-          .foregroundStyle(Ink.ink)
-          .frame(width: 44, height: 44)
-          .contentShape(.rect)
+      if layout.isSplit {
+        Color.clear.frame(width: 44, height: 44)
+      } else {
+        Button(action: back) {
+          Image(systemName: "chevron.left")
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(Ink.ink)
+            .frame(width: 44, height: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .pointerHighlight()
+        .accessibilityLabel(Text(.mobile("reader.back")))
       }
-      .buttonStyle(.plain)
-      .pointerHighlight()
-      .accessibilityLabel(Text(.mobile("project.back")))
       Text(verbatim: title)
         .font(Typeface.line)
         .foregroundStyle(Ink.ink)
         .lineLimit(1)
         .frame(maxWidth: .infinity)
-      Color.clear.frame(width: 44, height: 44)
+      if layout.isSplit {
+        Button(action: back) {
+          Image(systemName: "xmark")
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(Ink.inkMuted)
+            .frame(width: 44, height: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .pointerHighlight()
+        .accessibilityLabel(Text(.mobile("reader.close")))
+      } else {
+        Color.clear.frame(width: 44, height: 44)
+      }
     }
     .padding(.horizontal, 6)
     .padding(.bottom, 2)

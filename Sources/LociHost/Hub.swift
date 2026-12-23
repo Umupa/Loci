@@ -11,6 +11,7 @@ actor Hub {
 
   private static let warmLimit = 64
 
+  private let coalesceInterval: Duration
   private var entries: [AnyHashable: Entry] = [:]
   private var warm: [AnyHashable: any Refreshing] = [:]
   private var warmOrder: [AnyHashable] = []
@@ -18,9 +19,17 @@ actor Hub {
   private var nextSubscriber = 0
   private var health: Health
   private var tasks: [Task<Void, Never>] = []
+  private var flushing = false
+  private var queuedChanges: Set<ContentChange> = []
+  private var deferredChanges: Set<ContentChange> = []
+  private var deferredTask: Task<Void, Never>?
+  private var lastBurstAt: ContinuousClock.Instant?
+  private var refreshGeneration = 0
+  private var refreshWaiters: [(generation: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
-  init(health: Health) {
+  init(health: Health, coalesceInterval: Duration = .milliseconds(40)) {
     self.health = health
+    self.coalesceInterval = coalesceInterval
   }
 
   func current() -> Health { health }
@@ -42,6 +51,11 @@ actor Hub {
     } else {
       watcher = Watcher(subscription, handler: handler)
       entries[key] = Entry(watcher: watcher, subscribers: 1)
+    }
+    if (!deferredChanges.isEmpty && watcher.isAffected(by: deferredChanges))
+      || (!queuedChanges.isEmpty && watcher.isAffected(by: queuedChanges))
+    {
+      await watcher.markDirty()
     }
     let needsInitial = await watcher.add(token: token, continuation: continuation)
     if needsInitial { await watcher.refresh() }
@@ -97,6 +111,12 @@ actor Hub {
   /// Cancels the background work and returns once it has ended, so nothing writes to the database after, and
   /// ends every subscription, whose values would no longer change.
   func stop() async {
+    let pendingDeferred = deferredTask
+    deferredTask = nil
+    deferredChanges.removeAll()
+    queuedChanges.removeAll()
+    pendingDeferred?.cancel()
+    await pendingDeferred?.value
     let active = entries.values.map(\.watcher)
     let retained = Array(warm.values)
     entries = [:]
@@ -104,6 +124,9 @@ actor Hub {
     warmOrder = []
     for watcher in active { await watcher.finish() }
     for watcher in retained { await watcher.finish() }
+    let waiters = refreshWaiters
+    refreshWaiters.removeAll()
+    for waiter in waiters { waiter.continuation.resume() }
     let stopping = tasks
     tasks = []
     for task in stopping { task.cancel() }
@@ -136,7 +159,106 @@ actor Hub {
 
   /// Recomputes every active subscription the changes could affect, and marks retained idle watchers dirty
   /// without recomputing them until a subscriber re-attaches.
+  ///
+  /// Overlapping calls coalesce into a single deduplicated pass; rapid streaming-only bursts (`.job`,
+  /// `.translation`, `.itemMedia`) deliver the leading edge immediately and coalesce trailing bursts within
+  /// `coalesceInterval`.
   func refresh(_ changes: Set<ContentChange>) async {
+    guard !changes.isEmpty else { return }
+    if Self.isBurstOnly(changes), coalesceInterval > .zero {
+      let now = ContinuousClock.now
+      if flushing || lastBurstAt.map({ $0.duration(to: now) < coalesceInterval }) == true {
+        deferredChanges.formUnion(changes)
+        for watcher in warm.values where watcher.isAffected(by: changes) { await watcher.markDirty() }
+        scheduleDeferredFlush()
+        return
+      }
+      lastBurstAt = now
+      await enqueueAndFlush(changes)
+      lastBurstAt = .now
+      return
+    }
+    var merged = changes
+    if !deferredChanges.isEmpty {
+      merged.formUnion(deferredChanges)
+      deferredChanges.removeAll()
+    }
+    deferredTask?.cancel()
+    deferredTask = nil
+    await enqueueAndFlush(merged)
+  }
+
+  private static func isBurstOnly(_ changes: Set<ContentChange>) -> Bool {
+    changes.allSatisfy { change in
+      switch change {
+      case .job, .translation, .itemMedia: true
+      case .item, .notes, .reading, .media, .follows, .everything: false
+      }
+    }
+  }
+
+  private func scheduleDeferredFlush() {
+    guard deferredTask == nil else { return }
+    let delay: Duration
+    if let lastBurstAt {
+      let elapsed = lastBurstAt.duration(to: .now)
+      delay = elapsed < coalesceInterval ? coalesceInterval - elapsed : .zero
+    } else {
+      delay = coalesceInterval
+    }
+    deferredTask = Task { [weak self] in
+      if delay > .zero { try? await Task.sleep(for: delay) }
+      guard !Task.isCancelled, let self else { return }
+      await self.flushDeferred()
+    }
+  }
+
+  private func flushDeferred() async {
+    deferredTask = nil
+    guard !deferredChanges.isEmpty else { return }
+    let batch = deferredChanges
+    deferredChanges.removeAll()
+    lastBurstAt = .now
+    await enqueueAndFlush(batch)
+    lastBurstAt = .now
+  }
+
+  private func enqueueAndFlush(_ changes: Set<ContentChange>) async {
+    queuedChanges.formUnion(changes)
+    if flushing {
+      let target = refreshGeneration + 1
+      await withCheckedContinuation { refreshWaiters.append((target, $0)) }
+      return
+    }
+    flushing = true
+    while !queuedChanges.isEmpty {
+      let batch = queuedChanges
+      queuedChanges.removeAll()
+      refreshGeneration += 1
+      let completed = refreshGeneration
+      await dispatch(batch)
+      resumeWaiters(upTo: completed)
+    }
+    flushing = false
+    resumeWaiters(upTo: refreshGeneration)
+    if !deferredChanges.isEmpty {
+      scheduleDeferredFlush()
+    }
+  }
+
+  private func resumeWaiters(upTo generation: Int) {
+    var remaining: [(generation: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    for waiter in refreshWaiters {
+      if waiter.generation <= generation {
+        waiter.continuation.resume()
+      } else {
+        remaining.append(waiter)
+      }
+    }
+    refreshWaiters = remaining
+  }
+
+  private func dispatch(_ changes: Set<ContentChange>) async {
     let affectedActive = entries.values.map(\.watcher).filter { $0.isAffected(by: changes) }
     let affectedWarm = warm.values.filter { $0.isAffected(by: changes) }
     guard !affectedActive.isEmpty || !affectedWarm.isEmpty else { return }
@@ -152,7 +274,7 @@ extension ContentChange {
     switch self {
     case .item(let id): .item(id)
     case .notes(let content): .notes(content)
-    case .everything, .reading, .job, .media, .follows: nil
+    case .everything, .reading, .job, .media, .follows, .itemMedia, .translation: nil
     }
   }
 }
@@ -255,11 +377,7 @@ actor Watcher<S: Subscription>: Refreshing {
         continue
       }
       if subscribers.isEmpty {
-        if case .unavailable = feed {
-          last = nil
-        } else {
-          last = feed
-        }
+        last = if case .unavailable = feed { nil } else { feed }
         break
       }
       if feed != last {

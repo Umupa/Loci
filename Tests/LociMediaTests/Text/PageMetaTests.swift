@@ -103,4 +103,21 @@ struct PageMetaTests {
     #expect(await reader.picture(at: local) == nil)
     #expect(!network.requests.contains(local))
   }
+
+  @Test func embeddedVideoMetaIsDetectedAndStaticArticleHeuristicsFilterChallenges() {
+    let videoHead = #"<head><meta property="og:video" content="https://cdn.example.com/clip.mp4"></head>"#
+    let articleHead = #"<head><meta property="og:title" content="Essay"></head>"#
+    #expect(PageMeta.preview(html: videoHead, at: Self.repository).hasEmbeddedMedia)
+    #expect(!PageMeta.preview(html: articleHead, at: Self.repository).hasEmbeddedMedia)
+
+    let challenge =
+      "<html><head><title>Just a moment...</title></head><body>" + String(repeating: "x ", count: 400)
+      + "</body></html>"
+    let prose =
+      "<html><body><article><p>"
+      + String(repeating: "Distributed consensus requires careful handling of network partitions. ", count: 12)
+      + "</p></article></body></html>"
+    #expect(!FastArticleFetcher.hasStaticArticleBody(challenge))
+    #expect(FastArticleFetcher.hasStaticArticleBody(prose))
+  }
 }

@@ -48,10 +48,13 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
 
   private static let world = WKContentWorld.world(name: "loci-reader")
   private static let ready = "lociReady"
+  private static let cachedDefuddle: Result<String, FetchError> = loadDefuddle()
+  private static var cachedRuleList: WKContentRuleList?
+  private static var compiledRules = false
 
   /// defuddle is added to every page as soon as its document is parsed, in a world of its own that the
   /// page's scripts cannot see, and says when it is there.
-  private init(source: Source, visitor: Visitor, purpose: Purpose) throws(FetchError) {
+  private init(source: Source, visitor: Visitor, purpose: Purpose, ruleList: WKContentRuleList?) throws(FetchError) {
     self.source = source
     self.purpose = purpose
     self.visitor = visitor
@@ -59,6 +62,7 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     configuration.websiteDataStore = visitor.store
     configuration.mediaTypesRequiringUserActionForPlayback = .all
     let scripts = configuration.userContentController
+    if let ruleList, case .url = source { scripts.add(ruleList) }
     if visitor == .signedIn {
       scripts.addUserScript(
         WKUserScript(source: ReadOnlyPage.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
@@ -116,7 +120,8 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
   private static func open(
     _ source: Source, timeout: Duration, visitor: Visitor, purpose: Purpose
   ) async throws(FetchError) -> PageReader {
-    let reader = try PageReader(source: source, visitor: visitor, purpose: purpose)
+    let ruleList: WKContentRuleList? = if case .url = source { await contentRuleList() } else { nil }
+    let reader = try PageReader(source: source, visitor: visitor, purpose: purpose, ruleList: ruleList)
     defer { reader.webView.configuration.userContentController.removeAllScriptMessageHandlers() }
     let timer = Task { @MainActor [weak reader] in
       try await Task.sleep(for: timeout)
@@ -134,11 +139,31 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     do {
       try loaded.get()
     } catch {
-      reader.webView.stopLoading()
+      reader.close()
       throw error
     }
-    try reader.checkSignIn()
+    do throws(FetchError) {
+      try reader.checkSignIn()
+    } catch {
+      reader.close()
+      throw error
+    }
     return reader
+  }
+
+  /// Blocks fonts, audio/video media, and common analytics/ad trackers on live page loads.
+  private static func contentRuleList() async -> WKContentRuleList? {
+    if compiledRules { return cachedRuleList }
+    compiledRules = true
+    let rules = #"""
+      [
+        {"trigger": {"url-filter": ".*", "resource-type": ["font", "media"]}, "action": {"type": "block"}},
+        {"trigger": {"url-filter": "google-analytics\\.com|googletagmanager\\.com|doubleclick\\.net|googlesyndication\\.com|facebook\\.net|connect\\.facebook\\.net|hotjar\\.com|segment\\.io|mixpanel\\.com|amplitude\\.com|sentry\\.io|hm\\.baidu\\.com|cnzz\\.com"}, "action": {"type": "block"}}
+      ]
+      """#
+    cachedRuleList = try? await WKContentRuleListStore.default()?.compileContentRuleList(
+      forIdentifier: "loci-reader-blocklist", encodedContentRuleList: rules)
+    return cachedRuleList
   }
 
   func head() async -> String {
@@ -169,17 +194,37 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     finishLoading(Self.failure(status: status ?? 200).map { .failure($0) } ?? .success(()))
   }
 
-  /// Pages that build their text with JavaScript are still writing it when their document is parsed. Waits
-  /// until the amount of text stops growing, for two seconds at most.
+  /// Pages that build their text with JavaScript may still be mutating the DOM right after parse. Uses a
+  /// MutationObserver debounce (120ms quiet window, capped at 2s) instead of polling with fixed sleeps.
   private func waitForTextToSettle() async {
-    var last = -1
-    for _ in 0..<8 {
-      guard !Task.isCancelled else { return }
-      let length = (try? await webView.evaluateJavaScript("document.body ? document.body.innerText.length : 0")) as? Int
-      if let length, length == last, length > 0 { return }
-      last = length ?? -1
-      try? await Task.sleep(for: .milliseconds(250))
-    }
+    guard !Task.isCancelled else { return }
+    let script = #"""
+      return await new Promise(resolve => {
+        const textLength = () => (document.body ? document.body.innerText.trim().length : 0);
+        let settled = null;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(settled);
+          clearTimeout(cap);
+          observer?.disconnect();
+          resolve(true);
+        };
+        const schedule = () => {
+          clearTimeout(settled);
+          const delay = textLength() > 200 ? 100 : 250;
+          settled = setTimeout(finish, delay);
+        };
+        const cap = setTimeout(finish, 2000);
+        const observer = document.body ? new MutationObserver(() => schedule()) : null;
+        if (observer && document.body) {
+          observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        }
+        schedule();
+      });
+      """#
+    _ = try? await webView.callAsyncJavaScript(script, arguments: [:], contentWorld: Self.world)
   }
 
   /// The page's text; the page is closed once it is read, so nothing on it runs any more.
@@ -224,6 +269,11 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
   /// shows no cover there, so the cover is not named and a figure that is also the cover stays where it is.
   private static let extraction = #"""
     const page = html === null ? document : new DOMParser().parseFromString(html, 'text/html');
+    if (html !== null && base !== null && !page.querySelector('base[href]')) {
+      const baseTag = page.createElement('base');
+      baseTag.setAttribute('href', base);
+      (page.head ?? page.documentElement).prepend(baseTag);
+    }
     for (const meta of page.querySelectorAll(
       'meta[property="og:image"], meta[name="twitter:image"], meta[name="sailthru.image.full"]')) meta.remove();
     lociTidy(page, html === null, keepsDrawings);
@@ -263,12 +313,16 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     });
     """#
 
-  /// defuddle's browser build, bundled with the app; see `Resources/defuddle.LICENSE`.
+  /// defuddle's browser build, bundled with the app and cached once in memory; see `Resources/defuddle.LICENSE`.
   private static func defuddle() throws(FetchError) -> String {
+    try cachedDefuddle.get()
+  }
+
+  private static func loadDefuddle() -> Result<String, FetchError> {
     guard let url = Bundle.module.url(forResource: "defuddle", withExtension: "js", subdirectory: "Resources"),
       let script = try? String(contentsOf: url, encoding: .utf8)
-    else { throw FetchError(reason: "The text extractor is missing from the app.") }
-    return script
+    else { return .failure(FetchError(reason: "The text extractor is missing from the app.")) }
+    return .success(script)
   }
 
   /// A page that sent the reader somewhere to sign in, rather than to what was asked for.

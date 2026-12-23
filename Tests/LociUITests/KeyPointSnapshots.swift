@@ -85,4 +85,59 @@ struct KeyPointSnapshots {
       "subtitle-style", library, at: Self.reading(library.video.id), appearance: appearance,
       standIns: StandIns(moment: MediaMoment(styling: true)), defaults: Self.defaults())
   }
+
+  /// Picking in progress with live chunk count, percent, progress bar and pause/cancel controls.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func pickingProgress(appearance: Snapshot.Appearance) async throws {
+    let library = try SampleLibrary()
+    let page = KeyPointsPage(
+      keyPoints: nil,
+      picking: .running(stage: .analyzing, progress: Fraction(0.5), done: 2, total: 4),
+      choice: .standard,
+      model: ModelOptions.sample.toolModel)
+    try await Self.shootPanel(
+      "keypoints-progress", library: library, item: library.video, page: page, appearance: appearance)
+  }
+
+  /// Paused picking keeps previously picked key points visible below the one-click resume card.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func pickingPaused(appearance: Snapshot.Appearance) async throws {
+    let library = try SampleLibrary()
+    let page = KeyPointsPage(
+      keyPoints: try library.keyPoints(of: library.video.id),
+      picking: .paused(stage: .analyzing, progress: Fraction(0.5), done: 2, total: 4),
+      choice: .standard,
+      model: ModelOptions.sample.toolModel)
+    try await Self.shootPanel(
+      "keypoints-paused", library: library, item: library.video, page: page,
+      current: (index: 1, progress: 0.4), appearance: appearance)
+  }
+
+  /// Podcast key points use numbered rows without repeating the same square cover on every row.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func podcastKeyPoints(appearance: Snapshot.Appearance) async throws {
+    let library = try SampleLibrary()
+    let page = KeyPointsPage(
+      keyPoints: try library.keyPoints(of: library.podcast.id),
+      picking: nil,
+      choice: .standard,
+      model: ModelOptions.sample.toolModel)
+    try await Self.shootPanel(
+      "keypoints-podcast", library: library, item: library.podcast, page: page,
+      current: (index: 0, progress: 0.55), appearance: appearance)
+  }
+
+  private static func shootPanel(
+    _ name: String, library: SampleLibrary, item: Item, page: KeyPointsPage,
+    current: (index: Int, progress: Double?)? = nil, appearance: Snapshot.Appearance
+  ) async throws {
+    let view = KeyPointsPanel(item: item.id, media: item, page: page, current: current, frames: nil, open: { _ in })
+      .padding(.top, Spacing.m)
+      .background(Palette.well)
+      .environment(\.covers, Covers())
+      .lociHost(FakeHost(try Sample(problems: false), library: library))
+    let file = try await Snapshot.render(
+      view, named: name, size: CGSize(width: Size.mediaPanel, height: 640), appearance: appearance)
+    #expect(try Data(contentsOf: file).count > 10_000)
+  }
 }

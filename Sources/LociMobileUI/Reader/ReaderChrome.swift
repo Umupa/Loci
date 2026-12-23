@@ -10,6 +10,7 @@ final class ReaderChrome {
   private(set) var shown = false
   /// How far through the article or the book the page is.
   var share = 0.0
+  @ObservationIgnored private var liveShare = 0.0
 
   /// What a tap at `x` across a page `width` wide does: shows or hides the bars, or, on a page that `turns`,
   /// returns the way to turn it.
@@ -20,6 +21,7 @@ final class ReaderChrome {
     }
     let step = x > width * 2 / 3 ? 1 : x < width / 3 ? -1 : 0
     guard turns, step != 0 else {
+      syncShare()
       shown = true
       return 0
     }
@@ -27,11 +29,24 @@ final class ReaderChrome {
   }
 
   func show() {
+    syncShare()
     shown = true
   }
 
   func moved() {
     if shown { shown = false }
+  }
+
+  /// Tracks continuous scroll progress without writing observed state while the bars are hidden.
+  func track(_ next: Double) {
+    let clamped = min(max(next, 0), 1)
+    liveShare = clamped
+    if shown { share = clamped }
+  }
+
+  /// Publishes the latest tracked scroll share when scrolling settles or bars appear.
+  func syncShare() {
+    if share != liveShare { share = liveShare }
   }
 }
 

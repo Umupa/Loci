@@ -95,6 +95,30 @@ struct MachineFolderTests {
   @Test func aProcessThatNamesNoAppGroupHasNoSharedFolder() {
     #expect(MachineFolder.shared(in: Bundle(for: BundleMarker.self)) == nil)
   }
+
+  @Test func offlineCacheEvictsLeastRecentlyUsedEntriesOverBudget() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "loci-machines-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let folder = MachineFolder(root: root)
+    let studio = Self.peer("Mac Studio", key: 1).machine.id
+    let payload = Data(repeating: 0x41, count: 64)
+    let reqA = Data("{\"id\":\"a\"}".utf8)
+    let reqB = Data("{\"id\":\"b\"}".utf8)
+    let reqC = Data("{\"id\":\"c\"}".utf8)
+
+    #expect(MachineFolder.cacheByteLimit == 512 * 1024 * 1024)
+    try folder.cache(payload, as: "read.item", request: reqA, on: studio, limit: 140)
+    try await Task.sleep(for: .milliseconds(25))
+    try folder.cache(payload, as: "read.item", request: reqB, on: studio, limit: 140)
+    try await Task.sleep(for: .milliseconds(25))
+    #expect(folder.cached("read.item", request: reqA, on: studio) == payload)
+    try await Task.sleep(for: .milliseconds(25))
+    try folder.cache(payload, as: "read.item", request: reqC, on: studio, limit: 140)
+
+    #expect(folder.cached("read.item", request: reqA, on: studio) == payload)
+    #expect(folder.cached("read.item", request: reqB, on: studio) == nil)
+    #expect(folder.cached("read.item", request: reqC, on: studio) == payload)
+  }
 }
 
 private final class BundleMarker {}

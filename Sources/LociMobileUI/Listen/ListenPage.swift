@@ -6,13 +6,16 @@ import SwiftUI
   import AVKit
 #endif
 
-/// The episode playing, over everything: its cover, its title, where it is, and the controls. Pulling it down, or
-/// the chevron, leaves the sound playing, with the ring round the companion's face showing how far it is.
+/// The episode playing, over everything: its cover, its title, where it is, the controls, and a drawer for
+/// chapters and bilingual transcript. Pulling it down, or the chevron, leaves the sound playing with the mini
+/// player floating at the foot of the library.
 struct ListenPage: View {
   @Environment(MobileShell.self) private var shell
   @Environment(\.listening) private var listening
   @Environment(\.chromeInsets) private var insets
   @Environment(\.locale) private var locale
+  @State private var media: Feed<MediaPage>?
+  @State private var drawerOpen = false
 
   var body: some View {
     ZStack(alignment: .top) {
@@ -41,12 +44,36 @@ struct ListenPage: View {
             TroubleLine(trouble: trouble)
           }
           Spacer(minLength: 0)
+          Button {
+            drawerOpen = true
+          } label: {
+            Label {
+              Text(.mobile("listen.drawer"))
+                .font(Typeface.small.weight(.medium))
+            } icon: {
+              Image(systemName: "text.alignleft")
+                .font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(Ink.ink)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .background(Ink.fill, in: Capsule(style: .circular))
+            .contentShape(Capsule(style: .circular))
+          }
+          .buttonStyle(.plain)
+          .pointerHighlight()
         }
         .frame(maxWidth: 520)
         .padding(.horizontal, 28)
         .padding(.top, insets.top + 4)
         .padding(.bottom, insets.bottom + 12)
         .ignoresSafeArea()
+        .subscribing(ItemMedia(item: item.id), into: $media)
+        .sheet(isPresented: $drawerOpen) {
+          ListenMediaDrawer(media: media?.value, player: player)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
       }
     }
     .gesture(DragGesture(minimumDistance: 30).onEnded { if $0.translation.height > 120 { shell.listenOpen = false } })
@@ -82,18 +109,18 @@ private struct Scrubber: View {
       }
       .frame(height: 24)
       HStack {
-        Text(verbatim: ListenClock.text(time)).font(Typeface.monoSmall).foregroundStyle(Ink.inkFaint)
+        Text(verbatim: ListenClock.text(time)).font(Typeface.monoSmall).foregroundStyle(Ink.inkMuted)
         Spacer(minLength: 0)
         if let length {
           Text(verbatim: "−" + ListenClock.text(max(length - time, .zero)))
-            .font(Typeface.monoSmall).foregroundStyle(Ink.inkFaint)
+            .font(Typeface.monoSmall).foregroundStyle(Ink.inkMuted)
         }
       }
     }
   }
 }
 
-/// How fast, back fifteen seconds, play or pause, on fifteen seconds, and where the sound goes; there but not
+/// How fast, back fifteen seconds, play or pause, on thirty seconds, and where the sound goes; there but not
 /// working until the player is ready.
 private struct Controls: View {
   let player: Player?
@@ -127,7 +154,7 @@ private struct Controls: View {
       .keyboardShortcut(.space, modifiers: [])
       .accessibilityLabel(Text(player?.playing == true ? .mobile("listen.pause") : .mobile("listen.play")))
       Spacer(minLength: 8)
-      round("goforward.15", .mobile("listen.forward")) { player?.skip(by: .seconds(15)) }
+      round("goforward.30", .mobile("listen.forward")) { player?.skip(by: .seconds(30)) }
       Spacer(minLength: 8)
       AirPlayButton()
         .frame(width: 52, height: 52)

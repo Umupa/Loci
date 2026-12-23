@@ -3,32 +3,43 @@ import LociModel
 
 /// Asks a model service for answers and lists its models, sending the key only to the provider's own address.
 public struct ModelClient: Sendable {
+  private static var sessionConfiguration: URLSessionConfiguration {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.httpMaximumConnectionsPerHost = 16
+    return configuration
+  }
+
   private static let systemNetwork = SystemNetwork(
-    session: URLSession(configuration: .ephemeral, delegate: ModelRedirects(), delegateQueue: nil))
+    session: URLSession(configuration: sessionConfiguration, delegate: ModelRedirects(), delegateQueue: nil))
   /// The moment the default clock counts from.
   public static let origin = ContinuousClock.now
 
-  /// How long to wait before each new try when the service is limiting requests or too busy to answer.
-  static let backoff: [Duration] = [.seconds(2), .seconds(5)]
+  /// Base exponential waits before each retry when the service is rate-limiting or temporarily busy.
+  static let backoff: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)]
   /// The statuses that say to try again a little later.
   static let busy: Set<Int> = [429, 500, 502, 503, 504, 529]
 
   let network: any Network
   private let clock: @Sendable () -> Duration
   private let pause: @Sendable (Duration) async -> Void
+  private let jitter: @Sendable () -> Double
 
   public init() {
     self.init(network: Self.systemNetwork)
   }
 
-  /// `clock` tells the time that has passed since any fixed moment; `pause` waits before a new try.
+  /// `clock` tells the time that has passed since any fixed moment; `pause` waits before a new try;
+  /// `jitter` scales exponential backoff in `0...1` for full jitter.
   public init(
-    network: any Network, clock: @escaping @Sendable () -> Duration = { origin.duration(to: .now) },
-    pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    network: any Network,
+    clock: @escaping @Sendable () -> Duration = { origin.duration(to: .now) },
+    pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+    jitter: @escaping @Sendable () -> Double = { Double.random(in: 0.25...1.0) }
   ) {
     self.network = network
     self.clock = clock
     self.pause = pause
+    self.jitter = jitter
   }
 
   /// Asks for a short answer and says how long it took.
@@ -38,25 +49,18 @@ public struct ModelClient: Sendable {
     return clock() - start
   }
 
-  public func answer(_ prompt: String, using service: ModelService, key: String, timeout: TimeInterval = 120)
-    async throws(FetchError) -> String
-  {
-    var request = Self.request(service.endpoint, api: service.api, key: key, timeout: timeout)
-    request.httpMethod = "POST"
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    let anthropic = service.api == .anthropic
-    do {
-      request.httpBody = try JSONEncoder().encode(
-        Request(
-          model: service.model, messages: [Message(role: "user", content: prompt)],
-          maxTokens: anthropic ? 8192 : nil))
-    } catch {
-      throw FetchError(reason: "The model request could not be encoded.")
-    }
-    let data = try await send(request, key: key)
+  public func answer(
+    _ prompt: String, system: String? = nil, using service: ModelService, key: String,
+    temperature: Double? = nil, cacheSystem: Bool = true, timeout: TimeInterval = 120,
+    onSignal: (@Sendable (Signal) -> Void)? = nil
+  ) async throws(FetchError) -> String {
+    let request = try Self.completionRequest(
+      prompt, system: system, using: service, key: key, temperature: temperature, cacheSystem: cacheSystem,
+      stream: false, timeout: timeout)
+    let data = try await send(request, key: key, onSignal: onSignal)
     let text: String?
     do {
-      if anthropic {
+      if service.api == .anthropic {
         text = try JSONDecoder().decode(MessagesReply.self, from: data).content
           .filter { $0.type == "text" }.compactMap(\.text).joined()
       } else {
@@ -69,6 +73,78 @@ public struct ModelClient: Sendable {
       throw FetchError(reason: "The model service returned no text.")
     }
     return text
+  }
+
+  /// Streams text deltas as the provider generates them over Server-Sent Events, with full retry support
+  /// before the stream begins.
+  public func streamAnswer(
+    _ prompt: String, system: String? = nil, using service: ModelService, key: String,
+    temperature: Double? = nil, cacheSystem: Bool = true, timeout: TimeInterval = 120,
+    onSignal: (@Sendable (Signal) -> Void)? = nil
+  ) -> AsyncThrowingStream<String, any Error> {
+    AsyncThrowingStream { continuation in
+      let task = Task {
+        do {
+          let request = try Self.completionRequest(
+            prompt, system: system, using: service, key: key, temperature: temperature, cacheSystem: cacheSystem,
+            stream: true, timeout: timeout)
+          let lines = try await openStream(request, key: key, onSignal: onSignal)
+          var yielded = false
+          for try await line in lines {
+            try Task.checkCancellation()
+            if let delta = Self.sseDelta(from: line, api: service.api) {
+              yielded = true
+              continuation.yield(delta)
+            }
+          }
+          if !yielded {
+            throw FetchError(reason: "The model service returned no text.")
+          }
+          continuation.finish()
+        } catch {
+          continuation.finish(throwing: error)
+        }
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
+  }
+
+  static func completionRequest(
+    _ prompt: String, system: String?, using service: ModelService, key: String,
+    temperature: Double?, cacheSystem: Bool, stream: Bool, timeout: TimeInterval
+  ) throws(FetchError) -> URLRequest {
+    var request = Self.request(service.endpoint, api: service.api, key: key, timeout: timeout)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    if stream { request.setValue("text/event-stream", forHTTPHeaderField: "Accept") }
+    let trimmedSystem = system?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let hasSystem = trimmedSystem.map { !$0.isEmpty } ?? false
+    do {
+      if service.api == .anthropic {
+        let blocks =
+          hasSystem
+          ? [
+            SystemBlock(
+              type: "text", text: trimmedSystem ?? "",
+              cacheControl: cacheSystem ? CacheControl(type: "ephemeral") : nil)
+          ]
+          : nil
+        request.httpBody = try JSONEncoder().encode(
+          AnthropicRequest(
+            model: service.model, system: blocks, messages: [Message(role: "user", content: prompt)],
+            maxTokens: 8192, temperature: temperature, stream: stream ? true : nil))
+      } else {
+        var messages: [Message] = []
+        if hasSystem, let trimmedSystem { messages.append(Message(role: "system", content: trimmedSystem)) }
+        messages.append(Message(role: "user", content: prompt))
+        request.httpBody = try JSONEncoder().encode(
+          OpenAIRequest(
+            model: service.model, messages: messages, temperature: temperature, stream: stream ? true : nil))
+      }
+    } catch {
+      throw FetchError(reason: "The model request could not be encoded.")
+    }
+    return request
   }
 
   static func request(_ url: URL, api: ModelAPI, key: String, timeout: TimeInterval) -> URLRequest {
@@ -84,61 +160,58 @@ public struct ModelClient: Sendable {
 
   /// The body of a successful response, asking again after a pause while the service says it is limiting requests
   /// or busy; a failure says the status and the provider's own message, if any, with the key taken out.
-  func send(_ request: URLRequest, key: String) async throws(FetchError) -> Data {
+  func send(
+    _ request: URLRequest, key: String, onSignal: (@Sendable (Signal) -> Void)? = nil
+  ) async throws(FetchError) -> Data {
     var waits = Self.backoff[...]
     while true {
-      let (data, response) = try await network.data(for: request)
-      if (200..<300).contains(response.statusCode) { return data }
-      if Self.busy.contains(response.statusCode), !Task.isCancelled, let wait = waits.popFirst() {
-        await pause(wait)
+      let (data, response) = try await network.rawData(for: request)
+      if (200..<300).contains(response.statusCode) {
+        onSignal?(.succeeded)
+        return data
+      }
+      if response.statusCode == 429 || response.statusCode == 529 {
+        onSignal?(.rateLimited)
+      }
+      if Self.busy.contains(response.statusCode), !Task.isCancelled, let base = waits.popFirst() {
+        await pause(waitDuration(for: response, base: base))
         continue
       }
-      var reason = "HTTP \(response.statusCode)"
-      if let message = (try? JSONDecoder().decode(Refusal.self, from: data))?.error.message {
-        let shown = message.replacingOccurrences(of: key, with: "…").prefix(200)
-        reason += ": " + shown
+      throw Self.failure(statusCode: response.statusCode, data: data, key: key)
+    }
+  }
+
+  private func openStream(
+    _ request: URLRequest, key: String, onSignal: (@Sendable (Signal) -> Void)?
+  ) async throws(FetchError) -> AsyncThrowingStream<String, any Error> {
+    var waits = Self.backoff[...]
+    while true {
+      let (lines, response) = try await network.streamLines(for: request)
+      if (200..<300).contains(response.statusCode) {
+        onSignal?(.succeeded)
+        return lines
       }
-      throw FetchError(reason: reason, needsLogin: [401, 403].contains(response.statusCode))
+      if response.statusCode == 429 || response.statusCode == 529 {
+        onSignal?(.rateLimited)
+      }
+      if Self.busy.contains(response.statusCode), !Task.isCancelled, let base = waits.popFirst() {
+        await pause(waitDuration(for: response, base: base))
+        continue
+      }
+      var collected: [String] = []
+      do {
+        for try await line in lines { collected.append(line) }
+      } catch {}
+      throw Self.failure(statusCode: response.statusCode, data: Data(collected.joined(separator: "\n").utf8), key: key)
     }
   }
 
-  private struct Refusal: Decodable {
-    struct Detail: Decodable { let message: String }
-    let error: Detail
-  }
-
-  private struct Message: Encodable {
-    let role: String
-    let content: String
-  }
-
-  private struct Request: Encodable {
-    let model: String
-    let messages: [Message]
-    let maxTokens: Int?
-
-    private enum CodingKeys: String, CodingKey {
-      case model, messages
-      case maxTokens = "max_tokens"
-    }
-  }
-
-  private struct ChatReply: Decodable {
-    struct Choice: Decodable {
-      struct Message: Decodable { let content: String? }
-      let message: Message
-    }
-
-    let choices: [Choice]
-  }
-
-  private struct MessagesReply: Decodable {
-    struct Block: Decodable {
-      let type: String
-      let text: String?
-    }
-
-    let content: [Block]
+  private func waitDuration(for response: HTTPURLResponse, base: Duration) -> Duration {
+    if let hinted = Self.retryDelay(from: response) { return hinted }
+    let factor = min(max(jitter(), 0.05), 1.0)
+    let components = base.components
+    let seconds = Double(components.seconds) + Double(components.attoseconds) / 1e18
+    return .milliseconds(max(50, Int64((seconds * factor * 1000).rounded())))
   }
 }
 

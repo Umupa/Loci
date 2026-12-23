@@ -14,10 +14,14 @@ struct FeedbackKindPicker: View {
         } label: {
           Text(Self.name(of: each))
             .font(.system(size: 12, weight: kind == each ? .semibold : .regular))
-            .foregroundStyle(kind == each ? Palette.canvas : Palette.inkMuted)
+            .foregroundStyle(kind == each ? Palette.accentInk : Palette.inkMuted)
             .padding(.horizontal, 10)
             .frame(height: Size.feedbackChip + 4)
-            .background(Capsule().fill(kind == each ? Palette.ink : Palette.fill))
+            .background(Capsule(style: .circular).fill(kind == each ? Palette.tint : Palette.fill))
+            .overlay {
+              Capsule(style: .circular)
+                .strokeBorder(kind == each ? Palette.accentLine : .clear, lineWidth: Size.hairline)
+            }
         }
         .buttonStyle(PressStyle())
         .accessibilityAddTraits(kind == each ? .isSelected : [])

@@ -17,7 +17,33 @@ public struct TidyArticle: RemoteCommand {
 /// How tidying an article is going; `nil` on the page when it is not being tidied.
 public enum TidyProgress: Hashable, Codable, Sendable {
   /// The share of the pieces tidied so far; the article is replaced only once all are.
-  case running(Fraction)
+  case running(Fraction, done: Int? = nil, total: Int? = nil)
+  /// Paused by the reader; pieces tidied so far are kept and resuming carries on from there.
+  case paused(Fraction, done: Int? = nil, total: Int? = nil)
   /// What went wrong; the article is as it was.
   case failed(String)
+
+  public var fraction: Fraction? {
+    switch self {
+    case .running(let share, _, _), .paused(let share, _, _): share
+    case .failed: nil
+    }
+  }
+
+  public var counts: (done: Int, total: Int)? {
+    switch self {
+    case .running(_, let done?, let total?),
+      .paused(_, let done?, let total?) where total > 0:
+      (done, total)
+    default: nil
+    }
+  }
+
+  public var isRunning: Bool {
+    if case .running = self { true } else { false }
+  }
+
+  public var isPaused: Bool {
+    if case .paused = self { true } else { false }
+  }
 }

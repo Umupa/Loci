@@ -1,74 +1,13 @@
 import AppKit
 import LociModel
-import SwiftUI
-
-/// Text to read in one column: opens at a quote, and says where the reader is as they scroll.
-///
-/// When the text changes while it is shown, the reader stays where it was.
-struct Reader: NSViewRepresentable {
-  let text: ReadingText
-  /// Where to open the first time this text is shown.
-  let start: TextQuote?
-  var width = ReadingWidth.comfortable
-  var marks: [ReaderMark] = []
-  /// A passage to bring into view and flash; a new serial brings it again.
-  var reveal: Reveal?
-  /// Words to select as soon as they are shown, as if the reader had just chosen them; for a snapshot.
-  var selected: String?
-  let events: ReaderEvents
-  let passageBar: PassagePopover
-
-  func makeCoordinator() -> ReaderCoordinator {
-    ReaderCoordinator(events: events, passageBar: passageBar)
-  }
-
-  func makeNSView(context: Context) -> NSScrollView {
-    context.coordinator.makeScrollView()
-  }
-
-  func updateNSView(_ scrollView: NSScrollView, context: Context) {
-    context.coordinator.events = events
-    context.coordinator.locale = context.environment.locale
-    context.coordinator.measure(width)
-    context.coordinator.show(text, from: start)
-    context.coordinator.mark(marks)
-    if let reveal { context.coordinator.reveal(reveal) }
-    if let selected { context.coordinator.select(selected) }
-  }
-}
-
-/// A request to show a passage of the reading text, in UTF-16 units.
-struct Reveal: Equatable {
-  let range: NSRange
-  let serial: Int
-  var original: NSRange?
-}
-
-/// What the reader tells the page around it.
-struct ReaderEvents {
-  /// The reader settled with this quote at the top of the window.
-  var moved: (TextQuote) -> Void = { _ in }
-  /// The end of the text has been on screen.
-  var reachedEnd: () -> Void = {}
-  /// How far down the text the reader has scrolled, from 0 at the top to 1 at the end.
-  var scrolledThrough: (Double) -> Void = { _ in }
-  var openLink: (URL) -> Void = { _ in }
-  /// What a selected passage offers; `nil` offers nothing.
-  var passage: PassageActions?
-  var tablePassage: PassageActions?
-  /// A highlight was chosen in the text, by clicking it or by highlighting a picture.
-  var noteClicked: (EntityID) -> Void = { _ in }
-  /// A picture was just highlighted from its tools, which leave no bar to write its thought in.
-  var pictureHighlighted: (EntityID) -> Void = { _ in }
-}
 
 @MainActor
 final class ReaderCoordinator: NSObject, NSTextViewDelegate {
   var events: ReaderEvents
   var locale = Locale.current
-  private weak var textView: ReaderTextView?
-  private weak var scrollView: NSScrollView?
-  private var current: ReadingText?
+  weak var textView: ReaderTextView?
+  weak var scrollView: NSScrollView?
+  var current: ReadingText?
   /// The place the reader was opened at, or put back at, and keeps until the person moves it: each new
   /// version of the text, as pictures arrive, and each new width, is set to show it again. While a place
   /// is held, where the window happens to be is not remembered, so it cannot overwrite the place.
@@ -79,21 +18,26 @@ final class ReaderCoordinator: NSObject, NSTextViewDelegate {
   private var aligning = false
   /// The column is changing width; the text moving meanwhile is the reader's doing, not the person's.
   private var resizing = false
+  private var hadWidthBeforeResize = false
+  private var lastResizeAt: ContinuousClock.Instant?
+  private var resizeSettle: Task<Void, Never>?
   /// How far the window may drift from where it was put before that counts as the person moving it.
   private static let drift: CGFloat = 24
   private var reporting: Task<Void, Never>?
+  private var lastReportedShare: Double?
   private var endReported = false
   private var marks: [ReaderMark] = []
   private var marksStale = false
   private let passageBar: PassagePopover
   private let pictureTools = PictureToolsHost()
+  private let codeTools = CodeToolsHost()
   private var revealed: Int?
   private var selecting: String?
   private var selected: String?
   private var flashing: Task<Void, Never>?
   /// How long the reader stays still before its place is remembered.
   private let settle: Duration
-  private static let quoteLength = 40
+  static let quoteLength = 40
 
   init(events: ReaderEvents, settle: Duration = .milliseconds(500), passageBar: PassagePopover = PassagePopover()) {
     self.events = events
@@ -118,12 +62,13 @@ final class ReaderCoordinator: NSObject, NSTextViewDelegate {
     self.textView = textView
     self.scrollView = scrollView
     textView.willResize = { [weak self] in
-      self?.resizing = true
-      self?.holdPlace()
+      guard let self else { return }
+      self.hadWidthBeforeResize = (self.textView?.frame.width ?? 0) > 0
+      self.resizing = true
+      self.holdPlace()
     }
     textView.resized = { [weak self] in
-      self?.resizing = false
-      self?.showHeld()
+      self?.finishResize()
     }
     clip.scrolled = { [weak self] in self?.scrolled() }
     textView.selectionEnded = { [weak self] in self?.selectionEnded() }
@@ -139,6 +84,8 @@ final class ReaderCoordinator: NSObject, NSTextViewDelegate {
     textView.dragEnded = { [weak self] in self?.dragEnded() }
     textView.markClicked = { [weak self] in self?.chose($0) }
     textView.pictureHovered = { [weak self] in self?.hovered($0) }
+    textView.pictureClicked = { [weak self] in self?.events.pictureOpened($0) }
+    textView.codeHovered = { [weak self] in self?.hoveredCode($0) }
     return scrollView
   }
 
@@ -149,6 +96,11 @@ final class ReaderCoordinator: NSObject, NSTextViewDelegate {
       spot, marked: textView.markedPictures.first { $0.frame == spot.frame }?.note, in: textView, actions: actions,
       locale: locale, chose: { [weak self] in self?.chose($0) },
       highlighted: { [weak self] in self?.events.pictureHighlighted($0) })
+  }
+
+  private func hoveredCode(_ spot: ReaderCodeSpot?) {
+    guard let spot, let textView else { return codeTools.hide() }
+    codeTools.show(spot, in: textView, locale: locale)
   }
 
   /// A highlight clicked in the text: its card is chosen, and the bar for its thought floats over it.
@@ -163,17 +115,50 @@ final class ReaderCoordinator: NSObject, NSTextViewDelegate {
 
   func show(_ text: ReadingText, from start: TextQuote?) {
     guard let textView, current?.string !== text.string else { return }
-    passageBar.close()
+    let incremental = current != nil
+    if !incremental || !passageBar.isEditing { passageBar.close() }
     pictureTools.hide()
+    codeTools.hide()
     let keep = current == nil ? start : held ?? topQuote()
     aligning = true
     current = text
+    textView.codeBlocks = text.codeBlocks
     textView.setText(text.string)
-    textView.placeMarginMarks(marks)
     textView.layOutViewport()
+    textView.placeMarginMarks(marks)
+    textView.refreshSearchBands()
     aligning = false
     held = keep
     showHeld()
+  }
+
+  func highlightSearch(_ matches: [NSRange], active: Int?) {
+    textView?.setSearchMatches(matches, active: active)
+  }
+
+  private func finishResize() {
+    resizing = false
+    guard hadWidthBeforeResize else {
+      resizeSettle?.cancel()
+      resizeSettle = nil
+      showHeld()
+      return
+    }
+    let rapid = textView?.inLiveResize == true
+    lastResizeAt = ContinuousClock.now
+    if rapid {
+      reporting?.cancel()
+      resizeSettle?.cancel()
+      resizeSettle = Task { [weak self] in
+        try? await Task.sleep(for: .milliseconds(80))
+        guard !Task.isCancelled else { return }
+        self?.showHeld()
+      }
+    } else {
+      resizeSettle?.cancel()
+      resizeSettle = nil
+      showHeld()
+    }
   }
 
   func measure(_ width: ReadingWidth) {
@@ -254,20 +239,30 @@ final class ReaderCoordinator: NSObject, NSTextViewDelegate {
   }
 
   private func offerTablePassage(_ table: ReaderTableView) {
-    guard let actions = events.tablePassage else { return }
+    guard var actions = events.tablePassage else { return }
     let local = table.selectedRange()
     let lines = table.rects(of: local)
     guard !lines.isEmpty, NSMaxRange(local) <= table.original.length else { return }
     let original = NSRange(location: table.original.location + local.location, length: local.length)
+    let copied = (table.string as NSString).substring(with: local)
+    actions.copy = {
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(copied, forType: .string)
+    }
     passageBar.show(actions, for: original, over: lines, in: table, locale: locale)
   }
 
   /// Floats the bar over the selected passage. Whether it is shown.
   @discardableResult private func offerPassage() -> Bool {
-    guard let textView, let actions = events.passage else { return false }
+    guard let textView, var actions = events.passage else { return false }
     let range = textView.selectedRange()
     let lines = textView.rects(of: range)
     guard range.length > 0, !lines.isEmpty else { return false }
+    let copied = textView.selectedPlainText(for: range)
+    actions.copy = {
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(copied, forType: .string)
+    }
     passageBar.show(actions, for: range, over: lines, in: textView, locale: locale)
     return true
   }
@@ -305,14 +300,6 @@ final class ReaderCoordinator: NSObject, NSTextViewDelegate {
     textView.layOutViewport()
   }
 
-  /// The words after a picture, standing in for it while the text shows its description instead.
-  private static func after(picture quote: TextQuote) -> TextQuote? {
-    guard quote.text == "\u{FFFC}", let after = quote.after?.trimmingCharacters(in: .whitespacesAndNewlines) else {
-      return nil
-    }
-    return try? TextQuote(after)
-  }
-
   /// The person moved the reader: from now on its place is wherever they leave it.
   private func release() {
     held = nil
@@ -328,10 +315,14 @@ final class ReaderCoordinator: NSObject, NSTextViewDelegate {
     {
       release()
     }
-    passageBar.close()
+    if !adjusting || !passageBar.isEditing { passageBar.close() }
     if let scrollView, let textView {
       let room = textView.frame.height - scrollView.documentVisibleRect.height
-      events.scrolledThrough(room > 0 ? min(max(scrollView.documentVisibleRect.minY / room, 0), 1) : 1)
+      let share = room > 0 ? min(max(scrollView.documentVisibleRect.minY / room, 0), 1) : 1
+      if lastReportedShare == nil || share == 0 || share == 1 || abs(share - (lastReportedShare ?? 0)) >= 0.002 {
+        lastReportedShare = share
+        events.scrolledThrough(share)
+      }
     }
     if let selected, selecting == nil {
       selecting = selected
@@ -341,7 +332,11 @@ final class ReaderCoordinator: NSObject, NSTextViewDelegate {
     if textView?.selecting == true {
       marksStale = true
     } else {
-      textView?.placeMarginMarks(marks)
+      textView?.refreshVisibleMarks()
+      if textView?.searchMatches.isEmpty == false {
+        textView?.refreshSearchBands()
+        textView?.needsDisplay = true
+      }
     }
     guard !adjusting, held == nil else { return }
     reporting?.cancel()
@@ -360,32 +355,6 @@ final class ReaderCoordinator: NSObject, NSTextViewDelegate {
     guard visible.maxY >= textView.frame.height - 1, textView.showsEnd(within: visible) else { return }
     endReported = true
     events.reachedEnd()
-  }
-
-  /// A few words at the start of the paragraph that starts nearest the top of the window, quoted with their
-  /// context: reopening there puts the reader back within half a paragraph of where they were.
-  ///
-  /// The top is taken a margin below the window's edge, where opening at a quote puts its paragraph.
-  func topQuote() -> TextQuote? {
-    guard let textView, let scrollView else { return nil }
-    textView.layOutViewport()
-    let visible = scrollView.documentVisibleRect
-    guard let current else { return nil }
-    let point = CGPoint(x: 0, y: visible.minY + ReadingStyle.inset.height + 1)
-    guard
-      let offset =
-        textView.originalTableOffset(at: point)
-        ?? textView.nearestParagraph(at: point).map({ current.map.original(NSRange(location: $0, length: 0)).location })
-    else { return nil }
-    let plain = current.original
-    let utf16 = plain as NSString
-    let location = min(offset, utf16.length)
-    let paragraph = utf16.paragraphRange(for: NSRange(location: location, length: 0))
-    let words = utf16.substring(with: paragraph).trimmingCharacters(in: .newlines).prefix(Self.quoteLength)
-    guard let start = Range(NSRange(location: location, length: 0), in: plain)?.lowerBound,
-      let end = plain.index(start, offsetBy: words.count, limitedBy: plain.endIndex)
-    else { return nil }
-    return try? TextQuote(quoting: start..<end, in: plain)
   }
 
   func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {

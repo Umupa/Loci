@@ -14,6 +14,7 @@ struct BrowserScreen: View {
   @Environment(\.changesAllowed) private var changesAllowed
   @Environment(\.openPage) private var openPage
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.sidebarHidden) private var sidebarHidden
   @State private var items: Feed<[Item]>?
   @State private var jobs: Feed<[Job]>?
   @State private var choosing = false
@@ -23,11 +24,19 @@ struct BrowserScreen: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      if session.tabs.count > 1 { TabStrip(session: session) }
-      AddressBar(session: session, tab: tab) {
+      if session.tabs.count > 1 {
+        TabStrip(session: session, leadingInset: sidebarHidden ? Size.sidebarHiddenLeading : 14)
+      }
+      AddressBar(
+        session: session, tab: tab,
+        leadingInset: session.tabs.count <= 1 && sidebarHidden ? Size.sidebarHiddenLeading : 14
+      ) {
         if !tab.atStart, let address = tab.address { pin(address) }
         if let finds {
-          KeepButton(finds: finds, choosing: choosing, keeping: keepingState) { click(finds) }.changesData()
+          KeepButton(finds: finds, choosing: choosing, keeping: keepingState, badgeRing: Palette.canvas) {
+            click(finds)
+          }
+          .changesData()
         }
         IconButton(symbol: Symbols.add, title: .loci("browser.newTab"), tint: Palette.ink) { session.newTab() }
       }

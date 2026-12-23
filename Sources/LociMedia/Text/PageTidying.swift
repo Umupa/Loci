@@ -131,7 +131,58 @@ enum PageTidying {
           svg.replaceWith(picture);
         }
 
-        for (const picture of page.querySelectorAll('img[loading="lazy"]')) picture.setAttribute("loading", "eager");
+        const isPlaceholder = src => {
+          if (!src) return true;
+          const trimmed = src.trim();
+          return trimmed.length === 0 || /^data:image\//i.test(trimmed) || /^about:blank$/i.test(trimmed);
+        };
+        const bestFromSrcset = srcset => {
+          if (!srcset) return null;
+          let bestUrl = null, bestScore = -1;
+          for (const part of srcset.split(",")) {
+            const tokens = part.trim().split(/\s+/).filter(Boolean);
+            if (tokens.length === 0) continue;
+            const candidate = tokens[0];
+            if (isPlaceholder(candidate)) continue;
+            const descriptor = tokens[1] ?? "";
+            const widthMatch = /^(\d+(?:\.\d+)?)w$/i.exec(descriptor);
+            const densityMatch = /^(\d+(?:\.\d+)?)x$/i.exec(descriptor);
+            const score = widthMatch ? parseFloat(widthMatch[1]) : densityMatch ? parseFloat(densityMatch[1]) * 1000 : 1;
+            if (score >= bestScore) {
+              bestScore = score;
+              bestUrl = candidate;
+            }
+          }
+          return bestUrl;
+        };
+        const lazyAttributes = ["data-src", "data-original", "data-lazy-src", "data-actualsrc", "data-url"];
+        for (const picture of page.querySelectorAll("img")) {
+          if (picture.getAttribute("loading") === "lazy") picture.setAttribute("loading", "eager");
+          const current = picture.getAttribute("src");
+          if (isPlaceholder(current)) {
+            let promoted = null;
+            for (const attr of lazyAttributes) {
+              const candidate = picture.getAttribute(attr);
+              if (candidate && !isPlaceholder(candidate)) {
+                promoted = candidate.trim();
+                break;
+              }
+            }
+            if (!promoted) {
+              promoted = bestFromSrcset(picture.getAttribute("data-srcset") || picture.getAttribute("srcset"));
+            }
+            if (!promoted && picture.parentElement?.tagName === "PICTURE") {
+              for (const source of picture.parentElement.querySelectorAll("source")) {
+                const candidate = bestFromSrcset(source.getAttribute("data-srcset") || source.getAttribute("srcset"));
+                if (candidate) {
+                  promoted = candidate;
+                  break;
+                }
+              }
+            }
+            if (promoted) picture.setAttribute("src", promoted);
+          }
+        }
         for (const element of [...page.querySelectorAll("[class]")]) {
           if (!element.matches("img, picture, video") && !element.querySelector("img, picture, video")) continue;
           const names = [...element.classList].filter(name => /loading|skeleton|placeholder|shimmer/i.test(name));

@@ -8,11 +8,13 @@ struct Timeline: Equatable {
   /// The key points, drawn in amber.
   let keyPoints: [ClosedRange<Double>]
   let chapters: [Outline.Chapter]
+  let points: [KeyPoint]
 
   init(length: Duration, outline: Outline?, keyPoints: [KeyPoint] = []) {
     self.length = length
     let chapters = outline?.chapters ?? []
     self.chapters = chapters
+    self.points = keyPoints
     let share = { (time: Duration) in Self.share(time, of: length) }
     cuts = chapters.map(\.start).filter { $0 > .zero && $0 < length }.map(share)
     self.keyPoints = keyPoints.compactMap(\.span).compactMap { span in
@@ -34,6 +36,15 @@ struct Timeline: Equatable {
   /// The chapter playing at `time`, if any has begun.
   func chapter(at time: Duration) -> Outline.Chapter? {
     chapters.last { $0.start <= time }
+  }
+
+  /// The key point whose time span covers `time`, if any.
+  func keyPoint(at time: Duration) -> KeyPoint? {
+    points.first { point in
+      guard let span = point.span else { return false }
+      let end = span.end ?? span.start
+      return span.start <= time && time <= end
+    }
   }
 
   static func share(_ time: Duration, of length: Duration) -> Double {

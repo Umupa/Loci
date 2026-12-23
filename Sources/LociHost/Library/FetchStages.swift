@@ -47,7 +47,8 @@ extension JobRun {
     return true
   }
 
-  /// Keeps what yt-dlp read behind the link: where to play from, the title, cover, chapters and subtitles.
+  /// Keeps what yt-dlp read behind the link: where to play from, the title, chapters, cover and subtitles.
+  /// Publishes title and stream immediately, then fetches cover and subtitles concurrently.
   private func adopt(_ info: MediaInfo, json: Data, of item: Item, using tool: YtDlp) async throws(StageStop) {
     guard let source = item.source else { return }
     await context.streams.keep(info.stream, for: item.id)
@@ -59,25 +60,48 @@ extension JobRun {
         contentHash: item.contentHash, site: info.site ?? item.site, published: info.published.map(Timestamp.init),
         why: item.why)
     }
-    if try stored({ try context.store.coverFile(of: item.id) }) == nil,
-      let cover = await context.artwork(at: source, thumbnail: info.thumbnail, podcast: info.isAudio)
-    {
-      _ = try? await context.covers.keep(cover, of: item.id)
-    }
     guard !Task.isCancelled else { return }
     try stored { try context.store.retitle(resolved, from: item.title) }
-    await context.notify([.item(item.id)])
     if !info.chapters.isEmpty, try stored({ try context.store.outline(of: item.id) }) == nil {
       try stored { try context.store.save(try Outline(chapters: info.chapters), of: item.id) }
     }
+    await context.notify([.item(item.id)])
+
+    let needsCover = try stored({ try context.store.coverFile(of: item.id) }) == nil
     let choice = context.choice(of: item.id)
-    guard choice?.siteSubtitles ?? true else { return }
-    let preferred = choice?.subtitleLanguage.flatMap { info.subtitleLanguages.contains($0) ? $0 : nil }
-    if let language = preferred ?? info.subtitleLanguage,
+    let subtitleLanguage: String?
+    if choice?.siteSubtitles ?? true,
+      let picked = choice?.subtitleLanguage.flatMap({ info.subtitleLanguages.contains($0) ? $0 : nil })
+        ?? info.subtitleLanguage,
       try stored({ try context.store.transcript(of: item.id) }) == nil
     {
-      await saveSubtitles(language, using: tool)
+      subtitleLanguage = picked
+    } else {
+      subtitleLanguage = nil
     }
+
+    async let coverFetched: Void = fetchCoverIfNeeded(
+      needsCover, source: source, thumbnail: info.thumbnail, podcast: info.isAudio, itemID: item.id)
+    async let subtitlesFetched: Void = fetchSubtitlesIfNeeded(
+      subtitleLanguage, direct: subtitleLanguage.flatMap { info.subtitleSources[$0] }, using: tool)
+    _ = await (coverFetched, subtitlesFetched)
+  }
+
+  private func fetchCoverIfNeeded(
+    _ needed: Bool, source: URL, thumbnail: URL?, podcast: Bool, itemID: EntityID
+  ) async {
+    guard needed, !Task.isCancelled else { return }
+    guard let cover = await context.artwork(at: source, thumbnail: thumbnail, podcast: podcast) else { return }
+    if (try? await context.covers.keep(cover, of: itemID)) == true {
+      await context.notify([.itemMedia(itemID)])
+    }
+  }
+
+  private func fetchSubtitlesIfNeeded(
+    _ language: String?, direct: MediaInfo.SubtitleSource?, using tool: YtDlp
+  ) async {
+    guard let language, !Task.isCancelled else { return }
+    await saveSubtitles(language, direct: direct, using: tool)
   }
 
   /// Downloads the media at the chosen quality in the background while it plays online, picking up a part
@@ -86,7 +110,7 @@ extension JobRun {
     guard try stored({ try context.store.mediaFile(of: item.id) }) == nil, let source = item.source else { return }
     let quality = context.choice(of: item.id)?.quality ?? .hd1080
     let audio: Bool = if case .audio = item.kind { true } else { quality == .audio }
-    let heard = try stored { try context.store.workFile(named: Self.sound, of: item.id) }
+    let heard = try stored { try workSound(of: item.id) }
     let file: URL
     if audio, let heard {
       file = heard
@@ -97,7 +121,7 @@ extension JobRun {
     }
     let media = try stored { try context.store.adoptMedia(file, of: item.id) }
     try stored { try context.store.clearWork(of: item.id) }
-    await context.notify([.item(item.id)])
+    await context.notify([.itemMedia(item.id), .media])
     guard item.duration == nil, let probe = await MediaProbe.of(media), let duration = probe.duration else { return }
     let timed = try stored {
       try Item(
@@ -106,6 +130,7 @@ extension JobRun {
         published: item.published, why: item.why)
     }
     try stored { try context.store.save(timed) }
+    await context.notify([.item(item.id)])
   }
 
   /// Downloads into the work folder in turn with other downloads, from what was read behind the link.
@@ -115,15 +140,25 @@ extension JobRun {
   ) async throws(StageStop) -> URL {
     let folder = try stored { try context.store.workFolder(of: item) }
     let read = try stored { try context.store.workFile(named: Self.info, of: item) }
+    let nativeAudio =
+      audio
+      && (read.flatMap { try? Data(contentsOf: $0) }.flatMap { try? MediaInfo(json: $0) }?.hasNativeAudio ?? false)
     let context = context
     return try await inTurn(queue.gates.downloads, at: stage) { () async throws(StageStop) -> URL in
       do throws(MediaError) {
         return try await tool.download(
-          source, info: read, audio: audio, height: height, into: folder, progress: report)
+          source, info: read, audio: audio, nativeAudio: nativeAudio, height: height, into: folder, progress: report)
       } catch {
         throw await context.stop(error, at: source)
       }
     }
+  }
+
+  func workSound(of itemID: EntityID) throws -> URL? {
+    for name in Self.soundNames {
+      if let file = try context.store.workFile(named: name, of: itemID) { return file }
+    }
+    return nil
   }
 
   private func kind(of item: Item, duration: Duration?) -> Item.Kind {
@@ -131,25 +166,40 @@ extension JobRun {
     return .video(duration: duration)
   }
 
-  /// Subtitles that cannot be had are left to recognition.
-  private func saveSubtitles(_ language: String, using tool: YtDlp) async {
-    guard let folder = try? context.store.workFolder(of: item),
+  /// Downloads subtitles directly via HTTP when `info.json` gave a direct track URL, falling back to yt-dlp
+  /// when auth or conversion is needed. Subtitles that cannot be had are left to recognition.
+  private func saveSubtitles(_ language: String, direct: MediaInfo.SubtitleSource?, using tool: YtDlp) async {
+    var text: String?
+    if let direct {
+      var request = URLRequest(url: direct.url)
+      request.timeoutInterval = 15
+      for (header, value) in direct.headers { request.setValue(value, forHTTPHeaderField: header) }
+      if let (data, _) = try? await context.media.network.data(for: request) {
+        let fetched = String(decoding: data, as: UTF8.self)
+        if !Subtitles.segments(fromWebVTT: fetched).isEmpty { text = fetched }
+      }
+    }
+    if text == nil, let folder = try? context.store.workFolder(of: item),
       let file = try? await tool.subtitles(info: folder.appending(path: Self.info), language: language, into: folder),
-      let text = try? context.store.workText(named: file.lastPathComponent, of: item)
-    else { return }
+      let fetched = try? context.store.workText(named: file.lastPathComponent, of: item)
+    {
+      text = fetched
+    }
+    guard let text else { return }
     let segments = Subtitles.segments(fromWebVTT: text)
     guard !segments.isEmpty,
       let transcript = try? Transcript(
         language: Self.tag(language), origin: .platform, segments: segments)
     else { return }
     try? context.store.save(transcript, of: item)
-    await context.notify([.item(item)])
+    await context.notify([.itemMedia(item)])
   }
 
   /// What yt-dlp read behind the link, kept in the work folder until the download is done.
   static let info = "info.json"
   /// The sound fetched to recognize speech in, before or instead of the media.
   static let sound = "media.m4a"
+  static let soundNames = ["media.m4a", "media.mp3", "media.aac"]
 
   /// A BCP 47 tag from a site's language code, which may carry extras such as `en-orig`.
   static func tag(_ code: String) -> String? {

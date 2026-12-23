@@ -75,12 +75,12 @@ final class ListeningSystem {
 
   private func listen() {
     let remote = MPRemoteCommandCenter.shared()
-    remote.skipForwardCommand.preferredIntervals = [15]
+    remote.skipForwardCommand.preferredIntervals = [30]
     remote.skipBackwardCommand.preferredIntervals = [15]
     add(remote.playCommand) { $0.play() }
     add(remote.pauseCommand) { $0.pause() }
     add(remote.togglePlayPauseCommand) { $0.toggle() }
-    add(remote.skipForwardCommand) { $0.skip(by: .seconds(15)) }
+    add(remote.skipForwardCommand) { $0.skip(by: .seconds(30)) }
     add(remote.skipBackwardCommand) { $0.skip(by: .seconds(-15)) }
     let seek = remote.changePlaybackPositionCommand.addTarget { [weak self] event in
       guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }

@@ -35,7 +35,9 @@ struct LibraryContext: Sendable {
   func modelWork(preferring choice: ModelChoice?, for request: ModelWork.Request) async throws(HostError)
     -> TranscriptWork?
   {
-    guard let work = try await models.work(preferring: choice, for: request.model) else { return nil }
+    guard let work = try await models.work(preferring: choice, for: request.model, priority: request.priority) else {
+      return nil
+    }
     let service = work.service
     return TranscriptWork(
       agent: work.agent, parallelism: models.parallelism,

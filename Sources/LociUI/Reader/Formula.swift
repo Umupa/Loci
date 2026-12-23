@@ -22,17 +22,18 @@ enum Formula {
   private static let capacity = 512
 
   /// The formula as one attachment character, or `nil` when SwiftMath cannot read it.
-  static func attachment(_ latex: String, display: Bool, size: CGFloat) -> NSAttributedString? {
+  static func attachment(_ latex: String, display: Bool, size: CGFloat, dark: Bool? = nil) -> NSAttributedString? {
     let trimmed = latex.trimmingCharacters(in: .whitespacesAndNewlines)
-    let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-    let key = Key(latex: trimmed, display: display, size: Int((size * 10).rounded()), dark: dark)
+    let isDark = dark ?? (NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+    let key = Key(latex: trimmed, display: display, size: Int((size * 10).rounded()), dark: isDark)
     let cached: Cached
     if let hit = cache[key] {
       cached = hit
     } else {
+      let ink = resolvedInk(dark: isDark)
       var image = MathImage(
         latex: trimmed, fontSize: display ? size * 1.15 : size,
-        textColor: Tones.ink, labelMode: display ? .display : .text, textAlignment: .left)
+        textColor: ink, labelMode: display ? .display : .text, textAlignment: .left)
       let (error, rendered, layout) = image.asImage()
       guard error == nil, let rendered, let layout else { return nil }
       let built = Cached(
@@ -50,5 +51,13 @@ enum Formula {
     attachment.image = cached.image
     attachment.bounds = cached.bounds
     return NSAttributedString(attachment: attachment)
+  }
+
+  private static func resolvedInk(dark: Bool) -> NSColor {
+    var color = Tones.ink
+    NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+      color = Tones.ink.usingColorSpace(.sRGB) ?? Tones.ink
+    }
+    return color
   }
 }

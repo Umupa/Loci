@@ -84,4 +84,47 @@ struct MirrorTests {
       #expect(try database.items().map(\.id) == [library.article.id])
     }
   }
+
+  @Test func incrementalSyncSkipsUnchangedFilesAndUpdatesOnlyModifiedOnes() throws {
+    try withStore { store in
+      let library = try Library(store: store)
+      let database = try StoreDatabase.inMemory()
+      let initial = try database.syncReportingUpdates(from: store)
+      #expect(initial.problems.isEmpty)
+      #expect(initial.updated == 3)
+
+      let second = try database.syncReportingUpdates(from: store)
+      #expect(second.problems.isEmpty)
+      #expect(second.updated == 0)
+
+      let contentFile = try store.itemFolder(library.article.id).appending(path: "content.md")
+      try Data("Updated body about quantum scheduling.\n".utf8).write(to: contentFile)
+
+      let third = try database.syncReportingUpdates(from: store)
+      #expect(third.problems.isEmpty)
+      #expect(third.updated == 1)
+      #expect(try database.search("quantum").map(\.target) == [.item(library.article.id)])
+
+      let rebuilt = try StoreDatabase.inMemory()
+      try rebuilt.rebuild(from: store)
+      #expect(try database.mirrors() == rebuilt.mirrors())
+    }
+  }
+
+  @Test func incrementalSyncRemovesDeletedItemsAndNotes() throws {
+    try withStore { store in
+      let library = try Library(store: store)
+      let database = try StoreDatabase.inMemory()
+      _ = try database.syncReportingUpdates(from: store)
+
+      try store.deleteItem(library.video.id)
+      try FileManager.default.removeItem(at: store.notesFile(on: .item(library.article.id)))
+
+      let synced = try database.syncReportingUpdates(from: store)
+      #expect(synced.problems.isEmpty)
+      #expect(synced.updated == 2)
+      #expect(try database.items().map(\.id) == [library.article.id])
+      #expect(try database.notes(on: .item(library.article.id)).isEmpty)
+    }
+  }
 }

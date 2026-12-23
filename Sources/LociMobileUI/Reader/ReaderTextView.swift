@@ -86,19 +86,25 @@ struct ReaderTextView: View {
       let inset = UIEdgeInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
       let textID = ObjectIdentifier(text)
       let ranges = highlights.map(\.range)
-      let changed = context.coordinator.renderedTextID != textID || context.coordinator.renderedHighlights != ranges
-      guard changed || view.textContainerInset != inset else { return }
-      view.keepingPlace {
-        if changed {
-          let marked = NSMutableAttributedString(attributedString: text)
-          for highlight in highlights where NSMaxRange(highlight.range) <= marked.length {
-            marked.addAttribute(.backgroundColor, value: Ink.highlight.platform, range: highlight.range)
+      let textChanged = context.coordinator.renderedTextID != textID
+      let highlightsChanged = context.coordinator.renderedHighlights != ranges
+      let insetChanged = view.textContainerInset != inset
+      guard textChanged || highlightsChanged || insetChanged else { return }
+      if textChanged || insetChanged {
+        view.keepingPlace {
+          if textChanged {
+            view.attributedText = text
+            context.coordinator.renderedTextID = textID
+            context.coordinator.applyHighlights(previous: [], current: ranges, in: view)
+            context.coordinator.renderedHighlights = ranges
           }
-          view.attributedText = marked
-          context.coordinator.renderedTextID = textID
-          context.coordinator.renderedHighlights = ranges
+          view.textContainerInset = inset
         }
-        view.textContainerInset = inset
+      }
+      if !textChanged && highlightsChanged {
+        context.coordinator.applyHighlights(
+          previous: context.coordinator.renderedHighlights, current: ranges, in: view)
+        context.coordinator.renderedHighlights = ranges
       }
     }
 
@@ -111,6 +117,47 @@ struct ReaderTextView: View {
       var jumped: ReadingJump?
       let layout = ReadingLayout()
       private var finished = false
+
+      /// Updates highlight shading via TextKit 2 rendering attributes so adding or removing a highlight never
+      /// copies the full attributed text or triggers a full layout pass.
+      func applyHighlights(previous: [NSRange], current: [NSRange], in view: UITextView) {
+        guard let layoutManager = view.textLayoutManager,
+          let contentManager = layoutManager.textContentManager
+        else { return }
+        let length = view.attributedText.length
+        let previousSet = Set(previous)
+        let currentSet = Set(current)
+        let removed = previousSet.subtracting(currentSet)
+        let added = currentSet.subtracting(previousSet)
+        for range in removed where NSMaxRange(range) <= length {
+          if let textRange = Self.textRange(for: range, in: contentManager) {
+            layoutManager.removeRenderingAttribute(.backgroundColor, for: textRange)
+          }
+        }
+        let toAdd: [NSRange] =
+          if removed.isEmpty {
+            Array(added)
+          } else {
+            current.filter { range in
+              added.contains(range) || removed.contains { NSIntersectionRange($0, range).length > 0 }
+            }
+          }
+        for range in toAdd where NSMaxRange(range) <= length {
+          if let textRange = Self.textRange(for: range, in: contentManager) {
+            layoutManager.addRenderingAttribute(.backgroundColor, value: Ink.highlight.platform, for: textRange)
+          }
+        }
+      }
+
+      private static func textRange(
+        for nsRange: NSRange, in contentManager: NSTextContentManager
+      ) -> NSTextRange? {
+        let origin = contentManager.documentRange.location
+        guard let start = contentManager.location(origin, offsetBy: nsRange.location),
+          let end = contentManager.location(start, offsetBy: nsRange.length)
+        else { return nil }
+        return NSTextRange(location: start, end: end)
+      }
 
       func textView(
         _ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]

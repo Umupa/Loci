@@ -7,11 +7,18 @@ struct WholeCard: View {
   @Environment(\.host) private var host
   @Environment(\.showFailure) private var showFailure
   @Environment(\.changesAllowed) private var changesAllowed
+  @Environment(\.reducesMotion) private var reduceMotion
   let item: Item
   let thought: String?
-  @State private var draft = ""
+  @State private var draft: String
   @State private var editing = false
   @FocusState private var focused: Bool
+
+  init(item: Item, thought: String?) {
+    self.item = item
+    self.thought = thought
+    _draft = State(initialValue: thought ?? "")
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 11) {
@@ -30,6 +37,7 @@ struct WholeCard: View {
           .italic()
           .foregroundStyle(Palette.ink)
           .lineSpacing(3)
+          .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
     }
@@ -51,8 +59,7 @@ struct WholeCard: View {
     .shadow(color: focused ? Palette.tint : .clear, radius: 4)
     .contentShape(Rectangle())
     .onTapGesture { edit() }
-    .animation(Motion.quick, value: focused)
-    .onAppear { draft = thought ?? "" }
+    .animation(reduceMotion ? nil : Motion.quick, value: focused)
     .onChange(of: thought) { if !focused { draft = thought ?? "" } }
     .onChange(of: focused) { _, focused in
       guard !focused else { return }
@@ -64,12 +71,14 @@ struct WholeCard: View {
   private var field: some View {
     TextField(text: $draft, axis: .vertical) {
       Text(.loci("note.wholePrompt"))
+        .foregroundStyle(Palette.inkMuted)
     }
     .textFieldStyle(.plain)
     .font(.system(size: 15, design: .serif).italic())
     .foregroundStyle(Palette.ink)
     .lineSpacing(3)
     .lineLimit(1...12)
+    .fixedSize(horizontal: false, vertical: true)
     .focused($focused)
     .disabled(!changesAllowed)
     .onSubmit { focused = false }

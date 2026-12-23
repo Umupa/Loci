@@ -94,4 +94,35 @@ struct SystemNetworkTests {
     try data.write(to: part)
     return part
   }
+
+  @Test func downloadRetriesTransient429AndSendsIfRangeOnResume() async throws {
+    let firstChunk = Self.body.prefix(1500)
+    let rest = Self.body.subdata(in: 1500..<Self.body.count)
+    let address = ScriptedServer.host(answering: [
+      .init(status: 429, headers: ["Retry-After": "1"], chunks: []),
+      .init(
+        status: 200, headers: ["Content-Length": "\(Self.body.count)", "ETag": "\"v1\""],
+        chunks: [firstChunk], drops: true),
+      .init(
+        status: 206,
+        headers: [
+          "Content-Length": "\(rest.count)", "Content-Range": "bytes 1500-4095/4096", "ETag": "\"v1\"",
+        ],
+        chunks: Self.chunks(of: rest)),
+    ])
+    let part = URL.temporaryDirectory.appending(path: "retry-part-\(UUID().uuidString)")
+    let slept = Mutex<[Duration]>([])
+    let network = SystemNetwork(session: ScriptedServer.session(), maxRetries: 3) { delay in
+      slept.withLock { $0.append(delay) }
+    }
+
+    let file = try await network.download(URLRequest(url: address), keepingPartAt: part) { _ in }
+
+    #expect(try Data(contentsOf: file) == Self.body)
+    let requests = ScriptedServer.requests(to: address)
+    #expect(requests.count == 3)
+    #expect(requests[2].value(forHTTPHeaderField: "Range") == "bytes=1500-")
+    #expect(requests[2].value(forHTTPHeaderField: "If-Range") == "\"v1\"")
+    #expect(slept.withLock { $0 }.first == .seconds(1))
+  }
 }

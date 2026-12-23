@@ -93,15 +93,28 @@ struct TranscriptAgentTests {
     #expect(spy.prompts.first?.contains("keyPoints") == false)
   }
 
-  @Test func chaptersOutOfOrderAreAskedForAgain() async throws {
+  @Test func missingIndexedLineOnlyPatchesTheMissingLine() async throws {
     let replies = Replies([
-      #"{"chapters": [{"start": 6, "title": "B"}, {"start": 0, "title": "A"}]}"#,
-      #"{"chapters": [{"start": 0, "title": "A"}]}"#,
+      #"{"items":[{"i":1,"t":"一"},{"i":3,"t":"三"}]}"#,
+      #"{"lines":["二"]}"#,
+    ])
+    let spy = KeyPointWriterTests.Spy { _ in replies.next() }
+    let lines = try await Self.writer(spy).translate(lines: Self.lines(3), into: "zh-Hans")
+    #expect(lines == ["一", "二", "三"])
+    #expect(spy.prompts.count == 2)
+    #expect(spy.prompts[1].contains("Line 1."))
+    #expect(!spy.prompts[1].contains("Line 0."))
+  }
+
+  @Test func chaptersOutOfOrderAreSortedAndDeduplicated() async throws {
+    let replies = Replies([
+      #"{"chapters": [{"start": 6, "title": "B"}, {"start": 0, "title": "A"}]}"#
     ])
     let spy = KeyPointWriterTests.Spy { _ in replies.next() }
 
-    #expect(try await Self.writer(spy).outline(try Self.transcript(5), title: "T").chapters.map(\.title) == ["A"])
-    #expect(spy.prompts.count == 2)
+    #expect(
+      try await Self.writer(spy).outline(try Self.transcript(5), title: "T").chapters.map(\.title) == ["A", "B"])
+    #expect(spy.prompts.count == 1)
   }
 
   @Test func anUnrepresentableChapterTimeIsAskedForAgain() async throws {
@@ -121,8 +134,9 @@ struct TranscriptAgentTests {
         ? #"{"chapters": [{"start": 0, "title": "A"}]}"#
         : #"{"chapters": [{"start": 400, "title": "A"}, {"start": 402, "title": "B"}]}"#
     }
-
-    let outline = try await Self.writer(spy).outline(try Self.transcript(250), title: "T")
+    var writer = Self.writer(spy)
+    writer.outlinePiece = 150
+    let outline = try await writer.outline(try Self.transcript(250), title: "T")
 
     #expect(outline.chapters.map(\.title) == ["A", "B"])
   }

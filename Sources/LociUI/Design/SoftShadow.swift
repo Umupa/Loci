@@ -1,10 +1,12 @@
+import Foundation
 import SwiftUI
 
-/// A soft shadow under a shape, drawn as a few faint copies of the shape, each a little larger, rather than with
-/// `shadow(_:)`. A shadow filter is a blur of everything it covers, done away from the screen on every frame;
-/// a gallery of covers with one each, under glass buttons and a floating dock, is redrawn through a dozen blurs
-/// each time, and drawing the window without the graphics card, as a snapshot does, takes seconds.
+/// A soft warm shadow under a shape. Normal rendering uses a natural two-layer contact and ambient shadow;
+/// snapshot rendering uses a finely stepped falloff with tightened offset so Core Animation performs no
+/// off-screen blur passes while avoiding visible banding or spilling onto views below.
 struct SoftShadow<S: InsettableShape>: View {
+  @Environment(\.suppressMotion) private var suppressMotion
+  @Environment(\.colorScheme) private var scheme
   let shape: S
   var color = Color.black
   /// How dark it is under the shape itself.
@@ -16,13 +18,38 @@ struct SoftShadow<S: InsettableShape>: View {
   var steps = 8
 
   var body: some View {
-    ZStack {
-      ForEach(1...steps, id: \.self) { step in
-        shape.inset(by: -radius * CGFloat(step) / CGFloat(steps))
-          .fill(color.opacity(opacity / Double(steps)))
+    if suppressMotion {
+      steppedShadow
+    } else {
+      shape
+        .fill(Palette.menuFace)
+        .shadow(color: tint.opacity(opacity * 0.4), radius: max(radius * 0.14, 1.5), y: max(y * 0.15, 1))
+        .shadow(color: tint.opacity(opacity * 0.65), radius: radius * 0.6, y: y * 0.5)
+        .allowsHitTesting(false)
+    }
+  }
+
+  private var tint: Color {
+    scheme == .light ? Palette.warmShadow : color
+  }
+
+  private var steppedShadow: some View {
+    let layers = radius <= 4 ? max(steps, 4) : max(steps * 3, 20)
+    let spread = min(radius * 0.55, 22)
+    let lift = min(y * 0.45, 11)
+    let totalOpacity = opacity * (scheme == .light ? 0.52 : 0.72)
+    let weights = (1...layers).map { step -> Double in
+      let progress = (Double(step) - 0.5) / Double(layers)
+      return pow(1 - progress, 1.85)
+    }
+    let weightSum = weights.reduce(0, +)
+    return ZStack {
+      ForEach(0..<layers, id: \.self) { index in
+        shape.inset(by: -spread * CGFloat(index + 1) / CGFloat(layers))
+          .fill(tint.opacity(totalOpacity * weights[index] / weightSum))
       }
     }
-    .offset(y: y)
+    .offset(y: lift)
     .allowsHitTesting(false)
   }
 }

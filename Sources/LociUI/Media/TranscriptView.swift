@@ -49,12 +49,17 @@ struct TranscriptView: View {
   var growing = false
   @Binding var follow: TranscriptFollow
   @Binding var chosen: ClosedRange<Int>?
+  @Binding var searching: Bool
   let actions: PassageActions
   let play: (Int) -> Void
   @State private var framesBox = SentenceFramesBox()
   @State private var dragStart: Int?
   @State private var position = ScrollPosition(idType: String.self)
   @State private var visibleBox = ScrollRectBox()
+  @State private var barSize = CGSize(width: 44, height: 36)
+  @State private var chosenRects: [CGRect] = []
+  @State private var query = ""
+  @State private var matchCursor = 0
   @State private var cachedLines = Remembered<LinesInput, [TranscriptLayout.Line]> { input in
     TranscriptLayout.lines(input.segments, chapters: input.chapters)
   }
@@ -80,50 +85,97 @@ struct TranscriptView: View {
   var body: some View {
     let lines = cachedLines(LinesInput(segments: transcript.segments, chapters: chapters))
     let notedSet = cachedNoted(NotedInput(segments: transcript.segments, notes: notes))
+    let matches = searching ? TranscriptSearch.matches(in: transcript, query: query) : []
+    let activeMatch = matches.isEmpty ? nil : matches[min(matchCursor, matches.count - 1)]
+    let activeQuery = searching ? query : ""
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         ForEach(lines) { line in
-          view(of: line, notedSet: notedSet).id(line.id)
+          view(of: line, notedSet: notedSet, query: activeQuery, activeMatch: activeMatch).id(line.id)
         }
         if growing { GhostLines() }
       }
+      .padding(.top, searching ? 48 : 8)
       .padding(.horizontal, 10)
       .padding(.bottom, 90)
+      .overlay(alignment: .topLeading) { passageBar }
       .coordinateSpace(.named(Self.space))
       .gesture(choosing)
     }
     .scrollPosition($position, anchor: .top)
     .scrollIndicators(.never)
-    .mask(
-      LinearGradient(
-        stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.025)], startPoint: .top,
-        endPoint: .bottom)
-    )
+    .mask {
+      VStack(spacing: 0) {
+        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
+        Color.black
+      }
+    }
     .onScrollPhaseChange { _, phase in
       if phase == .interacting { follow.scrolledByHand() }
     }
     .onChange(of: playing, initial: true) { keepInView() }
     .onChange(of: follow) { keepInView() }
     .onChange(of: transcript.segments.count) { if growing { keepInView() } }
+    .onChange(of: query) { _, _ in
+      matchCursor = 0
+      scrollToMatch(matches: TranscriptSearch.matches(in: transcript, query: query))
+    }
+    .onChange(of: searching) { _, open in
+      if !open {
+        query = ""
+        matchCursor = 0
+      }
+    }
     .onScrollGeometryChange(for: CGRect.self, of: \.visibleRect) { _, rect in
       visibleBox.rect = rect
-      keepInView()
     }
     .onPreferenceChange(SentenceFrames.self) { found in
       framesBox.frames = found
-      keepInView()
+      refreshChosenRects()
+    }
+    .onChange(of: chosen) { refreshChosenRects() }
+    .overlay(alignment: .top) {
+      if searching {
+        TranscriptSearchBar(
+          query: $query, matchCount: matches.count, currentMatch: min(matchCursor, max(matches.count - 1, 0)),
+          previous: { stepMatch(-1, in: matches) }, next: { stepMatch(1, in: matches) },
+          close: { searching = false }
+        )
+        .padding(.horizontal, Spacing.s)
+        .padding(.top, Spacing.xs)
+        .transition(.move(edge: .top).combined(with: .opacity))
+      }
     }
     .overlay(alignment: .bottom) {
       if !follow.following, playing != nil {
-        BackToPlaying { follow.resume() }.padding(.bottom, Spacing.m)
+        BackToPlaying { follow.resume() }
+          .padding(.bottom, growing ? 76 : Spacing.m)
+      }
+    }
+    .onExitCommand {
+      if searching {
+        searching = false
+      } else if chosen != nil {
+        chosen = nil
       }
     }
   }
 
   private static let space = "transcript"
 
-  /// Following leaves the transcript where it is while the playing sentence is in view, and brings the
-  /// sentence to the top once it leaves.
+  private func stepMatch(_ delta: Int, in matches: [Int]) {
+    guard !matches.isEmpty else { return }
+    matchCursor = (matchCursor + delta + matches.count) % matches.count
+    scrollToMatch(matches: matches)
+  }
+
+  private func scrollToMatch(matches: [Int]) {
+    guard !matches.isEmpty else { return }
+    let index = matches[min(matchCursor, matches.count - 1)]
+    follow.scrolledByHand()
+    position.scrollTo(id: TranscriptLayout.Line.sentence(index).id, anchor: UnitPoint(x: 0, y: 0.25))
+  }
+
   private func keepInView() {
     let visible = visibleBox.rect
     let frames = framesBox.frames
@@ -136,18 +188,61 @@ struct TranscriptView: View {
       {
         return
       }
-      position.scrollTo(id: TranscriptLayout.Line.sentence(playing).id, anchor: UnitPoint(x: 0, y: 0.02))
+      position.scrollTo(id: TranscriptLayout.Line.sentence(playing).id, anchor: UnitPoint(x: 0, y: 0.04))
     }
   }
 
-  /// The bottom of the transcript under the composer or the recognition card.
   private static let coveredBelow: CGFloat = 90
 
-  @ViewBuilder private func view(of line: TranscriptLayout.Line, notedSet: Set<Int>) -> some View {
+  private func refreshChosenRects() {
+    guard let chosen, let first = framesBox.frames[chosen.lowerBound], let last = framesBox.frames[chosen.upperBound]
+    else {
+      if !chosenRects.isEmpty { chosenRects = [] }
+      return
+    }
+    let next = [first, last]
+    if chosenRects != next { chosenRects = next }
+  }
+
+  @ViewBuilder private var passageBar: some View {
+    if let chosen, dragStart == nil, chosenRects.count == 2 {
+      let first = chosenRects[0]
+      let last = chosenRects[1]
+      let visible = visibleBox.rect
+      let insetRect = CGRect(
+        x: Size.timeColumn + Spacing.xs, y: first.minY, width: max(first.width - Size.timeColumn, 40),
+        height: first.height)
+      let lastRect = CGRect(
+        x: Size.timeColumn + Spacing.xs, y: last.minY, width: max(last.width - Size.timeColumn, 40),
+        height: last.height)
+      let bounds =
+        visible.width > 0
+        ? CGRect(
+          x: 10, y: max(visible.minY + (searching ? 48 : 8), 0), width: max(visible.width - 20, 120),
+          height: visible.height)
+        : CGRect(x: 10, y: 0, width: Size.mediaPanel - 20, height: 10000)
+      let placement = PassagePopover.frame(of: barSize, over: [insetRect, lastRect], within: bounds)
+      PassageBar(
+        actions: actions, mode: .selection(NSRange(location: chosen.lowerBound, length: chosen.count)), typing: {},
+        done: { self.chosen = nil }
+      )
+      .onGeometryChange(for: CGSize.self, of: \.size) { barSize = $0 }
+      .background(
+        RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.floating)
+          .shadow(color: .black.opacity(0.18), radius: 18, y: 12)
+      )
+      .offset(x: placement.minX, y: placement.minY)
+      .zIndex(5)
+    }
+  }
+
+  @ViewBuilder private func view(
+    of line: TranscriptLayout.Line, notedSet: Set<Int>, query: String, activeMatch: Int?
+  ) -> some View {
     switch line {
     case .chapter(let chapter):
       HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
-        Text(verbatim: MediaTime.text(chapter.start)).font(Typography.mono).foregroundStyle(Palette.inkFaint)
+        Text(verbatim: MediaTime.text(chapter.start)).font(Typography.mono).foregroundStyle(Palette.inkMuted)
           .frame(width: Size.timeColumn, alignment: .leading)
         Text(serif: chapter.title, Typography.chapterTitle).foregroundStyle(Palette.ink)
       }
@@ -156,67 +251,20 @@ struct TranscriptView: View {
       .padding(.leading, Spacing.xs)
       .padding(.trailing, 10)
     case .sentence(let index):
-      sentence(index, noted: notedSet.contains(index))
-    }
-  }
-
-  private func sentence(_ index: Int, noted: Bool) -> some View {
-    let segment = transcript.segments[index]
-    let now = index == playing
-    let picked = keyPoints.contains { $0.contains(segment.start) }
-    let isChosen = chosen?.contains(index) == true
-    let lines = transcript.lines(index, mode: mode, order: order)
-    let partial = growing && index == transcript.segments.count - 1
-    return HStack(alignment: .top, spacing: Spacing.xxs) {
-      Text(verbatim: MediaTime.text(segment.start))
-        .font(Typography.mono)
-        .foregroundStyle(now ? Palette.accentInk : Palette.inkFaint)
-        .padding(.top, 5)
-        .frame(width: Size.timeColumn, alignment: .leading)
-      VStack(alignment: .leading, spacing: 2) {
-        ForEach(Array(lines.enumerated()), id: \.offset) { order, line in
-          let first = order == 0
-          SentenceText(text: line.text, first: first, chosen: isChosen && first, noted: noted && first)
-            .foregroundStyle(first && !partial ? Palette.ink : Palette.inkMuted)
-        }
+      let segment = transcript.segments[index]
+      SentenceRow(
+        index: index, timeText: MediaTime.text(segment.start),
+        lines: transcript.lines(index, mode: mode, order: order), now: index == playing,
+        picked: keyPoints.contains { $0.contains(segment.start) }, isChosen: chosen?.contains(index) == true,
+        noted: notedSet.contains(index), partial: growing && index == transcript.segments.count - 1,
+        query: query, isActiveMatch: activeMatch == index, space: Self.space
+      ) {
+        chosen = nil
+        follow.resume()
+        play(index)
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .equatable()
     }
-    .padding(.leading, Spacing.xs)
-    .padding(.trailing, 10)
-    .padding(.top, 6)
-    .padding(.bottom, 7)
-    .background(RoundedRectangle(cornerRadius: Radius.cover, style: .continuous).fill(now ? Palette.tint : .clear))
-    .overlay(alignment: .leading) {
-      if picked {
-        RoundedRectangle(cornerRadius: 2).fill(Palette.accent).frame(width: 2.5).padding(.vertical, Spacing.xs)
-      }
-    }
-    .overlay(alignment: .bottomLeading) {
-      if let chosen, chosen.upperBound == index, dragStart == nil {
-        PassageBar(
-          actions: actions, mode: .selection(NSRange(location: chosen.lowerBound, length: chosen.count)), typing: {},
-          done: { self.chosen = nil }
-        )
-        .background(
-          RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.floating)
-            .shadow(color: .black.opacity(0.18), radius: 18, y: 12)
-        )
-        .offset(x: Size.timeColumn + Spacing.xs, y: Size.iconButton + Spacing.xs)
-        .zIndex(2)
-      }
-    }
-    .zIndex(chosen?.upperBound == index ? 2 : 0)
-    .contentShape(Rectangle())
-    .onTapGesture {
-      chosen = nil
-      follow.resume()
-      play(index)
-    }
-    .background(
-      GeometryReader { frame in
-        Color.clear.preference(key: SentenceFrames.self, value: [index: frame.frame(in: .named(Self.space))])
-      })
   }
 
   private var choosing: some Gesture {
@@ -232,112 +280,5 @@ struct TranscriptView: View {
 
   private func sentence(at point: CGPoint) -> Int? {
     framesBox.frames.first { $0.value.minY <= point.y && point.y <= $0.value.maxY }?.key
-  }
-}
-
-/// Non-observed boxes for scroll geometry so scrolling never triggers 60-120 Hz SwiftUI body invalidations.
-@MainActor
-final class ScrollRectBox {
-  var rect = CGRect.zero
-}
-
-@MainActor
-private final class SentenceFramesBox {
-  var frames: [Int: CGRect] = [:]
-}
-
-/// The words of one line of a sentence: the original larger, its translation smaller; washed in amber while
-/// chosen, banded along the foot of each line with a dot after when highlighted.
-private struct SentenceText: View {
-  let text: String
-  let first: Bool
-  let chosen: Bool
-  let noted: Bool
-
-  var body: some View {
-    Text(verbatim: text)
-      .font(first ? Typography.transcript : Typography.transcriptTranslation)
-      .lineSpacing(first ? 4.5 : 4)
-      .textRenderer(WordMarks(chosen: chosen, noted: noted))
-  }
-}
-
-/// Draws a sentence's marks line by line, under its words.
-private struct WordMarks: TextRenderer {
-  let chosen: Bool
-  let noted: Bool
-
-  func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-    for line in layout {
-      let bounds = line.typographicBounds.rect
-      if chosen {
-        context.fill(
-          Path(roundedRect: bounds.insetBy(dx: -2, dy: -1), cornerRadius: 2), with: .color(Palette.accent.opacity(0.24))
-        )
-      } else if noted {
-        let band = bounds.height * 0.38
-        context.fill(
-          Path(
-            roundedRect: CGRect(x: bounds.minX, y: bounds.maxY - band, width: bounds.width, height: band),
-            cornerRadius: 2),
-          with: .color(Palette.mark))
-      }
-      context.draw(line)
-    }
-    if noted, !chosen, let last = layout.last?.typographicBounds.rect {
-      let dot = CGRect(x: last.maxX + 3, y: last.minY + last.height * 0.2, width: 5, height: 5)
-      context.fill(Path(ellipseIn: dot), with: .color(Palette.accent))
-    }
-  }
-}
-
-/// Faint bars after the last sentence while more is being recognized.
-private struct GhostLines: View {
-  var body: some View {
-    VStack(alignment: .leading, spacing: 9) {
-      Capsule().fill(Palette.fillStrong).frame(height: 9).frame(maxWidth: .infinity).padding(.trailing, 30)
-      Capsule().fill(Palette.fill).frame(height: 9).frame(width: 180)
-    }
-    .padding(.top, Spacing.s)
-    .padding(.leading, 52)
-    .padding(.trailing, 10)
-  }
-}
-
-/// Brings the sentence playing back into view, once the reader has scrolled away from it.
-struct BackToPlaying: View {
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 6) {
-        Image(systemName: Symbols.backToPlaying).font(.system(size: 11, weight: .semibold)).foregroundStyle(
-          Palette.accent)
-        Text(.loci("transcript.backToPlaying")).font(Typography.button).foregroundStyle(Palette.ink)
-      }
-      .padding(.leading, 11)
-      .padding(.trailing, 14)
-      .frame(height: 30)
-      .background(Capsule().fill(Palette.floating).shadow(color: .black.opacity(0.14), radius: 12, y: 8))
-      .overlay(Capsule(style: .circular).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
-    }
-    .buttonStyle(PressStyle())
-  }
-}
-
-private struct SentenceFrames: PreferenceKey {
-  static let defaultValue: [Int: CGRect] = [:]
-
-  static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
-    value.merge(nextValue()) { $1 }
-  }
-}
-
-extension Note {
-  /// The note was left on this sentence of a transcript.
-  func covers(_ segment: Transcript.Segment) -> Bool {
-    guard let span = locator.time else { return false }
-    let end = span.end ?? span.start
-    return segment.start < end && span.start < segment.end || span.start == segment.start
   }
 }

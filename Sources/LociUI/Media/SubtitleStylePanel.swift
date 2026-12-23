@@ -24,7 +24,7 @@ struct SubtitleStylePanel: View {
           section(.loci("caption.bilingual")) { bilingual }
           section(.loci("caption.position")) {
             StyleCard {
-              StyleRow(.loci("caption.lift")) {
+              StyleRow(.loci("caption.lift"), last: true) {
                 ValueStepper(text: "\(style.lift)%") { style.raise(by: $0) }
               }
             }
@@ -38,7 +38,7 @@ struct SubtitleStylePanel: View {
               Image(systemName: Symbols.restart)
             }
           }
-          .controlSize(.large)
+          .buttonStyle(QuietButtonStyle())
         }
         .padding(.horizontal, Spacing.m)
         .padding(.bottom, Spacing.l)
@@ -90,15 +90,32 @@ struct SubtitleStylePanel: View {
       }
       .pickerStyle(.segmented)
       .labelsHidden()
+      .frame(maxWidth: .infinity)
       let lettering = editing == .translation ? $style.translation : $style.original
       StyleCard {
         StyleRow(.loci("caption.font")) {
-          Picker(selection: lettering.font) {
-            ForEach(SubtitleFont.allCases, id: \.self) { font in Text(font.name).tag(font) }
+          Menu {
+            ForEach(SubtitleFont.allCases, id: \.self) { font in
+              Button {
+                lettering.wrappedValue.font = font
+              } label: {
+                if lettering.wrappedValue.font == font {
+                  Label {
+                    Text(font.name)
+                  } icon: {
+                    Image(systemName: Symbols.done)
+                  }
+                } else {
+                  Text(font.name)
+                }
+              }
+            }
           } label: {
-            EmptyView()
+            PopupLabel { Text(lettering.wrappedValue.font.name) }
           }
-          .labelsHidden()
+          .menuStyle(.button)
+          .buttonStyle(.plain)
+          .menuIndicator(.hidden)
           .fixedSize()
         }
         StyleRow(.loci("caption.size")) {
@@ -122,18 +139,20 @@ struct SubtitleStylePanel: View {
 
   private var bilingual: some View {
     Picker(
-      selection: Binding {
-        Bilingual(mode: mode, order: style.order)
+      selection: Binding<Bilingual?> {
+        mode == .original ? nil : Bilingual(mode: mode, order: style.order)
       } set: { choice in
+        guard let choice else { return }
         withAnimation(Motion.quick) { choice.apply(to: &mode, &style.order) }
       }
     ) {
-      ForEach(Bilingual.allCases, id: \.self) { choice in Text(choice.name).tag(choice) }
+      ForEach(Bilingual.allCases, id: \.self) { choice in Text(choice.name).tag(Bilingual?.some(choice)) }
     } label: {
       EmptyView()
     }
     .pickerStyle(.segmented)
     .labelsHidden()
+    .frame(maxWidth: .infinity)
   }
 }
 

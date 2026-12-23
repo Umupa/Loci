@@ -143,7 +143,7 @@ struct HighlightSnapshots {
   /// HL-S5: the bar over a new selection, and over a highlight with a thought.
   @Test(arguments: Snapshot.Appearance.allCases)
   func bars(appearance: Snapshot.Appearance) async throws {
-    let actions = PassageActions(highlight: { _ in nil }, note: .ignored)
+    let actions = PassageActions(highlight: { _ in nil }, note: .ignored, copy: {})
     let bars = VStack(alignment: .leading, spacing: Spacing.l) {
       PassageBar(actions: actions, mode: .selection(NSRange()), typing: {}, done: {})
       PassageBar(actions: actions, mode: .note(EntityID(), thought: "定时器的设计很有意思"), typing: {}, done: {})

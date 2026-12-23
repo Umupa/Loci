@@ -22,7 +22,9 @@ struct JobRun: Sendable {
     var next = Self.stage(in: stages(of: current, from: first), from: first, after: false)
     while let stage = next {
       if Task.isCancelled { return }
-      await queue.report(item, stage: stage, state: .running(progress: nil))
+      if !Self.isGated(stage) {
+        await queue.report(item, stage: stage, state: .running(progress: nil))
+      }
       do throws(StageStop) {
         try await perform(stage, page: &page)
       } catch {
@@ -34,7 +36,13 @@ struct JobRun: Sendable {
         return
       }
       if Task.isCancelled { return }
-      await context.notify([.item(item)])
+      if stage == .translate {
+        await context.notify([.translation(item)])
+      } else if stage == .outline || stage == .diarize {
+        await context.notify([.itemMedia(item)])
+      } else {
+        await context.notify([.item(item)])
+      }
       last = stage
       guard let now = try? context.store.item(item) else { break }
       current = now
@@ -79,14 +87,30 @@ struct JobRun: Sendable {
     }
   }
 
-  /// Runs `body` once `gate` lets it through, showing the job as queued until then.
+  private static func isGated(_ stage: Job.Stage) -> Bool {
+    stage == .download || stage == .transcribe || stage == .diarize
+  }
+
+  /// Runs `body` once `gate` lets it through, showing the job as queued only when the gate is already full.
   func inTurn<Value: Sendable>(
-    _ gate: Gate, at stage: Job.Stage, _ body: () async throws(StageStop) -> Value
+    _ gate: Gate, at stage: Job.Stage, priority: Gate.Priority = .background,
+    _ body: () async throws(StageStop) -> Value
   ) async throws(StageStop) -> Value {
-    await queue.report(item, stage: stage, state: .queued)
-    return try await gate.through { () async throws(StageStop) -> Value in
-      await queue.report(item, stage: stage, state: .running(progress: nil))
-      return try await body()
+    let hasRoom = await gate.hasRoom
+    if !hasRoom {
+      await queue.report(item, stage: stage, state: .queued)
+    }
+    do {
+      return try await gate.through(priority: priority) {
+        await queue.report(item, stage: stage, state: .running(progress: nil))
+        return try await body()
+      }
+    } catch let error as StageStop {
+      throw error
+    } catch is CancellationError {
+      throw .failed("The job was cancelled.", nil)
+    } catch {
+      throw .failed(String(describing: error))
     }
   }
 
@@ -131,7 +155,9 @@ struct JobRun: Sendable {
         else { return true }
         if let original = item.language, Self.primary(original) == Self.primary(target) { return true }
         let translated = try store.articleTranslation(of: item.id, into: target)?.bySource ?? [:]
-        return ArticlePassages.of(text, title: item.title).allSatisfy { translated[$0] != nil }
+        return ArticlePassages.of(text, title: item.title)
+          .filter { ArticlePassages.needsTranslation($0, into: target) }
+          .allSatisfy { translated[$0] != nil }
       }
       guard let transcript = try store.transcript(of: item.id), !transcript.segments.isEmpty else { return true }
       return try store.translations(of: item.id).contains { $0.fits(transcript) }

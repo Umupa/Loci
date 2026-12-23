@@ -94,11 +94,52 @@ public enum KeyPointCount: String, CaseIterable, Codable, Hashable, Sendable {
   }
 }
 
+/// Which step picking key points is currently in.
+public enum KeyPointStage: String, Hashable, Codable, Sendable {
+  /// Analyzing chunks of the transcript or article.
+  case analyzing
+  /// Combining candidate points into the final selection.
+  case merging
+}
+
 /// How picking key points is going; `nil` on the page when nothing is being picked.
 public enum KeyPointPicking: Hashable, Codable, Sendable {
-  case running
+  case running(stage: KeyPointStage = .analyzing, progress: Fraction? = nil, done: Int? = nil, total: Int? = nil)
+  /// Paused by the reader; chunks already analyzed are kept and resuming carries on from there.
+  case paused(stage: KeyPointStage = .analyzing, progress: Fraction? = nil, done: Int? = nil, total: Int? = nil)
   /// What went wrong; the key points picked before, if any, are kept.
   case failed(String)
+
+  public var isRunning: Bool {
+    if case .running = self { true } else { false }
+  }
+
+  public var isPaused: Bool {
+    if case .paused = self { true } else { false }
+  }
+
+  public var stage: KeyPointStage? {
+    switch self {
+    case .running(let stage, _, _, _), .paused(let stage, _, _, _): stage
+    case .failed: nil
+    }
+  }
+
+  public var progress: Fraction? {
+    switch self {
+    case .running(_, let progress, _, _), .paused(_, let progress, _, _): progress
+    case .failed: nil
+    }
+  }
+
+  public var counts: (done: Int, total: Int)? {
+    switch self {
+    case .running(_, _, let done?, let total?),
+      .paused(_, _, let done?, let total?) where total > 0:
+      (done, total)
+    default: nil
+    }
+  }
 }
 
 /// The key points beside an item, as the panel shows them.

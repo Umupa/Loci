@@ -187,4 +187,47 @@ struct KeyPointScenarioTests {
       }
     }
   }
+
+  @Test func pickingKeyPointsSupportsPauseResumeCancelAndCheckpointReuse() async throws {
+    let longArticle = (1...220).map { index in
+      "Paragraph \(index): "
+        + String(repeating: "Detailed analysis of distributed systems and tail latency. ", count: 8)
+    }.joined(separator: "\n\n")
+    try await withModelHost(parallelism: 1) { host, _, network, _ in
+      _ = try await configureModels(host)
+      let item = try await host.run(AddTextItem(fileName: "long.md", text: "# Systems\n\n" + longArticle))
+      await network.allowNext(0)
+      _ = try await host.run(PickKeyPoints(item: item.id, choice: KeyPointChoice(count: .few)))
+
+      let running = await value(host.subscribe(ItemKeyPoints(item: item.id))) {
+        $0.picking?.isRunning == true
+      }
+      #expect(running != nil)
+      let all = try await host.allKeyPointPicking()
+      #expect(all[item.id]?.isRunning == true)
+
+      await network.allowNext(1)
+      let chunkDone = await value(host.subscribe(ItemKeyPoints(item: item.id))) {
+        ($0.picking?.counts?.done ?? 0) >= 1
+      }
+      #expect((chunkDone?.picking?.counts?.total ?? 0) > 1)
+
+      _ = try await host.run(PauseKeyPoints(item: item.id))
+      let paused = await value(host.subscribe(ItemKeyPoints(item: item.id))) {
+        $0.picking?.isPaused == true
+      }
+      #expect(paused != nil)
+      await network.allowAll()
+      _ = try await host.run(ResumeKeyPoints(item: item.id))
+      let finished = await Self.picked(host, item.id)
+      #expect(finished?.keyPoints?.points.count == 3)
+
+      await network.allowNext(0)
+      _ = try await host.run(PickKeyPoints(item: item.id, choice: KeyPointChoice(count: .few)))
+      #expect(await value(host.subscribe(ItemKeyPoints(item: item.id))) { $0.picking?.isRunning == true } != nil)
+      _ = try await host.run(CancelKeyPoints(item: item.id))
+      #expect(await value(host.subscribe(ItemKeyPoints(item: item.id))) { $0.picking == nil } != nil)
+      await network.allowAll()
+    }
+  }
 }

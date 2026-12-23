@@ -67,7 +67,7 @@ public struct StorageUse: Subscription {
     changes.contains { change in
       switch change {
       case .item, .media, .everything: true
-      case .notes, .reading, .job, .follows: false
+      case .itemMedia, .translation, .notes, .reading, .job, .follows: false
       }
     }
   }

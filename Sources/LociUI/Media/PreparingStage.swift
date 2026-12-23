@@ -4,13 +4,17 @@ import SwiftUI
 /// Where the player will be while a video or episode is still being prepared: its cover blurred, amber light
 /// around it, how far along in large figures and how much has arrived, the stage ruler under it, and the real
 /// title, channel and length. Paused, the middle offers to carry on; waiting for the reader, it holds the
-/// button that helps.
+/// matching status icon, reason, and action button.
 struct PreparingStage: View {
   let item: Item
   let job: Job
   let actions: CardActions
 
   private var state: CardState { CardState(job) }
+
+  private var problem: JobLine.Problem? {
+    if case .action(_, let problem) = JobLine(job) { problem } else { nil }
+  }
 
   /// The job to show in place of the player: one that is still getting the media ready, while nothing plays.
   static func job(_ job: Job?, playable: Bool) -> Job? {
@@ -24,6 +28,7 @@ struct PreparingStage: View {
       VStack(alignment: .leading, spacing: 14) {
         picture.frame(width: width, height: width * 9 / 16)
         StageRuler(segments: StageRuler.segments(of: job, kind: item.kind), size: .page)
+          .zIndex(1)
         VStack(alignment: .leading, spacing: 6) {
           Text(serif: item.title, Typography.preparingTitle)
             .foregroundStyle(Palette.ink)
@@ -70,13 +75,14 @@ struct PreparingStage: View {
           HStack(alignment: .firstTextBaseline, spacing: 2) {
             Text(verbatim: "\(Int((progress.value * 100).rounded()))")
               .font(.system(size: 44, weight: .semibold, design: .serif))
+              .monospacedDigit()
             Text(verbatim: "%").font(.system(size: 22, design: .serif)).opacity(0.7)
           }
         } else {
           ProgressView().controlSize(.regular).tint(.white)
         }
         if case .running(_, let amount?) = job.state, let words = Self.bytes(amount) {
-          Text(verbatim: words).font(.system(size: 12).monospaced()).opacity(0.8)
+          Text(verbatim: words).font(.system(size: 12).monospaced()).monospacedDigit().opacity(0.8)
         }
       }
       .foregroundStyle(.white)
@@ -86,11 +92,21 @@ struct PreparingStage: View {
     case .paused:
       VStack(spacing: 14) {
         GlassRound(symbol: "play.fill", size: 56) { actions.resume(item) }
-        Text(.loci("job.paused")).font(.system(size: 12).monospaced()).foregroundStyle(.white.opacity(0.85))
+        Text(.loci("job.paused")).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.85))
       }
     case .needs(let fix):
-      VStack(spacing: 14) {
-        Image(systemName: "lock.fill").font(.system(size: 26)).foregroundStyle(.white)
+      VStack(spacing: 12) {
+        Image(systemName: Self.symbol(for: fix))
+          .font(.system(size: 26, weight: .medium))
+          .foregroundStyle(.white)
+        if let why = fix.why(problem) {
+          why
+            .font(.system(size: 13.5, weight: .medium))
+            .foregroundStyle(.white.opacity(0.92))
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .frame(maxWidth: 320)
+        }
         Button {
           actions.fix(fix, item)
         } label: {
@@ -99,8 +115,20 @@ struct PreparingStage: View {
         .buttonStyle(AmberButtonStyle(large: true))
         .changesData(fix.changesData)
       }
+      .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
     case .ready:
       EmptyView()
+    }
+  }
+
+  private static func symbol(for fix: JobLine.Fix) -> String {
+    switch fix {
+    case .signIn, .chooseBrowserLogin: "lock.fill"
+    case .openSource: "exclamationmark.triangle"
+    case .downloadComponent, .downloadModel, .update: "arrow.down.circle"
+    case .retry: "exclamationmark.circle"
+    case .configureModels: Symbols.media
+    case .resume: Symbols.play
     }
   }
 

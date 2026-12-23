@@ -11,8 +11,28 @@ public struct CoverFinder: Sendable {
   }
 
   public func first(at addresses: [URL], referer: URL? = nil) async -> FetchedFile? {
-    for url in addresses {
-      if let data = await picture(at: url, referer: referer), let file = Self.cover(data) { return file }
+    guard !addresses.isEmpty else { return nil }
+    if addresses.count == 1 {
+      return await picture(at: addresses[0], referer: referer).flatMap { Self.cover($0) }
+    }
+    let batchSize = 2
+    var index = 0
+    while index < addresses.count {
+      if Task.isCancelled { return nil }
+      let end = min(index + batchSize, addresses.count)
+      let batch = Array(addresses[index..<end])
+      let found = await withTaskGroup(of: (Int, FetchedFile?).self) { group in
+        for (offset, url) in batch.enumerated() {
+          group.addTask { (offset, await picture(at: url, referer: referer).flatMap { Self.cover($0) }) }
+        }
+        var results: [Int: FetchedFile] = [:]
+        for await (offset, file) in group {
+          if let file { results[offset] = file }
+        }
+        return (0..<batch.count).compactMap { results[$0] }.first
+      }
+      if let found { return found }
+      index = end
     }
     return nil
   }

@@ -51,4 +51,24 @@ struct QueryTests {
         ReadingState(position: elsewhere, finished: false, updatedAt: Fixture.instant), for: .item(Fixture.id(3)))
     }
   }
+
+  @Test func allReadingStatesReturnsEverySavedItemStateInOneRead() throws {
+    let database = try StoreDatabase.inMemory()
+    #expect(try database.allReadingStates().isEmpty)
+
+    let firstID = Fixture.id(3)
+    let secondID = Fixture.id(4)
+    let firstState = ReadingState(
+      position: Locator("loci://library/\(firstID)#quote=alpha")!, finished: false, updatedAt: Fixture.instant)
+    let secondState = ReadingState(position: nil, finished: true, updatedAt: Fixture.instant)
+    try database.save(firstState, for: .item(firstID))
+    try database.save(secondState, for: .item(secondID))
+
+    let all = try database.allReadingStates()
+    #expect(all == [firstID: firstState, secondID: secondState])
+
+    let updatedFirst = ReadingState(position: firstState.position, finished: true, updatedAt: Fixture.instant)
+    try database.save(updatedFirst, for: .item(firstID))
+    #expect(try database.allReadingStates() == [firstID: updatedFirst, secondID: secondState])
+  }
 }

@@ -31,4 +31,35 @@ enum KeyPointWords {
     let count = string(.loci("keypoints.passages \(points.count)"), in: locale)
     return total > .zero ? "\(count) · \(MediaTime.text(total))" : count
   }
+
+  /// A concise status line while picking is running or paused.
+  static func status(_ picking: KeyPointPicking, in locale: Locale) -> String? {
+    let base: String
+    switch picking {
+    case .running(let stage, _, _, _):
+      switch stage {
+      case .analyzing:
+        if let counts = picking.counts {
+          base = string(.loci("keypoints.analyzingCount \(counts.done) \(counts.total)"), in: locale)
+        } else {
+          base = string(.loci("keypoints.analyzing"), in: locale)
+        }
+      case .merging:
+        base = string(.loci("keypoints.merging"), in: locale)
+      }
+    case .paused:
+      let paused = string(.loci("keypoints.paused"), in: locale)
+      if let counts = picking.counts {
+        base = "\(paused) \(counts.done)/\(counts.total)"
+      } else {
+        base = paused
+      }
+    case .failed:
+      return nil
+    }
+    if let progress = picking.progress {
+      return "\(base) · \(Int((progress.value * 100).rounded()))%"
+    }
+    return base
+  }
 }

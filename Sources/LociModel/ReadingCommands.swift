@@ -26,6 +26,37 @@ public struct ReadReadingState: RemoteCommand {
   }
 }
 
+/// Every item's reading state in one query, keyed by item ID.
+public struct ReadAllReadingStates: RemoteCommand {
+  public static let name = "reading.readAll"
+
+  public init() {}
+
+  public func run(on handler: any CommandHandler) async throws(HostError) -> [EntityID: ReadingState] {
+    try await handler.allReadingStates()
+  }
+}
+
+/// Every item's reading state, kept current as reading positions change.
+public struct AllReadingStates: Subscription {
+  public static let name = "reading.all"
+
+  public init() {}
+
+  public func value(from handler: any CommandHandler) async throws(HostError) -> [EntityID: ReadingState] {
+    try await handler.allReadingStates()
+  }
+
+  public func isAffected(by changes: Set<ContentChange>) -> Bool {
+    changes.contains { change in
+      switch change {
+      case .reading, .everything: true
+      case .item, .itemMedia, .translation, .notes, .job, .media, .follows: false
+      }
+    }
+  }
+}
+
 /// Remembers where the reader is. The position must point into the same content. Whether the content
 /// was read to the end stays as it was.
 public struct SaveReadingPosition: RemoteCommand {

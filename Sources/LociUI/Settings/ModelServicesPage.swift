@@ -48,7 +48,7 @@ struct ModelServicesPage: View {
   private func providers(_ model: ModelServicesModel) -> some View {
     let on = model.settings.providers.filter(\.enabled)
     let off = model.settings.providers.filter { !$0.enabled }
-    return SettingsGroup(title: nil) {
+    return SettingsGroup(title: .loci("models.providers")) {
       ForEach(on) { provider in
         ProviderRow(provider: provider, model: model, open: $open)
       }
@@ -66,7 +66,7 @@ struct ModelServicesPage: View {
   }
 
   private func toolModel(_ model: ModelServicesModel) -> some View {
-    SettingsGroup(title: nil) {
+    SettingsGroup(title: .loci("models.defaultModels")) {
       SettingsRow {
         Text(.loci("models.toolModel"))
       } trailing: {
@@ -187,8 +187,10 @@ private struct PromptEditor: View {
         .padding(4)
         .background(Palette.canvas, in: .rect(cornerRadius: 7))
         .overlay {
-          RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline)
+          RoundedRectangle(cornerRadius: 7)
+            .strokeBorder(editing ? Palette.accentLine : Palette.lineStrong, lineWidth: editing ? 1 : Size.hairline)
         }
+        .animation(Motion.quick, value: editing)
         .onChange(of: editing) { _, now in
           if !now { save(text) }
         }

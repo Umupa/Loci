@@ -81,4 +81,23 @@ struct KeyPointViewTests {
 
     #expect(range == NSRange(location: 22, length: 23))
   }
+
+  @Test func pickingStatusShowsStageChunkCountsAndPercent() {
+    let zh = Locale(identifier: "zh-Hans")
+    let en = Locale(identifier: "en")
+
+    let analyzing = KeyPointPicking.running(stage: .analyzing, progress: Fraction(0.5), done: 2, total: 4)
+    #expect(KeyPointWords.status(analyzing, in: zh) == "分析分段 2/4 · 50%")
+    #expect(KeyPointWords.status(analyzing, in: en) == "Analyzing 2/4 · 50%")
+
+    let merging = KeyPointPicking.running(stage: .merging, progress: nil, done: nil, total: nil)
+    #expect(KeyPointWords.status(merging, in: zh) == "汇总重点…")
+    #expect(KeyPointWords.status(merging, in: en) == "Summarizing…")
+
+    let paused = KeyPointPicking.paused(stage: .analyzing, progress: Fraction(0.5), done: 2, total: 4)
+    #expect(KeyPointWords.status(paused, in: zh) == "已暂停 2/4 · 50%")
+    #expect(KeyPointWords.status(paused, in: en) == "Paused 2/4 · 50%")
+
+    #expect(KeyPointWords.status(.failed("oops"), in: zh) == nil)
+  }
 }

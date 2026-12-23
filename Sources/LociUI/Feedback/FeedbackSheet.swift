@@ -60,7 +60,7 @@ struct FeedbackSheet: View {
         .solidGlass(in: RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous))
         .overlay {
           RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous)
-            .stroke(Palette.ink, lineWidth: dropping ? 2 : 0)
+            .stroke(Palette.accent, lineWidth: dropping ? 2 : 0)
         }
         .onDrop(of: FeedbackImages.droppable, isTargeted: $dropping) { providers in
           FeedbackImages.load(providers) { form.added.append($0) }
@@ -114,25 +114,46 @@ struct FeedbackSheet: View {
   private var fields: some View {
     VStack(alignment: .leading, spacing: Spacing.s) {
       FeedbackKindPicker(kind: $form.kind).disabled(settled)
-      TextField(text: $form.title, prompt: nil) { EmptyView() }
-        .textFieldStyle(.plain)
-        .font(.system(size: 14, weight: .medium))
-        .foregroundStyle(Palette.ink)
-        .focused($titleFocused)
-        .accessibilityLabel(Text(.loci("feedback.titleField")))
-        .onSubmit { writingDetails = true }
-        .padding(.horizontal, Spacing.s)
-        .frame(height: Size.feedbackField)
-        .background(Palette.fill, in: Capsule())
-        .disabled(settled)
+      TextField(
+        text: $form.title,
+        prompt: Text(.loci("feedback.titlePrompt")).foregroundStyle(Palette.inkMuted)
+      ) { EmptyView() }
+      .textFieldStyle(.plain)
+      .font(.system(size: 14, weight: .medium))
+      .foregroundStyle(Palette.ink)
+      .focused($titleFocused)
+      .accessibilityLabel(Text(.loci("feedback.titleField")))
+      .onSubmit { writingDetails = true }
+      .padding(.horizontal, Spacing.s)
+      .frame(height: Size.feedbackField)
+      .background(Palette.fill, in: Capsule())
+      .overlay {
+        Capsule(style: .circular)
+          .strokeBorder(titleFocused ? Palette.accentLine : .clear, lineWidth: 1)
+      }
+      .disabled(settled)
       MarkdownField(text: $form.details, focused: $writingDetails, editable: !settled, escape: escape)
         .accessibilityLabel(Text(.loci("feedback.details")))
+        .overlay(alignment: .topLeading) {
+          if form.details.isEmpty {
+            Text(.loci("feedback.detailsPrompt"))
+              .font(.system(size: 13))
+              .foregroundStyle(Palette.inkMuted)
+              .padding(.leading, Size.textEditorLinePadding)
+              .padding(.top, 1)
+              .allowsHitTesting(false)
+          }
+        }
         .padding(.horizontal, Spacing.xs)
         .padding(.vertical, Spacing.xs)
         .frame(height: Size.feedbackDetails)
         .background {
           RoundedRectangle(cornerRadius: Radius.group, style: .continuous).fill(Palette.fill)
             .onTapGesture { writingDetails = true }
+        }
+        .overlay {
+          RoundedRectangle(cornerRadius: Radius.group, style: .continuous)
+            .strokeBorder(writingDetails ? Palette.accentLine : .clear, lineWidth: 1)
         }
         .pointerStyle(.horizontalText)
         .disabled(settled)
@@ -163,20 +184,20 @@ struct FeedbackSheet: View {
       Spacer(minLength: 0)
       if draft.state == .waiting {
         Button(action: cancel) { Text(.loci("feedback.done")) }
-          .buttonStyle(InkButtonStyle(look: .solid))
+          .buttonStyle(AmberButtonStyle())
           .keyboardShortcut(.defaultAction)
       } else {
         Button(action: cancel) { Text(.loci("dialog.cancel")) }
-          .buttonStyle(InkButtonStyle())
+          .buttonStyle(QuietButtonStyle())
         Button(action: submit) {
           HStack(spacing: 6) {
             if draft.state == .sending {
-              ProgressView().controlSize(.mini).environment(\.colorScheme, scheme == .dark ? .light : .dark)
+              ProgressView().controlSize(.mini).environment(\.colorScheme, .light)
             }
             Text(.loci(draft.state == .sending ? "feedback.sending" : "feedback.submit"))
           }
         }
-        .buttonStyle(InkButtonStyle(look: .solid))
+        .buttonStyle(AmberButtonStyle())
         .keyboardShortcut(.return, modifiers: .command)
         .disabled(untitled)
       }
@@ -222,7 +243,7 @@ struct FeedbackSheet: View {
       } label: {
         Text(.loci("feedback.done"))
       }
-      .buttonStyle(InkButtonStyle(look: .solid))
+      .buttonStyle(AmberButtonStyle())
       .keyboardShortcut(.defaultAction)
     }
     .transition(.opacity)

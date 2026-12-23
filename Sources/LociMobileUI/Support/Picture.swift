@@ -18,6 +18,20 @@ enum Picture {
     decodeCGImage(data, maxPixels: maxPixels).map { Image(decorative: $0, scale: 1) }
   }
 
+  @concurrent
+  static func thumbnailCGImage(_ data: Data, maxPixels: Int) async -> CGImage? {
+    decodeCGImage(data, maxPixels: maxPixels)
+  }
+
+  @MainActor
+  static func platformImage(from cgImage: CGImage) -> PlatformImage {
+    #if canImport(UIKit)
+      UIImage(cgImage: cgImage)
+    #else
+      NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+    #endif
+  }
+
   private static func decodeCGImage(_ data: Data, maxPixels: Int) -> CGImage? {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
     let options: [CFString: Any] = [

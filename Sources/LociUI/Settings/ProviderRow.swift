@@ -90,6 +90,7 @@ struct ProviderRow: View {
 struct ProvidersOff: View {
   let providers: [ModelProvider]
   @Binding var unfolded: Bool
+  @State private var hovering = false
 
   var body: some View {
     HStack(spacing: Spacing.xs) {
@@ -108,10 +109,12 @@ struct ProvidersOff: View {
       Spacer()
     }
     .font(.system(size: 12))
-    .foregroundStyle(Palette.inkFaint)
+    .foregroundStyle(hovering ? Palette.ink : Palette.inkMuted)
     .padding(.horizontal, 12)
     .frame(height: 36)
+    .background(hovering ? Palette.fill : .clear)
     .contentShape(Rectangle())
+    .onHover { hovering = $0 }
     .onTapGesture { withAnimation(Motion.standard) { unfolded.toggle() } }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isButton)
