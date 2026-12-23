@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-/// Commands declare which registry may carry them. Subscriptions are always remote.
+/// Every command and subscription travels over the wire and is registered once in `Wire`.
 struct WireTests {
   @Test func everyCommandAndSubscriptionIsRegistered() throws {
     let model = try Repository.files(in: "Sources").filter { $0.module == "LociModel" }
@@ -19,48 +19,24 @@ struct WireTests {
     #expect(Self.problems(declarations, registry).map(\.found) == ["Forgotten"])
   }
 
-  @Test func aRemoteCommandRegisteredOnlyForTheLocalToolIsRejected() {
-    let declarations = "public struct OpenLesson: RemoteCommand {}"
-    let registry = "let toolCommands = [OpenLesson.self]\nlet commands = []\nlet subscriptions = []"
-    #expect(Self.problems(declarations, registry).map(\.found) == ["OpenLesson"])
-  }
-
-  @Test func aHostOnlyCommandMustBeRegisteredAsOne() {
-    let declarations = """
-      public struct Connect: HostOnlyCommand {}
-      public struct Cancel: HostOnlyCommand {}
-      """
-    let registry = """
-      let commands = [.writes(Cancel.self)]
-      let hostOnlyCommands = [Connect.self]
-      let subscriptions = []
-      """
-    #expect(Self.problems(declarations, registry).map(\.found) == ["Cancel"])
-  }
-
   @Test func duplicateAndCrossRegisteredCommandsAreRejected() {
     let declarations = """
-      public struct OpenLesson: RemoteCommand {}
-      public struct ReadSource: LocalToolCommand {}
+      public struct Listed: RemoteCommand {}
+      public struct Duplicated: RemoteCommand {}
       """
     let registry = """
-      let commands = [.writes(OpenLesson.self), .reads(ReadSource.self)]
-      let toolCommands = [ReadSource.self]
-      let subscriptions = [OpenLesson.self]
+      let commands = [.writes(Listed.self), .reads(Duplicated.self), .reads(Duplicated.self)]
+      let subscriptions = [Listed.self]
       """
-    #expect(Self.problems(declarations, registry).map(\.found) == ["OpenLesson", "ReadSource"])
-    #expect(
-      Self.problems(
-        "public struct ReadSource: LocalToolCommand {}", "let toolCommands = [ReadSource.self, ReadSource.self]"
-      ).map(\.found) == ["ReadSource"])
+    #expect(Self.problems(declarations, registry).map(\.found) == ["Listed", "Duplicated"])
   }
 
   @Test func registrationDoesNotReplaceAnExplicitCommandScope() {
     let declarations = """
-      public final class OpenLesson:
+      public final class BareCommand:
         Command, Sendable {}
       """
-    #expect(Self.problems(declarations, "let commands = [.writes(OpenLesson.self)]").map(\.found) == ["OpenLesson"])
+    #expect(Self.problems(declarations, "let commands = [.writes(BareCommand.self)]").map(\.found) == ["BareCommand"])
   }
 
   private static func problems(_ declarations: String, _ registry: String) -> [Violation] {
@@ -72,9 +48,7 @@ struct WireTests {
   static func unregistered(in files: [SourceFile], registry: SourceFile) -> [Violation] {
     let wire = registry.lines.map(\.code).joined(separator: "\n")
     var registrations: [String: [String]] = [:]
-    for table in wire.matches(
-      of: /\blet\s+(commands|toolCommands|hostOnlyCommands|subscriptions)\b[^=\n]*=\s*\[([^\]]*)\]/)
-    {
+    for table in wire.matches(of: /\blet\s+(commands|subscriptions)\b[^=\n]*=\s*\[([^\]]*)\]/) {
       for registered in table.2.matches(of: /\b(\w+)\.self\b/) {
         registrations[String(registered.1), default: []].append(String(table.1))
       }
@@ -90,16 +64,13 @@ struct WireTests {
           $0.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let name = String(declaration.1)
-        let allowed = [
-          "RemoteCommand": "commands", "LocalToolCommand": "toolCommands", "HostOnlyCommand": "hostOnlyCommands",
-          "Subscription": "subscriptions",
-        ]
+        let allowed = ["RemoteCommand": "commands", "Subscription": "subscriptions"]
         let tables = conformances.compactMap { allowed[$0] }
         if tables.isEmpty {
           guard conformances.contains("Command") else { return nil }
           return Violation(
             file: file.path, line: line, found: name,
-            fix: "Declare `\(name)` as `RemoteCommand`, `LocalToolCommand` or `HostOnlyCommand`.")
+            fix: "Declare `\(name)` as `RemoteCommand`.")
         }
         guard tables.count != 1 || registrations[name] != tables else { return nil }
         return Violation(

@@ -2,17 +2,15 @@ import LociModel
 import PDFKit
 import SwiftUI
 
-/// A paper as its PDF, with Loci's panel beside it as for an article. Where the reader
-/// was is kept by page.
+/// A paper as its PDF, with its highlights panel beside it. Where the reader was is kept by page.
 struct PaperScreen: View {
   @Environment(\.host) private var host
   let page: ItemPage
   @State private var document: PDFDocument?
   @State private var job: Feed<Job?>?
   @State private var notes: Feed<[Note]>?
-  @State private var tab = SideTab.conversation
-  @State private var draft: PassageDraft?
-  @AppStorage(PanelMemory.key) private var panelShown = PanelMemory.shownAtFirst
+  @State private var tab = SideTab.highlights
+  @AppStorage(SidePanelMemory.key) private var panelShown = SidePanelMemory.shownAtFirst
 
   var body: some View {
     HStack(spacing: 0) {
@@ -30,8 +28,7 @@ struct PaperScreen: View {
           notes: (notes?.value ?? []).filter { !$0.isWhole }.map {
             PlacedNote(note: $0, range: NSRange(location: 0, length: 0))
           },
-          keyPoints: nil, openKeyPoint: nil, tab: $tab, draft: $draft, chosen: nil, reveal: { _ in },
-          revealPassage: { _ in }, ask: { _ in },
+          keyPoints: nil, openKeyPoint: nil, tab: $tab, chosen: nil, reveal: { _ in },
           collapse: { withAnimation(Motion.fold) { panelShown = false } }
         )
         .frame(width: Size.mediaPanel)

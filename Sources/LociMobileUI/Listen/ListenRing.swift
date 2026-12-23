@@ -1,8 +1,7 @@
-import LociGlance
 import LociReaderKit
 import SwiftUI
 
-/// How far the episode has played, as a thin amber ring round the companion's face: faint while paused, gone once
+/// How far the episode has played, as a thin amber ring round the settings button: faint while paused, gone once
 /// nothing is playing.
 struct ListenRing: View {
   @Environment(\.listening) private var listening
@@ -36,7 +35,7 @@ struct ListenRing: View {
   }
 
   /// From 0 to 1; nothing until the length is known.
-  static func progress(_ time: Duration, of length: Duration?) -> CGFloat {
+  nonisolated static func progress(_ time: Duration, of length: Duration?) -> CGFloat {
     guard let length, length > .zero else { return 0 }
     return CGFloat(min(max(time / length, 0), 1))
   }

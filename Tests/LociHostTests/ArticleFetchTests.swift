@@ -104,7 +104,7 @@ private struct HeldArticle: TextFetching {
     if let failures, await failures.failing { throw FetchError(reason: "Could not reach the page.") }
     let image = Links.url("https://img.example.com/cover.jpg")
     return ArticlePage(
-      preview: LinkPreview(url: url, title: "The title from the page", site: "ACM Queue", summary: nil, image: image),
+      preview: PagePreview(url: url, title: "The title from the page", site: "ACM Queue", summary: nil, image: image),
       coverImages: [image]
     ) { () async throws(FetchError) in
       await body.wait()

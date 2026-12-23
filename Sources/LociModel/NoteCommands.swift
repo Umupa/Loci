@@ -12,8 +12,7 @@ public struct NotesOn: Subscription {
   }
 
   public func isAffected(by changes: Set<ContentChange>) -> Bool {
-    if case .lesson(let course, _) = content, changes.contains(.course(course)) { return true }
-    return changes.contains(.notes(content)) || changes.contains(.everything)
+    changes.contains(.notes(content)) || changes.contains(.everything)
   }
 }
 
@@ -52,7 +51,7 @@ public struct AddNote: RemoteCommand {
   }
 }
 
-/// Writes, changes or, with `nil`, removes a note's thought. Its place and questions stay as they are.
+/// Writes, changes or, with `nil`, removes a note's thought. Its place stays as it is.
 public struct SetNoteThought: RemoteCommand {
   public static let name = "note.thought"
   public let content: ContentRef

@@ -39,8 +39,6 @@ extension StoreDatabase {
 public enum StoreDatabaseError: Error, Equatable {
   /// A reading position that points into other content than the one it is saved for.
   case misplacedPosition(Locator)
-  /// The day was looked back on already.
-  case alreadyReviewed(Day)
 }
 
 extension StoreDatabase {

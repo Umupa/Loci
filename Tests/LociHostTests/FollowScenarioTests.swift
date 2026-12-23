@@ -50,11 +50,11 @@ struct FollowScenarioTests {
 
       reader.change(follow.source) { $0.latest.insert(FollowSamples.video("d", day: 0), at: 0) }
       world.advance(minutes: 30)
-      for task in await host.sourceLine.look() { await task.value }
+      for task in await host.followLine.look() { await task.value }
       #expect(reader.reads(of: follow.source) == 0)
 
       world.advance(minutes: 31)
-      for task in await host.sourceLine.look() { await task.value }
+      for task in await host.followLine.look() { await task.value }
       #expect(reader.reads(of: follow.source) == 1)
       let summary = try #require(try await host.followSummaries().first)
       #expect(summary.fresh.map(\.title) == ["Video d"])
@@ -75,23 +75,23 @@ struct FollowScenarioTests {
       let follow = try await host.run(StartFollowing(FollowSamples.show))
       reader.change(follow.source) { $0.failure = FollowFailure(.refused, "denied by IP ACL") }
       world.advance(minutes: 61)
-      for task in await host.sourceLine.look() { await task.value }
+      for task in await host.followLine.look() { await task.value }
       #expect(try await host.followPage(follow.id)?.problem == .refused)
       #expect(try await host.followPage(follow.id)?.entries.count == 2)
 
       reader.change(follow.source) { $0.failure = nil }
       world.advance(minutes: 61)
-      for task in await host.sourceLine.look() { await task.value }
+      for task in await host.followLine.look() { await task.value }
       #expect(try await host.followPage(follow.id)?.problem == nil)
-      #expect(try host.database.openEvents().isEmpty)
       #expect(try await host.listItems().isEmpty)
     }
   }
 
-  /// FO-S6: follows share the line with sources: no more than four at once.
-  @Test func followsShareTheLinesLimits() async throws {
+  /// FO-S6: follows are polled at most four at once and at most twelve starts per minute.
+  @Test func followLineLimitsConcurrencyAndStartsPerMinute() async throws {
     let reader = ScriptedFollows()
-    for index in 1...6 {
+    let total = FollowLine.startsPerMinute + 4
+    for index in 1...total {
       var show = FollowSamples.dwarkesh
       show.preview = FollowPreview(
         source: .youtube(channel: "UC\(index)"), name: "Channel \(index)",
@@ -99,18 +99,35 @@ struct FollowScenarioTests {
       reader.set(show)
     }
     try await withHost(follows: reader) { host, _, world in
-      for index in 1...6 {
+      for index in 1...total {
         _ = try await host.run(StartFollowing(URL(string: "https://www.youtube.com/channel/UC\(index)")!))
       }
       world.advance(minutes: 61)
-      let started = await host.sourceLine.look()
-      #expect(started.count == SourceLine.most)
+      let started = await host.followLine.look()
+      #expect(started.count == FollowLine.most)
       for task in started { await task.value }
+      for _ in 0..<20 {
+        let count = (1...total).reduce(0) { $0 + reader.reads(of: .youtube(channel: "UC\($1)")) }
+        if count >= FollowLine.startsPerMinute { break }
+        try? await Task.sleep(for: .milliseconds(10))
+      }
+      let firstMinute = (1...total).reduce(0) { $0 + reader.reads(of: .youtube(channel: "UC\($1)")) }
+      #expect(firstMinute == FollowLine.startsPerMinute)
+
+      world.advance(minutes: 1)
+      for task in await host.followLine.look() { await task.value }
+      for _ in 0..<20 {
+        let count = (1...total).reduce(0) { $0 + reader.reads(of: .youtube(channel: "UC\($1)")) }
+        if count >= total { break }
+        try? await Task.sleep(for: .milliseconds(10))
+      }
+      let afterNextMinute = (1...total).reduce(0) { $0 + reader.reads(of: .youtube(channel: "UC\($1)")) }
+      #expect(afterNextMinute == total)
     }
   }
 
-  /// FO-S4, FO-S5, FO-S8: past episodes are listed when the page opens; the one taken in is known on the page
-  /// and in `loci follow list`, and nothing else is taken in.
+  /// FO-S4, FO-S5: past episodes are listed when the page opens; the one taken in is known on the page,
+  /// and nothing else is taken in.
   @Test func anEpisodeInTheLibraryIsTickedOnThePage() async throws {
     try await withHost(follows: Self.reader(FollowSamples.dwarkesh)) { host, place, _ in
       let follow = try await host.run(StartFollowing(FollowSamples.channel))
@@ -126,9 +143,6 @@ struct FollowScenarioTests {
         page?.entries.contains { $0.item == item.id } == true
       }
       #expect(page??.entries.first { $0.item != nil }?.episode.title == "Video b")
-      let listing = try #require(try await host.run(ListFollows()).first)
-      #expect(listing.kept.map(\.item) == [item.id])
-      #expect(listing.latest?.title == "Video c")
       #expect(try await host.listItems().count == 1)
     }
   }

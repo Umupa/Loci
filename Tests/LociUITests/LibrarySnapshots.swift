@@ -17,19 +17,17 @@ struct LibrarySnapshots {
 
   static func shoot(
     _ name: String, _ library: SampleLibrary, at place: WindowState, appearance: Snapshot.Appearance,
-    recognizing: Bool = false, episode: SampleEpisode = .translated, working: Bool = false, avatar: Avatar? = nil,
-    standIns: StandIns? = nil,
+    recognizing: Bool = false, episode: SampleEpisode = .translated, standIns: StandIns? = nil,
     browser: BrowserSession = BrowserSession(), english: Bool = false, size: CGSize = window, panel: Bool = true,
-    machine: MachineChoice? = nil, keyPoints: SampleKeyPoints = .picked, panels: PanelColumn = PanelColumn(slots: []),
-    defaults: UserDefaults? = nil, activity: Activity = Activity(), modelOptions: ModelOptions = .sample,
-    presence: LociPresence? = nil, until ready: (@MainActor (NSWindow) -> Bool)? = nil
+    machine: MachineChoice? = nil, keyPoints: SampleKeyPoints = .picked, defaults: UserDefaults? = nil,
+    activity: Activity = Activity(), modelOptions: ModelOptions = .sample,
+    until ready: (@MainActor (NSWindow) -> Bool)? = nil
   ) async throws {
     let view = MachineWindow(memory: WindowMemory(recall: { place }, remember: { _ in }), browser: browser)
       .lociHost(
         FakeHost(
-          try Sample(problems: false), library: library, recognizing: recognizing, episode: episode, working: working,
-          avatar: avatar,
-          panels: panels, activity: activity, keyPoints: keyPoints, modelOptions: modelOptions, presence: presence)
+          try Sample(problems: false), library: library, recognizing: recognizing, episode: episode,
+          activity: activity, keyPoints: keyPoints, modelOptions: modelOptions)
       )
       .environment(\.standIns, standIns)
       .defaultAppStorage(defaults ?? Self.defaults(panel: panel))
@@ -46,7 +44,7 @@ struct LibrarySnapshots {
   static func defaults(panel: Bool) -> UserDefaults {
     let name = "loci-snapshot-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: name) ?? .standard
-    defaults.set(panel, forKey: PanelMemory.key)
+    defaults.set(panel, forKey: SidePanelMemory.key)
     return defaults
   }
 
@@ -100,16 +98,6 @@ struct LibrarySnapshots {
     try await Self.shoot(
       "task-dock-open", try SampleLibrary().withGalleryWork(), at: WindowState(place: .library(nil)),
       appearance: appearance, standIns: StandIns(pointedCard: try SampleLibrary().uring, taskDockOpen: true))
-  }
-
-  /// I-S10: Loci saving a batch lights the window's edges and the dock counts the batch.
-  @Test(arguments: Snapshot.Appearance.allCases)
-  func lociSaving(appearance: Snapshot.Appearance) async throws {
-    var library = try SampleLibrary().withGalleryWork()
-    library.saving = SavingBatch(items: library.jobs.prefix(5).map(\.item), finished: 2)
-    try await Self.shoot(
-      "library-loci-saving", library, at: WindowState(place: .library(nil)), appearance: appearance,
-      standIns: StandIns())
   }
 
   /// A-S7, A-S9, A-S10: two cards chosen, one title being renamed, and the notice after a deletion.
@@ -224,16 +212,6 @@ struct LibrarySnapshots {
       standIns: StandIns(moment: MediaMoment(scrolledAway: true)))
   }
 
-  /// L-S8: Loci reading along beside a podcast.
-  @Test(arguments: Snapshot.Appearance.allCases)
-  func podcastConversation(appearance: Snapshot.Appearance) async throws {
-    let library = try SampleLibrary()
-    try await Self.shoot(
-      "podcast-chat", library, at: Self.reading(library.podcast.id), appearance: appearance,
-      standIns: StandIns(moment: MediaMoment(panel: .conversation)))
-  }
-
-  /// L-S8: Loci reading along beside an article, as the design's third scene.
   @Test(arguments: Snapshot.Appearance.allCases)
   func article(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
@@ -251,7 +229,7 @@ struct LibrarySnapshots {
       standIns: StandIns(moment: MediaMoment(panel: .highlights))
     ) { window in
       guard let reader = Self.reader(in: window) else { return false }
-      return reader.subviews.contains { $0 is NoteDot && reader.visibleRect.intersects($0.frame) }
+      return !reader.string.isEmpty
     }
   }
 
@@ -534,7 +512,7 @@ extension LibrarySnapshots {
       TaskDock(
         jobs: library.jobs,
         items: Dictionary(library.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
-        saving: nil, actions: DockActions(card: card, stopSaving: {})
+        actions: card
       )
       .padding(.bottom, 20)
     }

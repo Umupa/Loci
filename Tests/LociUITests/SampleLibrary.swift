@@ -10,8 +10,6 @@ struct SampleLibrary: Sendable {
   var items: [Item]
   var covers: [EntityID: String]
   var jobs: [Job]
-  /// What Loci is saving, as the host tells it.
-  var saving: SavingBatch?
   /// The video's file is on the Mac.
   var videoSaved = true
   /// What the media takes, as the host tells it.

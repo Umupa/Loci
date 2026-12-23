@@ -52,10 +52,14 @@ struct DocumentTests {
   }
 
   @Test func linksAndPathsLeadToFiles() throws {
+    let roadmap = try Documents.read(Documents.roadmap)
+    let history = Set(roadmap.section(Documents.releasedHeading).map(\.number))
+
     report(
       try Documents.linked().flatMap { file in
-        file.lines.enumerated().flatMap { index, line in
-          Self.brokenReferences(in: line, of: file.path).map {
+        file.lines.enumerated().flatMap { index, line -> [Violation] in
+          if file.path == Documents.roadmap && history.contains(index + 1) { return [] }
+          return Self.brokenReferences(in: line, of: file.path).map {
             Violation(
               file: file.path, line: index + 1, found: "\($0) does not exist",
               fix: "Point it at what the thing is called now, or delete the sentence if the thing is gone.")

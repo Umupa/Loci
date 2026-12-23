@@ -4,10 +4,6 @@ import LociStore
 
 extension LocalHost {
   public func addTextItem(_ command: AddTextItem) async throws(HostError) -> Item {
-    try await addTextItem(command, by: .person)
-  }
-
-  func addTextItem(_ command: AddTextItem, by saver: Saver) async throws(HostError) -> Item {
     guard let title = command.title ?? ItemTitle.of(command.text, fileName: command.fileName) else {
       throw .invalidRequest("the file has neither a heading nor a name")
     }
@@ -16,7 +12,6 @@ extension LocalHost {
     }
     try attempt { try store.add(item, content: command.text) }
     await follow([.item(item.id)])
-    await saved(item.id, by: saver)
     return item
   }
 
@@ -28,26 +23,23 @@ extension LocalHost {
   }
 
   private func setAsideItems(_ items: [EntityID]) async throws(HostError) -> Done {
-    let previous = setAsideDeletion()
+    let previous = store.setAsideItems()
     var changes: Set<ContentChange> = []
     var replacedUndo = false
     for item in items {
-      await loci.forget(.item(item))
       await library.queue.setAside(item)
       do throws(HostError) {
         try attempt { try store.setAside(item) }
-        await loci.forgotten(.item(item))
         if !replacedUndo {
           replacedUndo = true
           await discardSetAside(previous)
         }
       } catch {
-        await loci.forgotten(.item(item))
         await library.queue.putBack(item)
         await follow(changes)
         throw error
       }
-      changes.formUnion([.item(item), .notes(.item(item)), .conversation(.item(item))])
+      changes.formUnion([.item(item), .notes(.item(item))])
     }
     await follow(changes)
     return Done()
@@ -64,7 +56,7 @@ extension LocalHost {
     var changes: Set<ContentChange> = []
     for id in store.setAsideItems() {
       try attempt { try store.restore(id) }
-      changes.formUnion([.item(id), .notes(.item(id)), .conversation(.item(id))])
+      changes.formUnion([.item(id), .notes(.item(id))])
       await library.queue.putBack(id)
       if let item = try? store.item(id) { restored.append(item) }
     }
@@ -72,23 +64,15 @@ extension LocalHost {
     return restored
   }
 
-  func setAsideDeletion() -> (items: [EntityID], courses: [EntityID]) {
-    (store.setAsideItems(), store.setAsideCourses())
-  }
-
   /// Retires the previous undo and finishes cleanup of deletions that have expired.
-  func discardSetAside(_ deletion: (items: [EntityID], courses: [EntityID])? = nil) async {
-    let deletion = deletion ?? setAsideDeletion()
-    await discardSetAsideCourses(deletion.courses)
-    for item in deletion.items {
+  func discardSetAside(_ items: [EntityID]? = nil) async {
+    for item in items ?? store.setAsideItems() {
       do {
         try store.discardSetAside(item)
       } catch {
         await hub.failed("could not discard a deleted item: \(error)")
         continue
       }
-      try? database.deleteConversation(on: item)
-      try? database.deleteEvents(about: item)
       await library.queue.forget(item)
     }
   }

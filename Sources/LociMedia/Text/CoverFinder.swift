@@ -90,7 +90,7 @@ public struct CoverFinder: Sendable {
   }
 
   private static func cover(_ data: Data, minimum: Int = 1) -> FetchedFile? {
-    guard !data.isEmpty, data.count <= LinkPreviewReader.largestPicture,
+    guard !data.isEmpty, data.count <= WebPictureReader.largestPicture,
       let source = CGImageSourceCreateWithData(data as CFData, nil),
       let type = CGImageSourceGetType(source), let fileExtension = UTType(type as String)?.preferredFilenameExtension,
       let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],

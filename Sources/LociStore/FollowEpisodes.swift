@@ -150,4 +150,8 @@ extension StoreDatabase {
       listed: (row["listed"] as Int64?).map(Timestamp.init(millisecondsSince1970:)),
       problem: (row["problem"] as String?).flatMap { try? decoded(FollowProblem.self, $0) })
   }
+
+  private static func decoded<Value: Decodable>(_ type: Value.Type, _ text: String) throws -> Value {
+    try JSONDecoder().decode(type, from: Data(text.utf8))
+  }
 }

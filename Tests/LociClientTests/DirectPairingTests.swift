@@ -80,16 +80,16 @@ struct DirectPairingTests {
     try await Client.withFolder { folder in
       let relay = LoopbackRelay()
       let studio = try await FakeMac("Mac Studio", on: relay, answer: .welcome) { name in
-        name == CompanionName.name ? Data(#"{"nothing":"readable"}"#.utf8) : nil
+        name == HealthReport.name ? Data(#"{"nothing":"readable"}"#.utf8) : nil
       }
       try folder.saveRoster([studio.peer])
       let phone = try Client(on: relay, folder: folder)
       await phone.paired.start()
 
-      let names = phone.paired.open(studio.machine.id).subscribe(CompanionName())
+      let reports = phone.paired.open(studio.machine.id).subscribe(HealthReport())
 
-      let first = await firstOf(names) { $0 != .unavailable(.offline) }
-      #expect(first == .unavailable(.storage("cannot read \(CompanionName.name) from the Mac")))
+      let first = await firstOf(reports) { $0 != .unavailable(.offline) }
+      #expect(first == .unavailable(.storage("cannot read \(HealthReport.name) from the Mac")))
       await phone.paired.stop()
     }
   }

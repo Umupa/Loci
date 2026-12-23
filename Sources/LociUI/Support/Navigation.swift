@@ -4,20 +4,10 @@ import SwiftUI
 
 /// What the sidebar has selected.
 enum Place: Codable, Hashable {
-  /// The main conversation with Loci.
-  case talk
-  /// The companion's home page: its face, how it is, and its tabs.
-  case loci
-  /// The companion's home page open at its connectors, with this one lit, as a reply asked.
-  case connector(ConnectorID)
-  /// The companion's home page open at what this home watches for.
-  case watch(Home)
   /// `nil` is every kind.
   case library(LibraryCategory?)
   /// The built-in browser, for finding things to add.
   case browser
-  /// The courses Loci writes: the gallery, or the course being read.
-  case courses(EntityID?)
   case settings(SettingsSection)
 }
 
@@ -46,7 +36,7 @@ enum LibraryCategory: String, Codable, CaseIterable, Hashable {
 
 /// The sections of settings in the sidebar.
 enum SettingsSection: String, Codable, Hashable, CaseIterable {
-  case general, agents, models, media, remote
+  case general, models, media, remote
 }
 
 /// A page opened on top of a place.
@@ -70,18 +60,6 @@ enum Page: Codable, Hashable {
   }
 }
 
-extension Place {
-  /// The place this one sits under, where going back from it lands when nothing led to it: the chat under the
-  /// companion's home page, the gallery under a course.
-  var up: Place? {
-    switch self {
-    case .loci, .connector, .watch: .talk
-    case .courses(.some): .courses(nil)
-    case .talk, .library, .browser, .courses(.none), .settings: nil
-    }
-  }
-}
-
 /// Where the window was before something on screen took it to another place.
 struct Stop: Codable, Equatable {
   var place: Place
@@ -90,12 +68,12 @@ struct Stop: Codable, Equatable {
 
 /// Where a window is and the way back, as text the system can keep across launches.
 struct WindowState: Codable, Equatable {
-  var place: Place = .talk
+  var place: Place = .library(nil)
   var pages: [Page] = []
   /// The places left for this one, the latest last. Choosing a place in the sidebar starts it over.
   var trail: [Stop] = []
 
-  init(place: Place = .talk, pages: [Page] = [], trail: [Stop] = []) {
+  init(place: Place = .library(nil), pages: [Page] = [], trail: [Stop] = []) {
     self.place = place
     self.pages = pages
     self.trail = trail
@@ -153,15 +131,10 @@ struct WindowState: Codable, Equatable {
     WindowState(place: place, pages: pages + [page], trail: trail)
   }
 
-  /// `place` reached from something on screen, so going back returns to where the window is now. The place
-  /// above this one is gone up to, bare, and a place already on the way back is gone back to as it was left, so
-  /// the way back never runs in a circle.
+  /// `place` reached from something on screen, so going back returns to where the window is now. A place
+  /// already on the way back is gone back to as it was left, so the way back never runs in a circle.
   func going(to place: Place) -> WindowState {
-    let earlier = trail.lastIndex { $0.place == place }
-    if place == self.place.up {
-      return WindowState(place: place, trail: Array(trail[..<(earlier ?? trail.endIndex)]))
-    }
-    if let earlier {
+    if let earlier = trail.lastIndex(where: { $0.place == place }) {
       return WindowState(place: place, pages: trail[earlier].pages, trail: Array(trail[..<earlier]))
     }
     guard place != self.place || !pages.isEmpty else { return self }
@@ -169,8 +142,8 @@ struct WindowState: Codable, Equatable {
     return WindowState(place: place, trail: Array(left.suffix(Self.longestTrail)))
   }
 
-  /// One step back: off the page on top, else to the place left for this one, else up to the place above it;
-  /// `nil` where there is nowhere to go back to.
+  /// One step back: off the page on top, else to the place left for this one; `nil` where there is nowhere
+  /// to go back to.
   var back: WindowState? {
     if !pages.isEmpty {
       return WindowState(place: place, pages: Array(pages.dropLast()), trail: trail)
@@ -178,17 +151,7 @@ struct WindowState: Codable, Equatable {
     if let last = trail.last {
       return WindowState(place: last.place, pages: last.pages, trail: Array(trail.dropLast()))
     }
-    return place.up.map { WindowState(place: $0) }
-  }
-
-  /// A swipe on the chat turns between projects, so it goes back only from what is over the chat.
-  var swipesBack: Bool {
-    place.companion != .chat || !pages.isEmpty
-  }
-
-  /// Where choosing the companion at the top of the sidebar goes: the chat, from anywhere.
-  func choosingCompanion() -> WindowState {
-    WindowState(place: .talk)
+    return nil
   }
 
   /// How many places back the window remembers.
@@ -197,7 +160,6 @@ struct WindowState: Codable, Equatable {
 
 /// What the menu bar can ask of the frontmost window.
 struct Navigator {
-  let showTalk: () -> Void
   let showLibrary: () -> Void
   let showSettings: () -> Void
   let toggleSidebar: () -> Void
@@ -220,13 +182,9 @@ extension FocusedValues {
 struct WindowMemory {
   let recall: @MainActor () -> WindowState
   let remember: @MainActor (WindowState) -> Void
-  /// The project the companion's page had open last; `nil` for the chat. It stays while the window goes
-  /// elsewhere, so the page opens on it again.
-  var recallProject: @MainActor () -> Project.ID? = { nil }
-  var rememberProject: @MainActor (Project.ID?) -> Void = { _ in }
 
   /// Kept in the app's preferences, one place per data folder: a convenience of the interface, not part of
-  /// the user's data. A folder never opened before has nothing remembered and opens at the main conversation.
+  /// the user's data. A folder never opened before has nothing remembered and opens at the library.
   @MainActor static func preferences(_ defaults: UserDefaults, folder: URL) -> WindowMemory {
     stored(defaults, key: key(for: folder))
   }
@@ -241,9 +199,7 @@ struct WindowMemory {
   @MainActor private static func stored(_ defaults: UserDefaults, key: String) -> WindowMemory {
     WindowMemory(
       recall: { WindowState(restoring: defaults.string(forKey: key) ?? "") },
-      remember: { defaults.set($0.text, forKey: key) },
-      recallProject: { defaults.string(forKey: key + " project").flatMap(EntityID.init(canonical:)) },
-      rememberProject: { defaults.set($0?.description, forKey: key + " project") })
+      remember: { defaults.set($0.text, forKey: key) })
   }
 
   static func key(for folder: URL) -> String {

@@ -77,12 +77,12 @@ public protocol TextFetching: Sendable {
 }
 
 public struct ArticlePage: Sendable {
-  public let preview: LinkPreview
+  public let preview: PagePreview
   public let coverImages: [URL]
   private let extract: @Sendable () async throws(FetchError) -> FetchedArticle
 
   public init(
-    preview: LinkPreview, coverImages: [URL],
+    preview: PagePreview, coverImages: [URL],
     extract: @escaping @Sendable () async throws(FetchError) -> FetchedArticle
   ) {
     self.preview = preview

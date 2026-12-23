@@ -31,10 +31,9 @@ struct SearchTests {
         note == [
           SearchHit(
             target: .note(library.note.id, on: .item(library.article.id)), field: .note,
-            snippet: "feasibility checking 像漏斗一样先筛一遍 为什么先过滤? 打分很贵，先把不可能的机器去掉。",
+            snippet: "feasibility checking 像漏斗一样先筛一遍",
             locator: library.note.locator)
         ])
-      #expect(try database.search("不可能的机器").map(\.field) == [.note])
     }
   }
 

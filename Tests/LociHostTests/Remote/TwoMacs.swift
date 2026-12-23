@@ -50,7 +50,7 @@ struct TwoMacs {
 
   /// A Mac, or the same Mac started again with its key, folder and roster when `reusing` is given.
   static func mac(
-    _ name: String, model: MachineModel, relay: LoopbackRelay, network: LoopbackLAN, agent: FakeAgent,
+    _ name: String, model: MachineModel, relay: LoopbackRelay, network: LoopbackLAN,
     setting: Setting = Setting(), reusing earlier: OneMac? = nil
   ) async throws -> OneMac {
     let place = earlier?.place ?? Place()
@@ -58,7 +58,7 @@ struct TwoMacs {
     if let earlier {
       local = earlier.local
     } else {
-      let world = TestWorld(agent: agent)
+      let world = TestWorld()
       local = try await LocalHost.start(root: place.root, database: place.database, environment: world.environment)
     }
     let key = try earlier?.key ?? DeviceKey()
@@ -82,14 +82,14 @@ struct TwoMacs {
 
   /// Runs `body` with two Macs that are not paired yet, then stops both.
   static func with(
-    agent: FakeAgent = FakeAgent(), relay: LoopbackRelay = LoopbackRelay(), setting: Setting = Setting(),
+    relay: LoopbackRelay = LoopbackRelay(), setting: Setting = Setting(),
     _ body: (TwoMacs) async throws -> Void
   ) async throws {
     let network = LoopbackLAN()
     let studio = try await mac(
-      "Mac Studio", model: .studio, relay: relay, network: network, agent: agent, setting: setting)
+      "Mac Studio", model: .studio, relay: relay, network: network, setting: setting)
     let laptop = try await mac(
-      "MacBook", model: .laptop, relay: relay, network: setting.sameNetwork ? network : LoopbackLAN(), agent: agent,
+      "MacBook", model: .laptop, relay: relay, network: setting.sameNetwork ? network : LoopbackLAN(),
       setting: setting)
     let macs = TwoMacs(relay: relay, studio: studio, laptop: laptop, network: network, setting: setting)
     do {

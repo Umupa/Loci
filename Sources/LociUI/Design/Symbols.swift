@@ -105,18 +105,6 @@ enum Symbols {
     }
   }
 
-  static func tool(_ kind: ToolActivity.Kind) -> String {
-    switch kind {
-    case .read: "doc.text"
-    case .edit: "pencil"
-    case .create: "doc.badge.plus"
-    case .delete: "trash"
-    case .execute: "terminal"
-    case .search: "magnifyingglass"
-    case .other: "wrench.and.screwdriver"
-    }
-  }
-
   static func category(_ category: LibraryCategory) -> String {
     switch category {
     case .article: kind(.article)

@@ -1,15 +1,11 @@
-import LociGlance
 import LociModel
 import SwiftUI
 
-/// A highlight opened: the words marked, the person's thought on them, the questions the companion answered
-/// about them, and the way to ask another or let the highlight go.
+/// A highlight opened: the words marked, the person's thought on them, and the way to let the highlight go.
 struct NoteSheet: View {
-  @Environment(MobileShell.self) private var shell
   @Environment(\.host) private var host
   @Environment(\.mac) private var mac
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.companionName) private var companion
   let note: Note
   let item: EntityID
   @State private var thought: String
@@ -38,26 +34,7 @@ struct NoteSheet: View {
           .background(Ink.fill, in: .rect(cornerRadius: 16, style: .continuous))
           .onSubmit(saveThought)
           .disabled(mac?.isOffline == true)
-        ForEach(Array(note.exchanges.enumerated()), id: \.offset) { _, exchange in
-          VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: exchange.question).font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.ink)
-            Text(verbatim: exchange.answer).font(.system(size: 15)).foregroundStyle(Ink.inkMuted).lineSpacing(3)
-          }
-        }
-        HStack(spacing: 12) {
-          Button {
-            guard let excerpt = note.excerpt else { return }
-            dismiss()
-            shell.ask(about: Passage(locator: note.locator, excerpt: excerpt))
-          } label: {
-            Label(.mobile("reader.ask \(companion)"), systemImage: "bubble.left")
-              .font(.system(size: 16, weight: .semibold))
-              .foregroundStyle(Ink.onAccent)
-              .padding(.horizontal, 18)
-              .frame(height: 44)
-              .background(Ink.accent, in: .capsule)
-          }
-          .buttonStyle(.plain)
+        HStack {
           Spacer(minLength: 0)
           Button(role: .destructive) {
             dismiss()

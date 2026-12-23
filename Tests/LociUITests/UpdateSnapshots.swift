@@ -18,7 +18,7 @@ struct UpdateSnapshots {
   func manualChecksShowTheVersionAndNextAction(appearance: Snapshot.Appearance) async throws {
     let states: [(String, AppUpdate)] = [
       ("current", .current), ("downloading", .downloading(Self.release, Fraction(0.4))),
-      ("ready", .ready(Self.release)), ("waiting", .waiting(Self.release, for: .answering)),
+      ("ready", .ready(Self.release)), ("waiting", .waiting(Self.release, for: .library)),
       ("failed", .failed(Self.release, .checksum)),
     ]
     for (name, state) in states {
@@ -118,7 +118,7 @@ struct UpdateSnapshots {
   func everyState(appearance: Snapshot.Appearance) async throws {
     let states: [AppUpdate] = [
       .downloading(Self.release, Fraction(0.4)), .downloading(Self.release, nil), .ready(Self.release),
-      .waiting(Self.release, for: .answering), .waiting(Self.release, for: .library),
+      .waiting(Self.release, for: .library),
       .failed(Self.release, .signature), .failed(Self.release, .launch), .misplaced,
     ]
     let row = HStack(spacing: Spacing.m) {

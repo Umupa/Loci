@@ -37,9 +37,7 @@ struct Library {
     video = try Item(id: Fixture.id(4), kind: .video(duration: .seconds(600)), title: "Borg, Omega, and Kubernetes")
     note = try Note(
       id: Fixture.id(10), locator: .item(article.id, .quote(try TextQuote("feasibility checking"))),
-      excerpt: "feasibility checking", thought: "像漏斗一样先筛一遍",
-      exchanges: [try Note.Exchange(question: "为什么先过滤?", answer: "打分很贵，先把不可能的机器去掉。", askedAt: Fixture.instant)],
-      savedAt: Fixture.instant)
+      excerpt: "feasibility checking", thought: "像漏斗一样先筛一遍", savedAt: Fixture.instant)
 
     try store.add(
       article,

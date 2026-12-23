@@ -36,7 +36,7 @@ $changed
 EOF
 
 for module in $modules; do
-  case "$module" in LociModel | LociRemote | LociClient | LociMobileUI) phone=true ;; esac
+  case "$module" in LociModel | LociRemote | LociClient | LociReaderKit | LociMobileUI) phone=true ;; esac
 done
 if [ "$everything" = true ] || [ "$phone" = true ]; then
   echo LociMobile

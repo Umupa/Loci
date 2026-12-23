@@ -10,13 +10,11 @@ let package = Package(
   products: [
     .library(name: "LociClient", targets: ["LociClient"]),
     .library(name: "LociMobileUI", targets: ["LociMobileUI"]),
-    .library(name: "LociGlance", targets: ["LociGlance"]),
   ],
   dependencies: [
     .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.17.7", traits: []),
     .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.11.1"),
     .package(url: "https://github.com/swiftlang/swift-markdown.git", exact: "0.9.0"),
-    .package(url: "https://github.com/gonzalezreal/textual.git", exact: "0.5.0"),
     .package(url: "https://github.com/yukihiratype2/swift-highlight.git", exact: "0.1.1"),
     .package(url: "https://github.com/mgriebling/SwiftMath.git", exact: "1.7.3"),
   ],
@@ -28,8 +26,6 @@ let package = Package(
         "LociModel", .product(name: "GRDB", package: "GRDB.swift"),
       ],
       swiftSettings: strict),
-    .target(
-      name: "LociAgents", dependencies: ["LociModel"], swiftSettings: strict),
     .binaryTarget(
       name: "whisper",
       url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-b5454-xcframework.zip",
@@ -44,13 +40,11 @@ let package = Package(
       swiftSettings: strict),
     .target(name: "LociRemote", dependencies: ["LociModel"], swiftSettings: strict),
     .target(name: "LociClient", dependencies: ["LociModel", "LociRemote"], swiftSettings: strict),
-    .target(name: "LociConnect", dependencies: ["LociModel"], resources: [.copy("Resources")], swiftSettings: strict),
     .target(
       name: "LociHost",
       dependencies: [
-        "LociModel", "LociStore", "LociAgents", "LociMedia", "LociRemote", "LociClient", "LociConnect",
+        "LociModel", "LociStore", "LociMedia", "LociRemote", "LociClient",
       ],
-      resources: [.copy("Resources")],
       swiftSettings: strict),
     .target(
       name: "LociReaderKit",
@@ -60,27 +54,23 @@ let package = Package(
       name: "LociUI",
       dependencies: [
         "LociModel", "LociReaderKit", .product(name: "Markdown", package: "swift-markdown"),
-        .product(name: "Textual", package: "textual"), .product(name: "SwiftMath", package: "SwiftMath"),
+        .product(name: "SwiftMath", package: "SwiftMath"),
       ],
       resources: [.process("Resources"), .copy("Vendor/Mermaid")], swiftSettings: strict),
     .target(
       name: "LociMobileUI",
       dependencies: [
-        "LociModel", "LociGlance", "LociReaderKit", .product(name: "Textual", package: "textual"),
+        "LociModel", "LociReaderKit",
         .product(name: "Markdown", package: "swift-markdown"),
         .product(name: "SwiftMath", package: "SwiftMath"),
       ],
       resources: [.process("Resources")], swiftSettings: strict),
-    .target(name: "LociGlance", dependencies: ["LociModel"], resources: [.process("Resources")], swiftSettings: strict),
     .executableTarget(
-      name: "LociMobileGallery", dependencies: ["LociModel", "LociMobileUI", "LociGlance"], swiftSettings: strict),
+      name: "LociMobileGallery", dependencies: ["LociModel", "LociMobileUI"], swiftSettings: strict),
     .executableTarget(name: "Loci", dependencies: ["LociModel", "LociUI", "LociHost"], swiftSettings: strict),
-    .executableTarget(name: "LociTool", dependencies: ["LociModel", "LociRemote"], swiftSettings: strict),
     .testTarget(name: "LociModelTests", dependencies: ["LociModel"], swiftSettings: strict),
     .testTarget(name: "LociStoreTests", dependencies: ["LociStore"], swiftSettings: strict),
     .testTarget(name: "LociReaderKitTests", dependencies: ["LociReaderKit"], swiftSettings: strict),
-    .testTarget(
-      name: "LociAgentsTests", dependencies: ["LociAgents"], resources: [.copy("Fixtures")], swiftSettings: strict),
     .testTarget(
       name: "LociMediaTests", dependencies: ["LociMedia"], resources: [.copy("Fixtures")], swiftSettings: strict),
     .testTarget(
@@ -89,20 +79,16 @@ let package = Package(
     .target(name: "LociTestSupport", path: "Tests/LociTestSupport", swiftSettings: strict),
     .testTarget(
       name: "LociClientTests", dependencies: ["LociClient", "LociRemote", "LociTestSupport"], swiftSettings: strict),
-    .testTarget(name: "LociConnectTests", dependencies: ["LociConnect"], swiftSettings: strict),
     .testTarget(
       name: "LociHostTests",
       dependencies: [
-        "LociHost", "LociStore", "LociAgents", "LociMedia", "LociRemote", "LociClient", "LociConnect",
-        "LociTestSupport",
+        "LociHost", "LociStore", "LociMedia", "LociRemote", "LociClient", "LociTestSupport",
       ],
-      exclude: ["Evals/judge.md"], swiftSettings: strict),
+      swiftSettings: strict),
     .testTarget(
       name: "LociUITests", dependencies: ["LociUI", "LociMobileUI"], resources: [.copy("Fixtures")],
       swiftSettings: strict),
     .testTarget(name: "LociMobileUITests", dependencies: ["LociMobileUI"], swiftSettings: strict),
-    .testTarget(name: "LociGlanceTests", dependencies: ["LociGlance"], swiftSettings: strict),
-    .testTarget(name: "LociToolTests", dependencies: ["LociTool"], swiftSettings: strict),
     .testTarget(name: "ArchitectureTests", swiftSettings: strict),
   ]
 )

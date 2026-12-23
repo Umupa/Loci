@@ -47,15 +47,14 @@ struct ContentReader: View {
   @State private var start: TextQuote?
   @State private var notes: Feed<[Note]>?
   @State private var reveal: Reveal?
-  @State private var tab = SideTab.conversation
+  @State private var tab = SideTab.keyPoints
   @State private var chosen: ChosenNote?
-  @AppStorage(PanelMemory.key) private var panelShown = PanelMemory.shownAtFirst
+  @AppStorage(SidePanelMemory.key) private var panelShown = SidePanelMemory.shownAtFirst
   /// The panel laid over the text, asked for where there is no room for it beside the text.
   @State private var floating = false
   @State private var available = CGFloat.infinity
   @AppStorage private var panelWidth: Double
   @AppStorage(ReadingWidth.key) private var readingWidth = ReadingWidth.comfortable
-  @State private var draft: PassageDraft?
   @State private var passageBar = PassagePopover()
   @State private var marks: [ReaderMark] = []
   @State private var placedNotes: [PlacedNote] = []
@@ -85,13 +84,7 @@ struct ContentReader: View {
     self.markdown = Self.titled(markdown, title)
   }
 
-  private var itemID: EntityID? { content.item }
-
-  /// Only an item has key points to open.
-  private var keyPointOpener: ((KeyPoint) -> Void)? {
-    guard itemID != nil else { return nil }
-    return { open($0) }
-  }
+  private var itemID: EntityID { content.item }
 
   var body: some View {
     let width = beside ? pane.fitting(panelWidth, in: available) : pane.overlaid(panelWidth, in: available)
@@ -101,8 +94,8 @@ struct ContentReader: View {
     } panel: {
       ReaderPanel(
         content: content, item: item, whole: notes?.value?.first(where: \.isWhole), notes: placedNotes,
-        images: images, keyPoints: keyPoints?.value, openKeyPoint: keyPointOpener, tab: $tab, draft: $draft,
-        chosen: chosen, reveal: show, revealPassage: show, ask: ask, collapse: closePanel
+        images: images, keyPoints: keyPoints?.value, openKeyPoint: { open($0) }, tab: $tab,
+        chosen: chosen, reveal: show, collapse: closePanel
       )
       .overlay(alignment: .leading) {
         if beside {
@@ -142,10 +135,7 @@ struct ContentReader: View {
     }
     .onChange(of: notes) { remark() }
     .subscribing(NotesOn(content: content), into: $notes)
-    .task(id: itemID) {
-      guard let item = itemID else { return }
-      for await delivered in host.subscribe(ItemKeyPoints(item: item)) { keyPoints = delivered }
-    }
+    .subscribing(ItemKeyPoints(item: itemID), into: $keyPoints)
   }
 
   private var points: [KeyPoint] { keyPoints?.value?.keyPoints?.points ?? [] }
@@ -179,7 +169,6 @@ struct ContentReader: View {
       if !points.isEmpty { OnlyKeyPointsButton(on: $onlyKeyPoints) }
       if let tidiness, !onlyKeyPoints {
         TidyButton(progress: tidiness.progress, translating: language?.running ?? false) {
-          guard let itemID else { return }
           Task {
             do throws(HostError) {
               _ = try await host.run(TidyArticle(item: itemID))
@@ -191,7 +180,7 @@ struct ContentReader: View {
       }
       if let language, !onlyKeyPoints {
         TranslateButton(language: language, mode: $mode, order: $style.order) {
-          if let itemID { Task { _ = try? await host.run(TranslateArticle(item: itemID)) } }
+          Task { _ = try? await host.run(TranslateArticle(item: itemID)) }
         }
         .disabled(tidiness?.running ?? false)
       }
@@ -293,7 +282,7 @@ struct ContentReader: View {
       scrolledThrough: { share in if showsProgress { progress = share } },
       openLink: { url in
         if let locator = Locator(url.absoluteString) {
-          openPage.follow(locator, in: content.conversation, reveal: show)
+          openPage.follow(locator, in: content, reveal: show)
         } else if url.isWebLink {
           peekLink?(url)
         }
@@ -311,7 +300,7 @@ struct ContentReader: View {
     chosen = ChosenNote(note: note, serial: (chosen?.serial ?? 0) + 1, writing: writing)
   }
 
-  /// Highlighting with an optional thought, and asking Loci about it.
+  /// Highlighting with an optional thought.
   private func passageActions(original: Bool) -> PassageActions {
     PassageActions(
       highlight: { range in
@@ -320,25 +309,6 @@ struct ContentReader: View {
           AddNote(locator: Locator(passage.quote, in: content), excerpt: passage.excerpt, pictures: passage.pictures)
         ).id
       },
-      ask: { range in
-        guard let passage = original ? text?.quoteOriginal(range) : text?.quote(range) else { return }
-        ask(Locator(passage.quote, in: content), excerpt: passage.excerpt, pictures: passage.pictures)
-      },
-      note: .on(content, host: host, changesAllowed: changesAllowed) { note in
-        if let placed = placedNotes.first(where: { $0.id == note }) { ask(placed) }
-      }, changes: changesAllowed)
-  }
-
-  private func ask(_ placed: PlacedNote) {
-    ask(placed.note.locator, excerpt: placed.words, pictures: placed.pictures)
-  }
-
-  /// Puts the passage above Loci's composer and turns the panel to the conversation.
-  private func ask(_ locator: Locator, excerpt: String?, pictures: [String]) {
-    draft = PassageDraft(
-      content: content, locator: locator, excerpt: excerpt ?? (pictures.isEmpty ? locator.quote?.text ?? "" : ""),
-      pictures: pictures)
-    tab = .conversation
-    openPanel()
+      note: .on(content, host: host, changesAllowed: changesAllowed), changes: changesAllowed)
   }
 }

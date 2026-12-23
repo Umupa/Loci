@@ -6,11 +6,6 @@ final class LibraryTouchTests: TouchCase {
   private let podcast = "沙箱是 agent 的新操作系统"
   private let book = "吶喊"
 
-  override func setUpWithError() throws {
-    try super.setUpWithError()
-    turn(to: "资料")
-  }
-
   func test_IP_S44_searchingListsTheHitsAndOpensTheItemAtTheSentence() throws {
     let search = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@", "搜索资料库"))
       .firstMatch
@@ -30,15 +25,13 @@ final class LibraryTouchTests: TouchCase {
     see("第 1 段")
     let spot = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
     spot.press(forDuration: 1.2)
-    let menu = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "问 \(Seed.companion)"))
-    XCTAssertTrue(menu.firstMatch.waitForExistence(timeout: 5), "the menu asks the companion by name")
     tapVisible(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "划线")))
     try harness.wait(for: "notes", ["title": article]) { notes in (notes as? [Any])?.count == before + 1 ? true : nil }
 
     spot.tap()
 
-    XCTAssertTrue(app.buttons["问 \(Seed.companion)"].firstMatch.waitForExistence(timeout: 10), "the card asks")
-    XCTAssertTrue(app.descendants(matching: .any)["写下想法"].firstMatch.exists, "the card takes a thought")
+    XCTAssertTrue(
+      app.descendants(matching: .any)["写下想法"].firstMatch.waitForExistence(timeout: 10), "the card takes a thought")
     tapVisible(app.buttons.matching(identifier: "删除划线"))
     try harness.wait(for: "notes", ["title": article]) { notes in (notes as? [Any])?.count == before ? true : nil }
   }

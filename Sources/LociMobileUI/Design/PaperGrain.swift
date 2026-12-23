@@ -1,4 +1,3 @@
-import LociGlance
 import SwiftUI
 
 /// The fine grain pressed into the paper: a small square of noise, the same from one launch to the next, tiled

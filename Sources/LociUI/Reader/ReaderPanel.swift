@@ -4,14 +4,13 @@ import SwiftUI
 
 /// The pages of the side column beside text.
 enum SideTab: Hashable {
-  case keyPoints, conversation, highlights
+  case keyPoints, highlights
 }
 
-/// Beside an item or a lesson: an item's key points, Loci reading along with the conversation on it, or every
-/// highlight left on it.
+/// Beside an item: its key points, or every highlight left on it.
 struct ReaderPanel: View {
   let content: ContentRef
-  /// The item being read, for the card of the thought on the whole of it; `nil` for a lesson.
+  /// The item being read, for the card of the thought on the whole of it.
   var item: Item?
   /// The thought on the whole item, if there is one.
   var whole: Note?
@@ -22,12 +21,9 @@ struct ReaderPanel: View {
   /// `nil` for what has no key points, such as a paper; the panel then has no page for them.
   let openKeyPoint: ((KeyPoint) -> Void)?
   @Binding var tab: SideTab
-  @Binding var draft: PassageDraft?
   /// The highlight chosen last, and a serial that changes each time it is chosen again.
   let chosen: ChosenNote?
   let reveal: (PlacedNote) -> Void
-  let revealPassage: @MainActor (Locator) -> Void
-  let ask: (PlacedNote) -> Void
   let collapse: () -> Void
   @State private var visited: Set<SideTab> = []
 
@@ -39,15 +35,14 @@ struct ReaderPanel: View {
   }
 
   private enum TabKey: Equatable {
-    case keyPoints(item: EntityID?, page: KeyPointsPage?, hasOpen: Bool)
-    case conversation(ref: ConversationRef, draft: PassageDraft?, lesson: Lesson.ID?, scene: ReadingScene?)
+    case keyPoints(item: EntityID, page: KeyPointsPage?, hasOpen: Bool)
     case highlights(
       content: ContentRef, item: Item?, whole: Note?, notes: [PlacedNoteKey], imageKeys: [String], chosen: ChosenNote?)
   }
 
   private var shownTabs: [SideTab] {
     let active = visited.union([tab])
-    return Self.tabOrder.filter { active.contains($0) && ($0 != .keyPoints || content.item != nil) }
+    return Self.tabOrder.filter { active.contains($0) && ($0 != .keyPoints || openKeyPoint != nil) }
   }
 
   var body: some View {
@@ -70,8 +65,6 @@ struct ReaderPanel: View {
     switch target {
     case .keyPoints:
       .keyPoints(item: content.item, page: keyPoints, hasOpen: openKeyPoint != nil)
-    case .conversation:
-      .conversation(ref: content.conversation, draft: draft, lesson: content.lesson, scene: scene)
     case .highlights:
       .highlights(
         content: content, item: item, whole: whole,
@@ -86,24 +79,14 @@ struct ReaderPanel: View {
   private func tabView(for target: SideTab) -> some View {
     switch target {
     case .keyPoints:
-      if let item = content.item {
-        KeyPointsPanel(item: item, media: nil, page: keyPoints, current: nil, frames: nil) { openKeyPoint?($0) }
-      }
-    case .conversation:
-      ConversationScreen(
-        ref: content.conversation, draft: $draft, revealPassage: revealPassage, lesson: content.lesson, scene: scene)
+      KeyPointsPanel(item: content.item, media: nil, page: keyPoints, current: nil, frames: nil) { openKeyPoint?($0) }
     case .highlights:
       ReaderHighlightsTab(
-        content: content, item: item, whole: whole, notes: notes, images: images, chosen: chosen, reveal: reveal,
-        ask: ask)
+        content: content, item: item, whole: whole, notes: notes, images: images, chosen: chosen, reveal: reveal)
     }
   }
 
-  private var scene: ReadingScene? {
-    if let item { ReadingScene(item.kind) } else { .lesson }
-  }
-
-  private static let tabOrder: [SideTab] = [.keyPoints, .conversation, .highlights]
+  private static let tabOrder: [SideTab] = [.keyPoints, .highlights]
 }
 
 /// Header for `ReaderPanel` with cached localized labels so switching side tabs skips bundle plist lookups.
@@ -164,7 +147,7 @@ private struct ReaderPanelHeader: View {
   }
 
   private static let baseTabs: [(value: SideTab, key: String)] = [
-    (.conversation, "panel.conversation"), (.highlights, "panel.highlights"),
+    (.highlights, "panel.highlights")
   ]
 }
 
@@ -176,7 +159,6 @@ private struct ReaderHighlightsTab: View {
   let images: [String: NSImage]
   let chosen: ChosenNote?
   let reveal: (PlacedNote) -> Void
-  let ask: (PlacedNote) -> Void
   @State private var selected: EntityID?
 
   var body: some View {
@@ -188,8 +170,7 @@ private struct ReaderHighlightsTab: View {
             NoteCard(
               content: content, placed: placed, images: images, selected: selected == placed.id,
               writing: chosen?.writing == true && chosen?.note == placed.id,
-              flash: chosen?.note == placed.id ? chosen?.serial : nil,
-              ask: placed.range == nil ? nil : { ask(placed) }
+              flash: chosen?.note == placed.id ? chosen?.serial : nil
             ) {
               selected = placed.id
               if placed.range != nil { reveal(placed) }

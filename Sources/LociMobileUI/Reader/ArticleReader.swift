@@ -1,10 +1,9 @@
-import LociGlance
 import LociModel
 import SwiftUI
 
 /// An article as the phone reads it: its text alone, set as the Mac sets it in the size the reader chose, the
-/// person's highlights washed in amber, and their place kept on the Mac. A passage chosen can be highlighted or
-/// asked about; a highlight opens its note. A tap brings the bars, scrolling puts them away.
+/// person's highlights washed in amber, and their place kept on the Mac. A passage chosen can be highlighted; a
+/// highlight opens its note. A tap brings the bars, scrolling puts them away.
 struct ArticleReader: View {
   @Environment(MobileShell.self) private var shell
   @Environment(\.host) private var host
@@ -89,11 +88,6 @@ struct ArticleReader: View {
       highlight: { range in
         guard !offline, let add = ReadingMarks.highlight(range, of: item.id, in: plain) else { return }
         Task { _ = try? await host.run(add) }
-      },
-      ask: { range in
-        guard !offline, let add = ReadingMarks.highlight(range, of: item.id, in: plain), let excerpt = add.excerpt
-        else { return }
-        shell.ask(about: Passage(locator: add.locator, excerpt: excerpt))
       },
       tapped: { shell.openNote = $0 },
       touched: { [chrome] x, width in _ = chrome.tap(at: x, in: width, turns: false) },

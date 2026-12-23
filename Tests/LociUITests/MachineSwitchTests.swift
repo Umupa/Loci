@@ -43,7 +43,7 @@ struct MachineSwitchTests {
 
   @Test func aPairedMacOpensWhereItWasLeftWithoutTouchingThisMacsPlace() async throws {
     let studio = FakeMachines.studio.id
-    let there = WindowState(place: .loci)
+    let there = WindowState(place: .browser)
 
     let opened = try await Self.open(
       try Self.machines(), current: studio, places: [nil: WindowState(place: .library(nil)), studio: there])
@@ -53,7 +53,7 @@ struct MachineSwitchTests {
   }
 
   @Test func thisMacOpensWhereItWasLeft() async throws {
-    let here = WindowState(place: .library(nil))
+    let here = WindowState(place: .library(.video))
 
     let opened = try await Self.open(try Self.machines(), current: nil, places: [nil: here])
 
@@ -63,7 +63,7 @@ struct MachineSwitchTests {
 
   /// R-S8: a Mac removed while it was shown gives way to this one.
   @Test func aMacNoLongerPairedGivesWayToThisMac() async throws {
-    let here = WindowState(place: .library(nil))
+    let here = WindowState(place: .library(.video))
 
     let opened = try await Self.open(
       try Self.machines(), current: FakeMachines.mini.id,

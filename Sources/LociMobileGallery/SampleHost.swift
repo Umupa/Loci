@@ -7,9 +7,6 @@ struct SampleHost: LociModel.Host {
   let samples: Samples
 
   func run<C: Command>(_ command: C) async throws(HostError) -> C.Reply {
-    if let preview = command as? ReadLinkPreview, let reply = samples.preview(of: preview.url) as? C.Reply {
-      return reply
-    }
     if let reply = samples.shelf?.reply(to: command) { return reply }
     if let reply = Done() as? C.Reply { return reply }
     throw .invalidRequest("the gallery only shows")
@@ -37,12 +34,6 @@ extension Samples {
   func value<S: Subscription>(for subscription: S) -> S.Value? {
     let value: Any? =
       switch subscription {
-      case let watch as WatchPanelColumn: column(of: watch.home)
-      case let watch as WatchNextUps: deck(of: watch.home)
-      case let watch as OneConversation: conversation(watch.conversation)
-      case is WatchProjects: bar
-      case is CompanionName: "Loci"
-      case let watch as WatchSourceHistory: history(watch.field, range: watch.range)
       case is AllItems: shelf?.items
       case let watch as OneItem: shelf?.page(of: watch.item)
       case let watch as NotesOn: watch.content == .item(SampleShelf.articleID) ? shelf?.notes : []

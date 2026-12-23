@@ -19,8 +19,7 @@ struct MediaLiveTests {
       searchPaths: ComponentLocator.systemSearchPaths(environment: ProcessInfo.processInfo.environment),
       proxy: { SystemProxy.current() }, readerLanguage: "zh-Hans")
     return HostEnvironment(
-      newID: { EntityID() }, now: { Timestamp(.now) }, defaultRuntime: Runtime(provider: .pi), discard: .permanently,
-      agents: { _ in nil }, media: media)
+      newID: { EntityID() }, now: { Timestamp(.now) }, discard: .permanently, media: media)
   }
 
   private func live(_ name: String, _ body: (LocalHost) async throws -> Void) async throws {

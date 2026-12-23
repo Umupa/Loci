@@ -16,10 +16,8 @@ public actor MachinesService: Machines {
   nonisolated let paired: PairedMacs
   nonisolated let uploads: UploadFolder
   nonisolated let phoneList: PairedPhones
-  /// This Mac's registration with the relay, which also carries its pushes.
+  /// This Mac's registration with the relay.
   let agent: RelayAgent
-  let pushes: any PushRelay
-  private(set) var delivery: PushDelivery?
   let key: DeviceKey
   let access: RelayAccess
   let discovery: any NearbyDiscovery
@@ -62,15 +60,14 @@ public actor MachinesService: Machines {
   /// How long an invite waits for the relay to take this Mac, which it does a moment after starting.
   static let relayPatience = Duration.seconds(15)
 
-  /// `folder` holds the roster, what was seen of each Mac, and the files arriving from them. Pushes go through
-  /// the relay this Mac registers with unless `pushes` takes them. `capabilities` is what this Mac says it
-  /// understands; a test gives less to stand in for an older Loci.
+  /// `folder` holds the roster, what was seen of each Mac, and the files arriving from them. `capabilities`
+  /// is what this Mac says it understands; a test gives less to stand in for an older Loci.
   public init(
     this: Machine, key: DeviceKey, local: any LociModel.Host, access: RelayAccess, folder: MachineFolder,
     phones: PairedPhones, discovery: any NearbyDiscovery, changes: any NetworkChanges = UnchangingNetwork(),
     addresses: any LocalAddresses = NoLocalAddresses(), sleepGuard: any SleepGuard,
     now: @escaping @Sendable () -> Timestamp,
-    newID: @escaping @Sendable () -> EntityID, pushes: (any PushRelay)? = nil,
+    newID: @escaping @Sendable () -> EntityID,
     makeSecret: @escaping @Sendable () -> Data = { Data((0..<32).map { _ in UInt8.random(in: 0...255) }) },
     capabilities: WireCapabilities? = Wire.capabilities
   ) {
@@ -80,7 +77,6 @@ public actor MachinesService: Machines {
       relay: access.relay, token: key.routeToken, dialer: access.dialer, heartbeat: access.heartbeat,
       backoff: access.backoff, clock: access.clock, random: access.random)
     self.agent = agent
-    self.pushes = pushes ?? agent
     self.key = key
     self.local = local
     self.access = access
@@ -103,19 +99,10 @@ public actor MachinesService: Machines {
   public func start() async {
     try? uploads.clearUploads()
     let paired = paired
-    let delivery = PushDelivery(
-      host: local, relay: pushes, key: key, phones: { [weak self] in await self?.phones ?? [] },
-      gone: { [weak self] phone in await self?.pushGone(for: phone) }, ledger: PushLedgerFile(root: phoneList.root),
-      now: now, newID: newID, clock: access.clock)
-    self.delivery = delivery
-    await delivery.start()
-    let hooks = PhoneHooks(
-      registered: { [weak self] phone, registration in await self?.register(registration, for: phone) },
-      asked: { phone, conversation in await delivery.asked(by: phone, in: conversation) })
     let addresses: @Sendable () -> AsyncStream<[DirectAddress]> = { [weak self] in
       self?.directAddresses() ?? AsyncStream { $0.finish() }
     }
-    let gateway = Gateway(host: local, uploads: uploads, newID: newID, phones: hooks, addresses: addresses) {
+    let gateway = Gateway(host: local, uploads: uploads, newID: newID, addresses: addresses) {
       [weak self] caller in
       switch caller {
       case .mac(let machine): await paired.forget(machine, telling: false)
@@ -166,7 +153,6 @@ public actor MachinesService: Machines {
     for watcher in addressWatchers.values { watcher.finish() }
     addressWatchers = [:]
     relayChanged(on: false)
-    await delivery?.stop()
     await paired.stop()
   }
 

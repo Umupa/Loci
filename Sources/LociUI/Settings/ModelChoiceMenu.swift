@@ -54,7 +54,7 @@ struct ModelChoiceMenu: View {
   private var plainFace: some View {
     if let face {
       ModelMark(preset: face.group.preset, name: face.group.name, size: 15, plain: true)
-      Text(verbatim: Agents.modelName(face.model)).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+      Text(verbatim: Self.shortName(face.model)).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
     } else if selection == nil, shown == nil, let following {
       Text(following).font(.system(size: 12.5))
     } else {
@@ -79,5 +79,9 @@ struct ModelChoiceMenu: View {
       let group = groups.first(where: { $0.provider == choice.provider && $0.models.contains(choice.model) })
     else { return nil }
     return (group, choice.model)
+  }
+
+  private static func shortName(_ model: String) -> String {
+    model.split(separator: "/").last.map(String.init) ?? model
   }
 }

@@ -87,7 +87,7 @@ struct EpisodeFlightTests {
   func aCategoryLandsOnItsSidebarIconRatherThanTheWholeRow(size: CGSize) async throws {
     let flights = Flights()
     let window = Self.window(
-      Sidebar(place: .constant(.library(.audio)), lociChosen: false, chooseLoci: {})
+      Sidebar(place: .constant(.library(.audio)))
         .environment(\.flights, flights),
       size: size)
     defer { window.orderOut(nil) }

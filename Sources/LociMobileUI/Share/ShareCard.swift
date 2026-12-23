@@ -1,4 +1,3 @@
-import LociGlance
 import SwiftUI
 
 /// What the share sheet shows when a link is shared to Loci: where it is from, a line for why it is kept, and

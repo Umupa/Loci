@@ -1,6 +1,5 @@
-# Sourced by `script/ios --phone`: builds the app with its three extensions for an iPhone, signed by a free
-# Apple ID's personal team, checks the signature, installs it on the iPhone and starts it. A personal team
-# cannot sign push notifications, so the app is signed without them (Config/LociPersonal.entitlements).
+# Sourced by `script/ios --phone`: builds the app with its share extension for an iPhone, signed by a free
+# Apple ID's personal team, checks the signature, installs it on the iPhone and starts it.
 
 secrets=secrets/ios-phone
 from_file() {
@@ -13,7 +12,7 @@ if [ -z "$prefix" ]; then
   suggestion="com.$(id -un | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]').loci"
   echo "script/ios: no bundle id. Pick one no one else on Apple uses, for example $suggestion, and write it:" >&2
   echo "  mkdir -p $secrets && echo $suggestion > $secrets/bundle-prefix" >&2
-  echo "or set LOCI_IOS_BUNDLE_PREFIX. Each new one takes 4 of the 10 App IDs a free Apple ID gets a week." >&2
+  echo "or set LOCI_IOS_BUNDLE_PREFIX. Each new one takes 2 of the 10 App IDs a free Apple ID gets a week." >&2
   exit 2
 fi
 
@@ -69,23 +68,20 @@ echo "ios: building for $name, team $team, $prefix" >&2
 if ! xcodebuild -project iOS/Loci.xcodeproj -scheme Loci -configuration Debug -destination "id=$udid" \
   -derivedDataPath "$data" -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
   MARKETING_VERSION="${version#v}" CURRENT_PROJECT_VERSION="$build" DEVELOPMENT_TEAM="$team" \
-  LOCI_BUNDLE_PREFIX="$prefix" LOCI_APP_GROUP="group.$prefix" LOCI_APP_ENTITLEMENTS=Config/LociPersonal.entitlements \
+  LOCI_BUNDLE_PREFIX="$prefix" LOCI_APP_GROUP="group.$prefix" \
   LOCI_RELAY_URL="$relay" build >"$log" 2>&1; then
   failed_build "$log"
 fi
 
 app="$data/Build/Products/Debug-iphoneos/Loci.app"
 signed_wrong=""
-for pair in "Loci.app=$prefix" "Loci.app/PlugIns/LociNotify.appex=$prefix.notify" \
-  "Loci.app/PlugIns/LociShare.appex=$prefix.share" "Loci.app/PlugIns/LociWidgets.appex=$prefix.widgets"; do
+for pair in "Loci.app=$prefix" "Loci.app/PlugIns/LociShare.appex=$prefix.share"; do
   bundle="$data/Build/Products/Debug-iphoneos/${pair%%=*}" id="${pair#*=}"
   got="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$bundle/Info.plist" 2>/dev/null || true)"
   [ "$got" = "$id" ] || { echo "script/ios: ${pair%%=*} has bundle id \"$got\", not \"$id\"" >&2; signed_wrong=yes; }
   codesign -d --entitlements - --xml "$bundle" 2>/dev/null | grep -q "group.$prefix" ||
     { echo "script/ios: ${pair%%=*} is not signed into the App Group group.$prefix" >&2; signed_wrong=yes; }
 done
-codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q aps-environment &&
-  { echo "script/ios: Loci.app is signed for push, which a personal team cannot" >&2; signed_wrong=yes; }
 [ -z "$signed_wrong" ] || exit 1
 
 device_failed() {

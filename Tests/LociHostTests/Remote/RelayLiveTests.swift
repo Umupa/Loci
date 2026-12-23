@@ -128,24 +128,6 @@ struct RelayLiveTests {
     await #expect(throws: PairingFailure.olderMac) { _ = try await phone.accept(try older.invite()) }
   }
 
-  /// A Mac hands a push to the relay in the relay's own format and hears what came of it. The token is not one
-  /// Apple issues, so a relay with Apple's key turns it away itself and nothing reaches Apple; one without says
-  /// it does not forward pushes. Neither leaves the Mac waiting.
-  @Test func aPushIsAnsweredByTheRelay() async throws {
-    let relay = try #require(LiveRelay.relay)
-    let agent = RelayAgent(relay: relay, token: try DeviceKey().routeToken, dialer: NetworkDialer())
-    let stream = agent.run()
-    var events = stream.makeAsyncIterator()
-    guard case .registered = await events.next() else { throw Unexpected() }
-    let envelope = PushEnvelope.background(Data([1]), thread: try DeviceKey().machineID)
-
-    let outcome = await agent.push(envelope, to: PushTarget(token: Data([1, 2, 3]), environment: .sandbox))
-
-    print("relay push: \(outcome)")
-    #expect(outcome == .tokenGone || outcome == .unsupported)
-    withExtendedLifetime(stream) {}
-  }
-
   @Test func aSecondRegistrationOfTheSameTokenStopsTheFirst() async throws {
     let relay = try #require(LiveRelay.relay)
     let token = try DeviceKey().routeToken

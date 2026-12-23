@@ -29,11 +29,11 @@ struct PhonePairingTests {
       _ = await macs.roster(of: macs.studio) { !$0.phones.isEmpty }
 
       let (session, greeted) = try await phone.open(macs.studio)
-      let answer = await session.call(ListCourses.name, body: try WireCodec.encode(ListCourses()))
+      let answer = await session.call(ListItems.name, body: try WireCodec.encode(ListItems()))
 
       #expect(greeted.peer == macs.studio.machine)
       #expect(greeted.peerCapabilities == Wire.capabilities)
-      #expect(try WireCodec.reply([CourseEntry].self, from: answer.get()).isEmpty)
+      #expect(try WireCodec.reply([Item].self, from: answer.get()).isEmpty)
       await session.close()
     }
   }
@@ -78,7 +78,7 @@ struct PhonePairingTests {
       _ = await macs.roster(of: macs.studio) { !$0.phones.isEmpty }
       let unpaired = Flag()
       let (session, _) = try await phone.open(macs.studio) { unpaired.set() }
-      _ = await session.call(ListCourses.name, body: try WireCodec.encode(ListCourses()))
+      _ = await session.call(ListItems.name, body: try WireCodec.encode(ListItems()))
 
       await macs.studio.service.remove(phone.phone.id)
       await session.ended()
@@ -99,7 +99,7 @@ struct PhonePairingTests {
       await macs.studio.service.stop()
 
       let again = try await TwoMacs.mac(
-        "Mac Studio", model: .studio, relay: relay, network: macs.network, agent: FakeAgent(), reusing: macs.studio)
+        "Mac Studio", model: .studio, relay: relay, network: macs.network, reusing: macs.studio)
       defer { Task { await again.service.stop() } }
 
       #expect(await firstOf(again.service.roster()) { $0.phones.map(\.phone) == [phone.phone] } != nil)

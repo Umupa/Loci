@@ -19,7 +19,6 @@ actor Gateway {
   private let uploads: UploadFolder
   private let newID: @Sendable () -> EntityID
   private let unpaired: @Sendable (CallerID) async -> Void
-  private let phones: PhoneHooks
   private let addresses: @Sendable () -> AsyncStream<[DirectAddress]>
   private var sessions: [CallerID: [ObjectIdentifier: Served]] = [:]
   private var routeWatchers: [Int: AsyncStream<[PhoneID: Route]>.Continuation] = [:]
@@ -30,11 +29,9 @@ actor Gateway {
   /// fed to each caller that follows it.
   init(
     host: any LociModel.Host, uploads: UploadFolder, newID: @escaping @Sendable () -> EntityID,
-    phones: PhoneHooks = PhoneHooks(),
     addresses: @escaping @Sendable () -> AsyncStream<[DirectAddress]> = { AsyncStream { $0.yield([]) } },
     unpaired: @escaping @Sendable (CallerID) async -> Void
   ) {
-    self.phones = phones
     self.addresses = addresses
     self.host = host
     self.uploads = uploads
@@ -49,7 +46,7 @@ actor Gateway {
     MachinesService.log.info(
       "serving \(String(describing: peer), privacy: .public), protocol \(version, privacy: .public)")
     let session = GatewaySession(
-      peer: peer, channel: answered.channel, host: host, uploads: uploads, newID: newID, phones: phones,
+      peer: peer, channel: answered.channel, host: host, uploads: uploads, newID: newID,
       addresses: addresses, unpaired: unpaired)
     let key = ObjectIdentifier(session)
     served += 1

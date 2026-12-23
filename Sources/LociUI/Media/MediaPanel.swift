@@ -10,7 +10,6 @@ struct MediaNotesPage: View {
   let segments: [Transcript.Segment]
   var active = true
   let play: (Duration) -> Void
-  let ask: (Note) -> Void
   @State private var selected: EntityID?
   @State private var placed: [PlacedNote] = []
   @State private var lastKey: PlacementKey?
@@ -30,7 +29,7 @@ struct MediaNotesPage: View {
         WholeCard(item: item, thought: notes.first(where: \.isWhole)?.thought)
         ForEach(placed) { note in
           NoteCard(
-            content: .item(item.id), placed: note, selected: selected == note.id, flash: nil, ask: { ask(note.note) }
+            content: .item(item.id), placed: note, selected: selected == note.id, flash: nil
           ) {
             selected = note.id
             if let time = note.note.locator.time { play(time.start) }
@@ -111,21 +110,20 @@ struct RecognitionCard: View {
 
 /// The pages of the panel beside a video or a podcast.
 enum MediaTab: Hashable {
-  case transcript, keyPoints, conversation, highlights
+  case transcript, keyPoints, highlights
 
   /// An episode's transcript is its page, so its panel has no transcript.
   static func all(for item: Item) -> [(value: MediaTab, title: LocalizedStringResource)] {
     let rest: [(value: MediaTab, title: LocalizedStringResource)] = [
-      (.keyPoints, .loci("panel.keyPoints")), (.conversation, .loci("panel.conversation")),
-      (.highlights, .loci("panel.highlights")),
+      (.keyPoints, .loci("panel.keyPoints")), (.highlights, .loci("panel.highlights")),
     ]
     if case .audio = item.kind { return rest }
     return [(.transcript, .loci("panel.transcript"))] + rest
   }
 }
 
-/// Keeps visited media side-panel tabs mounted so switching between transcript, key points, conversation,
-/// and highlights never tears down subscriptions or scroll state.
+/// Keeps visited media side-panel tabs mounted so switching between transcript, key points and highlights
+/// never tears down subscriptions or scroll state.
 struct MediaTabContent<TranscriptContent: View>: View {
   let item: Item
   let tab: MediaTab
@@ -133,12 +131,9 @@ struct MediaTabContent<TranscriptContent: View>: View {
   let player: Player
   let keyPoints: KeyPointsPage?
   let frames: KeyPointFrames
-  @Binding var draft: PassageDraft?
   let notes: [Note]
   let segments: [Transcript.Segment]
   let play: (Duration) -> Void
-  let reveal: @MainActor (Locator) -> Void
-  let ask: (Locator, String) -> Void
   @ViewBuilder let transcript: () -> TranscriptContent
 
   var body: some View {
@@ -154,17 +149,10 @@ struct MediaTabContent<TranscriptContent: View>: View {
           ) { if let span = $0.span { play(span.start) } }
         }
       }
-      if shown.contains(.conversation) {
-        page(.conversation) {
-          ConversationScreen(
-            ref: .item(item.id), draft: $draft, revealPassage: reveal, scene: ReadingScene(item.kind))
-        }
-      }
       if shown.contains(.highlights) {
         page(.highlights) {
           MediaNotesPage(
-            item: item, notes: notes, segments: segments, active: tab == .highlights, play: player.seek,
-            ask: { ask($0.locator, $0.excerpt ?? "") })
+            item: item, notes: notes, segments: segments, active: tab == .highlights, play: player.seek)
         }
       }
     }

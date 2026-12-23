@@ -31,12 +31,12 @@ class ScenarioCase: XCTestCase {
   func launchPaired() throws {
     app.launch()
     let pasteButton = app.buttons["粘贴邀请链接"]
-    let home = app.staticTexts[Seed.homePanel]
-    _ = home.waitForExistence(timeout: 15) || pasteButton.exists
-    if !home.exists, pasteButton.exists {
+    let library = app.staticTexts[Seed.libraryTitle]
+    _ = library.waitForExistence(timeout: 15) || pasteButton.exists
+    if !library.exists, pasteButton.exists {
       try paste(try harness.send("invite") as? String ?? "")
     }
-    XCTAssertTrue(home.waitForExistence(timeout: 30), "home never showed the Mac's panels")
+    XCTAssertTrue(library.waitForExistence(timeout: 30), "library never showed after pairing")
     SystemAlert.allowIfShown(in: app, within: 5)
   }
 
@@ -47,35 +47,7 @@ class ScenarioCase: XCTestCase {
     SystemAlert.allowIfShown(in: app)
   }
 
-  /// The floating field at the foot of the pages: 「给 <伙伴名> 发消息」 or 「想让 <伙伴名> 盯着什么？」.
-  func composer(within timeout: TimeInterval = 10) -> XCUIElement? {
-    let deadline = Date().addingTimeInterval(timeout)
-    while Date() < deadline {
-      let fields =
-        app.textFields.matching(Self.composerPlaceholder).allElementsBoundByIndex
-        + app.textViews.matching(Self.composerPlaceholder).allElementsBoundByIndex
-      if let field = fields.first(where: canTap) { return field }
-      let focused = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-      if focused.exists { return focused }
-      Thread.sleep(forTimeInterval: 0.2)
-    }
-    return nil
-  }
-
-  /// The composer's prompt, which a reader hears as its label.
-  private static var composerPlaceholder: NSPredicate {
-    NSPredicate(format: "placeholderValue CONTAINS %@ OR label CONTAINS %@", Seed.companion, Seed.companion)
-  }
-
-  /// Types `text` into the composer and taps the send arrow, as a person does.
-  func write(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
-    guard let field = composer() else { return XCTFail("no composer", file: file, line: line) }
-    if !field.hasFocus { field.tap() }
-    app.typeText(text)
-    tapVisible(app.buttons.matching(identifier: "发送"), file: file, line: line)
-  }
-
-  /// Taps the one of these elements that is on screen; the pages each keep their own copy of some controls.
+  /// Taps the one of these elements that is on screen.
   func tapVisible(
     _ query: XCUIElementQuery, within timeout: TimeInterval = 5, file: StaticString = #filePath,
     line: UInt = #line
@@ -97,20 +69,6 @@ class ScenarioCase: XCTestCase {
     add(tree)
   }
 
-  /// Turns to a page by its name in the bar of tabs: 「首页」「聊天」「资料」「项目」.
-  func turn(to tab: String, file: StaticString = #filePath, line: UInt = #line) {
-    let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", tab))
-    let deadline = Date().addingTimeInterval(10)
-    while Date() < deadline {
-      if let bar = named.allElementsBoundByIndex.first(where: { canTap($0) && $0.frame.minY < 140 }) {
-        bar.tap()
-        if bar.isSelected || named.allElementsBoundByIndex.contains(where: { $0.isSelected }) { return }
-      }
-      Thread.sleep(forTimeInterval: 0.3)
-    }
-    XCTFail("could not turn to \(tab)", file: file, line: line)
-  }
-
   /// Whether the element is on the screen now: the middle of its frame lies in the app's window. The frame is
   /// read from a snapshot, which an element gone or moving makes `nil` instead of failing the test.
   func inView(_ element: XCUIElement) -> Bool {
@@ -125,8 +83,7 @@ class ScenarioCase: XCTestCase {
   }
 
   /// Waits until an element whose label contains `text` is on screen, and gives it; of several, the one in
-  /// view, as pages beside the one shown keep theirs too. One that exists only out of view counts once the
-  /// wait is over.
+  /// view. One that exists only out of view counts once the wait is over.
   @discardableResult
   func see(_ text: String, within timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line)
     -> XCUIElement
@@ -144,14 +101,25 @@ class ScenarioCase: XCTestCase {
   }
 }
 
-/// What the seed on the Mac (`HarnessSeed`) put there, as the app shows it.
-enum Seed {
-  static let companion = "阿岩"
-  static let mac = "Studio"
-  static let homePanel = "今天"
+extension XCTestCase {
+  /// Waits until `condition` holds, checking a few times a second.
+  func waitUntil(within timeout: TimeInterval = 10, _ condition: @escaping () -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+      if condition() { return true }
+      Thread.sleep(forTimeInterval: 0.2)
+    }
+    return condition()
+  }
 }
 
-/// The system's own questions: allowing a paste, notifications, and the like.
+/// What the seed on the Mac (`HarnessSeed`) put there, as the app shows it.
+enum Seed {
+  static let mac = "Studio"
+  static let libraryTitle = "资料库"
+}
+
+/// The system's own questions: allowing a paste and the like.
 enum SystemAlert {
   static let allowing = ["允许粘贴", "Allow Paste", "允许", "Allow"]
 

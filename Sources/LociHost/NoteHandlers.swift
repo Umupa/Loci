@@ -13,9 +13,7 @@ extension LocalHost {
         id: environment.newID(), locator: command.locator, excerpt: command.excerpt.flatMap(Self.words),
         pictures: command.pictures, thought: command.thought.flatMap(Self.text), savedAt: environment.now())
     }
-    let saved = try await save(note)
-    if case .item(let item) = note.locator.content { happened(.highlighted(item, note: note.id)) }
-    return saved
+    return try await save(note)
   }
 
   public func setNoteThought(_ command: SetNoteThought) async throws(HostError) -> Note {
@@ -25,7 +23,7 @@ extension LocalHost {
     let changed = try attempt {
       try Note(
         id: note.id, locator: note.locator, excerpt: note.excerpt, pictures: note.pictures,
-        thought: command.thought.flatMap(Self.text), exchanges: note.exchanges, savedAt: environment.now())
+        thought: command.thought.flatMap(Self.text), savedAt: environment.now())
     }
     return try await save(changed)
   }
@@ -42,9 +40,7 @@ extension LocalHost {
       return try await addNote(AddNote(locator: .item(command.item, .whole), excerpt: nil, thought: thought))
     }
     let changed = try attempt {
-      try Note(
-        id: existing.id, locator: existing.locator, thought: thought, exchanges: existing.exchanges,
-        savedAt: environment.now())
+      try Note(id: existing.id, locator: existing.locator, thought: thought, savedAt: environment.now())
     }
     return try await save(changed)
   }
@@ -63,11 +59,7 @@ extension LocalHost {
   }
 
   private func appendNote(_ entry: NoteEntry, on content: ContentRef) async throws(HostError) {
-    if case .lesson(let course, _) = content {
-      try await courses.append(entry, on: content, course: course)
-    } else {
-      try attempt { try store.append(entry, on: content) }
-    }
+    try attempt { try store.append(entry, on: content) }
     await follow([.notes(content)])
   }
 

@@ -4,7 +4,7 @@ import LociModel
 import SwiftUI
 
 /// Sharing to Loci on made-up data: `share` is the share sheet's card over a page, `share-unpaired` the card on a
-/// phone with no Mac, `waiting` the home page with links waiting and one refused, `waiting-list` their list.
+/// phone with no Mac, `waiting` the library with links waiting and one refused, `waiting-list` their list.
 enum SampleShare {
   @MainActor @ViewBuilder static func screen(_ scene: String, root: MobileRoot) -> some View {
     switch scene {
@@ -18,7 +18,7 @@ enum SampleShare {
     url: URL(string: "https://e2b.dev/blog/firecracker-snapshots")!,
     title: "How we restore Firecracker snapshots in 150 ms")
 
-  static func card(paired: Bool) -> some View {
+  @MainActor static func card(paired: Bool) -> some View {
     ShareCard(input: input, paired: paired) { _ in }
       .presentationDragIndicator(.visible)
   }

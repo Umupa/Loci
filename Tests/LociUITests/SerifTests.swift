@@ -47,13 +47,4 @@ struct SerifTests {
   @Test func aSemiboldSerifTakesSongtiBold() {
     #expect(Serif.Face(size: 17, weight: .semibold).cjk == Font.custom("STSongti-SC-Bold", size: 17))
   }
-
-  @Test func markdownHeadingsKeepTheirStyleAndTheRestTakesTheSerif() throws {
-    let face = Serif.Face(size: 15.5)
-    let parsed = try SerifMarkdown(face: face).attributedString(for: "## 我是谁\n\n我叫 Loci。")
-    let heading = parsed.runs.filter(Serif.isHeading)
-
-    #expect(heading.allSatisfy { $0.font == nil })
-    #expect(parsed.runs.contains { $0.font == face.cjk })
-  }
 }

@@ -124,7 +124,6 @@ actor Hub {
     let reread = Set(changes.compactMap(\.problemSubject))
     let kept = health.fileProblems.filter {
       guard let subject = $0.subject else { return true }
-      if case .notes(.lesson(let course, _)) = subject, reread.contains(.course(course)) { return false }
       return !reread.contains(subject)
     }
     health = Health(database: health.database, readingStateLost: health.readingStateLost, fileProblems: kept + problems)
@@ -152,12 +151,8 @@ extension ContentChange {
   var problemSubject: FileProblem.Subject? {
     switch self {
     case .item(let id): .item(id)
-    case .course(let id): .course(id)
-    case .courseActivity: nil
     case .notes(let content): .notes(content)
-    case .everything, .reading, .job, .media, .conversation, .turnEnded, .review, .loci, .runtime, .agentModels,
-      .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
-      nil
+    case .everything, .reading, .job, .media, .follows: nil
     }
   }
 }

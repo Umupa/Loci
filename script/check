@@ -1,6 +1,6 @@
 #!/bin/sh
 # The delivery gate. On a failure it prints what failed and how to fix it.
-#   script/check                   everything, including snapshots and long conversations
+#   script/check                   everything, including snapshots
 #   script/check --fast            all targets without the slow tests
 #   script/check --fast <range>    only targets affected by a push or pull request
 #   script/check --documents       only the architecture and document rules

@@ -1,4 +1,3 @@
-import LociGlance
 import SwiftUI
 
 /// The bars a tap in the middle of a reading page brings: above, the way back and the title; below, the book's

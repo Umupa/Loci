@@ -8,11 +8,13 @@ import Testing
 
 @Suite(.timeLimit(.minutes(1)))
 struct RemoteHubTests {
+  private static let ready = Health(database: .ready, readingStateLost: false, fileProblems: [])
+
   @Test func concurrentSubscribersAcrossOpenedHostsShareOneWireSubscription() async throws {
     try await Client.withFolder { folder in
       let relay = LoopbackRelay()
       let feed: @Sendable (String) -> Data? = { name in
-        name == CompanionName.name ? try? WireCodec.encode(Feed.value("小满")) : nil
+        name == HealthReport.name ? try? WireCodec.encode(Feed.value(Self.ready)) : nil
       }
       let studio = try await FakeMac("Mac Studio", on: relay, answer: .welcome, feed: feed)
       try folder.saveRoster([studio.peer])
@@ -22,14 +24,14 @@ struct RemoteHubTests {
 
       let firstHost = phone.paired.open(studio.machine.id)
       let secondHost = phone.paired.open(studio.machine.id)
-      let firstStream = firstHost.subscribe(CompanionName())
-      let secondStream = secondHost.subscribe(CompanionName())
+      let firstStream = firstHost.subscribe(HealthReport())
+      let secondStream = secondHost.subscribe(HealthReport())
       var first = firstStream.makeAsyncIterator()
       var second = secondStream.makeAsyncIterator()
 
-      #expect(await first.next() == .value("小满"))
-      #expect(await second.next() == .value("小满"))
-      #expect(studio.requests.filter { $0 == CompanionName.name }.count == 1)
+      #expect(await first.next() == .value(Self.ready))
+      #expect(await second.next() == .value(Self.ready))
+      #expect(studio.requests.filter { $0 == HealthReport.name }.count == 1)
       await phone.paired.stop()
     }
   }
@@ -39,8 +41,8 @@ struct RemoteHubTests {
       let relay = LoopbackRelay()
       let allowWire = Mutex(true)
       let feed: @Sendable (String) -> Data? = { name in
-        guard name == CompanionName.name, allowWire.withLock({ $0 }) else { return nil }
-        return try? WireCodec.encode(Feed.value("小满"))
+        guard name == HealthReport.name, allowWire.withLock({ $0 }) else { return nil }
+        return try? WireCodec.encode(Feed.value(Self.ready))
       }
       let studio = try await FakeMac("Mac Studio", on: relay, answer: .welcome, feed: feed)
       try folder.saveRoster([studio.peer])
@@ -49,8 +51,8 @@ struct RemoteHubTests {
       #expect(await Self.connected(phone.paired, to: studio.machine.id))
 
       do {
-        var first = phone.paired.open(studio.machine.id).subscribe(CompanionName()).makeAsyncIterator()
-        #expect(await first.next() == .value("小满"))
+        var first = phone.paired.open(studio.machine.id).subscribe(HealthReport()).makeAsyncIterator()
+        #expect(await first.next() == .value(Self.ready))
       }
 
       let cacheDir = folder.root.appending(path: "Machines").appending(path: studio.machine.id.fingerprint)
@@ -58,8 +60,8 @@ struct RemoteHubTests {
       try? FileManager.default.removeItem(at: cacheDir)
       allowWire.withLock { $0 = false }
 
-      var second = phone.paired.open(studio.machine.id).subscribe(CompanionName()).makeAsyncIterator()
-      #expect(await second.next() == .value("小满"))
+      var second = phone.paired.open(studio.machine.id).subscribe(HealthReport()).makeAsyncIterator()
+      #expect(await second.next() == .value(Self.ready))
       await phone.paired.stop()
     }
   }
@@ -68,7 +70,7 @@ struct RemoteHubTests {
     try await Client.withFolder { folder in
       let relay = LoopbackRelay()
       let feed: @Sendable (String) -> Data? = { name in
-        name == CompanionName.name ? try? WireCodec.encode(Feed.value("小满")) : nil
+        name == HealthReport.name ? try? WireCodec.encode(Feed.value(Self.ready)) : nil
       }
       let studio = try await FakeMac("Mac Studio", on: relay, answer: .welcome, feed: feed)
       try folder.saveRoster([studio.peer])
@@ -85,14 +87,14 @@ struct RemoteHubTests {
           await gate.wait()
           try? folder.cache(body, as: name, request: request, on: machine)
         })
-      let request = try WireCodec.encode(CompanionName())
+      let request = try WireCodec.encode(HealthReport())
 
-      var names = host.subscribe(CompanionName()).makeAsyncIterator()
-      #expect(await names.next() == .value("小满"))
-      #expect(folder.cached(CompanionName.name, request: request, on: machine) == nil)
+      var healths = host.subscribe(HealthReport()).makeAsyncIterator()
+      #expect(await healths.next() == .value(Self.ready))
+      #expect(folder.cached(HealthReport.name, request: request, on: machine) == nil)
 
       await gate.release()
-      #expect(await until { folder.cached(CompanionName.name, request: request, on: machine) != nil })
+      #expect(await until { folder.cached(HealthReport.name, request: request, on: machine) != nil })
       await phone.paired.stop()
     }
   }
@@ -102,8 +104,8 @@ struct RemoteHubTests {
       let relay = LoopbackRelay()
       let feed: @Sendable (String) -> Data? = { name in
         switch name {
-        case CompanionName.name: try? WireCodec.encode(Feed.value("小满"))
-        case WatchProjects.name: try? WireCodec.encode(Feed.value(ProjectBar(projects: [])))
+        case HealthReport.name: try? WireCodec.encode(Feed.value(Self.ready))
+        case AllJobs.name: try? WireCodec.encode(Feed.value([Job]()))
         case AllItems.name: try? WireCodec.encode(Feed.value([Item]()))
         default: nil
         }
@@ -130,13 +132,13 @@ struct RemoteHubTests {
         await hub.detach(hubKey, token: token)
       }
 
-      try await warm(CompanionName())
-      try await warm(WatchProjects())
+      try await warm(HealthReport())
+      try await warm(AllJobs())
       try await warm(AllItems())
 
-      let before = studio.requests.filter { $0 == CompanionName.name }.count
-      try await warm(CompanionName())
-      let after = studio.requests.filter { $0 == CompanionName.name }.count
+      let before = studio.requests.filter { $0 == HealthReport.name }.count
+      try await warm(HealthReport())
+      let after = studio.requests.filter { $0 == HealthReport.name }.count
       #expect(after == before + 1)
 
       await hub.stop()
@@ -148,7 +150,7 @@ struct RemoteHubTests {
     try await Client.withFolder { folder in
       let relay = LoopbackRelay()
       let feed: @Sendable (String) -> Data? = { name in
-        name == CompanionName.name ? try? WireCodec.encode(Feed.value("小满")) : nil
+        name == HealthReport.name ? try? WireCodec.encode(Feed.value(Self.ready)) : nil
       }
       let studio = try await FakeMac("Mac Studio", on: relay, answer: .welcome, feed: feed)
       try folder.saveRoster([studio.peer])
@@ -159,15 +161,15 @@ struct RemoteHubTests {
       let link = try #require(await phone.paired.link(to: studio.machine.id))
       let hub = RemoteHub(capacity: 8)
       let machine = studio.machine.id
-      let request = try WireCodec.encode(CompanionName())
-      let hubKey = RemoteSubscriptionKey(name: CompanionName.name, request: request)
+      let request = try WireCodec.encode(HealthReport())
+      let hubKey = RemoteSubscriptionKey(name: HealthReport.name, request: request)
 
-      await withTaskGroup(of: Feed<String>?.self) { group in
+      await withTaskGroup(of: Feed<Health>?.self) { group in
         for _ in 0..<40 {
           group.addTask {
-            let (stream, continuation) = AsyncStream<Feed<String>>.makeStream()
+            let (stream, continuation) = AsyncStream<Feed<Health>>.makeStream()
             let token = await hub.attach(
-              CompanionName(), request: request, key: request, machine: machine, folder: folder, link: link,
+              HealthReport(), request: request, key: request, machine: machine, folder: folder, link: link,
               keep: { _, _, _ in }, continuation: continuation)
             var iterator = stream.makeAsyncIterator()
             let received = await iterator.next()
@@ -177,7 +179,7 @@ struct RemoteHubTests {
           }
         }
         for await received in group {
-          #expect(received == .value("小满"))
+          #expect(received == .value(Self.ready))
         }
       }
 
@@ -185,12 +187,12 @@ struct RemoteHubTests {
       #expect(await hub.subscriberCount(for: hubKey) == 0)
       #expect(await hub.idleEntryCount == 1)
 
-      let (stream, continuation) = AsyncStream<Feed<String>>.makeStream()
+      let (stream, continuation) = AsyncStream<Feed<Health>>.makeStream()
       let token = await hub.attach(
-        CompanionName(), request: request, key: request, machine: machine, folder: folder, link: link,
+        HealthReport(), request: request, key: request, machine: machine, folder: folder, link: link,
         keep: { _, _, _ in }, continuation: continuation)
       var iterator = stream.makeAsyncIterator()
-      #expect(await iterator.next() == .value("小满"))
+      #expect(await iterator.next() == .value(Self.ready))
       #expect(await hub.subscriberCount(for: hubKey) == 1)
       await hub.detach(hubKey, token: token)
       #expect(await hub.activeEntryCount == 0)
@@ -212,28 +214,28 @@ struct RemoteHubTests {
       let firstKey = Data("first".utf8)
       let secondKey = Data("second".utf8)
       await writer.schedule(
-        body: Data("v1".utf8), name: CompanionName.name, key: firstKey, isDelta: false, machine: machine,
+        body: Data("v1".utf8), name: HealthReport.name, key: firstKey, isDelta: false, machine: machine,
         folder: folder, keep: keep)
       await writer.schedule(
-        body: Data("d1".utf8), name: WatchProjects.name, key: secondKey, isDelta: true, machine: machine,
+        body: Data("d1".utf8), name: AllJobs.name, key: secondKey, isDelta: true, machine: machine,
         folder: folder, keep: keep)
-      #expect(await until { saved.withLock { $0[WatchProjects.name]?.last == Data("d1".utf8) } })
+      #expect(await until { saved.withLock { $0[AllJobs.name]?.last == Data("d1".utf8) } })
 
       await writer.schedule(
-        body: Data("d2".utf8), name: WatchProjects.name, key: secondKey, isDelta: true, machine: machine,
+        body: Data("d2".utf8), name: AllJobs.name, key: secondKey, isDelta: true, machine: machine,
         folder: folder, keep: keep)
       await writer.schedule(
-        body: Data("d3".utf8), name: WatchProjects.name, key: secondKey, isDelta: true, machine: machine,
+        body: Data("d3".utf8), name: AllJobs.name, key: secondKey, isDelta: true, machine: machine,
         folder: folder, keep: keep)
 
-      #expect(await until { saved.withLock { $0[WatchProjects.name]?.last == Data("d3".utf8) } })
-      #expect(saved.withLock { $0[CompanionName.name] } == [Data("v1".utf8)])
+      #expect(await until { saved.withLock { $0[AllJobs.name]?.last == Data("d3".utf8) } })
+      #expect(saved.withLock { $0[HealthReport.name] } == [Data("v1".utf8)])
       #expect(await until { await writer.entryCount == 0 })
 
       await writer.schedule(
-        body: Data("v2".utf8), name: CompanionName.name, key: firstKey, isDelta: false, machine: machine,
+        body: Data("v2".utf8), name: HealthReport.name, key: firstKey, isDelta: false, machine: machine,
         folder: folder, keep: keep)
-      #expect(await until { saved.withLock { $0[CompanionName.name]?.last == Data("v2".utf8) } })
+      #expect(await until { saved.withLock { $0[HealthReport.name]?.last == Data("v2".utf8) } })
       #expect(await until { await writer.entryCount == 0 })
     }
   }

@@ -1,5 +1,4 @@
 import Foundation
-import LociGlance
 
 #if canImport(UIKit)
   import UIKit

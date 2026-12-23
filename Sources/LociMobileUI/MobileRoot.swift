@@ -1,31 +1,26 @@
 import LociModel
 import SwiftUI
 
-/// The iPhone's whole interface for the Mac the companion lives on: 「首页」 with the deck and the panels,
-/// 「聊天」 with the main conversation, 「资料」 with the library, 「项目」 with the projects, and the composer
-/// floating under them.
+/// The mobile library interface for a paired Mac: browse and search the library, read articles, papers, and books
+/// with highlights and notes, listen to podcasts, and switch or manage paired Macs.
 ///
 /// It talks to `host`, and to `machines` only to change how a Mac is reached or to forget it; `macs` are every
-/// paired Mac, which `choose` shows instead and `pairAnother` adds to. While the Mac's
-/// link is not `.connected`, what the host kept stays readable and the composer gives way to a line saying the
-/// Mac is offline; hand over the Mac again as its link changes. The order the
-/// person gives the panels on this device is kept in `panelOrder`, and what they keep to read and listen to
-/// offline in `offline`; neither reaches the Mac.
+/// paired Mac, which `choose` shows instead and `pairAnother` adds to. While the Mac's link is not `.connected`,
+/// what the host kept stays readable and a bar at the foot says the Mac is offline; hand over the Mac again as its
+/// link changes. Items kept on this device for offline reading and listening live in `offline`.
 public struct MobileRoot: View {
+  @Environment(\.waitingLinks) private var waitingLinks
   let host: any LociModel.Host
   let mac: MacState
   let macs: [MacState]
   let control: MacControl
-  let panelOrder: (any PanelOrdering)?
-  let look: MobileLook
   @State private var shell: MobileShell
   @State private var listening: Listening
   @State private var downloads: Downloads?
 
   public init(
     host: any LociModel.Host, mac: PairedMachine, macs: [PairedMachine], machines: any PairedMachines,
-    choose: @escaping (MachineID) -> Void, pairAnother: @escaping () -> Void, panelOrder: any PanelOrdering,
-    offline: any OfflineShelf
+    choose: @escaping (MachineID) -> Void, pairAnother: @escaping () -> Void, offline: any OfflineShelf
   ) {
     self.host = host
     self.mac = MacState(machine: mac.machine, link: mac.link, reach: mac.reach)
@@ -33,30 +28,23 @@ public struct MobileRoot: View {
     control = MacControl(
       setReach: { reach, id in Task { await machines.setReach(reach, for: id) } },
       remove: { id in Task { await machines.remove(id) } }, choose: choose, pairAnother: pairAnother)
-    self.panelOrder = panelOrder
-    look = MobileLook()
     _shell = State(initialValue: MobileShell())
     _listening = State(initialValue: Listening(host: host))
     _downloads = State(initialValue: Downloads(host: host, shelf: offline))
   }
 
-  /// For a gallery of its screens: opens on `tab`, with `project` pushed over the pages and as `look` says, with
-  /// `others` paired after this Mac. The panels keep the Mac's order; items show as kept on the device when
-  /// `offline` says so. Changing how a Mac is reached, forgetting it, choosing or pairing one does nothing.
+  /// For a gallery of its screens: opens on the library as `look` says, with `others` paired after this Mac. Items
+  /// show as kept on the device when `offline` says so. Changing how a Mac is reached, forgetting it, choosing or
+  /// pairing one does nothing.
   public init(
     host: any LociModel.Host, mac: Machine, link: LociModel.Link, reach: Reach = .automatic,
-    others: [PairedMachine] = [], tab: MobileTab, project: Project? = nil, look: MobileLook = MobileLook(),
-    offline: (any OfflineShelf)? = nil
+    others: [PairedMachine] = [], look: MobileLook = MobileLook(), offline: (any OfflineShelf)? = nil
   ) {
     self.host = host
     self.mac = MacState(machine: mac, link: link, reach: reach)
     macs = [self.mac] + others.map { MacState(machine: $0.machine, link: $0.link, reach: $0.reach) }
     control = .none
-    panelOrder = nil
-    self.look = look
-    let notice = look.declined.map { DeckNotice(card: $0, later: false) }
-    let shell = MobileShell(tab: tab, project: project, deckNotice: notice)
-    shell.quote = look.quote
+    let shell = MobileShell()
     shell.reading = look.reading.flatMap { Opening($0) }
     shell.listenOpen = look.listening != nil && look.listenOpen
     shell.libraryQuery = look.searching ?? ""
@@ -74,25 +62,22 @@ public struct MobileRoot: View {
 
   public var body: some View {
     GeometryReader { proxy in
-      let insets = ChromeInsets(top: proxy.safeAreaInsets.top, bottom: proxy.safeAreaInsets.bottom)
+      let showsFoot = mac.isOffline || waitingLinks.summary != nil
+      let insets = ChromeInsets(
+        top: proxy.safeAreaInsets.top, bottom: proxy.safeAreaInsets.bottom, showsFoot: showsFoot)
       let layout = MobileLayout(width: proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing)
       Group {
-        if layout.showsTalk {
-          BesideFrame(insets: insets, layout: layout)
+        if layout.isSplit {
+          SplitFrame(insets: insets, layout: layout)
         } else {
           MobileFrame(insets: insets)
         }
       }
       .environment(\.mobileLayout, layout)
-      .onChange(of: layout.showsTalk, initial: true) { _, wide in shell.showsTalk = wide }
     }
-    .showingDocuments()
-    .focusedSceneValue(\.mobileTarget, MobileTarget(shell: shell, host: host, offline: mac.isOffline))
+    .focusedSceneValue(\.mobileTarget, MobileTarget(shell: shell))
     .environment(shell)
     .environment(\.host, host)
-    .environment(\.panelOrder, panelOrder)
-    .environment(\.itemsLook, ItemsLook(slid: look.slid, typed: look.typed))
-    .environment(\.panelOpening, PanelOpening(open: Set(look.opened.map(PanelPlace.panel))))
     .environment(\.mac, mac)
     .environment(\.pairedMacs, macs)
     .environment(\.macControl, control)
@@ -106,95 +91,103 @@ public struct MobileRoot: View {
   }
 }
 
-/// The three pages, the bars over them, and a project page pushed over everything.
+/// The library on a narrow window, with the top bar, bottom status bars, and reading or podcast sheets over it.
 private struct MobileFrame: View {
-  @Environment(MobileShell.self) private var shell
   let insets: ChromeInsets
-  @State private var conversation = ConversationStore()
-  @State private var projects: Feed<ProjectBar>?
-  @State private var name: Feed<String>?
-  @State private var pages = PagerProgress()
 
   var body: some View {
-    @Bindable var shell = shell
     ZStack {
       Backdrop()
-      TabPager(tabs: MobileTab.allCases, selection: $shell.tab, progress: pages) { tab in
-        switch tab {
-        case .home: PanelsPage(home: .chat, projects: projects?.value)
-        case .chat: MobileChatTab(conversation: conversation)
-        case .library: LibraryPage()
-        case .projects: ProjectsPage(bar: projects?.value)
-        }
-      }
-      .ignoresSafeArea()
+      LibraryPage()
+        .ignoresSafeArea()
       EdgeFades(insets: insets)
       VStack(spacing: 0) {
-        TopBar(progress: pages)
+        TopBar()
         Spacer(minLength: 0)
-        MobileFoot(conversation: conversation)
+        MobileFoot()
       }
       .padding(.horizontal, Metrics.gutter)
-      MobileOverlays(projects: projects?.value)
+      MobileOverlays()
     }
     .environment(\.chromeInsets, insets)
-    .environment(\.companionName, name?.value ?? "Loci")
-    .followingConversation(.main, into: conversation)
-    .subscribing(WatchProjects(), into: $projects)
-    .subscribing(CompanionName(), into: $name)
   }
 }
 
-private struct MobileChatTab: View {
-  let conversation: ConversationStore
+/// Wide-window layout: the library column on the left and the open reading pane on the right, with the podcast
+/// player able to rise over both.
+private struct SplitFrame: View {
+  @Environment(MobileShell.self) private var shell
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  let insets: ChromeInsets
+  let layout: MobileLayout
 
   var body: some View {
-    ChatPage(conversation: conversation.feed)
+    ZStack {
+      HStack(spacing: 0) {
+        ZStack {
+          Backdrop()
+          LibraryPage()
+            .ignoresSafeArea()
+          EdgeFades(insets: insets)
+          VStack(spacing: 0) {
+            TopBar()
+            Spacer(minLength: 0)
+            MobileFoot()
+          }
+          .padding(.horizontal, Metrics.gutter)
+        }
+        .frame(width: layout.sidebar)
+        Rectangle()
+          .fill(Ink.line)
+          .frame(width: Metrics.hairline)
+          .ignoresSafeArea()
+        ZStack {
+          Backdrop()
+          if let reading = shell.reading {
+            ReadingView(opening: reading)
+              .id(reading)
+          } else {
+            Image(systemName: "books.vertical")
+              .font(.system(size: 32, weight: .ultraLight))
+              .foregroundStyle(Ink.inkFaint)
+              .accessibilityHidden(true)
+          }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      if shell.listenOpen {
+        ListenPage()
+          .transition(.move(edge: .bottom))
+          .zIndex(3)
+      }
+    }
+    .environment(\.chromeInsets, insets)
+    .animation(Motion.glide(reduced: reduceMotion), value: shell.listenOpen)
   }
 }
 
 private struct MobileFoot: View {
-  @Environment(MobileShell.self) private var shell
   @Environment(\.mac) private var mac
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  let conversation: ConversationStore
 
   var body: some View {
     VStack(spacing: 0) {
       WaitingLinksBar()
-      if let notice = shell.deckNotice {
-        DeckNoticeBar(notice: notice)
-          .padding(.bottom, 10)
-          .transition(.move(edge: .bottom).combined(with: .opacity))
-      }
       if let mac, mac.isOffline {
         OfflineBar(mac: mac)
-      } else {
-        ComposerBar(
-          conversation: .main, running: conversation.isRunning, showsConversation: shell.tab == .chat
-        ) {
-          if shell.tab != .chat { shell.tab = .chat }
-        }
       }
     }
-    .animation(Motion.spring(reduced: reduceMotion), value: shell.deckNotice)
   }
 }
 
 private struct MobileOverlays: View {
   @Environment(MobileShell.self) private var shell
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  let projects: ProjectBar?
 
   var body: some View {
     ZStack {
-      if let project = shell.project {
-        ProjectPage(project: project, projects: projects)
-          .transition(.move(edge: .trailing))
-          .zIndex(1)
-      }
       if let reading = shell.reading {
         ReadingView(opening: reading)
+          .id(reading)
           .swipesBack { shell.reading = nil }
           .transition(.move(edge: .trailing))
           .zIndex(1.5)
@@ -205,25 +198,15 @@ private struct MobileOverlays: View {
           .zIndex(3)
       }
     }
-    .animation(Motion.glide(reduced: reduceMotion), value: shell.project?.id)
     .animation(Motion.glide(reduced: reduceMotion), value: shell.reading)
     .animation(Motion.glide(reduced: reduceMotion), value: shell.listenOpen)
   }
 }
 
-/// How the interface starts in a gallery of its screens: panels of the page shown opened out, items
-/// slid partway, words typed at the foot of sections, a card just declined, a line asked about, the hub open.
+/// How the interface starts in a gallery of its screens: an item being read, a podcast playing, a search query, an
+/// open highlight note, or the device hub open.
 public struct MobileLook {
-  /// The names of the page's own panels opened out: the project's when a project is pushed, the chat's otherwise.
-  public var opened: Set<String>
-  /// How far items are slid, by their id: right to tick, left to pin.
-  public var slid: [String: CGFloat]
-  /// Words in the new-item row of sections, by the section's id.
-  public var typed: [String: String]
-  public var declined: NextUp?
-  /// A line of a panel already asked about, above the composer.
-  public var quote: String?
-  /// An article or a book open over the pages.
+  /// An article, paper, or book open in the reader.
   public var reading: Item?
   /// A podcast in the player, `listenedTo` into it; the player open over everything when `listenOpen`.
   public var listening: Item?
@@ -236,21 +219,14 @@ public struct MobileLook {
   /// A highlight of the article being read, open over it.
   public var openNote: EntityID?
   public var hubOpen: Bool
-  /// The Mac's sheet up over the hub.
+  /// The Mac's detail sheet up over the hub.
   public var macOpen: Bool
 
   public init(
-    opened: Set<String> = [], slid: [String: CGFloat] = [:], typed: [String: String] = [:], declined: NextUp? = nil,
-    quote: String? = nil, reading: Item? = nil, listening: Item? = nil, listenedTo: Duration = .zero,
-    listenOpen: Bool = false, listenWaiting: Bool = false, searching: String? = nil, openNote: EntityID? = nil,
-    hubOpen: Bool = false,
+    reading: Item? = nil, listening: Item? = nil, listenedTo: Duration = .zero, listenOpen: Bool = false,
+    listenWaiting: Bool = false, searching: String? = nil, openNote: EntityID? = nil, hubOpen: Bool = false,
     macOpen: Bool = false
   ) {
-    self.opened = opened
-    self.slid = slid
-    self.typed = typed
-    self.declined = declined
-    self.quote = quote
     self.reading = reading
     self.listening = listening
     self.listenedTo = listenedTo

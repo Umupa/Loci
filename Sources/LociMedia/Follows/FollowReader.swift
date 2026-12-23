@@ -150,18 +150,23 @@ public struct FollowReader: FollowReading {
     }
   }
 
+  private static let mostBytes = 2_000_000
+  private static let timeout: TimeInterval = 10
+  private static let userAgent =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+
   private func get(_ url: URL) async throws(FollowFailure) -> Data {
-    var request = URLRequest(url: url, timeoutInterval: SourceFetcher.timeout)
+    var request = URLRequest(url: url, timeoutInterval: Self.timeout)
     request.httpMethod = "GET"
     request.httpShouldHandleCookies = false
-    request.setValue(SourceFetcher.userAgent, forHTTPHeaderField: "User-Agent")
+    request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
     let data: Data
     do {
       (data, _) = try await network.data(for: request)
     } catch {
       throw FollowFailure(error, at: url)
     }
-    guard data.count <= SourceFetcher.mostBytes else { throw FollowFailure(.gone, "\(url): the page is too large") }
+    guard data.count <= Self.mostBytes else { throw FollowFailure(.gone, "\(url): the page is too large") }
     return data
   }
 

@@ -4,64 +4,37 @@ import SwiftUI
 /// size class, as an iPad's windows can be dragged to any width.
 struct MobileLayout: Equatable {
   enum Kind: Equatable {
-    /// The phone's three pages, swiped between.
+    /// Compact window: the library alone, with reading pushed over it.
     case phone
-    /// The panels in one column with the conversation beside them.
-    case beside
-    /// The panels in two columns with the conversation beside them.
-    case wide
+    /// Wide window: the library sidebar beside the reading pane.
+    case split
   }
 
   let kind: Kind
-  /// The width of the panels' side, its margins included.
-  let panels: CGFloat
-  /// The width of the conversation's side, its margins included.
-  let talk: CGFloat
+  /// The width of the library column, its margins included.
+  let sidebar: CGFloat
+  /// The width of the reading column, its margins included.
+  let detail: CGFloat
 
-  /// From this width the conversation moves beside the panels.
-  static let besideFrom: CGFloat = 720
-  /// From this width the panels take two columns.
-  static let wideFrom: CGFloat = 1180
+  /// From this width the library stays beside the reading pane.
+  static let splitFrom: CGFloat = 720
 
   init(width: CGFloat) {
-    if width < Self.besideFrom {
+    if width < Self.splitFrom {
       kind = .phone
-      panels = width
-      talk = width
-    } else if width < Self.wideFrom {
-      kind = .beside
-      panels = min(max(width * 0.46, 380), 480).rounded()
-      talk = width - panels
+      sidebar = width
+      detail = width
     } else {
-      kind = .wide
-      talk = min(max(width * 0.36, 420), 500).rounded()
-      panels = width - talk
+      kind = .split
+      sidebar = min(max(width * 0.36, 320), 400).rounded()
+      detail = width - sidebar
     }
   }
 
-  var columns: Int { kind == .wide ? 2 : 1 }
-
-  /// Whether the conversation is always on screen, so asking about something never turns the page.
-  var showsTalk: Bool { kind != .phone }
+  /// Whether the library and reading pane appear side by side.
+  var isSplit: Bool { kind == .split }
 }
 
 extension EnvironmentValues {
   @Entry var mobileLayout = MobileLayout(width: 402)
-}
-
-/// Where each panel goes when the panels take more than one column: in their order, each into the column that is
-/// shortest so far, the leftmost when two are as short. Read down the columns, they keep the page's order.
-enum PanelColumns {
-  /// A height for a panel not measured yet.
-  static let unmeasured: CGFloat = 300
-
-  static func assign(_ heights: [CGFloat?], columns: Int, gap: CGFloat = Metrics.gap) -> [Int] {
-    guard columns > 1 else { return heights.map { _ in 0 } }
-    var filled = [CGFloat](repeating: 0, count: columns)
-    return heights.map { height in
-      let column = filled.indices.min { filled[$0] < filled[$1] } ?? 0
-      filled[column] += (height ?? unmeasured) + gap
-      return column
-    }
-  }
 }

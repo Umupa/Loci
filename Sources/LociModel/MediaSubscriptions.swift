@@ -12,9 +12,7 @@ public struct AllJobs: Subscription {
     changes.contains { change in
       switch change {
       case .job, .item, .everything: true
-      case .course, .courseActivity, .notes, .reading, .media, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
-        false
+      case .notes, .reading, .media, .follows: false
       }
     }
   }
@@ -38,9 +36,7 @@ public struct ItemJob: Subscription {
       switch change {
       case .job(let id), .item(let id): id == item
       case .everything: true
-      case .course, .courseActivity, .notes, .reading, .media, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
-        false
+      case .notes, .reading, .media, .follows: false
       }
     }
   }
@@ -65,9 +61,7 @@ public struct ItemMedia: Subscription {
       switch change {
       case .job(let id), .item(let id): id == item
       case .everything: true
-      case .course, .courseActivity, .notes, .reading, .media, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
-        false
+      case .notes, .reading, .media, .follows: false
       }
     }
   }
@@ -87,9 +81,7 @@ public struct MediaSettings: Subscription {
     changes.contains { change in
       switch change {
       case .media, .everything: true
-      case .course, .courseActivity, .item, .notes, .reading, .job, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
-        false
+      case .item, .notes, .reading, .job, .follows: false
       }
     }
   }

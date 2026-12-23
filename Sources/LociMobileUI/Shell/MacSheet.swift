@@ -1,9 +1,8 @@
-import LociGlance
 import LociModel
 import SwiftUI
 
-/// One paired Mac, from the companion's hub: the phone and the Mac with the route between them, the Mac's name,
-/// how the phone may reach it, and forgetting it.
+/// One paired Mac, from the settings hub: the phone and the Mac with the route between them, the Mac's name, how
+/// the phone may reach it, and forgetting it.
 struct MacSheet: View {
   @Environment(\.macControl) private var control
   @Environment(\.dismiss) private var dismiss

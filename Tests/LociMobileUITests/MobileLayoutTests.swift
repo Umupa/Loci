@@ -4,41 +4,23 @@ import Testing
 @testable import LociMobileUI
 
 struct MobileLayoutTests {
-  @Test func aNarrowWindowIsThePhone() {
+  @Test func aNarrowWindowUsesThePhoneLayout() {
     for width: CGFloat in [320, 402, 590, 683, 719] {
-      #expect(MobileLayout(width: width).kind == .phone)
-    }
-  }
-
-  @Test func aMiddleWindowPutsTheConversationBesideOneColumnOfPanels() {
-    for width: CGFloat in [720, 744, 834, 1032, 1179] {
       let layout = MobileLayout(width: width)
-      #expect(layout.kind == .beside)
-      #expect(layout.columns == 1)
-      #expect((380...480).contains(layout.panels))
-      #expect(layout.panels + layout.talk == width)
+      #expect(layout.kind == .phone)
+      #expect(!layout.isSplit)
+      #expect(layout.sidebar == width)
+      #expect(layout.detail == width)
     }
   }
 
-  @Test func aWideWindowGivesThePanelsTwoColumns() {
-    for width: CGFloat in [1180, 1194, 1366] {
+  @Test func aWideWindowSplitsTheLibraryBesideTheReadingPane() {
+    for width: CGFloat in [720, 744, 834, 1032, 1180, 1366] {
       let layout = MobileLayout(width: width)
-      #expect(layout.kind == .wide)
-      #expect(layout.columns == 2)
-      #expect((420...500).contains(layout.talk))
-      #expect(layout.panels + layout.talk == width)
+      #expect(layout.kind == .split)
+      #expect(layout.isSplit)
+      #expect((320...400).contains(layout.sidebar))
+      #expect(layout.sidebar + layout.detail == width)
     }
-  }
-
-  @Test func onlyThePhoneTurnsThePageToTheConversation() {
-    #expect(!MobileLayout(width: 402).showsTalk)
-    #expect(MobileLayout(width: 834).showsTalk)
-  }
-
-  @Test func eachPanelGoesIntoTheShortestColumnInTheirOrder() {
-    #expect(PanelColumns.assign([200, 100, 50, 300], columns: 2, gap: 0) == [0, 1, 1, 1])
-    #expect(PanelColumns.assign([100, 100, 100], columns: 2, gap: 0) == [0, 1, 0])
-    #expect(PanelColumns.assign([nil, 400, 80], columns: 2, gap: 0) == [0, 1, 0])
-    #expect(PanelColumns.assign([100, 100], columns: 1) == [0, 0])
   }
 }

@@ -6,7 +6,6 @@ public enum Component: String, CaseIterable, Codable, Hashable, Sendable {
   case ffmpeg
   /// Lets yt-dlp run the scripts some sites need.
   case quickJS
-  case bundledPi
 }
 
 /// Where a component was found, and which version.

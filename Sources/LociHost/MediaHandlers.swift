@@ -19,12 +19,12 @@ extension LocalHost {
   }
 
   public func installComponent(_ component: Component) async throws(HostError) -> Done {
-    await hub.hold(Task { await self.installComponent(component, retry: true) })
+    await hub.hold(Task { await self.installComponent(component) })
     return Done()
   }
 
-  func installComponent(_ component: Component, retry: Bool) async {
-    await library.context.equipment.install(component, retry: retry)
+  func installComponent(_ component: Component) async {
+    await library.context.equipment.install(component)
     await library.queue.wake { if case .component = $0 { true } else { false } }
   }
 

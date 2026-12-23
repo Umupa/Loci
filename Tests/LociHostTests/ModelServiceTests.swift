@@ -14,7 +14,6 @@ struct ModelServiceTests {
       _ = try await host.saveModelSettings(ModelSettings(providers: [ModelProvider(.openAI), ModelProvider(.kimi)]))
       let state = try await host.readModelSettings()
       #expect(state.keys == [ModelProviderID(.openAI)])
-      _ = try await host.run(ReadConversationRuntime(.main))
       _ = try await host.modelOptions()
       #expect(keys.reads == 0)
     }

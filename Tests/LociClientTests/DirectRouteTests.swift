@@ -79,13 +79,14 @@ struct DirectRouteTests {
   }
 
   @Test func onTheRelayTheLinkMovesToDirectWhenTheMacAppearsAndACallInFlightStillAnswers() async throws {
+    let ready = Health(database: .ready, readingStateLost: false, fileProblems: [])
     let feed: @Sendable (String) -> Data? = { name in
-      name == CompanionName.name ? try? WireCodec.encode(Feed.value("Loci")) : nil
+      name == HealthReport.name ? try? WireCodec.encode(Feed.value(ready)) : nil
     }
     try await Self.with(phoneOnLAN: false, callDelay: .milliseconds(400), feed: feed) { scene in
       #expect(await scene.link { $0 == .connected(.relay) } != nil)
-      var names = scene.host.subscribe(CompanionName()).makeAsyncIterator()
-      #expect(await names.next() == .value("Loci"))
+      var reports = scene.host.subscribe(HealthReport()).makeAsyncIterator()
+      #expect(await reports.next() == .value(ready))
       let host = scene.host
       let call = Task { () -> HostError? in
         do throws(HostError) {
@@ -101,8 +102,8 @@ struct DirectRouteTests {
 
       #expect(await scene.link { $0 == .connected(.direct) } != nil)
       #expect(await call.value == FakeMac.served)
-      #expect(await names.next() == .value("Loci"))
-      #expect(scene.studio.requests.filter { $0 == CompanionName.name }.count == 2)
+      #expect(await reports.next() == .value(ready))
+      #expect(scene.studio.requests.filter { $0 == HealthReport.name }.count == 2)
     }
   }
 

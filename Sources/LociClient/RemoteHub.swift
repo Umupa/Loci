@@ -8,7 +8,7 @@ package struct RemoteSubscriptionKey: Hashable, Sendable {
 }
 
 /// Shares active wire subscriptions across every caller on one `PeerLink` and retains recent values in a
-/// bounded LRU so switching back to a project, panel page, or chart span yields from memory at once.
+/// bounded LRU so switching back to an item or follow yields from memory at once.
 package actor RemoteHub {
   private struct Entry {
     let watcher: any RemoteWatching
@@ -75,15 +75,6 @@ package actor RemoteHub {
     entries[hubKey] = nil
     if retain {
       retainIdle(watcher, for: hubKey)
-    }
-  }
-
-  /// Drops idle cached entries of `name`, such as lessons after a course is deleted or restored.
-  func invalidate(name: String) {
-    idleOrder.removeAll { key in
-      guard key.name == name else { return false }
-      idle.removeValue(forKey: key)
-      return true
     }
   }
 
@@ -159,9 +150,6 @@ private actor RemoteWatcher<S: Subscription>: RemoteWatching {
       return
     }
     subscribers[token] = continuation
-    if let missing = RemoteFollower<S>.missingCourse(key, in: folder, on: machine) {
-      last = missing
-    }
     if let last { continuation.yield(last) }
     guard following == nil else { return }
     generation += 1
@@ -309,12 +297,6 @@ actor RemoteCacheWriter {
       entry.waitUntil = nil
       entry.writing = true
       entries[cacheKey] = entry
-      if pending.name == WatchCourses.name || pending.name == WatchCourse.name {
-        await RemoteCourseCache.observe(
-          pending.body, as: pending.name, request: pending.key,
-          previous: pending.folder.cached(pending.name, request: pending.key, on: pending.machine),
-          keep: pending.keep)
-      }
       await pending.keep(pending.body, pending.name, pending.key)
       if var updated = entries[cacheKey], updated.taskID == taskID {
         updated.writing = false

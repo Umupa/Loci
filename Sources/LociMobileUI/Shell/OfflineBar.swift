@@ -1,4 +1,3 @@
-import LociGlance
 import SwiftUI
 
 /// What stands where the composer would be while the Mac cannot take changes. A Mac only to be reached on this

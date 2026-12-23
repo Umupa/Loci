@@ -1,10 +1,10 @@
 #!/bin/sh
 # Launches Loci several times against a temporary folder and reports, for each launch, how long the
-# process took to show the main conversation (α1-S10's budget is 500 ms) and the worst of them.
+# process took to show the library (budget: 500 ms) and the worst of them.
 #   --runs <n>     how many launches to measure (default 5)
 #   --app <path>   the app to measure (default: build the dev app with script/run --no-open)
 #
-# Every launch goes through `open` with a fresh data folder, so it opens at the main conversation.
+# Every launch goes through `open` with a fresh data folder, so it opens at the library.
 set -eu
 cd "$(dirname "$0")/.."
 . script/toolchain
@@ -86,14 +86,14 @@ for run in $(seq "$runs"); do
   elapsed="$(
     /usr/bin/log show --start "$since" --style compact \
       --predicate "subsystem == \"com.loci.native.dev\" AND category == \"launch\" AND processID == ${pid:-0}" 2>/dev/null |
-      sed -n 's/.*main conversation shown \([0-9][0-9]*\) ms after launch.*/\1/p'
+      sed -n 's/.*library shown \([0-9][0-9]*\) ms after launch.*/\1/p'
   )"
   pid=""
   if [ -n "$elapsed" ]; then
     echo "run $run: $elapsed ms"
     measured="$measured $elapsed"
   else
-    echo "run $run: no main conversation was reported"
+    echo "run $run: no library launch was reported"
     missing=1
   fi
 done
@@ -101,7 +101,7 @@ done
 if [ -n "$measured" ]; then
   echo "worst: $(echo $measured | tr ' ' '\n' | sort -n | tail -1) ms"
 else
-  echo "no launch reported a main conversation"
+  echo "no launch reported the library"
   exit 1
 fi
 exit "$missing"

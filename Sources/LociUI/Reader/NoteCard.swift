@@ -2,7 +2,7 @@ import AppKit
 import LociModel
 import SwiftUI
 
-/// One highlight in the panel: the words and pictures it marks, the thought, and each question with its answer.
+/// One highlight in the panel: the words and pictures it marks, and the thought left on it.
 /// A click finds it in the text; the card chosen last keeps a field for its thought at its foot.
 struct NoteCard: View {
   @Environment(\.host) private var host
@@ -18,8 +18,6 @@ struct NoteCard: View {
   var writing = false
   /// Changes each time the highlight is chosen in the text, which flashes the card.
   let flash: Int?
-  /// Hands the highlight to Loci's composer; `nil` where the words are gone.
-  let ask: (() -> Void)?
   let select: () -> Void
   @State private var editing = false
   @State private var draft = ""
@@ -41,9 +39,6 @@ struct NoteCard: View {
       }
       if editing || (selected && placed.note.thought == nil && changesAllowed) {
         field.underCard().transition(.opacity.combined(with: .move(edge: .top)))
-      }
-      ForEach(Array(placed.note.exchanges.enumerated()), id: \.offset) { _, exchange in
-        ExchangeView(exchange: exchange)
       }
     }
     .padding(.horizontal, 14)
@@ -104,11 +99,6 @@ struct NoteCard: View {
         NSPasteboard.general.setString(words, forType: .string)
       } label: {
         Text(.loci("note.copy"))
-      }
-    }
-    if let ask {
-      Button(action: ask) {
-        Text(.loci("passage.ask"))
       }
     }
     Button(role: .destructive) {
@@ -195,25 +185,6 @@ struct Quote: View {
       }
     }
     .fixedSize(horizontal: false, vertical: true)
-  }
-}
-
-/// A question asked about a highlight and Loci's answer, under a hairline.
-private struct ExchangeView: View {
-  let exchange: Note.Exchange
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 5) {
-      Text(verbatim: exchange.question).fontWeight(.semibold).foregroundStyle(Palette.ink)
-      HStack(alignment: .top, spacing: 7) {
-        LociAvatar(size: Size.avatarTiny).padding(.top, 2)
-        RichText(markdown: exchange.answer, font: Typography.body).foregroundStyle(Palette.inkMuted)
-      }
-    }
-    .font(Typography.body)
-    .padding(.top, 9)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: Size.hairline) }
   }
 }
 

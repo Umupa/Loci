@@ -1,6 +1,6 @@
 /// How one video, episode or media file is taken into the library: kept on this Mac or watched online,
 /// at what quality, where its transcript comes from, and whether it is translated. The import panel starts
-/// from the last one made; `loci save` uses it as it is.
+/// from the last one made.
 public struct ImportChoice: Hashable, Codable, Sendable {
   public var keeping: Keeping
   /// Only for a video kept on this Mac.

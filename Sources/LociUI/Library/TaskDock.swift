@@ -1,22 +1,14 @@
 import LociModel
 import SwiftUI
 
-/// What the dock can do with the work it shows.
-struct DockActions {
-  let card: CardActions
-  /// Deletes the items of Loci's batch that have not started; `nil` while Loci saves nothing.
-  let stopSaving: () -> Void
-}
-
 /// Floating at the foot of the gallery while there is work: a glass capsule with a ring for how far the task
 /// in front has got, its title and stage ruler, and the other tasks' covers stacked. Clicked, it opens upward
-/// into the list of every task. While Loci saves, it counts Loci's batch and offers to stop it.
+/// into the list of every task.
 struct TaskDock: View {
   @Environment(\.standIns) private var standIns
   let jobs: [Job]
   let items: [EntityID: Item]
-  let saving: SavingBatch?
-  let actions: DockActions
+  let actions: CardActions
   @State private var open = false
 
   /// The task in front, the one furthest along of those running, then the rest in order; `nil` when no work is
@@ -32,11 +24,6 @@ struct TaskDock: View {
 
   /// How much of the foot of the gallery the dock covers, with its margin, so the last row can scroll clear.
   static let room: CGFloat = 56 + 20 + 12
-
-  /// `3 / 5`: the item Loci is on now, of all it is saving.
-  static func count(of batch: SavingBatch) -> String {
-    "\(min(batch.finished + 1, batch.items.count)) / \(batch.items.count)"
-  }
 
   /// How much of all the job's work is done, from its ruler.
   static func overall(_ job: Job, kind: Item.Kind) -> Double {
@@ -60,7 +47,7 @@ struct TaskDock: View {
     if let (lead, rest) = Self.arrange(shown), let item = items[lead.item] {
       VStack(spacing: 8) {
         if isOpen {
-          TaskList(jobs: shown, items: items, actions: actions.card)
+          TaskList(jobs: shown, items: items, actions: actions)
             .transition(.scale(scale: 0.96, anchor: .bottom).combined(with: .opacity).combined(with: .offset(y: 16)))
         }
         capsule(lead: lead, item: item, rest: rest)
@@ -75,18 +62,14 @@ struct TaskDock: View {
       open.toggle()
     } label: {
       HStack(spacing: 12) {
-        if let saving {
-          lociSaving(saving)
-        } else {
-          ring(lead, item: item)
-          VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: item.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-              .lineLimit(1)
-            StageRuler(segments: StageRuler.segments(of: lead, kind: item.kind))
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          stack(rest)
+        ring(lead, item: item)
+        VStack(alignment: .leading, spacing: 6) {
+          Text(verbatim: item.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+            .lineLimit(1)
+          StageRuler(segments: StageRuler.segments(of: lead, kind: item.kind))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        stack(rest)
         Image(systemName: "chevron.up")
           .font(.system(size: 12, weight: .semibold))
           .foregroundStyle(Palette.inkMuted)
@@ -101,20 +84,6 @@ struct TaskDock: View {
     .buttonStyle(.plain)
     .glassPanel(in: Capsule())
     .accessibilityLabel(Text(.loci("dock.expand")))
-  }
-
-  private func lociSaving(_ batch: SavingBatch) -> some View {
-    HStack(spacing: 12) {
-      LociAvatar(size: 32).overlay(Circle().strokeBorder(Palette.accent, lineWidth: 1.5).padding(-3))
-      VStack(alignment: .leading, spacing: 2) {
-        Text(.loci("dock.lociSaving")).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-        Text(verbatim: Self.count(of: batch)).font(.system(size: 11.5).monospaced()).foregroundStyle(Palette.inkMuted)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      Button(action: actions.stopSaving) { Text(.loci("dock.stop")) }
-        .buttonStyle(PushStyle())
-        .changesData()
-    }
   }
 
   private func ring(_ job: Job, item: Item) -> some View {

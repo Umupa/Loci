@@ -21,10 +21,6 @@ final class Launch {
   /// Why the last reset did not go through.
   var resetFailure: HostError?
   let host = DeferredHost()
-  /// This Mac's companion in the menu bar, which stays while every window is closed.
-  let companion: MenuBarCompanion
-  /// The connector the browser came back from, for the window to turn to.
-  let signInReturns = SignInReturns()
   private var local: LocalHost?
   /// The Macs the window can show: this one and the ones paired through the relay, or only this one in a build
   /// without a relay or when the device key cannot be kept.
@@ -41,7 +37,6 @@ final class Launch {
   private static let log = Logger(subsystem: "com.loci.native.dev", category: "launch")
 
   init() {
-    companion = MenuBarCompanion(host: host)
     updater = AppUpdater(
       environment: .system(
         variables: ProcessInfo.processInfo.environment,
@@ -109,14 +104,6 @@ final class Launch {
     return .ready(service)
   }
 
-  /// The `loci` command in the app's bundle, which `script/bundle` puts in `Contents/Helpers`; `nil` when
-  /// the app runs outside its bundle.
-  private static func tool(root: URL) -> AgentTool? {
-    let bundle = Bundle.main.bundleURL
-    guard bundle.pathExtension == "app" else { return nil }
-    return AgentTool(folder: bundle.appending(path: "Contents/Helpers"), socket: DataFolder.socket(in: root))
-  }
-
   func rebuild() {
     state = .running
     start(replacingDatabase: true)
@@ -137,15 +124,15 @@ final class Launch {
     generation += 1
   }
 
-  /// Records how long the process took to reach a main conversation that can be typed into.
-  func talkShown() {
+  /// Records how long the process took to reach the library.
+  func libraryShown() {
     interfaceShown()
     guard !reportedStart, let elapsed = ProcessClock.millisecondsSinceStart() else { return }
     reportedStart = true
-    Self.log.notice("main conversation shown \(elapsed, privacy: .public) ms after launch")
+    Self.log.notice("library shown \(elapsed, privacy: .public) ms after launch")
   }
 
-  /// The window is up, showing the main conversation or what keeps the data from opening: this copy has
+  /// The window is up, showing the library or what keeps the data from opening: this copy has
   /// started, so an update that put it in place keeps it.
   func interfaceShown() {
     Task { [updater] in await updater.started() }
@@ -158,12 +145,7 @@ final class Launch {
   private func open(replacingDatabase: Bool) async {
     let root = folder
     let database = DataFolder.database(in: root)
-    let cache = DataFolder.sourceCache(
-      in: .cachesDirectory, appName: Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String)
-    let returns = signInReturns
-    let environment = HostEnvironment.system(
-      defaultRuntime: Runtime(provider: .pi), secrets: secrets, tool: Self.tool(root: root), sourceCache: cache,
-      browserReturned: { await returns.returned(from: $0) })
+    let environment = HostEnvironment.system(secrets: secrets)
     do throws(HostStartError) {
       let started =
         replacingDatabase

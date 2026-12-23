@@ -11,9 +11,6 @@ struct Sample: Sendable {
   var health: Health
   /// Borg in Chinese, when the reader should see it translated.
   var translation: ArticleTranslation?
-  let runtime = Runtime(provider: .codex, model: "gpt-6.1-sol", effort: .high)
-  /// Conversations that chose their own runtime.
-  var ownRuntimes: [RuntimeDefaults.OwnRuntime] = []
   let text = """
     Large-scale cluster management at Google with Borg
 
@@ -45,11 +42,7 @@ struct Sample: Sendable {
       try Note(
         id: id(11), locator: try quote("efficient task-packing, over-commitment"),
         excerpt: "efficient task-packing, over-commitment", thought: "装箱和超卖是利用率的两条腿。",
-        exchanges: [
-          try Note.Exchange(
-            question: "超卖不怕把机器压垮吗？", answer: "超卖的是预留没用掉的部分；真用满时按优先级回收，低优先级的先让。",
-            askedAt: Timestamp(millisecondsSince1970: 1_763_337_800_000))
-        ], savedAt: Timestamp(millisecondsSince1970: 1_763_337_800_000)),
+        savedAt: Timestamp(millisecondsSince1970: 1_763_337_800_000)),
       try Note(
         id: id(12), locator: try quote("已经删掉的一句话"), excerpt: "已经删掉的一句话",
         savedAt: Timestamp(millisecondsSince1970: 1_763_337_900_000)),

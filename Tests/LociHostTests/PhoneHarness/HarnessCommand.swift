@@ -8,13 +8,12 @@ struct HarnessCommand: Sendable {
   let run: @Sendable (HarnessMac, JSONValue) async throws -> JSONValue
 
   static let all: [String: HarnessCommand] = Dictionary(
-    uniqueKeysWithValues: (connection + pairing + panels + nextUps + talk + library + sharing + companion + pushing
-      + touch).map {
-        ($0.name, $0)
-      })
+    uniqueKeysWithValues: (connection + pairing + library + sharing).map {
+      ($0.name, $0)
+    })
 
   /// Makes a command whose reply is any `Encodable` value, sent as its JSON.
-  static func replying<Value: Encodable>(
+  static func replying<Value: Encodable & Sendable>(
     _ name: String, _ run: @escaping @Sendable (HarnessMac, JSONValue) async throws -> Value
   ) -> HarnessCommand {
     HarnessCommand(name: name) { mac, args in try JSONValue(encoding: try await run(mac, args)) }
@@ -55,41 +54,11 @@ extension JSONValue {
 }
 
 extension HarnessCommand {
-  /// Taking the Mac off the relay and bringing it back, as this Loci or as one from before push registration,
-  /// and the pairing link.
+  /// Taking the Mac off the relay and bringing it back, and the pairing link.
   static let connection: [HarnessCommand] = [
     replying("invite") { mac, _ in try await mac.invite().link },
     replying("phones") { mac, _ in await mac.phones().map(\.name) },
     doing("go-offline") { mac, _ in await mac.goOffline() },
-    doing("go-online") { mac, args in await mac.goOnline(older: args["older"]?.bool ?? false) },
-  ]
-
-  /// The home's panels as the Mac has them, and saving one in place of what was there.
-  static let panels: [HarnessCommand] = [
-    replying("panels") { mac, _ in try await mac.local.run(ListPanels(of: .chat)).compactMap(\.panel) },
-    replying("save-panel") { mac, args in
-      try await mac.local.run(SavePanel(try args.required("panel").decoded(as: Panel.self), in: .chat))
-    },
-  ]
-
-  /// The home's deck, and a new question card on it.
-  static let nextUps: [HarnessCommand] = [
-    replying("next-ups") { mac, _ in try await mac.now(WatchNextUps(of: .chat)) },
-    replying("add-card") { mac, args in
-      try await mac.local.run(AddNextUp(try args.text("what"), asking: try args.text("question")))
-    },
-  ]
-
-  static let companion: [HarnessCommand] = [
-    replying("rename-companion") { mac, args in try await mac.local.run(RenameCompanion(try args.text("name"))) }
-  ]
-
-  /// The pushes the Mac handed to the relay, and spoiling the next one.
-  static let pushing: [HarnessCommand] = [
-    replying("push-targets") { mac, _ in mac.pushes.targets.map { $0.token.base64EncodedString() } },
-    replying("push-registrations") { mac, _ in
-      await mac.pairedPhones().compactMap { phone in phone.push.map { "\(phone.phone.name): \($0.environment)" } }
-    },
-    doing("tamper-next-push") { mac, _ in mac.pushes.tamperNext() },
+    doing("go-online") { mac, _ in await mac.goOnline() },
   ]
 }

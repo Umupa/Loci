@@ -1,5 +1,4 @@
 import Foundation
-import LociGlance
 import LociReaderKit
 import Markdown
 import SwiftMath

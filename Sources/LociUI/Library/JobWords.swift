@@ -93,7 +93,6 @@ extension Component {
     case .ytDlp: "yt-dlp"
     case .ffmpeg: "FFmpeg"
     case .quickJS: "QuickJS"
-    case .bundledPi: "Pi"
     }
   }
 }

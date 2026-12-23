@@ -10,7 +10,6 @@ final class LibraryTests: ScenarioCase {
   override func setUpWithError() throws {
     try super.setUpWithError()
     try launchPaired()
-    turn(to: "资料")
   }
 
   func test_IP_S43_theLibraryListsArticlesPodcastsAndBooks() {
@@ -52,9 +51,8 @@ final class LibraryTests: ScenarioCase {
     try harness.send("go-offline")
     app.terminate()
     app.launch()
-    XCTAssertTrue(app.staticTexts[Seed.homePanel].waitForExistence(timeout: 30))
+    XCTAssertTrue(app.staticTexts[Seed.libraryTitle].waitForExistence(timeout: 30))
     see("Studio 离线", within: 60)
-    turn(to: "资料")
 
     see(Self.article).tap()
     see("第 2 段")
@@ -80,7 +78,6 @@ final class LibraryTests: ScenarioCase {
 
   /// Long-presses the row of `title`, chooses 「下载」, and waits for its downloaded mark.
   private func download(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
-    turn(to: "资料", file: file, line: line)
     see(title, file: file, line: line).press(forDuration: 1.2)
     tapVisible(app.buttons.matching(identifier: "下载"), file: file, line: line)
     let kept = app.descendants(matching: .any).matching(

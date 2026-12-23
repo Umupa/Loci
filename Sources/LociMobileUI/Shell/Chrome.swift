@@ -4,11 +4,12 @@ import SwiftUI
 struct ChromeInsets: Equatable {
   var top: CGFloat = 62
   var bottom: CGFloat = 34
+  var showsFoot = false
 
-  /// Where a page's content starts, under the bar of tabs.
+  /// Where a page's content starts, under the top bar.
   var contentTop: CGFloat { top + Metrics.chrome + 16 }
-  /// Where a page's content ends, above the composer.
-  var contentBottom: CGFloat { bottom + Metrics.bottomRoom }
+  /// Where a page's content ends, above the home indicator or bottom status bar.
+  var contentBottom: CGFloat { bottom + (showsFoot ? Metrics.bottomRoom : 24) }
 }
 
 extension EnvironmentValues {
@@ -16,7 +17,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-  /// A page that scrolls under the bars at the top and the composer at the foot.
+  /// A page that scrolls under the top bar and any status bar at the foot.
   func pageMargins(_ insets: ChromeInsets) -> some View {
     contentMargins(.top, insets.contentTop, for: .scrollContent)
       .contentMargins(.bottom, insets.contentBottom, for: .scrollContent)
@@ -25,16 +26,15 @@ extension View {
   }
 }
 
-/// The page's own paper laid back over what scrolls under the bars: solid down to the foot of the bar of tabs,
-/// fading out by where the content starts, so nothing shows through the glass at the top. At the foot it softens what passes under the
-/// composer.
+/// The page's own paper laid back over what scrolls under the bars: solid down to the foot of the top bar, fading
+/// out by where the content starts, so nothing shows through the glass at the top.
 struct EdgeFades: View {
   let insets: ChromeInsets
 
   var body: some View {
     let solid = insets.top + Metrics.chrome + 8
     let top = insets.contentTop
-    let bottom = insets.bottom + Metrics.composer + 40
+    let bottom = insets.bottom + (insets.showsFoot ? Metrics.composer + 40 : 20)
     Backdrop()
       .mask {
         VStack(spacing: 0) {

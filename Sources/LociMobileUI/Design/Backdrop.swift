@@ -1,4 +1,3 @@
-import LociGlance
 import SwiftUI
 
 /// The paper: deepening from top to foot, with a warm light in its top left and bottom right corners and a fine

@@ -76,8 +76,8 @@ struct FeedbackSnapshots {
     let picture = try #require(Self.window(dark: appearance == .dark))
     let draft = FeedbackDraft(
       picture: picture,
-      window: FeedbackWindow(place: "talk", machine: nil, width: 1040, height: 640, dark: appearance == .dark),
-      placeName: Place.talk.feedbackName, version: "1.8.20", state: state)
+      window: FeedbackWindow(place: "library", machine: nil, width: 1040, height: 640, dark: appearance == .dark),
+      placeName: Place.library(nil).feedbackName, version: "1.8.20", state: state)
     let view = ZStack {
       Image(decorative: picture, scale: 2).resizable()
       sheet(draft)

@@ -1,6 +1,6 @@
 模型服务品牌图标
 
-- OpenAI 复用 AgentIcons 中的亮色和暗色 Blossom，来源见该目录的 NOTICE。
+- OpenAI 使用 OpenAI 品牌包里的亮色和暗色 Blossom PNG。https://openai.com/brand/ 与 https://cdn.openai.com/brand/openai-logos.zip
 - Anthropic 使用媒体包里的 Slate 和 Ivory 品牌符号。https://www.anthropic.com/press-kit
 - OpenRouter 使用品牌资源里的 Grape 和 Volt 图标。https://openrouter.ai/brand/
 - DeepSeek 使用 API 文档的蓝色鲸鱼图标。https://api-docs.deepseek.com/img/favicon.svg

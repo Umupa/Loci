@@ -1,4 +1,3 @@
-import LociGlance
 import SwiftUI
 
 #if canImport(UIKit)

@@ -80,29 +80,6 @@ public struct FollowPage: Hashable, Codable, Sendable {
   }
 }
 
-/// A follow as `loci follow list` tells it: the newest episode, and the episodes taken into the library.
-public struct FollowListing: Hashable, Codable, Sendable {
-  public let follow: Follow
-  public let latest: Episode?
-  public let kept: [Kept]
-
-  public init(follow: Follow, latest: Episode?, kept: [Kept]) {
-    self.follow = follow
-    self.latest = latest
-    self.kept = kept
-  }
-
-  public struct Kept: Hashable, Codable, Sendable {
-    public let item: EntityID
-    public let title: String
-
-    public init(item: EntityID, title: String) {
-      self.item = item
-      self.title = title
-    }
-  }
-}
-
 /// Where an item came from, when it can be followed: the channel's or show's link, and the follow it already is.
 public struct ItemFollow: Hashable, Codable, Sendable {
   public let link: URL

@@ -122,7 +122,6 @@ struct ModelTranslationTests {
 
   @Test func aTranscriptGetsConcurrentTranslationsChaptersAndKeyPointsWithoutAnAgent() async throws {
     try await withModelHost { host, world, network, _ in
-      try world.place.store.saveAgentText("I learn this to build a video course for my team.", as: .profile)
       _ = try await configureModels(
         host,
         translation: TranslationSettings(
@@ -149,7 +148,6 @@ struct ModelTranslationTests {
       #expect(prompts.count { $0.contains("Translate speech into fr.") && $0.contains("Sentence 121.") } == 3)
       #expect(prompts.allSatisfy { !$0.contains("Only for articles.") })
       let picking = try #require(prompts.last)
-      #expect(picking.contains("I learn this to build a video course for my team."))
       #expect(picking.contains("To see how the first upload was framed."))
     }
   }

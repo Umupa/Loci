@@ -42,7 +42,7 @@ extension StoreDatabase {
     }
     switch ContentKey.content(text) {
     case .item(let item): return .item(item)
-    case .lesson, nil: return nil
+    case nil: return nil
     }
   }
 

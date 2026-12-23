@@ -55,10 +55,6 @@ public struct AppRelease: Hashable, Codable, Sendable {
 
 /// What Loci is busy with that a restart would cut short.
 public enum Busy: Hashable, Sendable {
-  /// Loci is answering in a conversation.
-  case answering
-  /// A run in the background: refreshing a panel, looking back on a day, or a schedule or follow-up.
-  case running
   /// The library is downloading, transcribing or taking in items.
   case library
 }

@@ -63,10 +63,11 @@ struct EpisodeSnapshots {
   func playBarInTheCorner(appearance: Snapshot.Appearance) async throws {
     for opened in [false, true] {
       let library = try SampleLibrary()
+      let defaults = LibrarySnapshots.defaults(panel: true)
+      defaults.set(false, forKey: "sidebarShown")
       try await LibrarySnapshots.shoot(
         opened ? "play-bar-corner-opened" : "play-bar-corner", library, at: WindowState(), appearance: appearance,
-        standIns: StandIns(listening: library.podcast.id, playBarOpened: opened),
-        defaults: PanelSnapshots.defaults(columnShown: true, sidebarShown: false, layout: nil))
+        standIns: StandIns(listening: library.podcast.id, playBarOpened: opened), defaults: defaults)
     }
   }
 

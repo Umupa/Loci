@@ -71,16 +71,6 @@ struct RemoteHostTests {
     }
   }
 
-  @Test func whatOnlyTheCompanionsMacCanDoIsRefusedAtOnce() async throws {
-    try await Self.withOfflineMac { host, _, _ in
-      await #expect(
-        throws: HostError.invalidRequest("\(Connect.name) can only be done on the Mac the companion lives on")
-      ) {
-        _ = try await host.run(Connect(ConnectorID("notion")))
-      }
-    }
-  }
-
   @Test func aMacNotInTheRosterIsOffline() async throws {
     try await Client.withFolder { folder in
       let phone = try Client(on: LoopbackRelay(), folder: folder)

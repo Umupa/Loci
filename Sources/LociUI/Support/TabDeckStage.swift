@@ -1,7 +1,60 @@
 import AppKit
 import Foundation
+import LociModel
 import SwiftUI
 import os
+
+/// Snapshot of value-typed environment keys that should trigger an update on a hosted tab.
+/// Reference-typed `@Observable` stores and `UserDefaults` propagate directly without reassigning `rootView`.
+struct PageEnvironmentKey: Equatable {
+  let colorScheme: ColorScheme
+  let locale: Locale
+  let reducesMotion: Bool
+  let suppressMotion: Bool
+  let changesAllowed: Bool
+  let controlActiveState: ControlActiveState
+  let dynamicTypeSize: DynamicTypeSize
+  let displayScale: CGFloat
+  let hasStandIns: Bool
+  let offlineName: String?
+  let machineAway: Bool
+
+  init(_ env: EnvironmentValues) {
+    colorScheme = env.colorScheme
+    locale = env.locale
+    reducesMotion = env.reducesMotion
+    suppressMotion = env.suppressMotion
+    changesAllowed = env.changesAllowed
+    controlActiveState = env.controlActiveState
+    dynamicTypeSize = env.dynamicTypeSize
+    displayScale = env.displayScale
+    hasStandIns = env.standIns != nil
+    offlineName = env.machineChoice?.offline?.name
+    machineAway = env.machineChoice?.away == true
+  }
+}
+
+final class PageSlotContainer: NSView {
+  private static let noActions: [String: any CAAction] = [
+    "transform": NSNull(),
+    "sublayerTransform": NSNull(),
+    "hidden": NSNull(),
+    "opacity": NSNull(),
+    "position": NSNull(),
+    "bounds": NSNull(),
+  ]
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    wantsLayer = true
+    layer?.actions = Self.noActions
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { nil }
+
+  override var isFlipped: Bool { true }
+}
 
 /// Caches resolved string-catalog copy by locale and key so hot switch headers do not re-parse bundle tables.
 enum LociCopy {

@@ -31,27 +31,22 @@ struct PageScreen: View {
   }
 }
 
-/// The non-companion destinations of the window.
+/// The sidebar destinations of the window.
 struct PlaceScreen: View {
   let place: Place
   let browser: BrowserSession
   let chooseFiles: () -> Void
   let failed: (HostError) -> Void
+  let libraryShown: () -> Void
 
   var body: some View {
     switch place {
-    case .talk, .loci, .connector, .watch:
-      EmptyView()
     case .library(let category):
-      LibraryScreen(category: category, chooseFiles: chooseFiles, failed: failed)
+      LibraryScreen(category: category, chooseFiles: chooseFiles, failed: failed, libraryShown: libraryShown)
     case .browser:
       BrowserScreen(session: browser)
-    case .courses(let open):
-      CoursesScreen(open: open)
     case .settings(.general):
       GeneralSettingsPage()
-    case .settings(.agents):
-      AgentSettingsPage()
     case .settings(.models):
       ModelServicesPage()
     case .settings(.media):

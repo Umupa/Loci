@@ -14,7 +14,7 @@ struct MediaSettingsPage: View {
           StorageSection()
           VStack(alignment: .leading, spacing: 6) {
             SettingsGroup(title: .loci("media.components"), inset: 50) {
-              ForEach(setup.components.filter { $0.component != .bundledPi }, id: \.component) { status in
+              ForEach(setup.components, id: \.component) { status in
                 ComponentRow(
                   status: status, work: setup.componentWork.first { $0.component == status.component }?.state,
                   install: { run(InstallComponent(status.component)) })
@@ -71,10 +71,8 @@ struct ComponentRow: View {
       HStack(spacing: 10) {
         tile
         HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
-          label
-          if status.component != .bundledPi || work == nil {
-            detail.font(Typography.mono).foregroundStyle(Palette.inkMuted)
-          }
+          Text(verbatim: status.component.name)
+          detail.font(Typography.mono).foregroundStyle(Palette.inkMuted)
         }
         .lineLimit(1)
       }
@@ -99,22 +97,16 @@ struct ComponentRow: View {
     } else if status.component == .ytDlp {
       Button(action: install) { Text(.loci("job.update")) }.buttonStyle(PushStyle())
     }
-    if status.component != .bundledPi {
-      Menu {
-        Button(action: install) { Text(.loci("media.installManaged")) }
-      } label: {
-        Image(systemName: Symbols.more).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.inkMuted)
-          .frame(width: 22, height: 22)
-      }
-      .menuStyle(.button)
-      .buttonStyle(.plain)
-      .menuIndicator(.hidden)
-      .fixedSize()
+    Menu {
+      Button(action: install) { Text(.loci("media.installManaged")) }
+    } label: {
+      Image(systemName: Symbols.more).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.inkMuted)
+        .frame(width: 22, height: 22)
     }
-  }
-
-  private var label: Text {
-    status.component == .bundledPi ? Text(.loci("agents.bundledPi")) : Text(verbatim: status.component.name)
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .fixedSize()
   }
 
   /// `2026.10.26 · Homebrew`, `9.0.2 · 由 Loci 管理`, or that it is missing.
@@ -155,7 +147,6 @@ struct ComponentRow: View {
     case .ytDlp: Symbols.download
     case .ffmpeg: "film"
     case .quickJS: "curlybraces"
-    case .bundledPi: Symbols.models
     }
   }
 }

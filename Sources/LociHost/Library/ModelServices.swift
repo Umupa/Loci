@@ -3,6 +3,20 @@ import LociMedia
 import LociModel
 import LociStore
 
+/// Every kind of one-shot model call Loci makes, and which configured model use handles it.
+enum ModelWork {
+  enum Request: Sendable {
+    case translation, chapters, keyPoints, tidying, speakerNames
+
+    var model: ModelUse {
+      switch self {
+      case .translation: .translation
+      case .chapters, .keyPoints, .tidying, .speakerNames: .tool
+      }
+    }
+  }
+}
+
 /// The model services on this Mac: the settings, the providers' keys, and asking the models. Whether a key is
 /// saved is told without reading it; a key is read only for a request, once, and kept for the rest of the run.
 actor ModelServices {
@@ -14,7 +28,6 @@ actor ModelServices {
   private let client: ModelClient
   private let writer: (@Sendable (ModelService) -> any TranscriptAgent)?
   private var known: [String: String] = [:]
-  private var piCredentialRevision = 0
 
   init(store: Store, environment: HostEnvironment) {
     self.store = store
@@ -58,7 +71,6 @@ actor ModelServices {
       throw .storage("Loci could not keep the key: \(error.reason)")
     }
     known[provider.keyAccount] = value
-    piCredentialRevision += 1
     return state(settings, bytes: await cache.bytes())
   }
 
@@ -117,50 +129,6 @@ actor ModelServices {
       writer?(service)
       ?? ModelTranscriptAgent(service: service, key: key, client: client, gate: gate, parallelism: parallelism)
     return (settings.translation, service, agent)
-  }
-
-  /// One answer of the model `request` runs on, through the shared gate; `nil` while no model is set up for it.
-  func answer(_ prompt: String, for request: ModelWork.Request) async throws(HostError) -> String? {
-    let settings = try configuration()
-    guard let chosen = options(for: settings).model(preferring: nil, for: request.model),
-      let service = settings.service(for: chosen), let key = try storedKey(account: service.keyAccount)
-    else { return nil }
-    let client = client
-    return try await gate.through { () async throws(HostError) in
-      do throws(FetchError) {
-        return try await client.answer(prompt, using: service, key: key)
-      } catch {
-        throw .invalidRequest(error.reason)
-      }
-    }
-  }
-
-  struct PiCredential: Sendable {
-    let service: ModelService
-    let key: String?
-    let revision: Int
-  }
-
-  /// The model the companion runs on with the bundled Pi: the one `runtime` names, else the first offered.
-  func piCredential(for runtime: Runtime) throws(HostError) -> PiCredential? {
-    let settings = try configuration()
-    guard let service = piService(for: runtime, in: settings) else { return nil }
-    return PiCredential(
-      service: service, key: try storedKey(account: service.keyAccount), revision: piCredentialRevision)
-  }
-
-  /// The `ModelChoice.runtimeModel` the bundled Pi would run on, without reading the secret key or writing
-  /// configuration files on disk.
-  func piRuntimeModel(for runtime: Runtime) throws(HostError) -> String? {
-    let settings = try configuration()
-    return piService(for: runtime, in: settings)?.choice.runtimeModel
-  }
-
-  private func piService(for runtime: Runtime, in settings: ModelSettings) -> ModelService? {
-    let offered = options(for: settings).groups.flatMap { $0.choices() }
-    let named = runtime.model.flatMap(ModelChoice.init(runtimeModel:))
-    guard let chosen = offered.first(where: { $0 == named }) ?? offered.first else { return nil }
-    return settings.service(for: chosen)
   }
 
   private func options(for settings: ModelSettings) -> ModelOptions {

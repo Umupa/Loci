@@ -23,13 +23,12 @@ func withModelHost(
   let environment =
     if let parallelism {
       HostEnvironment(
-        newID: newID, now: { TestWorld.instant }, defaultRuntime: Runtime(provider: .codex),
-        discard: .permanently, agents: { _ in nil }, media: media,
+        newID: newID, now: { TestWorld.instant }, discard: .permanently, media: media,
         modelKeys: keys, modelClient: client, modelParallelism: parallelism)
     } else {
       HostEnvironment(
-        newID: newID, now: { TestWorld.instant }, defaultRuntime: Runtime(provider: .codex),
-        discard: .permanently, agents: { _ in nil }, media: media, modelKeys: keys, modelClient: client)
+        newID: newID, now: { TestWorld.instant }, discard: .permanently, media: media,
+        modelKeys: keys, modelClient: client)
     }
   let host = try await LocalHost.start(
     root: world.place.root, database: world.place.database, environment: environment)

@@ -19,7 +19,6 @@ extension FakeHost {
   func sawFollow(_ command: SawFollow) async throws(HostError) -> Done { Done() }
   func refreshFollow(_ command: RefreshFollow) async throws(HostError) -> Done { Done() }
   func followOfItem(_ command: FollowOfItem) async throws(HostError) -> ItemFollow? { nil }
-  func listFollows() async throws(HostError) -> [FollowListing] { [] }
 
   func followSummaries() async throws(HostError) -> [FollowSummary] {
     (library?.follows ?? []).map { page in

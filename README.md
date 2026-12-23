@@ -2,44 +2,27 @@
 
 # Loci
 
-A Mac app for learning from what you read, watch and listen to, with one AI companion who lives in your library.
+A native media and reading library for macOS 26+ and iOS 26+, built in Swift.
 
-Loci keeps your articles, papers, videos and podcasts in one place and reads them with you. Your companion runs on the agent CLI you already use, or on a bundled Pi with your own model key, remembers what you have read together, and has a personality of its own.
-
-Native Swift, macOS 26 and later. Still in alpha.
+Loci keeps your articles, papers, videos, podcasts, and books in one calm place—with on-device transcription, bilingual translation, highlights, channel following, a built-in browser, and end-to-end encrypted access from your other Macs, iPhone, and iPad.
 
 ## What it does
 
-**Your companion.** One conversation that keeps going, and one beside every item in the library. It answers like a friend messaging you: short replies, an opinion when you ask which one is better. When you finish reading something or save something new, it shows up in the conversation.
+**One library for everything you read, watch, and listen to.** Paste a link or drop a file to save articles, PDF papers, videos, podcasts, and EPUB/TXT books. Browse as a gallery or list, note why you saved an item, pause or resume downloads, stream online or free local disk space while keeping transcripts and notes.
 
-**A soul and a memory, as plain files.** Everything that shapes your companion lives in the data folder under `agent/`, readable and editable:
+**Articles and papers.** Read web articles in a TextKit 2 serif reader and papers in PDFKit, with four-mode bilingual translation (original, original-first, translation-first, translation-only), layout tidying, offline Mermaid diagrams, SwiftMath formulas, scrollable tables, and cover lookup. Keep highlights and thoughts right beside the text.
 
-| File | What it holds |
-|---|---|
-| `SOUL.md` | Your companion’s personality, including a core you can edit, and traits it grows on its own (at most 15) |
-| `NAME.txt` | The optional name you give your companion |
-| `USER.md` | What it knows about you |
-| `MEMORY.md` | What is worth remembering for good |
-| `notes/<date>.md` | What happened today, appended by every conversation |
-| `diary/<date>.md` | What your companion wrote to itself at the end of the day |
+**Videos and podcasts.** Managed `yt-dlp`, `FFmpeg`, and `QuickJS` fetch media when needed. On-device Whisper transcription (7 model sizes) and FluidAudio speaker diarization run locally on your Mac, with smart sentence segmentation, chapters, key points and focus-folding, customizable subtitles, Picture in Picture, and a native podcast player with a sidebar playback bar and floating controls.
 
-Every night after 23:00, once you have gone quiet, your companion looks back on the day: it writes a diary entry, tidies its memory and may add a trait. Open its profile to name it, change its portrait or read its soul, memory and diary. You can rename it or leave it unnamed.
+**Books.** Read EPUB 2/3 and TXT books in WebKit with automatic two-column paging, single-page, or continuous scroll modes, table of contents, progress scrubbing, and synced reading position across devices.
 
-**Any agent CLI.** Your companion runs on Claude Code, Codex, Pi, Grok, Cursor, OpenCode, Antigravity and others, using the login you already have. Without one, Loci downloads its own Pi and runs on the model service key you enter. Switch the runtime at any time and it is still the same companion. Sessions underneath rotate on their own when the context fills up.
+**Follows.** Follow YouTube channels, Xiaoyuzhou shows, Apple Podcasts, and RSS/Atom feeds. A lightweight background checker fetches new episodes hourly over read-only GET requests so you can pick what enters your library.
 
-**A library.**
+**Built-in browser.** Multi-tab WebKit browser with customizable start sites, Chromium sign-in import, and one-click saving to the library for pages behind a login.
 
-- Articles in a serif reader, papers as PDFs, and a built-in browser for pages that need a login.
-- Videos and podcasts transcribed on your Mac with Whisper, with chapters, highlights and a line-by-line translation.
-- Highlights anywhere: select a passage, keep a thought, or ask your companion about it right there.
+**Model services.** Configure your own providers and API keys for tool models (chapters, key points, tidying, speaker naming) and translation models, with custom prompts and local translation caching.
 
-**Following for you.** Connect GitHub, Notion, your calendar, X and the other places you check, and your companion looks on a schedule, putting what it finds into panels beside the conversation. Numbers you only need to see, such as quotes, rates or prices, Loci fetches itself and draws as chart rows, so they never pass through a model. Feeds are filtered by your companion first, and it only wakes when something new arrives.
-
-**Projects.** A long-running thing, like an investment, a trip or a round of interviews, gets its own conversation, panels, schedules and memory, in a bar at the top of the companion page, so it never crowds the main conversation.
-
-**Next up, and a little done for you.** What your companion notices for you lands as a stack of cards on top of the panels: start, keep, later or dismiss. When it wants to put something in your calendar or add a reminder, it shows an approval card first, writes only when you approve, and can take it back. It never pays, orders, signs up or sends messages for you, and never pushes notifications.
-
-**Your other Mac.** Pair two Macs through an end-to-end encrypted relay and switch to the other one's library and companion from the sidebar. What you have opened stays readable offline.
+**Your other Macs, iPhone, and iPad.** Pair devices over your local network with a 4-digit code, QR code, or invite link. Sessions are end-to-end encrypted with Noise, connecting directly over LAN or tunnels such as Tailscale and falling back to an encrypted relay. On iPhone and iPad, read your library, listen to podcasts in the background, highlight passages, download items for offline reading, switch between paired Macs, and send links via Share to Loci.
 
 ## Build
 
@@ -55,10 +38,10 @@ script/run     # build and open Loci (Beta)
 ## Read more
 
 - What is being built, and in what order: [docs/roadmap.md](docs/roadmap.md)
-- Why it is built this way: [docs/design.md](docs/design.md)
-- What each feature is called and how it should behave: [docs/features.md](docs/features.md)
-- How the code is divided: [docs/architecture.md](docs/architecture.md)
-- Focused tests and rules for working here: [AGENTS.md](AGENTS.md)
+- Product, visual, data, and remote design: [docs/design.md](docs/design.md)
+- Feature vocabulary and scenarios: [docs/features.md](docs/features.md)
+- Module boundaries and architecture: [docs/architecture.md](docs/architecture.md)
+- Workflow and rules for working in this repository: [AGENTS.md](AGENTS.md)
 
 Versions 0.2 to 0.11 were a Tauri app. Its code is kept at the `tauri` tag.
 

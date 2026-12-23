@@ -1,4 +1,4 @@
-// What the app and its widget extension share.
+// What the app and its share extension share.
 MARKETING_VERSION = 0.0.0
 CURRENT_PROJECT_VERSION = 0
 SDKROOT = iphoneos
@@ -17,5 +17,3 @@ CODE_SIGN_STYLE = Automatic
 
 LOCI_BUNDLE_PREFIX = com.loci.mobile.dev
 LOCI_APP_GROUP = group.$(LOCI_BUNDLE_PREFIX)
-LOCI_PUSH_ENVIRONMENT = sandbox
-LOCI_APS_ENVIRONMENT = development

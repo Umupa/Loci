@@ -56,20 +56,18 @@ struct HighlightSnapshots {
   static func notes(on item: EntityID, whole: Bool = true) throws -> [Note] {
     let text = ReadingText(markdown: markdown, images: images)
     let saved = Timestamp(millisecondsSince1970: 1_763_337_700_000)
-    func note(_ words: String, thought: String? = nil, exchanges: [Note.Exchange] = []) throws -> Note {
+    func note(_ words: String, thought: String? = nil) throws -> Note {
       try Note(
         id: EntityID(), locator: .item(item, .quote(try TextQuote(words))), excerpt: words, thought: thought,
-        exchanges: exchanges, savedAt: saved)
+        savedAt: saved)
     }
     let figure = try #require(text.quote((text.plain as NSString).range(of: "\u{FFFC}")))
-    let answer = try Note.Exchange(
-      question: "为什么不把定时器也放进收件箱？", answer: "收件箱只放现在就能处理的事件；定时器到点才变成事件。", askedAt: saved)
     return [
       try note("The interesting design question is not how it thinks, but how it remembers to wake up."),
       try note("Timers live in their own durable store", thought: "定时器的设计很有意思"),
       try Note(
         id: EntityID(), locator: .item(item, .quote(figure.quote)), pictures: figure.pictures, savedAt: saved),
-      try note("memory should only hold what the agent cannot look up again", exchanges: [answer]),
+      try note("memory should only hold what the agent cannot look up again"),
     ]
       + (whole
         ? [
@@ -85,9 +83,8 @@ struct HighlightSnapshots {
     let placed = PlacedNote.place(notes, in: text)
     return ReaderPanel(
       content: .item(item.id), item: item, whole: notes.first(where: \.isWhole), notes: placed, images: images,
-      keyPoints: nil, openKeyPoint: { _ in }, tab: .constant(.highlights), draft: .constant(nil),
-      chosen: ChosenNote(note: placed[0].id, serial: 1), reveal: { _ in }, revealPassage: { _ in }, ask: { _ in },
-      collapse: {}
+      keyPoints: nil, openKeyPoint: { _ in }, tab: .constant(.highlights),
+      chosen: ChosenNote(note: placed[0].id, serial: 1), reveal: { _ in }, collapse: {}
     )
     .lociHost(FakeHost(try Sample(problems: false)))
   }
@@ -146,12 +143,12 @@ struct HighlightSnapshots {
   /// HL-S5: the bar over a new selection, and over a highlight with a thought.
   @Test(arguments: Snapshot.Appearance.allCases)
   func bars(appearance: Snapshot.Appearance) async throws {
-    let actions = PassageActions(highlight: { _ in nil }, ask: { _ in }, note: .ignored)
+    let actions = PassageActions(highlight: { _ in nil }, note: .ignored)
     let bars = VStack(alignment: .leading, spacing: Spacing.l) {
       PassageBar(actions: actions, mode: .selection(NSRange()), typing: {}, done: {})
       PassageBar(actions: actions, mode: .note(EntityID(), thought: "定时器的设计很有意思"), typing: {}, done: {})
-      PictureTools(marked: false, changes: true, highlight: {}, ask: {})
-      PictureTools(marked: true, changes: true, highlight: {}, ask: {})
+      PictureTools(marked: false, changes: true, highlight: {})
+      PictureTools(marked: true, changes: true, highlight: {})
     }
     .padding(Spacing.xl)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

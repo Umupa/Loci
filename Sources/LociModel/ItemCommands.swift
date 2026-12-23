@@ -28,7 +28,7 @@ public struct AddTextItem: RemoteCommand {
   }
 }
 
-/// Takes items out of the library with their highlights and conversations. They can be brought back with
+/// Takes items out of the library with their highlights. They can be brought back with
 /// `RestoreDeleted` until the next deletion, or until the app quits.
 public struct DeleteItems: RemoteCommand {
   public static let name = "item.delete"
@@ -73,8 +73,8 @@ public struct RenameItem: RemoteCommand {
 /// Replaces an item's cover with an uploaded picture.
 public struct SetCover: RemoteCommand {
   public static let name = "item.setCover"
-  /// The picture formats a cover may be in, by file extension: the ones Loci keeps for its own face.
-  public static let formats = Avatar.formats
+  /// The picture formats a cover may be in, by file extension.
+  public static let formats: Set<String> = ["png", "jpg", "jpeg", "heic", "gif", "webp", "tiff"]
   public let item: EntityID
   public let upload: Upload
 

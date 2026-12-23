@@ -7,22 +7,15 @@ public struct ComponentPackage: Hashable, Sendable {
   public let urls: [URL]
   public enum Format: Hashable, Sendable {
     case executable, zip
-    case piTarGzip(PiPackage)
   }
 
   public let format: Format
-
-  public static func pi(_ package: PiPackage) -> ComponentPackage {
-    ComponentPackage(urls: [package.url], format: .piTarGzip(package))
-  }
 
   /// The packages Vimpo uses: yt-dlp's standalone build for macOS (unpacked, so it starts quickly), a
   /// static FFmpeg built for macOS, and QuickJS-ng.
   public static func of(_ component: Component, arm: Bool) -> ComponentPackage {
     let arch = arm ? "arm64" : "amd64"
     switch component {
-    case .bundledPi:
-      return .pi(PiPackage.official(arm: arm))
     case .ytDlp:
       return ComponentPackage(
         urls: [URL(string: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos.zip")!],

@@ -1,11 +1,10 @@
 import Foundation
 import LociModel
 
-/// The Loci folder: Loci's own files, the library and the highlights, kept as files that people and agents
-/// can read and write.
+/// The Loci folder: the library and the highlights, kept as files on disk.
 ///
-/// A store knows only where the folder is and how to discard things. Every call goes to the disk, so it
-/// always sees what an agent wrote last, and copies of a store never disagree.
+/// A store knows only where the folder is and how to discard things. Every call goes to the disk, so copies of
+/// a store never disagree.
 public struct Store: Sendable {
   public let root: URL
   let discard: Discard
@@ -19,7 +18,6 @@ public struct Store: Sendable {
     fileCache = FileCache()
   }
 
-  public var agentFolder: URL { root.appending(path: "agent", directoryHint: .isDirectory) }
   var libraryFolder: URL { root.appending(path: "library", directoryHint: .isDirectory) }
   var notesFolder: URL { root.appending(path: "notes", directoryHint: .isDirectory) }
 

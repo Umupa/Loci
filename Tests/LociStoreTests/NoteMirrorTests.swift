@@ -25,7 +25,7 @@ struct NoteMirrorTests {
     }
   }
 
-  @Test func aRebuiltNoteMirrorKeepsExchangesAndDoesNotResurrectDeletedNotes() throws {
+  @Test func aRebuiltNoteMirrorDoesNotResurrectDeletedNotes() throws {
     try withStore { store in
       let library = try Library(store: store)
       let content = ContentRef.item(library.article.id)
@@ -38,7 +38,6 @@ struct NoteMirrorTests {
       try database.rebuild(from: store)
 
       #expect(try database.notes(on: content) == [library.note])
-      #expect(try database.notes(on: content).first?.exchanges == library.note.exchanges)
       #expect(try database.search("survivor").isEmpty)
     }
   }

@@ -37,13 +37,6 @@ extension FakeHost {
     Job(item: item, stage: .resolve, state: .queued)
   }
 
-  func savingBatch() async -> SavingBatch? { library?.saving }
-  func stopSaving() async throws(HostError) -> Int { 0 }
-  func readSource(_ url: URL) async throws(HostError) -> String { throw .invalidRequest("No source in this sample.") }
-  func fetchSourceRepository(_ command: FetchSourceRepository) async throws(HostError) -> SourceCheckout {
-    throw .invalidRequest("No repository in this sample.")
-  }
-  func clearSourceCache() async throws(HostError) -> Done { Done() }
   func storage() async throws(HostError) -> StorageReport {
     library?.storage ?? StorageReport(capacity: nil, available: nil, items: [], speechModels: [])
   }
@@ -105,16 +98,9 @@ extension FakeHost {
   }
 
   func cover(of item: EntityID) async throws(HostError) -> Data? {
-    library?.cover(of: item) ?? SamplePanels.cover(of: item)
+    library?.cover(of: item)
   }
   func itemPDF(_ item: EntityID) async throws(HostError) -> Data { throw .notFound("content.pdf") }
-
-  func chatPicture(_ command: ReadChatPicture) async throws(HostError) -> Data {
-    guard let data = SampleLibrary.picture(SampleChatPictures.cover(named: command.picture)) else {
-      throw .notFound(command.picture)
-    }
-    return data
-  }
 
   func itemImage(_ command: ReadItemImage) async throws(HostError) -> Data {
     guard library != nil, let data = SampleLibrary.picture("pingora") else { throw .notFound(command.name) }
@@ -125,7 +111,7 @@ extension FakeHost {
     if let setup = library?.setup { return setup }
     return MediaSetup(
       components: await detectComponents(again: false),
-      componentWork: piWork.map { [ComponentWork(component: .bundledPi, state: $0)] } ?? [],
+      componentWork: [],
       speechModels: SpeechModel.allCases.map { SpeechModelStatus(model: $0, state: .absent) },
       speechModel: .recommended, browserLogin: .none)
   }
@@ -140,17 +126,6 @@ extension FakeHost {
   func setSpeechModel(_ model: SpeechModel) async throws(HostError) -> MediaSetup { try await mediaSetup() }
   func setBrowserLogin(_ login: BrowserLogin) async throws(HostError) -> MediaSetup { try await mediaSetup() }
   func handOverBrowserCookies(_ cookies: [BrowserCookie]) async throws(HostError) -> Done { Done() }
-}
-
-/// Link previews, answered from the sample's pages without the network.
-extension FakeHost {
-  func linkPreview(of url: URL) async throws(HostError) -> LinkPreview {
-    SampleLinks.preview(of: url)
-  }
-
-  func linkImage(of url: URL) async throws(HostError) -> Data? {
-    SampleLinks.image(of: url)
-  }
 
   /// A sample picture, by the name in its address.
   func webPicture(at url: URL) async throws(HostError) -> Data? {

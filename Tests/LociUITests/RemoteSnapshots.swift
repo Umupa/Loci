@@ -97,7 +97,7 @@ struct RemoteSnapshots {
       at: LibrarySnapshots.reading(library.article.id), appearance: appearance)
   }
 
-  /// R-S7: a passage can still be selected, but not highlighted or asked about.
+  /// R-S7: a passage can still be selected, but not highlighted.
   @Test(arguments: Snapshot.Appearance.allCases)
   func offlineSelection(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
@@ -106,14 +106,6 @@ struct RemoteSnapshots {
       at: LibrarySnapshots.reading(library.article.id),
       standIns: StandIns(selection: "NGINX hands each request to a single worker process"),
       appearance: appearance, shows: { !($0.childWindows ?? []).isEmpty })
-  }
-
-  /// R-S12: Loci's page is the other Mac's Loci, readable offline, with nothing on it that would change it.
-  @Test(arguments: Snapshot.Appearance.allCases)
-  func offlineLoci(appearance: Snapshot.Appearance) async throws {
-    try await Self.shoot(
-      "offline-loci", try Self.machines(studio: .offline), current: FakeMachines.studio,
-      at: WindowState(place: .loci), appearance: appearance)
   }
 
   /// R-S7: the library reads as before; downloading, retrying and adding wait for the Mac.
@@ -131,14 +123,6 @@ struct RemoteSnapshots {
       "joining", try Self.machines(alone: true, acceptWaits: true),
       sheet: .joining(FakeMachines.invite(issuedAt: .now)),
       appearance: appearance)
-  }
-
-  /// R-S7: the main conversation of the other Mac, with one line where the field was.
-  @Test(arguments: Snapshot.Appearance.allCases)
-  func offlineTalk(appearance: Snapshot.Appearance) async throws {
-    try await Self.shoot(
-      "offline-talk", try Self.machines(studio: .offline), current: FakeMachines.studio, at: WindowState(),
-      appearance: appearance, english: true)
   }
 
   /// LD-S5: the map and the list agree: the Studio on this network, the mini through the relay, the office iMac

@@ -57,52 +57,50 @@ struct ResumeTests {
   }
 
   @Test func anOpenSubscriptionReceivesTheValueThatChangedWhileDisconnected() async throws {
-    let name = Mutex("Loci")
+    let before = Health(database: .rebuilding, readingStateLost: false, fileProblems: [])
+    let after = Health(database: .ready, readingStateLost: false, fileProblems: [])
+    let health = Mutex(before)
     let feed: @Sendable (String) -> Data? = { subscription in
-      guard subscription == CompanionName.name else { return nil }
-      return try? WireCodec.encode(Feed.value(name.withLock { $0 }))
+      guard subscription == HealthReport.name else { return nil }
+      return try? WireCodec.encode(Feed.value(health.withLock { $0 }))
     }
     try await Self.withPhone(feed: feed) { phone, studio, relay, clock in
       let host = phone.paired.open(studio.machine.id)
-      var values = host.subscribe(CompanionName()).makeAsyncIterator()
-      #expect(await values.next() == .value("Loci"))
+      var values = host.subscribe(HealthReport()).makeAsyncIterator()
+      #expect(await values.next() == .value(before))
 
       try await Self.disconnect(studio, on: relay, clock: clock)
-      name.withLock { $0 = "小满" }
+      health.withLock { $0 = after }
       await relay.registration(of: studio.key.routeToken)
       await phone.paired.resume()
 
-      #expect(await values.next() == .value("小满"))
-      #expect(studio.requests == [CompanionName.name, CompanionName.name])
+      #expect(await values.next() == .value(after))
+      #expect(studio.requests == [HealthReport.name, HealthReport.name])
     }
   }
 
-  @Test func anOpenConversationShowsTheCompleteReplyAfterReconnectingMidTurn() async throws {
-    let prompt = Message(id: EntityID(), at: Client.now, body: .prompt(Prompt(text: "Hi", purpose: .chat)))
-    let replyID = EntityID()
-    let opening = Message(id: replyID, at: Client.now, body: .reply("Hello"))
-    let reply = Message(id: replyID, at: Client.now, body: .reply("Hello, how can I help?"))
-    let streaming = Conversation(
-      ref: .main, entries: [], turn: LiveTurn(startedAt: Client.now, messages: [prompt, opening]))
-    let finished = Conversation(ref: .main, entries: [.message(prompt), .message(reply)], turn: nil)
-    let conversation = Mutex(streaming)
+  @Test func anOpenItemShowsTheUpdatedTextAfterReconnecting() async throws {
+    let item = try Item(id: EntityID(), kind: .article, title: "Draft")
+    let opening = ItemPage(item: item, text: "First paragraph")
+    let finished = ItemPage(item: item, text: "First paragraph\n\nSecond paragraph")
+    let page = Mutex(opening)
 
     let feed: @Sendable (String) -> Data? = { subscription in
-      guard subscription == OneConversation.name else { return nil }
-      return try? WireCodec.encode(Feed.value(conversation.withLock { $0 }))
+      guard subscription == OneItem.name else { return nil }
+      return try? WireCodec.encode(Feed.value(page.withLock { $0 }))
     }
     try await Self.withPhone(feed: feed) { phone, studio, relay, clock in
       let host = phone.paired.open(studio.machine.id)
-      var values = host.subscribe(OneConversation(.main)).makeAsyncIterator()
-      #expect(await values.next() == .value(streaming))
+      var values = host.subscribe(OneItem(item: item.id)).makeAsyncIterator()
+      #expect(await values.next() == .value(opening))
 
       try await Self.disconnect(studio, on: relay, clock: clock)
-      conversation.withLock { $0 = finished }
+      page.withLock { $0 = finished }
       await relay.registration(of: studio.key.routeToken)
       await phone.paired.resume()
 
       #expect(await values.next() == .value(finished))
-      #expect(studio.requests == [OneConversation.name, OneConversation.name])
+      #expect(studio.requests == [OneItem.name, OneItem.name])
     }
   }
 

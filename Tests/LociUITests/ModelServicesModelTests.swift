@@ -33,4 +33,15 @@ struct ModelServicesModelTests {
     await model.test(ModelProviderID(.deepSeek), model: "deepseek-chat")
     #expect(model.latestTrial(of: ModelProviderID(.deepSeek)) == .took(.milliseconds(312)))
   }
+
+  @Test func choosingAToolModelSavesAtOnce() async throws {
+    let access = SampleModelAccess()
+    let model = ModelServicesModel(access: access)
+    await model.load()
+    let chosen = ModelChoice(provider: ModelProviderID(.deepSeek), model: "deepseek-chat")
+    model.change { $0.toolModel = chosen }
+    #expect(model.settings.toolModel == chosen)
+    await model.test(ModelProviderID(.deepSeek), model: "deepseek-chat")
+    #expect(access.saves.last?.toolModel == chosen)
+  }
 }

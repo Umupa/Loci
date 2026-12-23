@@ -1,9 +1,8 @@
-import LociGlance
 import LociModel
 import LociReaderKit
 import SwiftUI
 
-/// The episode playing, at the top of the companion's hub: its cover, its title and show, play or pause, stop, and
+/// The episode playing, at the top of the settings hub: its cover, its title and show, play or pause, stop, and
 /// a line of how far it has played that moves as it plays. Tapping it anywhere else opens the player.
 struct NowListening: View {
   let item: Item

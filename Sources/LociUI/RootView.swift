@@ -1,3 +1,4 @@
+import AppKit
 import LociModel
 import SwiftUI
 
@@ -8,10 +9,9 @@ import SwiftUI
 public struct RootView: View {
   private let machines: any Machines
   private let memory: @MainActor (MachineID?) -> WindowMemory
-  private let talkShown: () -> Void
+  private let libraryShown: () -> Void
   private let updates: any Updates
   private let reset: DataReset?
-  @Environment(\.cardDelivery) private var cardDelivery
   @State private var roster: Roster?
   /// `nil` is this Mac.
   @State private var current: MachineID?
@@ -23,21 +23,20 @@ public struct RootView: View {
   private let signIns: (any BrowserSignIns)?
   @AppStorage(PaneWidth.sidebar.key) private var sidebarWidth = Double(PaneWidth.sidebar.ideal)
 
-  /// `folder` is the data folder this Mac serves, so each folder reopens where it was left. `talkShown` runs
-  /// when the main conversation first appears, which is when Loci can be typed into. `updates` keeps this copy of
-  /// Loci up to date, whichever Mac the window shows. `signIns` are this Mac's other browsers, which the built-in
-  /// browser can start signed in to, whichever Mac the window shows. `reset` starts this Mac's Loci over; another
-  /// Mac's cannot be reset from here. `feedback` takes what is reported about this Loci, whichever Mac the window
-  /// shows.
+  /// `folder` is the data folder this Mac serves, so each folder reopens where it was left. `libraryShown` runs
+  /// when the library first appears. `updates` keeps this copy of Loci up to date, whichever Mac the window shows.
+  /// `signIns` are this Mac's other browsers, which the built-in browser can start signed in to, whichever Mac the
+  /// window shows. `reset` starts this Mac's Loci over; another Mac's cannot be reset from here. `feedback` takes
+  /// what is reported about this Loci, whichever Mac the window shows.
   public init(
     folder: URL, machines: any Machines, updates: any Updates = NoUpdates(), signIns: (any BrowserSignIns)? = nil,
-    reset: DataReset? = nil, feedback: any FeedbackDesk = NoFeedbackDesk(), talkShown: @escaping () -> Void = {}
+    reset: DataReset? = nil, feedback: any FeedbackDesk = NoFeedbackDesk(), libraryShown: @escaping () -> Void = {}
   ) {
     self.init(
       machines: machines,
       memory: { machine in
         machine.map { .preferences(.standard, remote: $0) } ?? .preferences(.standard, folder: folder)
-      }, updates: updates, talkShown: talkShown,
+      }, updates: updates, libraryShown: libraryShown,
       browser: BrowserSession(signIns: signIns, startSites: StartSites(defaults: .standard)),
       signIns: signIns,
       reset: reset, feedback: FeedbackSession(desk: feedback, defaults: .standard))
@@ -47,14 +46,14 @@ public struct RootView: View {
   /// part way through, for a snapshot.
   init(
     machines: any Machines, memory: @escaping @MainActor (MachineID?) -> WindowMemory,
-    updates: any Updates = NoUpdates(), talkShown: @escaping () -> Void = {}, current: MachineID? = nil,
+    updates: any Updates = NoUpdates(), libraryShown: @escaping () -> Void = {}, current: MachineID? = nil,
     menuOpen: Bool = false,
     sheet: RemoteSheetState? = nil, browser: BrowserSession = BrowserSession(), signIns: (any BrowserSignIns)? = nil,
     reset: DataReset? = nil, feedback: FeedbackSession = FeedbackSession(desk: NoFeedbackDesk())
   ) {
     self.machines = machines
     self.memory = memory
-    self.talkShown = talkShown
+    self.libraryShown = libraryShown
     self.updates = updates
     _current = State(initialValue: current)
     _menuOpen = State(initialValue: menuOpen)
@@ -70,7 +69,7 @@ public struct RootView: View {
       if let roster {
         let shown = roster.all.first { $0.id == current } ?? roster.this
         MachineWindow(
-          talkShown: talkShown, memory: memory(shown == roster.this ? nil : shown.id).telling(feedback),
+          libraryShown: libraryShown, memory: memory(shown == roster.this ? nil : shown.id).telling(feedback),
           browser: browser
         )
         .id(shown.id)
@@ -79,7 +78,6 @@ public struct RootView: View {
         .environment(\.updates, updates)
         .environment(\.signIns, signIns)
         .environment(\.dataReset, shown == roster.this ? reset : nil)
-        .environment(\.cardDelivery, shown == roster.this ? cardDelivery : nil)
         .environment(\.feedback, feedback)
         .onChange(of: shown, initial: true) { feedback.machine = shown == roster.this ? nil : shown.name }
       } else {
@@ -110,7 +108,6 @@ public struct RootView: View {
     }
     .task { await feedback.hear() }
     .focusedSceneValue(\.feedback, feedback)
-    .onChange(of: cardDelivery?.waiting, initial: true) { if cardDelivery?.waiting != nil { show(nil) } }
     .task {
       for await next in machines.roster() {
         roster = next
@@ -164,5 +161,41 @@ extension View {
   /// Gives the views inside the host they read from and send commands to.
   public func lociHost(_ host: any LociModel.Host) -> some View {
     environment(\.host, host)
+  }
+}
+
+public enum MainWindow {
+  /// The scene id of the window group.
+  public static let id = "main"
+}
+
+/// Hands the files the Finder opens with Loci to the window, and puts a downloaded update in place on quitting.
+public final class LociAppDelegate: NSObject, NSApplicationDelegate {
+  @MainActor public let opened = OpenedFiles()
+  @MainActor public var updates: any Updates = NoUpdates()
+
+  @MainActor public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    finishUpdate { sender.reply(toApplicationShouldTerminate: true) }
+    return .terminateLater
+  }
+
+  /// Puts a downloaded update in place, then calls `reply`. Quitting from code happens inside a main-actor job,
+  /// and AppKit waits for the reply in a modal loop that runs no other main-actor work while that job lasts, so
+  /// the update is put in place off the main actor and the reply arrives as a run loop block.
+  @MainActor func finishUpdate(then reply: @escaping @MainActor () -> Void) {
+    Self.finish(updates) {
+      RunLoop.main.perform(inModes: [.default, .modalPanel, .eventTracking]) { MainActor.assumeIsolated(reply) }
+    }
+  }
+
+  private nonisolated static func finish(_ updates: any Updates, then reply: @escaping @Sendable () -> Void) {
+    Task {
+      await updates.finishOnQuit()
+      reply()
+    }
+  }
+
+  @MainActor public func application(_ application: NSApplication, open urls: [URL]) {
+    opened.open(urls)
   }
 }

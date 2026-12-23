@@ -26,7 +26,7 @@ struct WindowMemoryTests {
     #expect(nextLaunch.recall() == window)
   }
 
-  @Test func withNothingRememberedTheWindowOpensAtTheMainConversation() throws {
+  @Test func withNothingRememberedTheWindowOpensAtTheLibrary() throws {
     let suite = "loci-window-memory-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -34,18 +34,17 @@ struct WindowMemoryTests {
     #expect(WindowMemory.preferences(defaults, folder: Self.folder).recall() == WindowState())
   }
 
-  /// α1-S1: a data folder opened for the first time starts at the main conversation, whatever another folder
-  /// left.
-  @Test func aNewDataFolderOpensAtTheMainConversationWhateverAnotherFolderRemembers() throws {
+  /// α1-S1: a data folder opened for the first time starts at the library, whatever another folder left.
+  @Test func aNewDataFolderOpensAtTheLibraryWhateverAnotherFolderRemembers() throws {
     let suite = "loci-window-memory-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
 
-    WindowMemory.preferences(defaults, folder: Self.folder).remember(WindowState(place: .library(nil)))
+    WindowMemory.preferences(defaults, folder: Self.folder).remember(WindowState(place: .browser))
     let other = WindowMemory.preferences(defaults, folder: URL(filePath: "/tmp/loci-blackbox-empty"))
 
     #expect(other.recall() == WindowState())
-    #expect(WindowMemory.preferences(defaults, folder: Self.folder).recall() == WindowState(place: .library(nil)))
+    #expect(WindowMemory.preferences(defaults, folder: Self.folder).recall() == WindowState(place: .browser))
   }
 
   /// R-S4: each Mac keeps its own last place, so switching back to one returns to where it was.
@@ -54,7 +53,7 @@ struct WindowMemoryTests {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let sample = try Sample()
-    let here = WindowState(place: .loci)
+    let here = WindowState(place: .browser)
     let studio = WindowState(place: .library(nil), pages: [.item(sample.borg.id)])
 
     WindowMemory.preferences(defaults, folder: Self.folder).remember(here)

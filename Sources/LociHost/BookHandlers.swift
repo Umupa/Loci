@@ -16,7 +16,6 @@ extension LocalHost {
     }
     try attempt { try store.addBook(item, copying: file, as: book) }
     await follow([.item(item.id)])
-    await saved(item.id, by: .person)
     return item
   }
 

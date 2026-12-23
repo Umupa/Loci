@@ -29,20 +29,6 @@ public struct StartFollowing: RemoteCommand {
   }
 }
 
-/// The companion follows a channel or show for the person with `loci follow`, as `StartFollowing` does.
-public struct AddFollow: LocalToolCommand {
-  public static let name = "follows.add"
-  public let link: URL
-
-  public init(_ link: URL) {
-    self.link = link
-  }
-
-  public func run(on handler: any CommandHandler) async throws(HostError) -> Follow {
-    try await handler.startFollowing(StartFollowing(link))
-  }
-}
-
 /// Stops following, and gives the follow that was, for `RestoreFollowing`. The items taken in from it stay.
 public struct StopFollowing: RemoteCommand {
   public static let name = "follows.stop"
@@ -117,17 +103,6 @@ public struct FollowOfItem: RemoteCommand {
   }
 }
 
-/// Every follow with its newest episode and the episodes taken into the library, for `loci follow list`.
-public struct ListFollows: LocalToolCommand {
-  public static let name = "follows.list"
-
-  public init() {}
-
-  public func run(on handler: any CommandHandler) async throws(HostError) -> [FollowListing] {
-    try await handler.listFollows()
-  }
-}
-
 /// Every follow, the most recently updated first.
 public struct AllFollows: Subscription {
   public static let name = "follows.all"
@@ -142,9 +117,7 @@ public struct AllFollows: Subscription {
     changes.contains { change in
       switch change {
       case .follows, .everything: true
-      case .item, .course, .courseActivity, .notes, .reading, .job, .media, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps:
-        false
+      case .item, .notes, .reading, .job, .media: false
       }
     }
   }
@@ -167,9 +140,7 @@ public struct OneFollow: Subscription {
     changes.contains { change in
       switch change {
       case .follows, .item, .everything: true
-      case .course, .courseActivity, .notes, .reading, .job, .media, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps:
-        false
+      case .notes, .reading, .job, .media: false
       }
     }
   }

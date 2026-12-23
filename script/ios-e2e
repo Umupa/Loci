@@ -3,9 +3,8 @@
 # real Mac host reached through the real relay. The Mac is LociHostTests'
 # PhoneHarness on a throwaway folder; the app is iOS/Loci.xcodeproj's Loci,
 # driven by its LociE2E UI tests. PairingTests runs first on a fresh install,
-# then the rest on the paired app. Pushes the Mac sends are delivered with
-# `simctl push`, so the notification service extension really opens them.
-# Pages to share from are served to the simulator's Safari from harness/web/.
+# then the rest on the paired app. Pages to share from are served to the
+# simulator's Safari from harness/web/.
 #   script/ios-e2e                    every test
 #   script/ios-e2e <Class[/test]>...  only these, from LociE2E (PairingTests always runs first)
 # The relay comes from LOCI_RELAY_URL and LOCI_RELAY_KEY, or from secrets/relay.env
@@ -65,7 +64,7 @@ if [ -z "$udid" ]; then
 fi
 
 harness_pid=""
-pusher_pid=""
+clipboard_pid=""
 web_pid=""
 finish() {
   if [ -n "$harness_pid" ] && kill -0 "$harness_pid" 2>/dev/null; then
@@ -73,7 +72,7 @@ finish() {
     for _ in $(seq 20); do kill -0 "$harness_pid" 2>/dev/null || break; sleep 0.5; done
     kill "$harness_pid" 2>/dev/null || true
   fi
-  [ -z "$pusher_pid" ] || kill "$pusher_pid" 2>/dev/null || true
+  [ -z "$clipboard_pid" ] || kill "$clipboard_pid" 2>/dev/null || true
   [ -z "$web_pid" ] || kill "$web_pid" 2>/dev/null || true
   xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
   rm -rf "$dir/media"
@@ -132,29 +131,18 @@ __import__("os").rename(sys.argv[2] + ".partial", sys.argv[2])
 server.serve_forever()' "$dir/web" "$dir/web-port" >"$run/web.log" 2>&1 &
 web_pid=$!
 
-# Hands each push the Mac wrote to the simulator, in order. Live activity pushes
-# go to an activity's own token, which `simctl push` cannot reach. A test that
-# writes clipboard.txt has it copied on the simulator, as if copied there, and
-# the file is removed once it is.
+# A test that writes clipboard.txt has it copied on the simulator, as if copied
+# there, and the file is removed once it is.
 deliver() {
-  mkdir -p "$dir/delivered"
   while :; do
     if [ -f "$dir/clipboard.txt" ]; then
       xcrun simctl pbcopy "$udid" <"$dir/clipboard.txt" && rm -f "$dir/clipboard.txt"
     fi
-    for push in "$dir"/pushes/*.apns; do
-      [ -e "$push" ] || continue
-      case "$push" in
-        *-liveActivity.apns) ;;
-        *) xcrun simctl push "$udid" "$bundle" "$push" >>"$run/pushes.log" 2>&1 || true ;;
-      esac
-      mv "$push" "$dir/delivered/"
-    done
     sleep 0.3
   done
 }
 deliver &
-pusher_pid=$!
+clipboard_pid=$!
 
 # Runs the UI tests named by the -only-testing / -skip-testing arguments into $1.xcresult.
 play() {

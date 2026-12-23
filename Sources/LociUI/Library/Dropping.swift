@@ -77,23 +77,14 @@ enum Dropped: Equatable, Sendable {
 
 extension View {
   /// A text, video, audio or book file or a link dropped anywhere on the view is taken in, staying on the page. While
-  /// something is dragged over it the view is outlined in amber. Pictures go to the conversation's tray instead,
-  /// when there is one, and light its composer.
+  /// something is dragged over it the view is outlined in amber.
   func acceptingDrops() -> some View {
-    modifier(AcceptingDrops(library: true))
-  }
-
-  /// Pictures dropped anywhere on the view go to the conversation's tray. Only a drag holding pictures is taken;
-  /// whatever else comes with them goes into the library.
-  func acceptingPictures() -> some View {
-    modifier(AcceptingDrops(library: false))
+    modifier(AcceptingDrops())
   }
 }
 
 private struct AcceptingDrops: ViewModifier {
-  let library: Bool
   @Environment(\.takeIn) private var takeIn
-  @Environment(\.pictureTray) private var tray
   @State private var targeted = false
 
   func body(content: Content) -> some View {
@@ -107,54 +98,32 @@ private struct AcceptingDrops: ViewModifier {
             .allowsHitTesting(false)
         }
       }
-      .onDrop(of: types, delegate: Delivery(library: takeIn, takesAll: library, tray: tray, targeted: $targeted))
-  }
-
-  private var types: [UTType] {
-    (library && takeIn != nil ? Dropped.types : []) + (tray != nil ? [.image] : [])
+      .onDrop(of: takeIn != nil ? Dropped.types : [], delegate: Delivery(library: takeIn, targeted: $targeted))
   }
 }
 
-/// Hands what was dropped to the tray or the library, and says which one it is headed for while it hovers.
+/// Hands what was dropped to the library and marks the view while it hovers.
 private struct Delivery: DropDelegate {
   let library: TakeIn?
-  /// Whether anything the library takes is taken, not only a drag holding pictures.
-  let takesAll: Bool
-  let tray: PictureTray?
   @Binding var targeted: Bool
 
   func validateDrop(info: DropInfo) -> Bool {
-    (tray != nil && PictureTray.holdsPictures(info)) || (takesAll && library != nil)
+    library != nil
   }
 
   func dropEntered(info: DropInfo) {
-    if let tray, PictureTray.holdsPictures(info), !tray.isFull {
-      withAnimation(Motion.quick) { tray.dragging = true }
-    } else if takesAll, library != nil {
-      targeted = true
-    }
+    if library != nil { targeted = true }
   }
 
   func dropExited(info: DropInfo) {
-    withAnimation(Motion.quick) { tray?.dragging = false }
     targeted = false
   }
 
   func performDrop(info: DropInfo) -> Bool {
     dropExited(info: info)
-    let providers = info.itemProviders(for: [.fileURL, .url, .plainText, .image])
-    let library = library
-    let toLibrary: ([NSItemProvider]) -> Void = { rest in
-      guard let library else { return }
-      let reading = Dropped.reading(rest)
-      Task { @MainActor in library.dropped(await Dropped.collect(reading)) }
-    }
-    guard let tray else {
-      toLibrary(providers)
-      return true
-    }
-    PictureTray.dropped(
-      providers, into: { picture in withAnimation(Motion.arrive) { tray.add(picture) } }, others: toLibrary)
+    guard let library else { return false }
+    let reading = Dropped.reading(info.itemProviders(for: Dropped.types))
+    Task { @MainActor in library.dropped(await Dropped.collect(reading)) }
     return true
   }
 }

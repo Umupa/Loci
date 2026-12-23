@@ -72,37 +72,10 @@ struct PageMetaTests {
     #expect(preview.image == URL(string: "https://github.com/assets/card.png"))
   }
 
-  @Test func aLinkIsFetchedOnceAndItsPictureComesFromThePreview() async {
-    let network = FakeNetwork([
-      Self.repository.absoluteString: .page(
-        #"<head><meta property="og:title" content="infra"><meta property="og:image" content="/card.png"></head>"#),
-      "https://github.com/card.png": .image("PNG"),
-    ])
-    let reader = LinkPreviewReader(network: network)
-
-    let first = await reader.preview(of: Self.repository)
-    let again = await reader.preview(of: Self.repository)
-    let picture = await reader.image(of: Self.repository)
-
-    #expect(first == again)
-    #expect(first.title == "infra")
-    #expect(picture == Data("PNG".utf8))
-    #expect(network.requests.map(\.absoluteString) == [Self.repository.absoluteString, "https://github.com/card.png"])
-  }
-
-  @Test func aLinkThatCannotBeFetchedHasOnlyItsSite() async {
-    let reader = LinkPreviewReader(network: FakeNetwork([:]))
-
-    let preview = await reader.preview(of: Self.repository)
-
-    #expect(preview == LinkPreview(url: Self.repository, title: nil, site: "github.com", summary: nil, image: nil))
-    #expect(await reader.image(of: Self.repository) == nil)
-  }
-
   @Test func aPictureIsReadByItsAddressOnce() async throws {
     let picture = try #require(URL(string: "https://example.com/cover.jpg"))
     let network = FakeNetwork(["https://example.com/cover.jpg": .image("JPEG", type: "image/jpeg")])
-    let reader = LinkPreviewReader(network: network)
+    let reader = WebPictureReader(network: network)
 
     let first = await reader.picture(at: picture)
     let again = await reader.picture(at: picture)
@@ -119,10 +92,10 @@ struct PageMetaTests {
     let local = URL(filePath: "/etc/hosts")
     let network = FakeNetwork([
       "https://example.com/page": .page("<html></html>"),
-      "https://example.com/large.png": .image(String(repeating: "x", count: LinkPreviewReader.largestPicture + 1)),
+      "https://example.com/large.png": .image(String(repeating: "x", count: WebPictureReader.largestPicture + 1)),
       "https://example.com/missing.png": FakeNetwork.Answer(status: 404, type: "image/png", body: Data("PNG".utf8)),
     ])
-    let reader = LinkPreviewReader(network: network)
+    let reader = WebPictureReader(network: network)
 
     #expect(await reader.picture(at: page) == nil)
     #expect(await reader.picture(at: large) == nil)

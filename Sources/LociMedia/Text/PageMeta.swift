@@ -1,17 +1,36 @@
 import Foundation
 import LociModel
 
+/// What a web page says about itself in its `<head>`: Open Graph, Twitter tags, or plain title and description.
+public struct PagePreview: Hashable, Sendable {
+  public let url: URL
+  /// `nil` when the page names nothing.
+  public let title: String?
+  /// The site as it names itself, else its domain.
+  public let site: String
+  public let summary: String?
+  public let image: URL?
+
+  public init(url: URL, title: String?, site: String, summary: String?, image: URL?) {
+    self.url = url
+    self.title = title
+    self.site = site
+    self.summary = summary
+    self.image = image
+  }
+}
+
 /// What a page's `<head>` says about it: Open Graph first, then Twitter's tags, then the plain title and
 /// description.
 public enum PageMeta {
-  public static func preview(html: String, at url: URL) -> LinkPreview {
+  public static func preview(html: String, at url: URL) -> PagePreview {
     let head = head(in: html)
     let tags = metaTags(in: head)
     func first(_ names: String...) -> String? {
       names.lazy.compactMap { tags[$0] }.first { !$0.isEmpty }
     }
     let site = first("og:site_name") ?? domain(of: url)
-    return LinkPreview(
+    return PagePreview(
       url: url,
       title: (first("og:title", "twitter:title") ?? title(in: head)).map { trimmed($0, site: site, url: url) },
       site: site,
@@ -111,40 +130,13 @@ public enum PageMeta {
   }
 }
 
-/// Reads link previews, their pictures and pictures by address through the network, once per address while
-/// the app runs.
-public actor LinkPreviewReader {
+/// Reads web pictures by address through the network, once per address while the app runs.
+public actor WebPictureReader {
   private let network: any Network
-  private var previews: [URL: Task<LinkPreview, Never>] = [:]
-  private var images: [URL: Task<Data?, Never>] = [:]
   private var pictures: [URL: Task<Data?, Never>] = [:]
 
   public init(network: any Network) {
     self.network = network
-  }
-
-  /// The page's preview; a page that cannot be read gives only its site, and is not asked again.
-  public func preview(of url: URL) async -> LinkPreview {
-    if let known = previews[url] { return await known.value }
-    let network = network
-    let task = Task {
-      let fallback = LinkPreview(url: url, title: nil, site: PageMeta.domain(of: url), summary: nil, image: nil)
-      guard let (data, _) = try? await network.data(for: Self.request(url)) else { return fallback }
-      let html = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
-      return PageMeta.preview(html: html, at: url)
-    }
-    previews[url] = task
-    return await task.value
-  }
-
-  /// The picture the page's preview names.
-  public func image(of url: URL) async -> Data? {
-    guard let picture = await preview(of: url).image else { return nil }
-    if let known = images[picture] { return await known.value }
-    let network = network
-    let task = Task { try? await network.data(for: Self.request(picture)).0 }
-    images[picture] = task
-    return await task.value
   }
 
   /// The most a picture read by its address may weigh.
@@ -172,7 +164,7 @@ public actor LinkPreviewReader {
 
   private static func request(_ url: URL) -> URLRequest {
     var request = URLRequest(url: url, timeoutInterval: 15)
-    request.setValue("text/html,image/*;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
+    request.setValue("image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")
     return request
   }
 }

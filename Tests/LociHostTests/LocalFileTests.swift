@@ -45,11 +45,11 @@ struct LocalFileTests {
     }
   }
 
-  @Test func locisFolderIsALocalFile() async throws {
+  @Test func locisDataFolderIsALocalFile() async throws {
     try await withHost { host, place, _ in
-      let folder = await host.localFile(.agentFolder)
+      let folder = await host.localFile(.dataFolder)
 
-      #expect(folder?.url.standardizedFileURL == place.root.appending(path: "agent").standardizedFileURL)
+      #expect(folder?.url.standardizedFileURL == place.root.standardizedFileURL)
     }
   }
 }

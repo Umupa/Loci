@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import LociModel
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Decoded covers for the window, bounded by their pixel storage and kept in order of use.
 @MainActor
@@ -144,4 +145,30 @@ final class CoverPicture {
 
 extension EnvironmentValues {
   @Entry var covers: Covers?
+  /// Tests put their own in its place.
+  @Entry var choosePicture = ChoosePicture.panel
+}
+
+/// Asks the person for a picture in a format Loci keeps; `nil` when they cancel.
+struct ChoosePicture {
+  let action: @MainActor () async -> URL?
+
+  @MainActor func callAsFunction() async -> URL? {
+    await action()
+  }
+
+  /// The system's open panel.
+  static let panel = ChoosePicture {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = Set(SetCover.formats.compactMap { UTType(filenameExtension: $0) })
+      .sorted { $0.identifier < $1.identifier }
+    panel.allowsMultipleSelection = false
+    let response: NSApplication.ModalResponse
+    if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+      response = await panel.beginSheetModal(for: window)
+    } else {
+      response = await panel.begin()
+    }
+    return response == .OK ? panel.url : nil
+  }
 }

@@ -48,20 +48,6 @@ extension LocalHost {
     return ItemFollow(link: link.url, following: store.follows().first { link.leads(to: $0.source) }?.id)
   }
 
-  public func listFollows() async throws(HostError) -> [FollowListing] {
-    let kept = keptEpisodes()
-    return try attempt {
-      try store.follows().map { follow in
-        let episodes = try database.episodes(of: follow.id)
-        return FollowListing(
-          follow: follow, latest: episodes.first?.episode,
-          kept: episodes.compactMap { entry in
-            kept[entry.episode.key].map { FollowListing.Kept(item: $0.id, title: $0.title) }
-          })
-      }
-    }
-  }
-
   public func followSummaries() async throws(HostError) -> [FollowSummary] {
     let summaries = try attempt {
       try store.follows().map { follow in

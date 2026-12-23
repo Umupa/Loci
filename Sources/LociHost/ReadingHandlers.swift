@@ -22,14 +22,13 @@ extension LocalHost {
     return Done()
   }
 
-  /// Reading something to the end for the first time is something that happened.
+  /// Marks the content as finished.
   public func markRead(_ content: ContentRef) async throws(HostError) -> Done {
     let before = try attempt { try database.readingState(of: content) }
     try attempt {
       try database.save(
         ReadingState(position: before?.position, finished: true, updatedAt: environment.now()), for: content)
     }
-    if before?.finished != true, case .item(let item) = content { happened(.finishedReading(item)) }
     await hub.refresh([.reading(content)])
     return Done()
   }

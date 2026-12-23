@@ -53,19 +53,21 @@ struct WebOverlayTests {
   }
 
   @Test(arguments: Side.allCases)
-  func aClickBesideThePageClosesItAndLeavesTheConversationWhereItWas(side: Side) async throws {
+  func aClickBesideThePageClosesItAndLeavesTheLibraryWhereItWas(side: Side) async throws {
     let browser = BrowserSession()
     let window = try Self.window(
-      browser, standIns: StandIns(webPage: NSImage(size: CGSize(width: 10, height: 10)), overlayPage: Self.page),
+      browser,
+      standIns: StandIns(
+        webPage: NSImage(size: CGSize(width: 10, height: 10)), overlayPage: Self.page, galleryAtEnd: true),
       defaults: LibrarySnapshots.defaults(panel: true))
     defer { window.orderOut(nil) }
-    try await eventually("the page to open over the conversation") {
-      !browser.peeks.isEmpty && Self.conversation(in: window) != nil
+    try await eventually("the page to open over the library") {
+      !browser.peeks.isEmpty && Self.backgroundScroll(in: window) != nil
     }
-    try await eventually("the conversation to settle") {
-      (Self.conversation(in: window)?.contentView.bounds.minY ?? 0) > 0
+    try await eventually("the library to settle") {
+      (Self.backgroundScroll(in: window)?.contentView.bounds.minY ?? 0) > 0
     }
-    let scroll = try #require(Self.conversation(in: window))
+    let scroll = try #require(Self.backgroundScroll(in: window))
     let scrolled = scroll.contentView.bounds.minY
 
     Self.click(window, at: try Self.point(side, in: window))
@@ -199,9 +201,8 @@ struct WebOverlayTests {
     if let event { window.sendEvent(event) }
   }
 
-  /// The scroll view of the conversation: the tallest one in the window. The conversation makes its scroll view
-  /// again once its messages arrive, so it is looked up each time rather than kept.
-  private static func conversation(in window: NSWindow) -> NSScrollView? {
+  /// The scroll view of the library behind the page: the tallest one in the window.
+  private static func backgroundScroll(in window: NSWindow) -> NSScrollView? {
     guard let root = window.contentView else { return nil }
     return scrollViews(in: root).max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
   }

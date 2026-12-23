@@ -6,16 +6,14 @@ import SwiftUI
 struct PassageActions {
   /// Highlights the passage at once and says which highlight it made, or `nil` when it could not.
   var highlight: (NSRange) async -> EntityID?
-  /// Hands the passage to Loci's composer; `nil` where it cannot be asked about.
-  var ask: ((NSRange) -> Void)?
   /// What can be done with the highlight once it is made.
   var note: NoteActions
   /// Whether the Mac behind the window can take changes now; the bar's buttons are off while it cannot.
   var changes = true
 }
 
-/// The glass bar over the text. Over a selection it offers to highlight or ask, as icons; over a highlight,
-/// whether just made or clicked, it is a field for the thought with asking and deleting beside it.
+/// The glass bar over the text. Over a selection it offers to highlight; over a highlight, whether just made or
+/// clicked, it is a field for the thought with deleting beside it.
 struct PassageBar: View {
   enum Mode {
     case selection(NSRange)
@@ -41,12 +39,6 @@ struct PassageBar: View {
             Task {
               made = await actions.highlight(range)
               if made == nil { done() }
-            }
-          }
-          if let ask = actions.ask {
-            GlassIconButton(symbol: Symbols.ask, title: .loci("passage.ask")) {
-              ask(range)
-              done()
             }
           }
         }
@@ -81,12 +73,6 @@ struct PassageBar: View {
       .frame(width: Size.thoughtFieldWidth, height: Size.iconButton)
       .padding(.leading, Spacing.xs)
       Rectangle().fill(Palette.lineStrong).frame(width: Size.hairline, height: 18).padding(.horizontal, 3)
-      if let ask = askNote(note) {
-        GlassIconButton(symbol: Symbols.ask, title: .loci("passage.ask")) {
-          ask()
-          done()
-        }
-      }
       GlassIconButton(symbol: Symbols.delete, title: .loci("note.delete"), enabled: actions.changes) {
         actions.note.delete(note)
         done()
@@ -97,13 +83,6 @@ struct PassageBar: View {
       typing()
       focused = true
     }
-  }
-
-  /// A highlight just made from the selection is asked about by the selection, which its quote came from.
-  private func askNote(_ note: EntityID) -> (() -> Void)? {
-    if case .selection(let range) = mode, let ask = actions.ask { return { ask(range) } }
-    guard let ask = actions.note.ask else { return nil }
-    return { ask(note) }
   }
 
   private func finish(_ note: EntityID) {

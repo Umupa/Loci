@@ -1,4 +1,3 @@
-import LociGlance
 import LociModel
 import SwiftUI
 

@@ -7,84 +7,38 @@ import LociModel
 final class FakeHost: LociModel.Host, CommandHandler {
   let sample: Sample
   let modelSettings: (any ModelSettingsAccess)?
-  let piWork: Transfer?
-  /// The design's library; when given, it is the library and the conversations this host serves.
+  /// The design's library; when given, it is the library this host serves.
   let library: SampleLibrary?
   /// The library's video is still having its speech recognized.
   let recognizing: Bool
   /// How far the library's podcast episode has got.
   let episode: SampleEpisode
-  /// Loci is answering in the main conversation.
-  let working: Bool
-  let chat: Conversation?
-  /// The picture the person chose for Loci.
-  let avatar: Avatar?
-  /// The panel column beside the main conversation; empty unless a test gives one.
-  let panels: PanelColumn
   /// Counts what is asked and answered, so a test can wait for the view's data.
   let activity: Activity
   /// The last way something was taken in; `nil` gives the first default.
   let lastChoice: ImportChoice?
   /// How far the library's key points have got.
   let keyPoints: SampleKeyPoints
-  /// The courses this host serves; none unless a test gives them.
-  let courses: SampleCourses?
   /// What the model menus offer; DeepSeek and OpenRouter unless a test gives none.
   let modelOptions: ModelOptions
-  /// The schedules and follow-ups this host serves; none unless a test gives them.
-  let sampleTimers: SampleTimers
-  /// The connectors this host serves; none connected unless a test gives them.
-  let sampleConnectors: Connectors
-  /// Whether Loci remembers anything and noted anything today.
-  let remembers: Bool
   /// The books this host serves; none unless a test gives them.
   let books: SampleBooks?
-  /// The companion's sessions this host reports the usage of; none unless a test gives them.
-  let sessionUsage: [SessionUsage]
-  /// The project bar, and each project's panel column; no projects unless a test gives them.
-  let projects: ProjectBar
-  let projectPanels: [Project.ID: PanelColumn]
-  /// The next-up cards, as the chat's deck shows them; none unless a test gives them.
-  let nextUps: [NextUp]
-  /// How tired the companion is and what it said last; unless a test gives them, as its page and its main
-  /// conversation say.
-  let presence: LociPresence?
 
   init(
     _ sample: Sample, library: SampleLibrary? = nil, recognizing: Bool = false, episode: SampleEpisode = .translated,
-    working: Bool = false,
-    avatar: Avatar? = nil, panels: PanelColumn = PanelColumn(slots: []), activity: Activity = Activity(),
-    lastChoice: ImportChoice? = nil, keyPoints: SampleKeyPoints = .picked,
-    modelSettings: (any ModelSettingsAccess)? = nil, piWork: Transfer? = nil, courses: SampleCourses? = nil,
-    modelOptions: ModelOptions = .sample,
-    timers: SampleTimers = .none, connectors: Connectors = SampleConnectors.empty, remembers: Bool = true,
-    books: SampleBooks? = nil, usage: [SessionUsage] = [], projects: ProjectBar = ProjectBar(projects: []),
-    projectPanels: [Project.ID: PanelColumn] = [:], nextUps: [NextUp] = [], chat: Conversation? = nil,
-    presence: LociPresence? = nil
+    activity: Activity = Activity(), lastChoice: ImportChoice? = nil, keyPoints: SampleKeyPoints = .picked,
+    modelSettings: (any ModelSettingsAccess)? = nil, modelOptions: ModelOptions = .sample,
+    books: SampleBooks? = nil
   ) {
-    self.presence = presence
-    self.nextUps = nextUps
-    self.projects = projects
-    self.projectPanels = projectPanels
-    self.sessionUsage = usage
     self.modelOptions = modelOptions
-    self.remembers = remembers
-    self.sampleTimers = timers
-    self.sampleConnectors = connectors
-    self.courses = courses
     self.books = books
     self.lastChoice = lastChoice
     self.modelSettings = modelSettings
-    self.piWork = piWork
     self.sample = sample
     self.library = library
     self.keyPoints = keyPoints
     self.recognizing = recognizing
     self.episode = episode
-    self.working = working
-    self.chat = chat
-    self.avatar = avatar
-    self.panels = panels
     self.activity = activity
   }
 
@@ -137,14 +91,12 @@ final class FakeHost: LociModel.Host, CommandHandler {
 
   func search(_ command: Search) async throws(HostError) -> [SearchHit] { [] }
   func readingState(of content: ContentRef) async throws(HostError) -> ReadingState? {
-    guard case .item(let item) = content else { return nil }
-    return library?.states[item]
+    library?.states[content.item]
   }
   func saveReadingPosition(_ command: SaveReadingPosition) async throws(HostError) -> Done { Done() }
   func markRead(_ content: ContentRef) async throws(HostError) -> Done { Done() }
   func notes(on content: ContentRef) async throws(HostError) -> [Note] {
-    if case .lesson(_, let lesson) = content { return (try? courses?.notes(on: lesson)) ?? [] }
-    if let library, case .item(let item) = content { return (try? library.notes(on: item)) ?? [] }
+    if let library { return (try? library.notes(on: content.item)) ?? [] }
     return sample.notes
   }
   func addNote(_ command: AddNote) async throws(HostError) -> Note { sample.notes[0] }
@@ -153,6 +105,7 @@ final class FakeHost: LociModel.Host, CommandHandler {
   func deleteNote(_ command: DeleteNote) async throws(HostError) -> Done { Done() }
 
   func health() async -> Health { sample.health }
+  func dataLocation() async -> HostPath { HostPath(URL(filePath: "/Users/someone/Library/Application Support/Loci")) }
 }
 
 /// The key points of the sample library: not asked for, being picked, or picked.

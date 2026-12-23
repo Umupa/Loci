@@ -52,15 +52,12 @@ enum KeyPointPrompts {
 
   private static func voice(_ reader: KeyPointReader) -> String {
     var lines = [
-      "Write titles and reasons in the language with BCP 47 tag `\(reader.language)`. You are the "
-        + "reader's companion who lives in their library; each reason is one sentence you say to them, "
-        + "\"you\", on why this is worth their time, tied to what they learn for when it fits. Keep titles short. "
-        + "Do not describe the material from outside (\"this part discusses\")."
+      "Write titles and reasons in the language with BCP 47 tag `\(reader.language)`. Keep titles short and "
+        + "concrete. Each reason is one concise, direct sentence stating the key claim, evidence, or takeaway "
+        + "that makes this section worth reading. Do not use meta-commentary such as \"this section discusses\"."
     ]
-    let profile = reader.profile.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !profile.isEmpty { lines.append("About the reader, from their USER.md:\n\(profile)") }
     if let why = reader.why?.trimmingCharacters(in: .whitespacesAndNewlines), !why.isEmpty {
-      lines.append("When they took this in, they wrote why: \"\(why)\"")
+      lines.append("The reader saved this with the note: \"\(why)\"")
     }
     return lines.joined(separator: "\n\n")
   }

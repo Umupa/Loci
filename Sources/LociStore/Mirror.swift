@@ -27,12 +27,7 @@ extension StoreDatabase {
           })
       }
       + snapshot.notes.map { MirrorUpdate.notes($0.key, $0.value) }
-    var problems = snapshot.problems
-    let courses = store.courseIDs().map { Self.courseUpdate($0, from: store, problems: &problems) }
-    let transcripts = store.transcriptPaths().map { path in
-      MirrorUpdate.transcript(path, passages: Transcripts.passages(of: (try? store.transcript(at: path)) ?? ""))
-    }
-    return (updates + courses + transcripts, problems)
+    return (updates, snapshot.problems)
   }
 
   func replaceMirrors(with updates: [MirrorUpdate]) throws {
@@ -54,14 +49,10 @@ extension StoreDatabase {
         let item = Self.item(id, in: store, problems: &problems)
         updates.append(.item(id, item, content: item.flatMap { Self.text(of: $0) { try store.content(of: id) } }))
       case .notes(let content):
-        if case .lesson(let id, _) = content, changes.contains(.course(id)) { continue }
         let notes = store.notes(on: content)
         problems += notes.problems
         updates.append(.notes(content, notes.value))
-      case .course(let id):
-        updates.append(Self.courseUpdate(id, from: store, problems: &problems))
-      case .courseActivity, .everything, .reading, .job, .media, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
+      case .everything, .reading, .job, .media, .follows:
         continue
       }
     }

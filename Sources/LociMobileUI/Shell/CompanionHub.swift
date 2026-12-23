@@ -1,9 +1,8 @@
-import LociGlance
 import LociModel
 import SwiftUI
 
-/// What the companion's face opens: the episode playing, the Macs the phone is paired with, and how the app looks
-/// on this device.
+/// What the top-right settings button opens: the episode playing, the Macs the phone is paired with, and how the
+/// app looks on this device.
 struct CompanionHub: View {
   @Environment(\.pairedMacs) private var macs
   @Environment(\.dismiss) private var dismiss

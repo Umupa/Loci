@@ -126,8 +126,8 @@ struct PhoneGreetingTests {
   }
 
   @Test func theCapabilitiesNameEveryCommandAndSubscriptionAnotherDeviceMayUse() {
-    #expect(Wire.capabilities.knows(command: SendMessage.name))
-    #expect(Wire.capabilities.knows(subscription: OneConversation.name))
+    #expect(Wire.capabilities.knows(command: AddNote.name))
+    #expect(Wire.capabilities.knows(subscription: AllItems.name))
     #expect(!Wire.capabilities.knows(command: "note.someday"))
     #expect(Wire.capabilities.commands.count == Wire.commands.count)
   }

@@ -4,8 +4,6 @@
 <dict>
 	<key>LociAppGroup</key>
 	<string>$(LOCI_APP_GROUP)</string>
-	<key>LociPushEnvironment</key>
-	<string>$(LOCI_PUSH_ENVIRONMENT)</string>
 	<key>LociRelayURL</key>
 	<string>$(LOCI_RELAY_URL)</string>
 	<key>NSAppTransportSecurity</key>
@@ -20,7 +18,6 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
-		<string>remote-notification</string>
 	</array>
 </dict>
 </plist>

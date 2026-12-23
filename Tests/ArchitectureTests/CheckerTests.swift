@@ -69,20 +69,18 @@ struct CheckerTests {
     #expect(BoundaryTests.violations(of: Architecture.forbidden, in: file).map(\.line) == [1])
   }
 
-  @Test func flagsAWriteToTheCalendarOutsideApprovals() {
+  @Test func flagsAnyCalendarOrReminderAccess() {
     let text = """
       let event = EKEvent(eventStore: store)
       try store.save(event, span: .thisEvent, commit: true)
       let events = store.events(matching: predicate)
       """
-    let data = SourceFile(path: "Sources/LociConnect/EventKitData.swift", module: "LociConnect", text: text)
-    let writes = SourceFile(path: "Sources/LociConnect/PersonalWrites.swift", module: "LociConnect", text: text)
+    let file = SourceFile(path: "Sources/LociHost/Example.swift", module: "LociHost", text: text)
 
-    #expect(BoundaryTests.violations(of: Architecture.forbidden, in: data).map(\.line) == [1, 2])
-    #expect(BoundaryTests.violations(of: Architecture.forbidden, in: writes).isEmpty)
+    #expect(BoundaryTests.violations(of: Architecture.forbidden, in: file).map(\.line) == [1, 2])
   }
 
-  @Test func flagsANotificationOutsideCardDeliveryASoundOrADockBadge() {
+  @Test func flagsNotificationsSoundsAndDockBadges() {
     let file = SourceFile(
       path: "Sources/LociUI/Example.swift", module: "LociUI",
       text: """
@@ -90,14 +88,10 @@ struct CheckerTests {
         NSSound(named: "Glass")?.play()
         NSApp.dockTile.badgeLabel = "3"
         NSApp.requestUserAttention(.informationalRequest)
-        let deck = NextUpDeck(cards: cards)
+        let title = "library"
         """)
 
     #expect(BoundaryTests.violations(of: Architecture.forbidden, in: file).map(\.line) == [1, 2, 3, 4])
-    let delivery = SourceFile(
-      path: "Sources/LociUI/MenuBar/CardDelivery.swift", module: "LociUI",
-      text: "UNUserNotificationCenter.current().add(request)\nNSSound(named: \"Glass\")?.play()")
-    #expect(BoundaryTests.violations(of: Architecture.forbidden, in: delivery).map(\.line) == [2])
   }
 
   @Test func flagsASparklesSymbolInAnyCase() {

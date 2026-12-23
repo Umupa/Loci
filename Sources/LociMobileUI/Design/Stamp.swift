@@ -1,21 +1,15 @@
-import LociGlance
-import LociModel
 import SwiftUI
 
-/// A project's seal: its symbol in a ring, with an amber dot when something there has not been seen.
+/// A symbol in a ring, with an amber dot when something there has not been seen.
 struct Stamp: View {
   let symbol: String
   var size: CGFloat = 22
   var unseen = false
 
-  init(_ project: Project?, size: CGFloat = 22, unseen: Bool = false) {
-    symbol = project.map(Self.symbol) ?? "bubble.left"
+  init(symbol: String, size: CGFloat = 22, unseen: Bool = false) {
+    self.symbol = symbol
     self.size = size
     self.unseen = unseen
-  }
-
-  static func symbol(of project: Project) -> String {
-    project.icon ?? ProjectIcon.inferred(from: project.name ?? "")
   }
 
   var body: some View {

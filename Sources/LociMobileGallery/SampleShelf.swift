@@ -36,15 +36,7 @@ struct SampleShelf {
       guard let range = text.range(of: words), let quote = try? TextQuote(quoting: range, in: text) else { return nil }
       let articleID = Self.articleID
       return try? Note(
-        id: EntityID(), locator: .item(articleID, .quote(quote)), excerpt: words, thought: thought,
-        exchanges: thought == nil
-          ? []
-          : [
-            try Note.Exchange(
-              question: "jailer 和 seccomp 是一回事吗？", answer: "不是。jailer 管进程住在哪、能看见什么；seccomp 管它能调哪些系统调用。",
-              askedAt: made)
-          ],
-        savedAt: made)
+        id: EntityID(), locator: .item(articleID, .quote(quote)), excerpt: words, thought: thought, savedAt: made)
     }
   }
 

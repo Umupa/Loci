@@ -5,7 +5,7 @@
 #   script/test                       the targets affected by local changes
 #   script/test --affected <range>     the targets affected by a commit range
 #   script/test <filter>...            filters starting with their test target,
-#                                     such as 'LociUITests\.(ChatTests|TalkRowsTests)/'
+#                                     such as 'LociUITests\.(LibraryTests|ReaderTests)/'
 set -eu
 cd "$(dirname "$0")/.."
 . script/toolchain
@@ -29,7 +29,7 @@ else
   for filter; do
     target="$(target_of "$filter")"
     if [ -z "$target" ] || [ ! -d "Tests/$target" ]; then
-      echo "script/test: start each filter with its test target, such as 'LociUITests\\.ChatTests/'" >&2
+      echo "script/test: start each filter with its test target, such as 'LociUITests\\.LibraryTests/'" >&2
       exit 2
     fi
     products="$products $target"

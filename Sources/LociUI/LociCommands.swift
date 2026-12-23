@@ -92,18 +92,11 @@ public struct LociCommands: Commands {
       .disabled(navigator?.goBack == nil)
       Divider()
       Button {
-        navigator?.showTalk()
-      } label: {
-        Text(.loci("companion.title"))
-      }
-      .keyboardShortcut("1")
-      .disabled(navigator == nil)
-      Button {
         navigator?.showLibrary()
       } label: {
         Text(.loci("sidebar.library"))
       }
-      .keyboardShortcut("2")
+      .keyboardShortcut("1")
       .disabled(navigator == nil)
     }
   }

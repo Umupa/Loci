@@ -93,5 +93,5 @@ struct PicturePassageTests {
 
 extension NoteActions {
   /// For a bar whose actions a test does not follow.
-  @MainActor static let ignored = NoteActions(think: { _, _ in }, ask: nil, delete: { _ in })
+  @MainActor static let ignored = NoteActions(think: { _, _ in }, delete: { _ in })
 }

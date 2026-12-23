@@ -39,7 +39,7 @@ enum LibraryShelf: Hashable, CaseIterable {
 
 /// What opening an item does on the phone: an article is read, a paper is read as its PDF, a book is paged through,
 /// a podcast is listened to; each but the paper starting `at` a place when one is given.
-enum Opening: Equatable {
+enum Opening: Hashable {
   case read(Item, at: Locator?)
   /// A paper, read as its PDF from the start.
   case pdf(Item)
@@ -56,13 +56,11 @@ enum Opening: Equatable {
     }
   }
 
-  /// Where a search hit leads: the item it is in, at the matched words or the highlight found. A hit in a
-  /// course's lesson stays on the Mac.
+  /// Where a search hit leads: the item it is in, at the matched words or the highlight found.
   init?(_ hit: SearchHit, in items: [Item]) {
     let owner: EntityID
     switch hit.target {
     case .item(let id), .note(_, on: .item(let id)): owner = id
-    case .note(_, on: .lesson): return nil
     }
     guard let item = items.first(where: { $0.id == owner }) else { return nil }
     self.init(item, at: hit.locator)
@@ -72,7 +70,6 @@ enum Opening: Equatable {
     let owner: EntityID
     switch hit.target {
     case .item(let id), .note(_, on: .item(let id)): owner = id
-    case .note(_, on: .lesson): return nil
     }
     guard let item = itemsByID[owner] else { return nil }
     self.init(item, at: hit.locator)

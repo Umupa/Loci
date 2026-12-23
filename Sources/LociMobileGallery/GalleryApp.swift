@@ -2,11 +2,11 @@ import LociMobileUI
 import LociModel
 import SwiftUI
 
-/// The phone's interface on made-up data, opened on the scene named after `--scene`: `home`, `chat`, `projects`,
-/// `project`, `trends`, `board`, `desk`, `tokyo`, `offline`, `away`, `hub`, `mac-direct`, `mac-relay`, `mac-away`,
-/// `opened`, `swipe`, `declined`, `find`, `found`, `code`, `paired`, `scan`, `scan-failed`, `no-camera`, `widgets-home`, `widgets-lock`, `island`, `share`, `share-unpaired`, `waiting`, `waiting-list`, `chat-document`, `chat-float`,
-/// `push-lock`, `push-expanded`, or one of the iPad's in `SampleTablet`. Only for looking at it;
-/// `script/ios-snapshots` photographs each scene.
+/// The phone's interface on made-up data, opened on the scene named after `--scene`: `library`, `search`, `article`,
+/// `note`, `paper`, `book`, `article-bars`, `article-look`, `book-bars`, `book-contents`, `listen`, `listen-waiting`,
+/// `listening`, `offline`, `away`, `hub`, `mac-direct`, `mac-tunnel`, `mac-relay`, `mac-away`, `find`, `found`,
+/// `code`, `paired`, `scan`, `scan-failed`, `no-camera`, `share`, `share-unpaired`, `waiting`, `waiting-list`, or one
+/// of the iPad's in `SampleTablet`. Only for looking at it; `script/ios-snapshots` photographs each scene.
 @main
 struct GalleryApp: App {
   private let samples = Samples()
@@ -31,7 +31,9 @@ struct GalleryApp: App {
 
   private var scene: String {
     let arguments = ProcessInfo.processInfo.arguments
-    guard let flag = arguments.firstIndex(of: "--scene"), arguments.indices.contains(flag + 1) else { return "home" }
+    guard let flag = arguments.firstIndex(of: "--scene"), arguments.indices.contains(flag + 1) else {
+      return "library"
+    }
     return arguments[flag + 1]
   }
 
@@ -39,45 +41,23 @@ struct GalleryApp: App {
     let host = SampleHost(samples: samples)
     let mac = Machine(id: MachineID(publicKey: Data("gallery".utf8)), name: "MacBook Pro", model: .laptop)
     switch scene {
-    case "chat": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .chat)
-    case "projects": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects)
-    case "project": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.invest)
-    case "trends": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.trends)
-    case "board": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.board)
-    case "desk": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.desk)
-    case "tokyo": MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.tokyo)
-    case "offline": MobileRoot(host: host, mac: mac, link: .offline, tab: .home)
+    case "offline": MobileRoot(host: host, mac: mac, link: .offline)
     case "hub":
       MobileRoot(
-        host: host, mac: mac, link: .connected(.direct), others: [Self.mini], tab: .home,
+        host: host, mac: mac, link: .connected(.direct), others: [Self.mini],
         look: MobileLook(listening: samples.shelf?.episode, listenedTo: .seconds(1214), hubOpen: true))
     case let pairing where SamplePairing.scenes.contains(pairing): SamplePairing.screen(pairing)
     case "mac-direct", "mac-tunnel", "mac-relay", "mac-away":
       MobileRoot(
-        host: host, mac: mac, link: Self.link(scene), reach: scene == "mac-away" ? .localOnly : .automatic, tab: .home,
+        host: host, mac: mac, link: Self.link(scene), reach: scene == "mac-away" ? .localOnly : .automatic,
         look: MobileLook(macOpen: true))
-    case "away": MobileRoot(host: host, mac: mac, link: .away, reach: .localOnly, tab: .home)
-    case "widgets-home", "widgets-lock", "island": SampleGlance.screen(scene, samples: samples)
-    case "push-lock", "push-expanded": SamplePush.screen(scene)
+    case "away": MobileRoot(host: host, mac: mac, link: .away, reach: .localOnly)
     case "share", "share-unpaired", "waiting", "waiting-list":
-      SampleShare.screen(scene, root: MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .home))
+      SampleShare.screen(scene, root: MobileRoot(host: host, mac: mac, link: .connected(.direct)))
     case let tablet where tablet.hasPrefix("ipad-"): SampleTablet.screen(tablet, samples: samples, host: host, mac: mac)
-    case let chat where SampleChat.scenes.contains(chat): SampleChat.screen(chat, samples: samples, mac: mac)
     case let reading where SampleReading.scenes.contains(reading):
       SampleReading.screen(reading, samples: samples, host: host, mac: mac)
-    case "opened":
-      MobileRoot(
-        host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.invest,
-        look: MobileLook(opened: samples.openedPanels))
-    case "swipe":
-      MobileRoot(
-        host: host, mac: mac, link: .connected(.direct), tab: .projects, project: samples.desk,
-        look: MobileLook(slid: ["3": 96, "1": -54], typed: ["today": "订周四的会议室"]))
-    case "declined":
-      MobileRoot(
-        host: host, mac: mac, link: .connected(.direct), tab: .home,
-        look: MobileLook(declined: samples.deck(of: .chat).first))
-    default: MobileRoot(host: host, mac: mac, link: .connected(.direct), tab: .home)
+    default: MobileRoot(host: host, mac: mac, link: .connected(.direct))
     }
   }
 

@@ -1,6 +1,13 @@
 import SwiftUI
 
-/// Loci's panel at the trailing side of something to read: beside it while the text keeps room to be read, and
+/// Whether an item's page opens with its side panel shown. It starts closed, opens from the button at the top
+/// right, and every item's page then opens as the last one was left.
+enum SidePanelMemory {
+  static let key = "itemPanelShown"
+  static let shownAtFirst = false
+}
+
+/// The side panel at the trailing side of something to read: beside it while the text keeps room to be read, and
 /// otherwise laid over it from the edge. Folded away, a button in the top corner brings it back. Once opened,
 /// the panel stays mounted across close/reopen and narrow/wide shifts while the reader width settles in one pass.
 struct SidePanel<Main: View, Panel: View>: View {

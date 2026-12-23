@@ -1,7 +1,7 @@
 import LociModel
 
-/// Writes what an agent adds to a transcript or an article: a translation, chapters and key points. The app's
-/// version runs a one-off turn on a local agent CLI, without Loci's soul or memory.
+/// Writes what a model service adds to a transcript or an article: translations, chapters, tidying,
+/// key points, and speaker names.
 public protocol TranscriptAgent: Sendable {
   /// One translated line for each of `lines`, in order. A transcript goes a batch of lines at a time.
   func translate(lines: [String], into language: String) async throws(HostError) -> [String]
@@ -27,18 +27,15 @@ public enum KeyPointSource: Sendable {
   case article(passages: [String], title: String)
 }
 
-/// Who the key points are picked for, so the reasons speak to them.
+/// Context for picking key points: the output language and the reader's stated reason for saving the item.
 public struct KeyPointReader: Sendable {
   /// The BCP 47 tag titles and reasons are written in.
   public let language: String
-  /// `USER.md`: what they do and why they learn.
-  public let profile: String
-  /// What they wrote on taking the item in, when they wrote anything.
+  /// What the reader wrote on taking the item in, when they wrote anything.
   public let why: String?
 
-  public init(language: String, profile: String, why: String?) {
+  public init(language: String, why: String?) {
     self.language = language
-    self.profile = profile
     self.why = why
   }
 }

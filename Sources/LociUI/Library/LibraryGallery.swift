@@ -14,7 +14,7 @@ struct LibraryGallery<Cards: View>: View {
         GalleryColumn(column: column, card: card)
       }
     }
-    .frame(maxWidth: .infinity, alignment: .topLeading)
+    .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { next in
       width = next
       placement = GalleryPlacement(width: next, tiles: tiles)

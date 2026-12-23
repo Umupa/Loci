@@ -38,8 +38,7 @@ struct PairingLimitTests {
       for index in 1...3 {
         askers.append(
           try await TwoMacs.mac(
-            "Mac \(index)", model: .mini, relay: macs.relay, network: macs.network, agent: FakeAgent(),
-            setting: macs.setting))
+            "Mac \(index)", model: .mini, relay: macs.relay, network: macs.network, setting: macs.setting))
       }
       var waiting: [AsyncStream<PairingStep>.Iterator] = []
       for asker in askers.prefix(3) {

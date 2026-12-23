@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import Textual
 
 /// The serif: New York for Latin letters, Songti for Chinese.
 ///
@@ -148,17 +147,5 @@ extension Text {
   /// Words in the serif, Chinese in Songti.
   init(serif text: String, _ face: Serif.Face) {
     self.init(Serif.attributed(text, face))
-  }
-}
-
-/// Markdown whose paragraphs and lists are set in the serif, Chinese in Songti. Headings keep the font their
-/// style gives them.
-struct SerifMarkdown: MarkupParser {
-  let face: Serif.Face
-
-  func attributedString(for input: String) throws -> AttributedString {
-    var parsed = try AttributedStringMarkdownParser.markdown().attributedString(for: input)
-    Serif.setFonts(in: &parsed, face) { !Serif.isHeading($0) }
-    return parsed
   }
 }

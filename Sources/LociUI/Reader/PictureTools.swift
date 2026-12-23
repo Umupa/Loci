@@ -2,13 +2,12 @@ import AppKit
 import LociModel
 import SwiftUI
 
-/// The small glass bar in the top corner of a picture under the mouse: highlight it, or ask Loci about it.
+/// The small glass bar in the top corner of a picture under the mouse to highlight it.
 /// On a picture already highlighted the highlight icon is amber.
 struct PictureTools: View {
   let marked: Bool
   let changes: Bool
   let highlight: () -> Void
-  let ask: (() -> Void)?
   @Environment(\.reducesMotion) private var reducesMotion
   @State private var appeared = false
 
@@ -16,9 +15,6 @@ struct PictureTools: View {
     HStack(spacing: 2) {
       GlassIconButton(
         symbol: Symbols.highlight, title: .loci("passage.highlight"), enabled: changes, lit: marked, action: highlight)
-      if let ask {
-        GlassIconButton(symbol: Symbols.ask, title: .loci("passage.askPicture"), action: ask)
-      }
     }
     .padding(3)
     .solidGlass(in: RoundedRectangle(cornerRadius: Radius.row + 2, style: .continuous))
@@ -60,8 +56,7 @@ final class PictureToolsHost {
           textView?.sweep(spot.frame)
           highlighted(note)
         }
-      },
-      ask: actions.ask.map { ask in { ask(spot.range) } }
+      }
     )
     let view = NSHostingView(rootView: tools.environment(\.locale, locale))
     view.sizingOptions = [.intrinsicContentSize]

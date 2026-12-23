@@ -7,7 +7,6 @@ import UIKit
 @main
 struct LociMobileApp: App {
   @Environment(\.scenePhase) private var scenePhase
-  @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var delegate
   @State private var access = Access.onThisPhone()
 
   var body: some Scene {
@@ -31,7 +30,7 @@ enum Access {
   case missing(RemoteAvailability)
 
   /// The relay's address is written into the app's Info.plist when it is built. The folder is the one shared with
-  /// the widgets; a build without the App Group keeps it to itself, and its widgets stay empty.
+  /// the share extension; a build without the App Group keeps it to itself.
   @MainActor static func onThisPhone() -> Access {
     guard let address = (Bundle.main.object(forInfoDictionaryKey: "LociRelayURL") as? String).flatMap(URL.init),
       address.scheme != nil

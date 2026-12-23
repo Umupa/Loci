@@ -1,13 +1,12 @@
 # 在这个仓库里工作
 
-Loci 是一个 Mac 应用：从你读的、看的、听的东西里学习，身边有一个住在你资料库里的 AI 伙伴。原生 Swift 写成（macOS 26+）。
+Loci 是一个原生的媒体与阅读资料库应用，集中管理你读的、看的、听的文章、论文、视频、播客与电子书，原生 Swift 写成（macOS 26+ 与 iOS 26+）。
 
 | 文档 | 写什么 |
 |---|---|
 | [docs/roadmap.md](docs/roadmap.md) | 做完了哪些版本，下一版做什么 |
 | [docs/features.md](docs/features.md) | 功能叫什么、怎样算做对（场景） |
 | [docs/design.md](docs/design.md) | 现在的产品、视觉、数据和远程设计 |
-| [docs/agent.md](docs/agent.md) | 资料库里的伙伴为什么这样设计 |
 | [docs/architecture.md](docs/architecture.md) | 模块怎么分 |
 | [CHANGELOG.md](CHANGELOG.md) | 用户看得到的变化，按版本 |
 
@@ -21,26 +20,25 @@ Loci 是一个 Mac 应用：从你读的、看的、听的东西里学习，身�
 
 ## 本地迭代
 
-每轮小改动只跑覆盖改动的测试。比如改对话列表时，从仓库根目录运行：
+每轮小改动只跑覆盖改动的测试。比如改资料库或阅读器时，从仓库根目录运行：
 
 ```sh
-script/test 'LociUITests\.(ChatTests|ConversationTests|TalkRowsTests)/'
+script/test 'LociUITests\.(LibraryTests|ReaderTests)/'
 ```
 
-过滤用 `测试目标.套件/用例` 的正则表达式，开头必须是测试目标：`script/test` 只构建这些目标和它们依赖的模块，再跑测试，一条都没匹配上就算失败。不带参数时，它跑 `script/affected` 为这次改动挑出的测试目标（跳过快照和长对话压测），并构建受影响的 App。每次都先构建，不会跑旧代码。失败时输出失败的步骤、用例和问题、编译错误，最后一行是完整日志的位置（`output/check-<步骤>.log`）。
+过滤用 `测试目标.套件/用例` 的正则表达式，开头必须是测试目标：`script/test` 只构建这些目标和它们依赖的模块，再跑测试，一条都没匹配上就算失败。不带参数时，它跑 `script/affected` 为这次改动挑出的测试目标（跳过快照），并构建受影响的 App。每次都先构建，不会跑旧代码。失败时输出失败的步骤、用例和问题、编译错误，最后一行是完整日志的位置（`output/check-<步骤>.log`）。
 
 | 命令 | 作用 |
 |---|---|
 | `script/test [过滤]...` | 改一轮跑一轮：只构建、只跑涉及的测试 |
-| `script/test --affected <提交范围>` | 按提交范围构建和运行受影响的测试，跳过快照和长对话压测 |
+| `script/test --affected <提交范围>` | 按提交范围构建和运行受影响的测试，跳过快照 |
 | `script/affected [提交范围]` | 列出改动影响的测试目标和 App |
 | `script/check --fast <提交范围>` | 跑 PR 和 `main` 的日常检查（只在用户要求时跑，见下） |
 | `script/check --documents` | 只跑架构和文档规则，跳过应用依赖 |
-| `script/check` | 跑完整检查，含全量快照和长对话压测 |
+| `script/check` | 跑完整检查，含全量快照 |
 | `script/format` | 按项目风格重排代码 |
 | `script/run` | 构建并打开 `output/Loci (Beta).app`；`--no-open` 只构建 |
 | `script/ios-e2e [类[/用例]]...` | 在无头模拟器里驱动真实的 iPhone 应用，连真实中继上的无头 Mac，按场景报通过与否；结果在 `output/ios-e2e/<时间>/`（真实运行，只在用户要求时跑） |
-| `script/eval` | 用本机 Codex 跑评测（后台 run 的安静与重复、记忆、成本、错过的事件），报告在 `output/evals/<时间>/`（真实运行，只在用户要求时跑） |
 | `script/cut-release` | 定一个版本：默认下一个补丁号，改 CHANGELOG、提交、打 tag |
 
 ## 这个仓库是你的教材
@@ -55,7 +53,7 @@ script/test 'LociUITests\.(ChatTests|ConversationTests|TalkRowsTests)/'
 
 下面这些不用记，违反时 `script/check` 会指出位置和改法。规则本身在 `Tests/ArchitectureTests/Architecture.swift`。
 
-- 模块只能引用架构表允许的模块和系统框架。界面碰不到存储，只有 `LociStore` 碰磁盘，只有 `LociAgents` 和 `LociMedia` 启动外部程序，只有 `LociMedia` 和 `LociRemote` 用网络。
+- 模块只能引用架构表允许的模块和系统框架。界面碰不到存储，只有 `LociStore` 碰磁盘，只有 `LociMedia` 启动外部程序，只有 `LociMedia` 和 `LociRemote` 用网络。
 - 不写注释。`///` 只用来说明一个声明承诺什么。
 - 不用 `try!`、`as!`、`fatalError`、`print`，不绕过并发检查，不用 GCD 和锁。
 - 不留 `TODO`。源文件不超过 400 行。每个库模块都有测试。
@@ -73,7 +71,7 @@ script/test 'LociUITests\.(ChatTests|ConversationTests|TalkRowsTests)/'
 ## 文档只写现在
 
 - 删掉或改名一个东西，在同一次改动里：删代码、删或改文档里写它的地方、把旧词加进 `docs/features.md` 的「不再用的词」。`script/check` 会列出所有漏掉的地方。
-- `design.md`、`agent.md`、`features.md` 写现在的样子，不写「当时的记录」「已作废」。计划放在 roadmap，做完的进 CHANGELOG，过程留给 git 历史。
+- `design.md`、`features.md` 写现在的样子，不写「当时的记录」「已作废」。计划放在 roadmap，做完的进 CHANGELOG，过程留给 git 历史。
 - 同一件事只写在一个地方，别处链接过去。规则和格式写在代码旁边的，文档里只指过去，不重抄。
 
 ## 需要你自己判断的

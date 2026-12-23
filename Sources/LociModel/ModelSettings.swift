@@ -34,7 +34,7 @@ public enum ModelUse: String, Codable, CaseIterable, Sendable {
 /// The model services: the providers, the tool model, and how translations are asked for and with which model.
 public struct ModelSettings: Hashable, Sendable {
   public var providers: [ModelProvider]
-  /// What the background does without talking: chapters, key points, tidying, naming speakers, refreshing panels.
+  /// What the background does: chapters, key points, tidying, naming speakers.
   /// `nil` until one is chosen.
   public var toolModel: ModelChoice?
   public var translation: TranslationSettings

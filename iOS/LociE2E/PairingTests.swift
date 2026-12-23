@@ -58,10 +58,10 @@ final class PairingTests: ScenarioCase {
     XCTAssertFalse(safariShows("为什么存它").exists)
   }
 
-  func test8_IP_S15_aPastedInvitePairsAndOpensHome() throws {
+  func test8_IP_S15_aPastedInvitePairsAndOpensLibrary() throws {
     try paste(try harness.send("invite") as? String ?? "")
 
-    see(Seed.homePanel, within: 40)
+    see(Seed.libraryTitle, within: 40)
     try harness.wait(for: "phones") { ($0 as? [String])?.isEmpty == false ? true : nil }
     SystemAlert.allowIfShown(in: app, within: 20)
   }

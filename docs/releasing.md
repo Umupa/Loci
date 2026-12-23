@@ -50,7 +50,7 @@
    | Commits | 检查这次推送带来的提交信息 |
    | Check | 按改了什么选检查，留下各阶段日志 |
 
-   Check 按这次的提交范围选择检查。纯文档改动使用独立的 Swift 包运行架构和文档规则，跳过应用依赖。普通代码改动先检查 Swift 格式，再由 `script/test --affected <提交范围>` 构建和测试受影响的目标，跳过快照和长对话压测。脚本、包配置和流水线的改动涉及所有目标。`main` 的每次推送都保留自己的检查。
+   Check 按这次的提交范围选择检查。纯文档改动使用独立的 Swift 包运行架构和文档规则，跳过应用依赖。普通代码改动先检查 Swift 格式，再由 `script/test --affected <提交范围>` 构建和测试受影响的目标，跳过快照。脚本、包配置和流水线的改动涉及所有目标。`main` 的每次推送都保留自己的检查。
 
    每天定时运行和用 `gh workflow run ci.yml` 手动运行时，CI 跑完整 `script/check`，也留下全量快照。
 
@@ -124,7 +124,7 @@
 
 ### 换上后打不开
 
-换上新版之前，应用把旧的应用包复制到 `updates/<包标识>/previous/`，旁边写上换上的版本。换上后起一个独立的 shell 盯着新版（`AppImage.watchStart`）：重新打开时它负责打开，退出时换上的等你下次打开，最多等十二小时。新版的窗口出来（主对话或启动问题页）时写 `previous/started`，守护进程看到就删掉旧副本；新版在写出标记之前退出（重新打开时三十秒内没起来也算），守护进程把它挪到 `updates/<包标识>/failed/`，把旧副本挪回原位并打开，再把版本记到 `updates/<包标识>/rolled-back.json`。新版起得慢、还在跑，就一直等，不会杀掉它。守护进程中途没了（比如注销），旧副本留着，新版下次启动成功时删。
+换上新版之前，应用把旧的应用包复制到 `updates/<包标识>/previous/`，旁边写上换上的版本。换上后起一个独立的 shell 盯着新版（`AppImage.watchStart`）：重新打开时它负责打开，退出时换上的等你下次打开，最多等十二小时。新版的窗口出来（资料库或启动问题页）时写 `previous/started`，守护进程看到就删掉旧副本；新版在写出标记之前退出（重新打开时三十秒内没起来也算），守护进程把它挪到 `updates/<包标识>/failed/`，把旧副本挪回原位并打开，再把版本记到 `updates/<包标识>/rolled-back.json`。新版起得慢、还在跑，就一直等，不会杀掉它。守护进程中途没了（比如注销），旧副本留着，新版下次启动成功时删。
 
 回滚只换应用包，不动数据：新版已经改过数据格式时，换回的旧版能不能读，现在不保证。
 
@@ -174,14 +174,14 @@ LOCI_NOTARY_PROFILE=loci-notary script/release
 
 ## iPhone 与 TestFlight
 
-iPhone 版（`iOS/Loci.xcodeproj`：应用 `Loci`，通知服务扩展 `LociNotify`、分享扩展 `LociShare`、小组件扩展 `LociWidgets`）经 TestFlight 发，不上 App Store。属于开发者账号的东西都不进仓库：bundle id、App Group、推送环境在 `iOS/Config/Base.xcconfig` 里是构建设置（`LOCI_BUNDLE_PREFIX`、`LOCI_APP_GROUP`、`LOCI_PUSH_ENVIRONMENT`、`LOCI_APS_ENVIRONMENT`），默认值给模拟器和本机调试用；发布时由 `script/ios-release` 从文件里读出来覆盖。扩展的 bundle id 是应用的加 `.notify`、`.share`、`.widgets`；四个包的 Info.plist 都带 `LociAppGroup`，代码用 `MachineFolder.shared(in: .main)` 按它找共享文件夹。
+iPhone 版（`iOS/Loci.xcodeproj`：应用 `Loci` 与分享扩展 `LociShare`）经 TestFlight 发，不上 App Store。属于开发者账号的东西都不进仓库：bundle id 和 App Group 在 `iOS/Config/Base.xcconfig` 里是构建设置（`LOCI_BUNDLE_PREFIX`、`LOCI_APP_GROUP`），默认值给模拟器和本机调试用；发布时由 `script/ios-release` 从文件里读出来覆盖。分享扩展的 bundle id 是应用的加 `.share`；两个包的 Info.plist 都带 `LociAppGroup`，代码用 `MachineFolder.shared(in: .main)` 按它找共享文件夹。
 
 ### 在开发者网站上建
 
 | 在哪 | 建什么 |
 |---|---|
 | Certificates, Identifiers & Profiles › Identifiers | App Group 一个，例如 `group.<前缀>` |
-| 同上 | App ID 四个：`<前缀>` 开 Push Notifications 和 App Groups；`<前缀>.notify`、`<前缀>.share`、`<前缀>.widgets` 开 App Groups。四个都勾上面那个 App Group |
+| 同上 | App ID 两个：`<前缀>` 和 `<前缀>.share`，都开 App Groups 并勾上面那个 App Group |
 | App Store Connect › 我的 App | 一个 iOS App，bundle id 选 `<前缀>` |
 | App Store Connect › 用户和访问 › 集成 › App Store Connect API | 一个团队 API key，角色 Admin（或勾了「证书、标识符和描述文件」访问的 App 管理），下载 `AuthKey_<Key ID>.p8`，记下 Key ID 和 Issuer ID |
 
@@ -211,13 +211,11 @@ script/ios-release --unsigned   # 不签名、用默认 bundle id 归档，只�
 ```
 
 1. 版本号取 HEAD 之前最近的 `v*` tag，构建号是提交数，和 Mac 版一样；`LOCI_VERSION`、`LOCI_BUILD` 可以覆盖。同一个版本号下 TestFlight 要求构建号一次比一次大，提交数正好只增不减。
-2. `xcodebuild archive` 为真机归档四个 target，推送切到正式环境：`LOCI_PUSH_ENVIRONMENT=production`（应用告诉 Mac 推到 Apple 的正式环境）和 `LOCI_APS_ENVIRONMENT=production`（应用的 `aps-environment` 权限）。归档在 `output/ios/release/Loci.xcarchive`，日志 `archive.log`。
-3. 核对归档：应用和三个扩展都在，各自的 bundle id、版本号、构建号、`LociAppGroup` 对得上，应用的 `LociPushEnvironment` 是 `production`；签名时再用 `codesign` 核对四个包都签进了那个 App Group、应用的 `aps-environment` 是 `production`。哪条不对就失败。
+2. `xcodebuild archive` 为真机归档应用和分享扩展，归档在 `output/ios/release/Loci.xcarchive`，日志 `archive.log`。
+3. 核对归档：应用和分享扩展都在，各自的 bundle id、版本号、构建号、`LociAppGroup` 对得上；签名时再用 `codesign` 核对两个包都签进了那个 App Group。哪条不对就失败。
 4. 写 `output/ios/release/ExportOptions.plist`（`method` 是 `app-store-connect`，`destination` 是 `export` 或 `upload`，自动签名，构建号不让 Xcode 改，上传符号），`xcodebuild -exportArchive` 导出或上传。
 
 stdout 只有 `.ipa`（`--unsigned` 时是 `.xcarchive`）的路径，进度在 stderr。
-
-推送还要中继那边有同一个 Team 的 APNs 密钥，才能把 Mac 的推送转给 Apple；那在中继上配，不在这里。
 
 ### 装到自己的 iPhone（免费 Apple ID）
 
@@ -237,26 +235,22 @@ script/ios --phone --device <名字>     # 名字是 xcrun devicectl list device
 
 中继地址取 `LOCI_RELAY_URL`，没有就从 `secrets/relay.env` 读。
 
-脚本用 `xcodebuild -allowProvisioningUpdates` 让 Xcode 建好描述文件，把产物放在 `output/ios/PhoneData`。装之前先核对：四个包的 bundle id 对，都签进了 `group.<前缀>`，应用里没有 `aps-environment`。之后用 `xcrun devicectl` 安装、启动。不打开 Xcode，不抢前台。
+脚本用 `xcodebuild -allowProvisioningUpdates` 让 Xcode 建好描述文件，把产物放在 `output/ios/PhoneData`。装之前先核对：应用和分享扩展的 bundle id 对，都签进了 `group.<前缀>`。之后用 `xcrun devicectl` 安装、启动。不打开 Xcode，不抢前台。
 
-个人团队签不了推送，所以应用改用 `iOS/Config/LociPersonal.entitlements` 签名，只有 App Group：脚本传 `LOCI_APP_ENTITLEMENTS`。因此：
+- App Group：Apple 给个人团队的 App ID 开了 App Groups，但命令行自动签名不会把 `group.<前缀>` 挂上去，描述文件里的组是空的，签名在核对前就失败（「doesn't match the entitlements file's value for the com.apple.security.application-groups entitlement」）。分享扩展和应用共享的文件夹都靠它。
 
-- Mac 推不到这台 iPhone：没有卡片通知，也没有通知上的按钮。通知扩展装上了，但闲着。
-- 实时活动照常出现，由应用自己结束，Mac 推不动它。
-- App Group：Apple 给个人团队的四个 App ID 开了 App Groups，但命令行自动签名不会把 `group.<前缀>` 挂上去，描述文件里的组是空的，签名在核对前就失败（「doesn't match the entitlements file's value for the com.apple.security.application-groups entitlement」）。小组件、分享扩展和应用共享的文件夹都靠它。
-
-免费 Apple ID 每 7 天最多注册 10 个 App ID、同时装 3 个应用。这里用掉 4 个 App ID（应用和三个扩展）和 1 个应用。描述文件 7 天过期，脚本最后会打出到期时间，到期前再跑一次 `script/ios --phone`：同一个前缀复用原来的 App ID，不多占。换前缀会再占 4 个。
+免费 Apple ID 每 7 天最多注册 10 个 App ID、同时装 3 个应用。这里用掉 2 个 App ID（应用和分享扩展）和 1 个应用。描述文件 7 天过期，脚本最后会打出到期时间，到期前再跑一次 `script/ios --phone`：同一个前缀复用原来的 App ID，不多占。换前缀会再占 2 个。
 
 ## 冷启动
 
-冷启动的预算是 0.5 秒内（[design.md](design.md) 的流畅度预算）。应用自己把「可以打字了」的耗时写进日志（`Sources/Loci/Launch.swift`，subsystem `com.loci.native.dev`，category `launch`），`script/measure-launch` 用 `open` 启动几次、把日志里的数字读出来，并在最后给最差的一次。
+冷启动的预算是 0.5 秒内（[design.md](design.md) 的流畅度预算）。应用自己把资料库首屏显示出来的耗时写进日志（`Sources/Loci/Launch.swift`，subsystem `com.loci.native.dev`，category `launch`），`script/measure-launch` 用 `open` 启动几次、把日志里的数字读出来，并在最后给最差的一次。
 
 ```sh
 script/measure-launch                            # 量 debug 构建
 script/measure-launch --app "output/Loci (Beta).app"  # 量已经打好的包
 ```
 
-每次启动都从主对话起，量的是同一件事；脚本会暂时清掉应用记住的窗口位置，结束时放回去。release 构建的数字在 tag 构建的 run summary 和 `release` artifact 里。
+每次启动都从资料库起，量的是同一件事；脚本会暂时清掉应用记住的窗口位置，结束时放回去。release 构建的数字在 tag 构建的 run summary 和 `release` artifact 里。
 
 ## 还没做
 

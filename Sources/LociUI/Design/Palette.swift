@@ -228,6 +228,8 @@ enum Tones {
   static let codeString = NSColor(dark: 0xA9C27C, light: 0x4F6A22)
   static let codeNumber = NSColor(dark: 0xDDB86E, light: 0x7E5600)
   static let codeName = NSColor(dark: 0x93B9CC, light: 0x2C5F78)
+  /// The number on a citation's amber disc.
+  static let citationInk = NSColor(dark: 0xF0B456, light: 0x94590A)
 }
 
 extension Color {

@@ -40,13 +40,13 @@ struct PlacedNote: Identifiable {
     return found + placed.filter { $0.range == nil }
   }
 
-  /// The highlight of each note that was found: underlined when it has a thought, with a dot after it when it
-  /// has questions, and framed rather than washed where it is only pictures.
+  /// The highlight of each note that was found: underlined when it has a thought, and framed rather than washed
+  /// where it is only pictures.
   static func marks(_ notes: [PlacedNote]) -> [ReaderMark] {
     notes.compactMap { placed in
       guard let range = placed.range else { return nil }
       return ReaderMark(
-        note: placed.id, marginMark: !placed.note.exchanges.isEmpty, range: range, original: placed.original,
+        note: placed.id, marginMark: false, range: range, original: placed.original,
         thought: placed.note.thought, picture: !placed.pictures.isEmpty)
     }
   }

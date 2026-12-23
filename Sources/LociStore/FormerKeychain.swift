@@ -1,5 +1,4 @@
 import Foundation
-import LociModel
 import Security
 
 /// What an earlier Loci kept in the login keychain.
@@ -11,12 +10,10 @@ public protocol FormerSecrets: Sendable {
 public struct FoundSecrets: Hashable, Sendable {
   public var device: Data?
   public var models: [String: Data]
-  public var connectors: [ConnectorID: Data]
 
-  public init(device: Data? = nil, models: [String: Data] = [:], connectors: [ConnectorID: Data] = [:]) {
+  public init(device: Data? = nil, models: [String: Data] = [:]) {
     self.device = device
     self.models = models
-    self.connectors = connectors
   }
 }
 
@@ -27,9 +24,7 @@ public struct FormerKeychain: FormerSecrets {
   public func all() -> FoundSecrets {
     FoundSecrets(
       device: items(of: "com.loci.native.dev.device-key")["device"],
-      models: items(of: "com.loci.native.dev.model-service"),
-      connectors: Dictionary(
-        uniqueKeysWithValues: items(of: "com.loci.native.dev.connector").map { (ConnectorID($0.key), $0.value) }))
+      models: items(of: "com.loci.native.dev.model-service"))
   }
 
   private func items(of service: String) -> [String: Data] {

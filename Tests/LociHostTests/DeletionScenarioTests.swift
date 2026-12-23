@@ -6,14 +6,12 @@ import Testing
 
 /// A-S7, A-S8, A-S9, A-S10: renaming, a new cover, and deleting that can be undone.
 struct DeletionScenarioTests {
-  @Test func deletedItemsLeaveAtOnceAndComeBackWithTheirHighlightsAndConversation() async throws {
+  @Test func deletedItemsLeaveAtOnceAndComeBackWithTheirHighlights() async throws {
     try await withHost { host, _, _ in
       let first = try await host.run(AddTextItem(fileName: "a.md", text: "# Raft\n\nterm\n"))
       let second = try await host.run(AddTextItem(fileName: "b.md", text: "# Paxos\n\nballot\n"))
       let note = try await host.run(
         AddNote(locator: .item(first.id, .quote(try TextQuote("term"))), excerpt: "term", thought: "选举"))
-      _ = try await host.run(SendMessage(to: .item(first.id), text: "Why?"))
-      _ = try #require(await settled(host, .item(first.id)))
       let items = host.subscribe(AllItems())
 
       _ = try await host.run(DeleteItems([first.id, second.id]))
@@ -26,7 +24,6 @@ struct DeletionScenarioTests {
       #expect(Set(restored.map(\.id)) == [first.id, second.id])
       #expect(await value(items) { Set($0.map(\.id)) == [first.id, second.id] } != nil)
       #expect(try await host.notes(on: .item(first.id)) == [note])
-      #expect(try await host.conversation(.item(first.id)).entries.count == 2)
       #expect(try await host.run(RestoreDeleted()).isEmpty)
     }
   }

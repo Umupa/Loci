@@ -5,10 +5,6 @@ import LociStore
 
 extension LocalHost {
   public func addLink(_ command: AddLink) async throws(HostError) -> Item {
-    try await addLink(command, by: .person)
-  }
-
-  func addLink(_ command: AddLink, by saver: Saver) async throws(HostError) -> Item {
     let url = command.url
     let probe = await library.context.probes.take(url)
     let item = try attempt { try Self.item(at: url, probed: probe?.info, id: environment.newID(), why: command.why) }
@@ -36,7 +32,6 @@ extension LocalHost {
     if let first = Job.Stage.all(for: item, choice: library.context.choice(of: item.id)).first {
       await library.queue.begin(item.id, at: first)
     }
-    await saved(item.id, by: saver)
     return item
   }
 
@@ -65,10 +60,6 @@ extension LocalHost {
   }
 
   public func importMediaFile(_ command: ImportMediaFile) async throws(HostError) -> Item {
-    try await importMediaFile(command, by: .person)
-  }
-
-  func importMediaFile(_ command: ImportMediaFile, by saver: Saver) async throws(HostError) -> Item {
     guard let file = await hub.takeUpload(command.upload.id) else { throw .notFound("upload \(command.upload.id)") }
     let probe = await MediaProbe.of(file)
     let kind: Item.Kind
@@ -98,7 +89,6 @@ extension LocalHost {
     if let first = Job.Stage.all(for: item, choice: library.context.choice(of: item.id)).first {
       await library.queue.begin(item.id, at: first)
     }
-    await saved(item.id, by: saver)
     return item
   }
 
@@ -114,17 +104,6 @@ extension LocalHost {
   public func pauseJob(_ item: EntityID) async throws(HostError) -> Done {
     await library.queue.pause(item)
     return Done()
-  }
-
-  public func savingBatch() async -> SavingBatch? {
-    await library.queue.savingBatch
-  }
-
-  public func stopSaving() async throws(HostError) -> Int {
-    let waiting = await library.queue.notStarted
-    guard !waiting.isEmpty else { return 0 }
-    _ = try await deleteItems(DeleteItems(waiting))
-    return waiting.count
   }
 
   public func jobs() async throws(HostError) -> [Job] {

@@ -2,31 +2,17 @@ import LociModel
 import SwiftUI
 
 extension ContentRef {
-  /// The item this is, when it is one.
-  var item: EntityID? {
-    if case .item(let item) = self { return item }
-    return nil
-  }
-
-  /// The lesson this is, when it is one.
-  var lesson: Lesson.ID? {
-    if case .lesson(_, let lesson) = self { return lesson }
-    return nil
-  }
-
-  /// The conversation about it: an item's own, or its course's.
-  var conversation: ConversationRef {
+  /// The item this is.
+  var item: EntityID {
     switch self {
-    case .item(let item): .item(item)
-    case .lesson(let course, _): .course(course)
+    case .item(let item): item
     }
   }
 }
 
 extension Page {
-  init?(_ content: ContentRef) {
-    guard case .item(let item) = content else { return nil }
-    self = .item(item)
+  init(_ content: ContentRef) {
+    self = .item(content.item)
   }
 }
 
@@ -38,27 +24,20 @@ struct OpenPage {
     action(page)
   }
 
-  @MainActor func follow(_ locator: Locator, in conversation: ConversationRef, reveal: @MainActor (Locator) -> Void) {
-    switch locator.content {
-    case .item(let item):
-      if conversation == .item(item) {
-        reveal(locator)
-      } else {
-        action(.passage(locator))
-      }
-    case .lesson(let course, _) where conversation == .course(course):
+  @MainActor func follow(_ locator: Locator, in content: ContentRef, reveal: @MainActor (Locator) -> Void) {
+    if locator.content == content {
       reveal(locator)
-    case .lesson:
-      break
+    } else {
+      action(.passage(locator))
     }
   }
 
-  @MainActor func follow(_ url: URL, in conversation: ConversationRef, reveal: @MainActor (Locator) -> Void)
+  @MainActor func follow(_ url: URL, in content: ContentRef, reveal: @MainActor (Locator) -> Void)
     -> OpenURLAction.Result
   {
     guard url.scheme?.lowercased() == "loci" else { return .systemAction }
     guard let locator = Locator(url.absoluteString) else { return .discarded }
-    follow(locator, in: conversation, reveal: reveal)
+    follow(locator, in: content, reveal: reveal)
     return .handled
   }
 }

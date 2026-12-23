@@ -159,7 +159,7 @@ extension WindowMemory {
         session.place = state.text
         session.shown = state.place
         remember(state)
-      }, recallProject: recallProject, rememberProject: rememberProject)
+      })
   }
 }
 
@@ -167,12 +167,9 @@ extension Place {
   /// What the sidebar calls the place.
   var feedbackName: LocalizedStringResource {
     switch self {
-    case .talk, .loci, .connector, .watch: .loci("companion.title")
     case .library(let category): category.map(Messages.name(of:)) ?? .loci("sidebar.allItems")
     case .browser: .loci("sidebar.browser")
-    case .courses: .loci("sidebar.courses")
     case .settings(.general): .loci("settings.general")
-    case .settings(.agents): .loci("settings.agents")
     case .settings(.models): .loci("settings.models")
     case .settings(.media): .loci("settings.media")
     case .settings(.remote): .loci("settings.remote")

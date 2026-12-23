@@ -1,5 +1,4 @@
 import Foundation
-import LociAgents
 import LociMedia
 import LociModel
 
@@ -22,22 +21,14 @@ public struct MediaEnvironment: Sendable {
   public let arm: Bool
   /// Fetches articles and papers; `nil` where it is not available, and those jobs fail saying so.
   public let textFetching: (any TextFetching)?
-  /// Names speakers in a one-off session on a runtime while there is no tool model; `nil` names nobody then.
-  public let transcriptAgent: (@Sendable (Runtime) -> any TranscriptAgent)?
-  /// Fetches sources and runs their scripts; over `sourceNetwork` unless given.
-  public let dataSources: any DataSourceRunning
-  /// Reads the pages data sources read as no one, apart from the library's fetching.
-  public let sourcePages: SourcePages
   /// Reads follows and their episodes; over `sourceNetwork` unless given.
   public let follows: any FollowReading
 
   public init(
     support: URL, runner: any ProgramRunner, network: any Network, transcriber: any Transcribing,
     searchPaths: [URL], proxy: @escaping @Sendable () -> String? = { nil }, readerLanguage: String,
-    arm: Bool = true, textFetching: (any TextFetching)? = nil,
-    transcriptAgent: (@Sendable (Runtime) -> any TranscriptAgent)? = nil, diarizer: (any Diarizing)? = nil,
-    sourceNetwork: (any Network)? = nil, dataSources: (any DataSourceRunning)? = nil,
-    sourcePages: SourcePages = SourcePages(hops: HopNetwork()), follows: (any FollowReading)? = nil
+    arm: Bool = true, textFetching: (any TextFetching)? = nil, diarizer: (any Diarizing)? = nil,
+    sourceNetwork: (any Network)? = nil, follows: (any FollowReading)? = nil
   ) {
     self.support = support
     self.runner = runner
@@ -50,17 +41,11 @@ public struct MediaEnvironment: Sendable {
     self.readerLanguage = readerLanguage
     self.arm = arm
     self.textFetching = textFetching
-    self.transcriptAgent = transcriptAgent
-    self.dataSources = dataSources ?? DataSourceRunner(network: sourceNetwork ?? network)
-    self.sourcePages = sourcePages
     self.follows = follows ?? FollowReader(network: sourceNetwork ?? network)
   }
 
-  /// The programs on this Mac, the internet, whisper.cpp, and `~/Library/Application Support/Loci`, with
-  /// translations and outlines written by the agent programs `agents` finds.
-  public static func system(agents: @escaping @Sendable (Provider) async -> (any AgentDriver)?)
-    -> MediaEnvironment
-  {
+  /// The programs on this Mac, the internet, whisper.cpp, and `~/Library/Application Support/Loci`.
+  public static func system() -> MediaEnvironment {
     #if arch(arm64)
       let arm = true
     #else
@@ -71,31 +56,23 @@ public struct MediaEnvironment: Sendable {
       runner: SystemRunner(), network: SystemNetwork(), transcriber: WhisperTranscriber(),
       searchPaths: ComponentLocator.systemSearchPaths(environment: ProcessInfo.processInfo.environment),
       proxy: { SystemProxy.current() }, readerLanguage: Locale.preferredLanguages.first ?? "en", arm: arm,
-      textFetching: WebTextFetcher(network: SystemNetwork()),
-      transcriptAgent: { runtime in AgentTranscriptAgent(runtime: runtime, agents: agents) }, diarizer: FluidDiarizer(),
+      textFetching: WebTextFetcher(network: SystemNetwork()), diarizer: FluidDiarizer(),
       sourceNetwork: SystemNetwork.anonymous())
   }
 
   /// Nothing outside: no program starts, nothing downloads, nothing is recognized. For hosts that never
   /// touch video, such as previews and tests of other features.
-  public static let disconnected = disconnected(sources: nil)
+  public static let disconnected = disconnected(follows: nil)
 
-  /// Nothing outside, with sources run by `sources` and follows read by `follows`.
-  public static func disconnected(sources: (any DataSourceRunning)?, follows: (any FollowReading)? = nil)
-    -> MediaEnvironment
-  {
+  /// Nothing outside, with follows read by `follows`.
+  public static func disconnected(follows: (any FollowReading)? = nil) -> MediaEnvironment {
     MediaEnvironment(
       support: URL(filePath: "/nonexistent/loci-support"), runner: Disconnected(), network: Disconnected(),
-      transcriber: Disconnected(), searchPaths: [], readerLanguage: "en", dataSources: sources,
-      sourcePages: SourcePages(hops: Disconnected()), follows: follows)
+      transcriber: Disconnected(), searchPaths: [], readerLanguage: "en", follows: follows)
   }
 }
 
-private struct Disconnected: ProgramRunner, Network, Transcribing, PageHops {
-  func send(_ request: URLRequest) async throws(FetchError) -> (Data, HTTPURLResponse) {
-    throw FetchError(reason: "no network here")
-  }
-
+private struct Disconnected: ProgramRunner, Network, Transcribing {
   func run(_ call: ProgramCall, line: @escaping @Sendable (String) -> Void) async throws(ProgramError)
     -> ProgramResult
   {

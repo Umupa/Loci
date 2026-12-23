@@ -1,5 +1,5 @@
 #!/bin/sh
-# Archives the iPhone app (iOS/Loci.xcodeproj: the app, its notification, share and widget extensions) for
+# Archives the iPhone app (iOS/Loci.xcodeproj: the app and its share extension) for
 # devices, checks what went into the archive, and exports it for App Store Connect.
 #   (no option)   archive signed, export output/ios/release/export/Loci.ipa
 #   --upload      archive signed and send it to App Store Connect, where TestFlight picks it up
@@ -9,7 +9,7 @@
 # What belongs to the Apple Developer account comes from files, one value per file, in LOCI_IOS_SECRETS
 # (default: secrets/ios, which git ignores). See docs/releasing.md.
 #   team-id         the Team ID
-#   bundle-prefix   the app's bundle id; the extensions add .notify, .share and .widgets
+#   bundle-prefix   the app's bundle id; the share extension adds .share
 #   app-group       the App Group the app and its extensions share
 #   relay-url       the relay the app reaches its Macs through
 #   asc-key-id, asc-issuer-id, asc-key.p8   an App Store Connect API key, with which Xcode makes the
@@ -62,8 +62,7 @@ log="$out/archive.log"
 
 set -- -project iOS/Loci.xcodeproj -scheme Loci -configuration Release -destination generic/platform=iOS \
   -archivePath "$archive" -derivedDataPath output/ios/ReleaseData \
-  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" \
-  LOCI_PUSH_ENVIRONMENT=production LOCI_APS_ENVIRONMENT=production
+  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build"
 if [ "$mode" = unsigned ]; then
   set -- "$@" CODE_SIGNING_ALLOWED=NO LOCI_RELAY_URL="${LOCI_RELAY_URL:-}"
 else
@@ -132,19 +131,9 @@ check() {
 }
 app="$apps/Loci.app"
 check "$app" "$expected_prefix"
-check "$app/PlugIns/LociNotify.appex" "$expected_prefix.notify"
 check "$app/PlugIns/LociShare.appex" "$expected_prefix.share"
-check "$app/PlugIns/LociWidgets.appex" "$expected_prefix.widgets"
-if [ -f "$app/Info.plist" ]; then
-  push="$(/usr/libexec/PlistBuddy -c 'Print :LociPushEnvironment' "$app/Info.plist" 2>/dev/null || true)"
-  [ "$push" = production ] || { echo "ios-release: Loci.app pushes to \"$push\", not production" >&2; failed=yes; }
-  if [ "$mode" != unsigned ]; then
-    aps="$(codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -extract aps-environment raw -o - - 2>/dev/null || true)"
-    [ "$aps" = production ] || { echo "ios-release: Loci.app has aps-environment \"$aps\", not production" >&2; failed=yes; }
-  fi
-fi
 [ -z "$failed" ] || exit 1
-echo "ios-release: the archive holds the app and its three extensions, $version ($build), pushing to production" >&2
+echo "ios-release: the archive holds the app and its share extension, $version ($build)" >&2
 
 if [ "$mode" = unsigned ]; then
   echo "$archive"

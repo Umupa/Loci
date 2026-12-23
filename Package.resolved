@@ -1,5 +1,5 @@
 {
-  "originHash" : "979f2c096a50e25c0d34f4e817dad44f9423809e0da8cc2c1526c887c3d55684",
+  "originHash" : "5d2b311b825e4bf6a80e818618a58030f4ea50a5c857324b66ffcf4e4c10981a",
   "pins" : [
     {
       "identity" : "fluidaudio",
@@ -29,15 +29,6 @@
       }
     },
     {
-      "identity" : "swift-concurrency-extras",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/swift-concurrency-extras",
-      "state" : {
-        "revision" : "8a4260f7373493435bd21194585c95b72bfdd401",
-        "version" : "1.4.3"
-      }
-    },
-    {
       "identity" : "swift-highlight",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/yukihiratype2/swift-highlight.git",
@@ -62,24 +53,6 @@
       "state" : {
         "revision" : "fa8244ed032f4a1ade4cb0571bf87d2f1a9fd2d7",
         "version" : "1.7.3"
-      }
-    },
-    {
-      "identity" : "swiftui-math",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/gonzalezreal/swiftui-math",
-      "state" : {
-        "revision" : "0b5c2cfaaec8d6193db206f675048eeb5ce95f71",
-        "version" : "0.1.0"
-      }
-    },
-    {
-      "identity" : "textual",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/gonzalezreal/textual.git",
-      "state" : {
-        "revision" : "01b51875a5406eefc95f52a058cb059e7bc94dc4",
-        "version" : "0.5.0"
       }
     }
   ],

@@ -1,7 +1,7 @@
 import LociModel
 import SwiftUI
 
-/// Loci at the top, the library under it, settings at the foot.
+/// The library at the top, settings at the foot.
 ///
 /// The sidebar draws its own selection: an amber wash, the same whether or not the sidebar has keyboard
 /// focus. The system's list selection follows the system accent color and turns gray when focus is
@@ -11,9 +11,6 @@ struct Sidebar: View {
   @Environment(\.flights) private var flights
   @Environment(\.feedback) private var feedback
   @Binding var place: Place
-  /// Whether the chat or the companion's home page is on screen.
-  let lociChosen: Bool
-  let chooseLoci: () -> Void
 
   /// The settings at the foot when the rows fit; when the window is too short for them, the rows scroll under the
   /// sidebar's button instead of pushing it out of the window.
@@ -26,9 +23,6 @@ struct Sidebar: View {
 
   private func rows(spread: Bool) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      SidebarLoci(chosen: lociChosen, choose: chooseLoci)
-        .padding(.top, 14)
-        .padding(.bottom, Spacing.xs)
       SidebarLabel(text: Text(.loci("sidebar.library")))
       row(.library(nil), Text(.loci("sidebar.allItems")), symbol: Symbols.library)
       ForEach(LibraryCategory.allCases, id: \.self) { category in
@@ -47,12 +41,10 @@ struct Sidebar: View {
           withAnimation(.easeOut(duration: 0.7)) { flights?.settled(category) }
         }
       }
-      row(.courses(nil), Text(.loci("sidebar.courses")), symbol: Symbols.course)
       row(.browser, Text(.loci("sidebar.browser")), symbol: Symbols.browser)
       if spread { Spacer(minLength: 0) }
       SidebarLabel(text: Text(.loci("sidebar.settings")))
       row(.settings(.general), Text(.loci("settings.general")), symbol: Symbols.settings)
-      row(.settings(.agents), Text(.loci("settings.agents")), symbol: Symbols.agents)
       if machineChoice?.link == nil {
         row(.settings(.models), Text(.loci("settings.models")), symbol: Symbols.models)
       }

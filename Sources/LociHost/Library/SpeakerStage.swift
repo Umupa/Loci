@@ -57,7 +57,7 @@ extension JobRun {
   }
 
   private func nameSpeakers(in transcript: Transcript) async -> [Int: String] {
-    guard let agent = await context.writer(for: .speakerNames) else { return [:] }
+    guard let agent = (try? await context.modelWork(preferring: nil, for: .speakerNames))?.agent else { return [:] }
     let description = (try? context.store.workText(named: Self.info, of: item))
       .flatMap { try? MediaInfo(json: Data($0.utf8)).description }
     return await queue.gates.agents.through {

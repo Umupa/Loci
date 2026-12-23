@@ -61,18 +61,12 @@ final class FolderIndex: Sendable {
     let stamp: Stamp
   }
 
-  private struct PanelSync: Sendable {
-    let source: Stamp
-    let shown: Stamp
-  }
-
   private struct State: Sendable {
     var libraryStamp: Stamp?
     var scannedFolders: [URL]?
     var namedFolders: [EntityID: [URL]] = [:]
     var byID: [EntityID: Entry] = [:]
     var byFilePath: [String: FolderEntry] = [:]
-    var syncedPanels: [String: PanelSync] = [:]
   }
 
   private let state = Mutex(State())
@@ -180,18 +174,6 @@ final class FolderIndex: Sendable {
     guard let resolved = realpath(path, nil) else { return folder }
     defer { free(resolved) }
     return URL(filePath: String(cString: resolved), directoryHint: .isDirectory)
-  }
-
-  func panelSynced(sourcePath: String, shownPath: String) -> Bool {
-    guard let synced = state.withLock({ $0.syncedPanels[shownPath] }),
-      Stamp.of(sourcePath) == synced.source, Stamp.of(shownPath) == synced.shown
-    else { return false }
-    return true
-  }
-
-  func rememberPanelSynced(sourcePath: String, shownPath: String) {
-    guard let source = Stamp.of(sourcePath), let shown = Stamp.of(shownPath) else { return }
-    state.withLock { $0.syncedPanels[shownPath] = PanelSync(source: source, shown: shown) }
   }
 }
 

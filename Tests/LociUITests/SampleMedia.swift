@@ -226,6 +226,57 @@ extension SampleLibrary {
     In production it uses about 70% less CPU and 67% less memory than the service it replaced, while handling more \
     than a trillion requests a day.
     """
+
+  func notes(on item: EntityID) throws -> [Note] {
+    var entropy = Sample.Seeded(state: 41)
+    let saved = Timestamp(millisecondsSince1970: 1_763_338_000_000)
+    func id(_ offset: Double) -> EntityID {
+      EntityID(at: Date(timeIntervalSince1970: 1_763_338_000 + offset), entropy: &entropy)
+    }
+    func span(_ from: String, _ to: String) throws -> Locator {
+      .item(item, .time(try TimeSpan(start: Self.time(from), end: Self.time(to))))
+    }
+    func quote(_ text: String) throws -> Locator { .item(item, .quote(try TextQuote(text))) }
+    switch item {
+    case video.id:
+      return [
+        try Note(
+          id: id(1), locator: try span("11:46", "11:52"),
+          excerpt: "So the scheduler trades a perfect answer for a fast one, on purpose.", savedAt: saved),
+        try Note(
+          id: id(2), locator: try span("12:31", "12:39"),
+          excerpt: "Most of that came from not doing work, not from doing work faster.", thought: "面试讲性能优化可以用这句开头",
+          savedAt: saved),
+        try Note(
+          id: id(3), locator: try span("20:13", "20:24"),
+          excerpt: "If there's no way to stay within the budget, we'll still preempt.", savedAt: saved),
+      ]
+    case podcast.id:
+      return [
+        try Note(
+          id: id(4), locator: try span("18:31", "18:41"),
+          excerpt:
+            "Every new token reads the whole KV cache back from memory, so you're bound by bandwidth, not FLOPs.",
+          savedAt: saved),
+        try Note(
+          id: id(5), locator: try span("18:58", "19:04"),
+          excerpt: "You don't wait for the slowest request in the batch to finish anymore.", savedAt: saved),
+      ]
+    case article.id:
+      let nginx =
+        "NGINX hands each request to a single worker process, so a connection pool inside one worker can’t be reused by another."
+      let pool = "Connections live in one shared pool, so any thread can reuse a connection that another thread opened."
+      return [
+        try Note(id: id(6), locator: try quote(nginx), excerpt: nginx, savedAt: saved),
+        try Note(id: id(7), locator: try quote(pool), excerpt: pool, savedAt: saved),
+        try Note(
+          id: id(8), locator: try quote("70% less CPU and 67% less memory"),
+          excerpt: "70% less CPU and 67% less memory", thought: "和多进程模型的内存重复有关？", savedAt: saved),
+      ]
+    default:
+      return []
+    }
+  }
 }
 
 /// How far the library's podcast episode has got: no transcript, speech being recognized, a transcript not

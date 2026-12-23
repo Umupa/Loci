@@ -32,6 +32,7 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     /// The person, with the built-in browser's sign-ins; the page may send only GET.
     case signedIn
 
+    @MainActor
     fileprivate var store: WKWebsiteDataStore {
       switch self {
       case .anonymous: .nonPersistent()

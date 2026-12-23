@@ -8,17 +8,11 @@ public struct StorageReport: Hashable, Codable, Sendable {
   /// Every speech model on the disk.
   public let speechModels: [ModelSpace]
 
-  public let sourceCacheBytes: Int64?
-
-  public init(
-    capacity: Int64?, available: Int64?, items: [ItemSpace], speechModels: [ModelSpace],
-    sourceCacheBytes: Int64? = nil
-  ) {
+  public init(capacity: Int64?, available: Int64?, items: [ItemSpace], speechModels: [ModelSpace]) {
     self.capacity = capacity
     self.available = available
     self.items = items
     self.speechModels = speechModels
-    self.sourceCacheBytes = sourceCacheBytes
   }
 
   /// What the media of `kind` and the speech models take, together.
@@ -73,9 +67,7 @@ public struct StorageUse: Subscription {
     changes.contains { change in
       switch change {
       case .item, .media, .everything: true
-      case .course, .courseActivity, .notes, .reading, .job, .conversation, .turnEnded, .review, .loci,
-        .runtime, .agentModels, .timers, .connectors, .projects, .projectSeen, .panels, .source, .nextUps, .follows:
-        false
+      case .notes, .reading, .job, .follows: false
       }
     }
   }

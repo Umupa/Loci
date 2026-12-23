@@ -13,7 +13,6 @@ actor GatewaySession {
   private let incoming: UploadFolder
   private let newID: @Sendable () -> EntityID
   private let unpaired: @Sendable (CallerID) async -> Void
-  private let phones: PhoneHooks
   private let addresses: @Sendable () -> AsyncStream<[DirectAddress]>
   private var calls: [UInt32: Task<Void, Never>] = [:]
   private var subscriptions: [UInt32: Task<Void, Never>] = [:]
@@ -23,13 +22,12 @@ actor GatewaySession {
 
   init(
     peer: CallerID, channel: SecureChannel, host: any LociModel.Host, uploads: UploadFolder,
-    newID: @escaping @Sendable () -> EntityID, phones: PhoneHooks,
+    newID: @escaping @Sendable () -> EntityID,
     addresses: @escaping @Sendable () -> AsyncStream<[DirectAddress]>,
     unpaired: @escaping @Sendable (CallerID) async -> Void
   ) {
     self.peer = peer
     self.addresses = addresses
-    self.phones = phones
     self.unpaired = unpaired
     self.channel = channel
     self.host = host
@@ -61,12 +59,10 @@ actor GatewaySession {
     switch frame {
     case .call(let id, let name, let body):
       let host = host
-      let peer = peer
-      let phones = phones
       calls[id] = Task {
         let answer: Frame
         do throws(HostError) {
-          answer = .reply(id: id, body: try await phones.run(name, body: body, from: peer, on: host))
+          answer = .reply(id: id, body: try await WireCodec.run(name, body: body, on: host))
         } catch {
           answer = .failure(id: id, error)
         }

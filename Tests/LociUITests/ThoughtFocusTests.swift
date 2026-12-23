@@ -30,7 +30,7 @@ struct ThoughtFocusTests {
       savedAt: Timestamp(millisecondsSince1970: 0))
     return NoteCard(
       content: .item(EntityID()), placed: PlacedNote(note: note, range: NSRange(location: 0, length: 1)),
-      selected: true, writing: writing, flash: nil, ask: nil, select: {}
+      selected: true, writing: writing, flash: nil, select: {}
     )
     .padding()
   }

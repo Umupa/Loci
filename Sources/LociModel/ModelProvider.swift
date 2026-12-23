@@ -97,7 +97,7 @@ public struct ModelProvider: Hashable, Codable, Sendable, Identifiable {
   }
 }
 
-/// A model on a provider: what translation, chapters and key points, or the companion on the bundled Pi, use.
+/// A model on a provider: what translation, chapters, tidying and key points use.
 public struct ModelChoice: Hashable, Codable, Sendable {
   public let provider: ModelProviderID
   public let model: String
@@ -105,18 +105,6 @@ public struct ModelChoice: Hashable, Codable, Sendable {
   public init(provider: ModelProviderID, model: String) {
     self.provider = provider
     self.model = model
-  }
-
-  /// How the bundled Pi's runtime names it.
-  public var runtimeModel: String { provider.rawValue + "/" + model }
-
-  public init?(runtimeModel: String) {
-    guard let slash = runtimeModel.firstIndex(of: "/"),
-      let provider = ModelProviderID(rawValue: String(runtimeModel[..<slash]))
-    else { return nil }
-    let model = String(runtimeModel[runtimeModel.index(after: slash)...])
-    guard !model.isEmpty else { return nil }
-    self.init(provider: provider, model: model)
   }
 }
 

@@ -32,6 +32,4 @@ extension EnvironmentValues {
   /// Every paired Mac, the one shown among them, in the order they were paired.
   @Entry var pairedMacs: [MacState] = []
   @Entry var macControl: MacControl?
-  /// What the person calls the companion.
-  @Entry var companionName = "Loci"
 }

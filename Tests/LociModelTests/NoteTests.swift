@@ -13,10 +13,8 @@ struct NoteTests {
   }
 
   @Test func aSavedNoteSurvivesOneLineOfJSON() throws {
-    let exchange = try Note.Exchange(question: "为什么?", answer: "因为……", askedAt: Fixture.instant)
     let note = try Note(
-      id: Fixture.id(5), locator: Self.locator, excerpt: "过滤", thought: "像漏斗", exchanges: [exchange],
-      savedAt: Fixture.instant)
+      id: Fixture.id(5), locator: Self.locator, excerpt: "过滤", thought: "像漏斗", savedAt: Fixture.instant)
     let line = String(decoding: try JSONEncoder().encode(NoteEntry.saved(note)), as: UTF8.self)
 
     #expect(!line.contains("\n"))
@@ -24,12 +22,12 @@ struct NoteTests {
     #expect(try Fixture.roundTrip(NoteEntry.saved(note)) == .saved(note))
   }
 
-  @Test func anExchangeSavedByAnEarlierVersionStillReads() throws {
+  @Test func aNoteSavedWithExchangesStillReads() throws {
     let line =
-      #"{"event":"saved","id":"\#(Fixture.id(5))","locator":"\#(Self.locator)","savedAt":"2025-11-17T00:00:00.123Z","exchanges":[{"question":"q","answer":"a","mentor":"\#(Fixture.id(2))","askedAt":"2025-11-17T00:00:00.123Z"}]}"#
+      #"{"event":"saved","id":"\#(Fixture.id(5))","locator":"\#(Self.locator)","thought":"像漏斗","savedAt":"2025-11-17T00:00:00.123Z","exchanges":[{"question":"q","answer":"a","mentor":"\#(Fixture.id(2))","askedAt":"2025-11-17T00:00:00.123Z"}]}"#
 
     guard case .saved(let note) = try Fixture.decode(NoteEntry.self, line) else { throw ModelError("not saved") }
-    #expect(note.exchanges == [try Note.Exchange(question: "q", answer: "a", askedAt: Fixture.instant)])
+    #expect(note == (try Note(id: Fixture.id(5), locator: Self.locator, thought: "像漏斗", savedAt: Fixture.instant)))
   }
 
   @Test func aHighlightKeepsThePicturesItCovers() throws {
@@ -76,7 +74,6 @@ struct NoteTests {
     #"{"event":"saved","id":"\#(Fixture.id(5))","locator":"loci://nowhere","savedAt":"2025-11-17T00:00:00.123Z"}"#,
     #"{"event":"saved","id":"\#(Fixture.id(5))","locator":"\#(locator)","savedAt":1763337600}"#,
     #"{"event":"saved","id":"\#(Fixture.id(5))","locator":"\#(locator)","thought":"","savedAt":"2025-11-17T00:00:00.123Z"}"#,
-    #"{"event":"saved","id":"\#(Fixture.id(5))","locator":"\#(locator)","savedAt":"2025-11-17T00:00:00.123Z","exchanges":[{"question":"q","answer":"","askedAt":"2025-11-17T00:00:00.123Z"}]}"#,
   ]
 
   @Test(arguments: broken)

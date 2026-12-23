@@ -27,7 +27,6 @@ enum Architecture {
         "Foundation", "CommonCrypto", "CoreServices", "CryptoKit", "Darwin", "Security", "Synchronization", "os",
       ],
       packages: ["GRDB"]),
-    "LociAgents": Module(uses: ["LociModel"], frameworks: ["Foundation", "os"]),
     "LociMedia": Module(
       uses: ["LociModel"],
       frameworks: [
@@ -35,14 +34,10 @@ enum Architecture {
         "WebKit", "Synchronization", "UniformTypeIdentifiers", "os",
       ],
       packages: ["whisper", "Markdown", "FluidAudio"]),
-    "LociCode": Module(uses: ["LociModel"], frameworks: ["Foundation", "os"]),
     "LociRemote": Module(uses: ["LociModel"], frameworks: ["Foundation", "CryptoKit", "Network", "os"]),
     "LociClient": Module(uses: ["LociModel", "LociRemote"], frameworks: ["Foundation", "CryptoKit", "os"]),
-    "LociConnect": Module(uses: ["LociModel"], frameworks: ["Foundation", "CryptoKit", "EventKit", "Network", "os"]),
     "LociHost": Module(
-      uses: [
-        "LociModel", "LociStore", "LociAgents", "LociMedia", "LociCode", "LociRemote", "LociClient", "LociConnect",
-      ],
+      uses: ["LociModel", "LociStore", "LociMedia", "LociRemote", "LociClient"],
       frameworks: ["Foundation", "IOKit", "OSLog", "os"]),
     "LociReaderKit": Module(
       uses: ["LociModel"], frameworks: ["Foundation", "AVFoundation", "UniformTypeIdentifiers", "WebKit"],
@@ -51,56 +46,41 @@ enum Architecture {
       uses: ["LociModel", "LociReaderKit"],
       frameworks: [
         "Foundation", "Observation", "SwiftUI", "AppKit", "PDFKit", "AVKit", "AVFoundation", "MediaPlayer",
-        "WebKit", "UserNotifications", "UniformTypeIdentifiers", "ImageIO", "ServiceManagement", "Charts", "CoreImage",
-        "os",
+        "WebKit", "UniformTypeIdentifiers", "ImageIO", "CoreImage", "os",
       ],
-      packages: ["Markdown", "Textual", "SwiftMath"]),
+      packages: ["Markdown", "SwiftMath"]),
     "LociMobileUI": Module(
-      uses: ["LociModel", "LociGlance", "LociReaderKit"],
+      uses: ["LociModel", "LociReaderKit"],
       frameworks: [
-        "Foundation", "SwiftUI", "Charts", "ImageIO", "UIKit", "AppKit", "AVFoundation", "AVKit", "MediaPlayer",
-        "WebKit", "PDFKit", "Speech",
+        "Foundation", "SwiftUI", "ImageIO", "UIKit", "AppKit", "AVFoundation", "AVKit", "MediaPlayer",
+        "WebKit", "PDFKit",
       ],
-      packages: ["Textual", "Markdown", "SwiftMath"]),
+      packages: ["Markdown", "SwiftMath"]),
     "LociMobileGallery": Module(
-      uses: ["LociModel", "LociMobileUI", "LociGlance"], frameworks: ["Foundation", "SwiftUI"], isExecutable: true),
-    "LociGlance": Module(uses: ["LociModel"], frameworks: ["Foundation", "SwiftUI", "ImageIO"]),
+      uses: ["LociModel", "LociMobileUI"], frameworks: ["Foundation", "SwiftUI"], isExecutable: true),
     "Loci": Module(
       uses: ["LociModel", "LociUI", "LociHost"], frameworks: ["Foundation", "SwiftUI", "os"], isExecutable: true),
-    "LociTool": Module(uses: ["LociModel", "LociRemote"], frameworks: ["Foundation"], isExecutable: true),
     "LociMobile": Module(
-      uses: ["LociModel", "LociClient", "LociMobileUI", "LociGlance"],
-      frameworks: [
-        "Foundation", "SwiftUI", "UIKit", "VisionKit", "AVFoundation", "ActivityKit", "WidgetKit", "UserNotifications",
-        "os",
-      ],
+      uses: ["LociModel", "LociClient", "LociMobileUI"],
+      frameworks: ["Foundation", "SwiftUI", "UIKit", "VisionKit", "AVFoundation", "os"],
       isExecutable: true),
-    "LociNotify": Module(
-      uses: ["LociModel", "LociClient", "LociGlance"], frameworks: ["Foundation", "UserNotifications", "WidgetKit"],
-      isExecutable: true),
-    "LociWidgets": Module(
-      uses: ["LociModel", "LociClient", "LociGlance"],
-      frameworks: ["Foundation", "SwiftUI", "WidgetKit", "AppIntents", "ActivityKit"], isExecutable: true),
-    "LociActivities": Module(uses: ["LociModel"], frameworks: ["Foundation", "ActivityKit"]),
     "LociShare": Module(
       uses: ["LociModel", "LociClient", "LociMobileUI"],
       frameworks: ["Foundation", "SwiftUI", "UIKit", "UniformTypeIdentifiers"], isExecutable: true),
   ]
 
-  /// Modules whose sources live outside `Sources`, by folder: the iPhone app, its widget extension and the
-  /// live activities both of them compile are built by the Xcode project, not by SwiftPM, and the same rules
-  /// apply to them.
+  /// Modules whose sources live outside `Sources`, by folder: the iPhone app and its share extension are built by
+  /// the Xcode project, not by SwiftPM, and the same rules apply to them.
   static let appFolders = [
-    "iOS/LociMobile": "LociMobile", "iOS/LociWidgets": "LociWidgets", "iOS/LociActivities": "LociActivities",
-    "iOS/LociShare": "LociShare", "iOS/LociNotify": "LociNotify",
+    "iOS/LociMobile": "LociMobile", "iOS/LociShare": "LociShare",
   ]
 
   /// Constructs that only some modules may use, because each one is a way out
   /// of the process or onto the disk that should have a single owner.
   static let restricted: [Restriction] = [
     Restriction(
-      pattern: #"\bProcess\("#, allowedIn: ["LociAgents", "LociMedia"],
-      fix: "Only LociAgents and LociMedia start other programs. Ask for the result through the Host instead."),
+      pattern: #"\bProcess\("#, allowedIn: ["LociMedia"],
+      fix: "Only LociMedia starts other programs. Ask for the result through the Host instead."),
     Restriction(
       pattern: #"\bFileManager\b"#, allowedIn: ["LociStore"],
       allowedFiles: ["Sources/LociClient/MachineFolder.swift"],
@@ -108,8 +88,8 @@ enum Architecture {
         + "what a client keeps about its paired Macs (Sources/LociClient/MachineFolder.swift), because the iPhone "
         + "has no LociStore."),
     Restriction(
-      pattern: #"\bURLSession\b"#, allowedIn: ["LociMedia", "LociRemote", "LociConnect"],
-      fix: "Only LociMedia (fetching), LociRemote (the channel) and LociConnect (connectors) use the network."),
+      pattern: #"\bURLSession\b"#, allowedIn: ["LociMedia", "LociRemote"],
+      fix: "Only LociMedia (fetching) and LociRemote (the channel) use the network."),
     Restriction(
       pattern: #"\bUserDefaults\b"#, allowedIn: ["LociUI"],
       fix: "Preferences that matter belong in LociStore. UserDefaults is for per-window conveniences in LociUI."),
@@ -162,24 +142,13 @@ enum Architecture {
         + "stroked. Stroke `Capsule(style: .circular)`, and give the fill or glass under it the same shape."),
     Restriction(
       pattern: #"\b(EKEvent|EKReminder)\(eventStore:|\bcommit:\s*(true|false)"#,
-      allowedFiles: ["Sources/LociConnect/PersonalWrites.swift"],
-      fix: "Loci writes to the person's calendar and reminders only for an approval card they approved: "
-        + "`PersonalWrites` in Sources/LociConnect/PersonalWrites.swift, reached through `ApproveNextUp`. "
-        + "Propose an approval card instead."),
+      fix: "Loci does not access the person's calendar or reminders."),
     Restriction(
       pattern: #"\bUNUserNotificationCenter\b"#,
-      allowedFiles: [
-        "Sources/LociUI/MenuBar/CardDelivery.swift", "iOS/LociMobile/PhoneAppDelegate.swift",
-        "iOS/LociMobile/PushSetup.swift",
-      ],
-      fix: "Loci notifies only of a card the person has to deal with, through `CardDelivery` in "
-        + "Sources/LociUI/MenuBar/CardDelivery.swift; a phone shows what its Mac pushed, through "
-        + "iOS/LociMobile/PhoneAppDelegate.swift and iOS/LociMobile/PushSetup.swift. Put a card on the deck "
-        + "(`NextUp`) instead."),
+      fix: "Loci does not send system notifications."),
     Restriction(
       pattern: #"\bNSSound\b|\bbadgeLabel\b|requestUserAttention"#,
-      fix: "Loci does not sound or badge the Dock: what needs the person waits as a card on the deck "
-        + "(`NextUp`), notified once by `CardDelivery`."),
+      fix: "Loci does not sound or badge the Dock."),
     Restriction(
       pattern: #"swift-format-ignore"#,
       fix:

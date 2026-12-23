@@ -7,28 +7,25 @@ import LociStore
 @testable import LociHost
 
 /// The Mac a simulated phone pairs with: a real host on a throwaway folder, reached through the real relay.
-/// Going offline stops its relay service and leaves the host, its data and its key as they are. It can come
-/// back online as a Loci from before push registration, and its `links` gate can refuse what is shared to it.
+/// Going offline stops its relay service and leaves the host, its data and its key as they are, and its
+/// `links` gate can refuse what is shared to it.
 actor HarnessMac {
   static let name = "Studio"
 
   let world: TestWorld
   let local: LocalHost
   let place: Place
-  let pushes: FolderPushRelay
   let links: LinkGate
   let relay: Relay
   private let key: DeviceKey
   private let machineFolder: MachineFolder
   private(set) var service: MachinesService?
-  private(set) var isOlder = false
   var olderMac: OlderMac?
   private var clockTask: Task<Void, Never>?
 
-  init(relay: Relay, pushes: FolderPushRelay, agent: FakeAgent) async throws {
+  init(relay: Relay) async throws {
     self.relay = relay
-    self.pushes = pushes
-    world = TestWorld(agent: agent)
+    world = TestWorld()
     world.set(to: Timestamp(.now))
     place = Place()
     local = try await LocalHost.start(root: place.root, database: place.database, environment: world.environment)
@@ -50,34 +47,17 @@ actor HarnessMac {
     }
   }
 
-  /// Serves the phone through the relay; `older` serves it as a Loci that predates push registration, which
-  /// has never been told how to push to a phone.
-  func goOnline(older: Bool = false) async {
-    if service != nil, isOlder == older { return }
-    await goOffline()
+  /// Serves the phone through the relay.
+  func goOnline() async {
+    if service != nil { return }
     let phones = PairedPhones(root: machineFolder.root)
-    if older {
-      try? phones.save(
-        phones.load().map { phone in
-          var unregistered = phone
-          unregistered.push = nil
-          return unregistered
-        })
-    }
-    isOlder = older
     let service = MachinesService(
       this: machine, key: key, local: links, access: RelayAccess(relay: relay, dialer: NetworkDialer()),
       folder: machineFolder, phones: phones, discovery: NoNetworkNearby(), sleepGuard: RecordedSleep(),
-      now: { Timestamp(.now) }, newID: { EntityID() }, pushes: pushes,
-      capabilities: older ? Self.beforePushes : Wire.capabilities)
+      now: { Timestamp(.now) }, newID: { EntityID() }, capabilities: Wire.capabilities)
     await service.start()
     self.service = service
   }
-
-  /// What a Loci from just before push registration understands.
-  static let beforePushes = WireCapabilities(
-    protocolVersion: Wire.protocolVersion, commands: Wire.capabilities.commands.subtracting([RegisterPush.name]),
-    subscriptions: Wire.capabilities.subscriptions)
 
   func goOffline() async {
     await service?.stop()
@@ -104,7 +84,7 @@ actor HarnessMac {
     }
   }
 
-  /// The paired phones with how each can be pushed to, as the Mac keeps them.
+  /// The paired phones, as the Mac keeps them.
   func pairedPhones() async -> [PairedPhone] {
     await service?.phones ?? []
   }

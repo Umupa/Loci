@@ -128,8 +128,7 @@ struct PairingScenarioTests {
       await macs.studio.service.remove(macs.laptop.machine.id)
 
       let returning = try await TwoMacs.mac(
-        "MacBook", model: .laptop, relay: macs.relay, network: LoopbackLAN(), agent: FakeAgent(),
-        reusing: macs.laptop)
+        "MacBook", model: .laptop, relay: macs.relay, network: LoopbackLAN(), reusing: macs.laptop)
       defer { Task { await returning.service.stop() } }
 
       #expect(await macs.roster(of: returning) { $0.paired.isEmpty } != nil)

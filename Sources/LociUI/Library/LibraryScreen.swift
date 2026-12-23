@@ -22,15 +22,16 @@ struct LibraryScreen: View {
   let category: LibraryCategory?
   let chooseFiles: () -> Void
   let failed: (HostError) -> Void
+  var libraryShown: () -> Void = {}
   @State private var feed: Feed<[Item]>?
   @State private var jobs: Feed<[Job]>?
-  @State private var saving: Feed<SavingBatch?>?
   @State private var storage: Feed<StorageReport>?
   @State private var follows: Feed<[FollowSummary]>?
   @State private var linkFocus = 0
   @State private var progress = Progress()
   @State private var selection = LibrarySelection()
   @State private var renaming: EntityID?
+  @State private var didShow = false
   @AppStorage(LibraryPresentation.key) private var presentation = LibraryPresentation.gallery
 
   var body: some View {
@@ -77,7 +78,7 @@ struct LibraryScreen: View {
         TaskDock(
           jobs: jobs?.value ?? [],
           items: Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
-          saving: saving?.value ?? nil, actions: DockActions(card: cardActions, stopSaving: stopSaving))
+          actions: cardActions)
       }
       .padding(.bottom, 20)
     }
@@ -88,9 +89,13 @@ struct LibraryScreen: View {
     .acceptingDrops()
     .subscribing(AllItems(), into: $feed)
     .subscribing(AllJobs(), into: $jobs)
-    .subscribing(SavingNow(), into: $saving)
     .subscribing(StorageUse(), into: $storage)
     .subscribing(AllFollows(), into: $follows)
+    .onAppear {
+      guard !didShow else { return }
+      didShow = true
+      libraryShown()
+    }
     .task(id: Set(itemIDs)) { await readProgress(itemIDs) }
     .onChange(of: itemIDs) { selection.keep(itemIDs) }
     .task(id: deletions?.latest) {
@@ -259,14 +264,6 @@ struct LibraryScreen: View {
     run { () async throws(HostError) in
       _ = try await host.run(DeleteItems(items))
       deleted(items.count)
-    }
-  }
-
-  /// Loci's batch stops: what had not started goes, with the notice that brings it back.
-  private func stopSaving() {
-    run { () async throws(HostError) in
-      let count = try await host.run(StopSaving())
-      if count > 0 { deleted(count) }
     }
   }
 

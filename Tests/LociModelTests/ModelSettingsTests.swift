@@ -143,13 +143,6 @@ struct ModelSettingsTests {
     #expect(custom.keyAccount.hasPrefix("provider:custom-"))
   }
 
-  @Test func aCompanionModelRoundTripsThroughTheRuntimeModel() {
-    let chosen = choice(.siliconFlow, "Qwen/Qwen3-8B")
-    #expect(chosen.runtimeModel == "siliconFlow/Qwen/Qwen3-8B")
-    #expect(ModelChoice(runtimeModel: chosen.runtimeModel) == chosen)
-    #expect(ModelChoice(runtimeModel: "no-provider") == nil)
-  }
-
   @Test func settingsRoundTripWithoutTheKey() throws {
     var models = settings(.kimi, models: ["kimi-k3"])
     models.toolModel = choice(.kimi, "kimi-k3")

@@ -42,24 +42,6 @@ struct LibraryContext: Sendable {
       identity: ["model", service.api.rawValue, service.endpoint.absoluteString, service.model],
       settings: work.settings, cache: models.cache)
   }
-
-  /// What does `request`: the model service, else, when the request does so, a one-off session on the main
-  /// conversation's runtime; `nil` when neither can.
-  func writer(for request: ModelWork.Request) async -> (any TranscriptAgent)? {
-    if let work = try? await modelWork(preferring: nil, for: request) { return work.agent }
-    switch request.withoutModel {
-    case .waitForSetup:
-      return nil
-    case .mainConversation:
-      let agents = HostAgents(store: store, environment: environment, library: self)
-      let selection = await agents.selection(for: .conversation(.main))
-      if selection.runtime.provider == .bundledPi {
-        guard let driver = await agents.driver(for: selection) else { return nil }
-        return AgentTranscriptAgent(runtime: selection.runtime, agents: { _ in driver })
-      }
-      return media.transcriptAgent.map { $0(selection.runtime) }
-    }
-  }
 }
 
 /// Addresses to play items from while they download, as the site last gave them.

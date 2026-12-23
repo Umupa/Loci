@@ -337,11 +337,7 @@ final class FakeTranscriptAgent: TranscriptAgent {
   private let batchesBeforeFailing = Mutex<Int?>(nil)
 
   private static func attempt<Value>(_ body: () throws -> Value) throws(HostError) -> Value {
-    do {
-      return try body()
-    } catch {
-      throw .invalidRequest(String(describing: error))
-    }
+    do { return try body() } catch { throw .invalidRequest(String(describing: error)) }
   }
 }
 
@@ -350,7 +346,7 @@ struct FakeTextFetcher: TextFetching {
   func articlePage(at url: URL, html: String?) async throws(FetchError) -> ArticlePage {
     if html == nil, url.path().contains("members") { throw FetchError(reason: "sign in to read", needsLogin: true) }
     return ArticlePage(
-      preview: LinkPreview(
+      preview: PagePreview(
         url: url, title: "Borg, Omega, and Kubernetes", site: "ACM Queue", summary: nil, image: nil),
       coverImages: []
     ) {
@@ -373,9 +369,7 @@ actor Latch {
   private var isOpen: Bool
   private var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
 
-  init(open: Bool) {
-    isOpen = open
-  }
+  init(open: Bool) { isOpen = open }
 
   func close() { isOpen = false }
 
@@ -397,7 +391,5 @@ actor Latch {
     }
   }
 
-  private func release(_ id: UUID) {
-    waiting.removeValue(forKey: id)?.resume()
-  }
+  private func release(_ id: UUID) { waiting.removeValue(forKey: id)?.resume() }
 }

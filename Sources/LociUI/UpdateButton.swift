@@ -124,8 +124,6 @@ enum UpdateWords {
 
   static func waiting(for busy: Busy) -> LocalizedStringResource {
     switch busy {
-    case .answering: .loci("update.waitingAnswering")
-    case .running: .loci("update.waitingRunning")
     case .library: .loci("update.waitingLibrary")
     }
   }

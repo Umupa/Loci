@@ -1,5 +1,4 @@
 import Foundation
-import LociAgents
 import LociMedia
 import LociModel
 import LociStore
@@ -63,7 +62,7 @@ public struct FeedbackEnvironment: Sendable {
           try? JSONDecoder().decode(FeedbackBucket.Settings.self, from: $0)
         }
       },
-      token: { await GitHubCLI(search: await AgentSearch.forThisMac()).login()?.token },
+      token: { await GitHubToken().read() },
       network: SystemNetwork(),
       about: About(
         version: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",

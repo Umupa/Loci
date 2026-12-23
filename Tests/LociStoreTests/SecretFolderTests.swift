@@ -1,5 +1,4 @@
 import Foundation
-import LociModel
 import Testing
 
 @testable import LociStore
@@ -14,12 +13,10 @@ struct SecretFolderTests {
     try withSecrets { folder, root in
       try folder.save(Data([1, 2, 3]))
       try folder.setKey("sk-model", account: "provider:deepSeek")
-      try folder.setSecret(Data("token".utf8), for: ConnectorID("https://mcp.notion.com/mcp"))
 
       #expect(try folder.load() == Data([1, 2, 3]))
       #expect(try folder.hasKey(account: "provider:deepSeek"))
       #expect(try folder.key(account: "provider:deepSeek") == "sk-model")
-      #expect(try folder.secret(for: ConnectorID("https://mcp.notion.com/mcp")) == Data("token".utf8))
       let files = try FileManager.default.subpathsOfDirectory(atPath: root.path(percentEncoded: false))
       for path in files {
         let attributes = try FileManager.default.attributesOfItem(atPath: root.path(percentEncoded: false) + "/" + path)
@@ -34,7 +31,6 @@ struct SecretFolderTests {
     try withSecrets { folder, _ in
       try folder.setKey("sk-model", account: "provider:openAI")
       try folder.setKey(nil, account: "provider:openAI")
-      try folder.setSecret(nil, for: ConnectorID("never-saved"))
 
       #expect(try !folder.hasKey(account: "provider:openAI"))
       #expect(try folder.key(account: "provider:openAI") == nil)
@@ -44,18 +40,14 @@ struct SecretFolderTests {
 
   @Test func whatTheKeychainHeldIsBroughtOverOnce() throws {
     try withSecrets { folder, _ in
-      let notion = ConnectorID("notion")
-      let former = Former(
-        found: FoundSecrets(
-          device: Data([9]), models: ["provider:deepSeek": Data("sk-old".utf8)], connectors: [notion: Data("t".utf8)]))
+      let former = Former(found: FoundSecrets(device: Data([9]), models: ["provider:deepSeek": Data("sk-old".utf8)]))
 
       try folder.carryOver(from: former)
-      try folder.setSecret(nil, for: notion)
+      try folder.setKey(nil, account: "provider:deepSeek")
       try folder.carryOver(from: former)
 
       #expect(try folder.load() == Data([9]))
-      #expect(try folder.key(account: "provider:deepSeek") == "sk-old")
-      #expect(try folder.secret(for: notion) == nil)
+      #expect(try folder.key(account: "provider:deepSeek") == nil)
     }
   }
 

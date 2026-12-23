@@ -14,7 +14,7 @@ struct SpeakerTests {
     try world.install()
     try world.installModel()
     let transcriber = FakeTranscriber(spoken)
-    let host = try await world.start(transcriber: transcriber, diarizer: diarizer, provider: .codex)
+    let host = try await world.start(transcriber: transcriber, diarizer: diarizer)
     world.programs.site(Links.episode, FakeSite(title: "Scheduling", description: "Maya hosts.", audio: true))
     world.agent.setSpeakerNames([1: "Maya"])
     let item = try await host.run(
@@ -47,7 +47,7 @@ struct SpeakerTests {
     }
     await host.close()
 
-    let reopened = try await world.start(provider: .codex)
+    let reopened = try await world.start()
     let persisted = try await reopened.run(ReadMediaPage(item: item.id)).transcript
     #expect(persisted?.speakers.map(\.name) == ["Maya Chen", nil])
     await reopened.close()
@@ -59,7 +59,7 @@ struct SpeakerTests {
     defer { world.place.remove() }
     try world.install()
     let transcriber = FakeTranscriber([])
-    let host = try await world.start(transcriber: transcriber, diarizer: diarizer, provider: .codex)
+    let host = try await world.start(transcriber: transcriber, diarizer: diarizer)
     world.programs.site(Links.episode, FakeSite(title: "Scheduling", audio: true, subtitles: zooSubtitles))
     let item = try await host.run(
       AddLink(url: Links.url(Links.episode), choice: Self.choice(recognize: false)))
@@ -79,7 +79,7 @@ struct SpeakerTests {
     defer { world.place.remove() }
     try world.install()
     try world.installModel()
-    let host = try await world.start(transcriber: FakeTranscriber(spoken), diarizer: diarizer, provider: .codex)
+    let host = try await world.start(transcriber: FakeTranscriber(spoken), diarizer: diarizer)
     world.programs.site(Links.episode, FakeSite(title: "Scheduling", audio: true))
     let item = try await host.run(
       AddLink(url: Links.url(Links.episode), choice: Self.choice(recognize: true)))
@@ -94,13 +94,32 @@ struct SpeakerTests {
     await host.close()
   }
 
+  @Test func withoutModelServiceSpeakersKeepNumbersWithoutNames() async throws {
+    let diarizer = FakeDiarizer()
+    let world = MediaWorld()
+    defer { world.place.remove() }
+    try world.install()
+    try world.installModel()
+    let host = try await world.start(transcriber: FakeTranscriber(spoken), agent: false, diarizer: diarizer)
+    world.programs.site(Links.episode, FakeSite(title: "Scheduling", description: "Maya hosts.", audio: true))
+    let item = try await host.run(
+      AddLink(url: Links.url(Links.episode), choice: Self.choice(recognize: true)))
+
+    let media = host.subscribe(ItemMedia(item: item.id))
+    let labeled = await value(media) { $0.transcript?.speakers.count == 2 }
+    #expect(labeled?.transcript?.segments.map(\.speaker) == [1, 2, 1])
+    #expect(labeled?.transcript?.speakers.map(\.name) == [nil, nil])
+    #expect(world.agent.speakerDescriptions.isEmpty)
+    await host.close()
+  }
+
   @Test func aVideoNeverRunsSpeakerSeparation() async throws {
     let diarizer = FakeDiarizer()
     let world = MediaWorld()
     defer { world.place.remove() }
     try world.install()
     try world.installModel()
-    let host = try await world.start(transcriber: FakeTranscriber(spoken), diarizer: diarizer, provider: .codex)
+    let host = try await world.start(transcriber: FakeTranscriber(spoken), diarizer: diarizer)
     world.programs.site(Links.youtube, FakeSite(title: "Scheduling"))
     let item = try await host.run(
       AddLink(url: Links.url(Links.youtube), choice: Self.choice(recognize: true)))

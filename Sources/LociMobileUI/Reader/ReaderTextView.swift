@@ -1,4 +1,3 @@
-import LociGlance
 import LociModel
 import SwiftUI
 
@@ -6,11 +5,10 @@ import SwiftUI
   import UIKit
 #endif
 
-/// What the person does in the text: highlights a passage, asks about one, taps a highlight or anywhere else,
-/// starts scrolling, scrolls through a share of it, comes to rest at a place, reaches the end.
+/// What the person does in the text: highlights a passage, taps a highlight or anywhere else, starts scrolling,
+/// scrolls through a share of it, comes to rest at a place, reaches the end.
 struct ReaderActions {
   var highlight: (NSRange) -> Void = { _ in }
-  var ask: (NSRange) -> Void = { _ in }
   var tapped: (EntityID) -> Void = { _ in }
   var touched: (CGFloat, CGFloat) -> Void = { _, _ in }
   var began: () -> Void = {}
@@ -27,8 +25,8 @@ struct ReadingJump: Equatable {
 }
 
 /// An article's text in the system's text view, so a passage can be chosen and kept: the system's menu over a
-/// choice gains 「划线」 and 「问 <伙伴名>」, a highlight is a tap away from its note, and the place the reader comes to
-/// rest at is reported by its first character. Opens at `start` once, and goes to each `jump`.
+/// choice gains 「划线」, a highlight is a tap away from its note, and the place the reader comes to rest at is
+/// reported by its first character. Opens at `start` once, and goes to each `jump`.
 struct ReaderTextView: View {
   let text: NSAttributedString
   let highlights: [(note: EntityID, range: NSRange)]
@@ -36,13 +34,10 @@ struct ReaderTextView: View {
   var jump: ReadingJump?
   let insets: EdgeInsets
   let actions: ReaderActions
-  @Environment(\.companionName) private var companion
 
   var body: some View {
     #if canImport(UIKit)
-      TextHost(
-        text: text, highlights: highlights, start: start, jump: jump, insets: insets, actions: actions,
-        asking: String(localized: .mobile("reader.ask \(companion)")))
+      TextHost(text: text, highlights: highlights, start: start, jump: jump, insets: insets, actions: actions)
     #else
       ScrollView { Text(verbatim: text.string).padding(insets) }
     #endif
@@ -57,7 +52,6 @@ struct ReaderTextView: View {
     let jump: ReadingJump?
     let insets: EdgeInsets
     let actions: ReaderActions
-    let asking: String
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -84,7 +78,6 @@ struct ReaderTextView: View {
 
     func updateUIView(_ view: ReadingTextView, context: Context) {
       context.coordinator.actions = actions
-      context.coordinator.asking = asking
       context.coordinator.highlights = highlights
       if let jump, jump != context.coordinator.jumped {
         context.coordinator.jumped = jump
@@ -112,7 +105,6 @@ struct ReaderTextView: View {
     @MainActor
     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
       var actions = ReaderActions()
-      var asking = ""
       var highlights: [(note: EntityID, range: NSRange)] = []
       var renderedTextID: ObjectIdentifier?
       var renderedHighlights: [NSRange] = []
@@ -126,8 +118,7 @@ struct ReaderTextView: View {
         let highlight = UIAction(title: String(localized: .mobile("reader.highlight"))) { [actions] _ in
           actions.highlight(range)
         }
-        let ask = UIAction(title: asking) { [actions] _ in actions.ask(range) }
-        return UIMenu(children: [highlight, ask] + suggestedActions)
+        return UIMenu(children: [highlight] + suggestedActions)
       }
 
       @objc func tap(_ recognizer: UITapGestureRecognizer) {

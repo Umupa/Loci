@@ -34,12 +34,10 @@ struct AppUpdaterRestartTests {
     let watching = Task { await world.updater.watch() }
     await world.until { if case .ready = $0 { true } else { false } }
     await world.untilListening()
-    world.busy.send(.answering)
-    await world.updater.settleBusy(.answering)
-    await world.updater.restart()
-    #expect(await world.state() == .waiting(world.release, for: .answering))
     world.busy.send(.library)
-    #expect(await world.until { $0 == .waiting(world.release, for: .library) } != nil)
+    await world.updater.settleBusy(.library)
+    await world.updater.restart()
+    #expect(await world.state() == .waiting(world.release, for: .library))
     #expect(try world.installedContents() == "old")
     #expect(world.quitCount == 0)
     watching.cancel()
@@ -50,8 +48,8 @@ struct AppUpdaterRestartTests {
     let watching = Task { await world.updater.watch() }
     await world.until { if case .ready = $0 { true } else { false } }
     await world.untilListening()
-    world.busy.send(.running)
-    await world.updater.settleBusy(.running)
+    world.busy.send(.library)
+    await world.updater.settleBusy(.library)
     await world.updater.restart()
     world.busy.send(nil)
     while world.quitCount == 0 { await Task.yield() }
@@ -65,8 +63,8 @@ struct AppUpdaterRestartTests {
     let watching = Task { await world.updater.watch() }
     await world.until { if case .ready = $0 { true } else { false } }
     await world.untilListening()
-    world.busy.send(.answering)
-    await world.updater.settleBusy(.answering)
+    world.busy.send(.library)
+    await world.updater.settleBusy(.library)
     await world.updater.restart()
     await world.updater.restart()
     #expect(try world.installedContents() == "new")
@@ -79,12 +77,12 @@ struct AppUpdaterRestartTests {
     let watching = Task { await world.updater.watch() }
     await world.until { if case .ready = $0 { true } else { false } }
     await world.untilListening()
-    world.busy.send(.answering)
-    await world.updater.settleBusy(.answering)
+    world.busy.send(.library)
+    await world.updater.settleBusy(.library)
     await world.updater.restart()
     world.network.tag = "v1.3.0"
     try await world.downloadLatest()
-    #expect(await world.state() == .waiting(world.release, for: .answering))
+    #expect(await world.state() == .waiting(world.release, for: .library))
     watching.cancel()
   }
 

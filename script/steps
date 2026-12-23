@@ -4,8 +4,8 @@
 # linter's diagnostics, then the log's path, and stops.
 mkdir -p output
 
-# The suites script/check --fast and script/test skip: the snapshots and the long conversation.
-slow_tests='^LociUITests\.([^./]+Snapshots/|LongConversationTests/aLongConversationKeepsShowingItsMessagesWhileQuestionsFollowOneAnother)'
+# The suites script/check --fast and script/test skip: the snapshots.
+slow_tests='^LociUITests\.([^./]+Snapshots/)'
 
 step() {
   name=$1

@@ -12,9 +12,7 @@ struct PhoneHarness {
     let folder = try #require(HarnessFolder.current)
     let relay = try #require(LiveRelay.relay)
     try folder.prepare()
-    let bundle = ProcessInfo.processInfo.environment["LOCI_E2E_BUNDLE"] ?? "com.loci.mobile.dev"
-    let mac = try await HarnessMac(
-      relay: relay, pushes: FolderPushRelay(folder: folder, bundle: bundle), agent: HarnessSeed.agent)
+    let mac = try await HarnessMac(relay: relay)
     await mac.keepTime()
     try await HarnessSeed.plant(on: mac)
     await mac.goOnline()

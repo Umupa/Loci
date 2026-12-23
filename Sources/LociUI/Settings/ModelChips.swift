@@ -215,3 +215,42 @@ private struct TrialResult: View {
     }
   }
 }
+
+/// Lays its children out in rows from the left, wrapping to the next row when one is full.
+struct FlowRow: Layout {
+  let spacing: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let rows = arrange(width: proposal.width ?? 300, subviews: subviews)
+    let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
+    return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    var y = bounds.minY
+    for row in arrange(width: bounds.width, subviews: subviews) {
+      var x = bounds.minX
+      for index in row.members {
+        let size = subviews[index].sizeThatFits(.unspecified)
+        subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+        x += size.width + spacing
+      }
+      y += row.height + spacing
+    }
+  }
+
+  private func arrange(width: CGFloat, subviews: Subviews) -> [(members: [Int], width: CGFloat, height: CGFloat)] {
+    var rows: [(members: [Int], width: CGFloat, height: CGFloat)] = []
+    for (index, subview) in subviews.enumerated() {
+      let size = subview.sizeThatFits(.unspecified)
+      if let last = rows.last, last.width + spacing + size.width <= width {
+        rows[rows.count - 1].members.append(index)
+        rows[rows.count - 1].width += spacing + size.width
+        rows[rows.count - 1].height = max(last.height, size.height)
+      } else {
+        rows.append(([index], size.width, size.height))
+      }
+    }
+    return rows
+  }
+}

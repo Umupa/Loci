@@ -29,7 +29,7 @@ struct MediaWorld {
   func install(_ components: [Component] = Component.allCases) throws {
     try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
     guard !components.isEmpty else { return }
-    for component in components where component != .bundledPi {
+    for component in components {
       let name = ["ytDlp": "yt-dlp", "ffmpeg": "ffmpeg", "quickJS": "qjs"][component.rawValue] ?? ""
       let file = bin.appending(path: name)
       try Data("#!/bin/sh\n".utf8).write(to: file)
@@ -45,7 +45,7 @@ struct MediaWorld {
 
   func environment(
     transcriber: FakeTranscriber, agent: Bool = true, text: Bool = true, readerLanguage: String = "zh-Hans",
-    fetcher: (any TextFetching)? = nil, diarizer: (any Diarizing)? = nil, provider: Provider = .codex
+    fetcher: (any TextFetching)? = nil, diarizer: (any Diarizing)? = nil
   ) -> HostEnvironment {
     let writer = self.agent
     let models = self.models
@@ -54,16 +54,13 @@ struct MediaWorld {
       models.add(service.choice)
       return writer
     }
-    var speakers: (@Sendable (Runtime) -> any TranscriptAgent)?
-    if agent { speakers = { _ in writer } }
     let media = MediaEnvironment(
       support: support, runner: programs, network: network, transcriber: transcriber, searchPaths: [bin],
       readerLanguage: readerLanguage, textFetching: fetcher ?? (text ? FakeTextFetcher() : nil),
-      transcriptAgent: speakers, diarizer: diarizer)
+      diarizer: diarizer)
     return HostEnvironment(
-      newID: { [world] in world.nextID() }, now: { TestWorld.instant }, defaultRuntime: Runtime(provider: provider),
-      discard: .permanently,
-      agents: { _ in nil }, media: media, modelKeys: keys, modelParallelism: 1, modelWriter: write)
+      newID: { [world] in world.nextID() }, now: { TestWorld.instant }, discard: .permanently,
+      media: media, modelKeys: keys, modelParallelism: 1, modelWriter: write)
   }
 
   /// The model the world's model services translate, write chapters and pick key points with.
@@ -83,14 +80,13 @@ struct MediaWorld {
 
   func start(
     transcriber: FakeTranscriber = FakeTranscriber([]), agent: Bool = true, text: Bool = true,
-    readerLanguage: String = "zh-Hans", fetcher: (any TextFetching)? = nil, diarizer: (any Diarizing)? = nil,
-    provider: Provider = .codex
+    readerLanguage: String = "zh-Hans", fetcher: (any TextFetching)? = nil, diarizer: (any Diarizing)? = nil
   ) async throws -> LocalHost {
     try await LocalHost.start(
       root: place.root, database: place.database,
       environment: environment(
         transcriber: transcriber, agent: agent, text: text, readerLanguage: readerLanguage,
-        fetcher: fetcher, diarizer: diarizer, provider: provider))
+        fetcher: fetcher, diarizer: diarizer))
   }
 }
 

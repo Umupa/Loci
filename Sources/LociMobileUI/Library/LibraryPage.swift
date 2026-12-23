@@ -1,4 +1,3 @@
-import LociGlance
 import LociModel
 import SwiftUI
 
@@ -116,5 +115,13 @@ private struct SearchHitRow: View {
     }
     .buttonStyle(RowPressStyle())
     .pointerLift()
+  }
+}
+
+/// The amber closing quote mark that opens a matched highlight snippet.
+private struct QuoteMark: View {
+  var body: some View {
+    Text(verbatim: "\u{201D}").font(.system(size: 22, weight: .bold, design: .serif)).foregroundStyle(Ink.accent)
+      .frame(height: 14, alignment: .top)
   }
 }

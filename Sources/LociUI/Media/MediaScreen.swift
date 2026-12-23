@@ -35,14 +35,12 @@ struct MediaScreen: View {
   @State private var menuOpen = false
   @State private var follow = TranscriptFollow()
   @State private var chosen: ClosedRange<Int>?
-  @State private var draft: PassageDraft?
-  @AppStorage(PanelMemory.key) private var panelShown = PanelMemory.shownAtFirst
+  @AppStorage(SidePanelMemory.key) private var panelShown = SidePanelMemory.shownAtFirst
   /// Opened over the stage in a window too narrow to have it beside.
   @State private var panelOver = false
   @State private var panelMounted = false
   @State private var width: CGFloat = 0
   @State private var opened = false
-  @State private var followedPassage = false
   @FocusState private var focused: Bool
 
   init(item: Item, initialTime: Duration? = nil) {
@@ -193,8 +191,7 @@ struct MediaScreen: View {
         }
         MediaTabContent(
           item: item, tab: tab, visited: visitedTabs, player: player, keyPoints: keyPoints?.value, frames: frames,
-          draft: $draft, notes: notes?.value ?? [], segments: readable?.segments ?? [], play: play(from:),
-          reveal: reveal, ask: { ask($0, excerpt: $1) }
+          notes: notes?.value ?? [], segments: readable?.segments ?? [], play: play(from:)
         ) {
           transcriptPage
         }
@@ -288,22 +285,7 @@ struct MediaScreen: View {
         guard let passage = readable.passage(range, of: item.id) else { return nil }
         return try? await host.run(AddNote(locator: passage.locator, excerpt: passage.excerpt)).id
       },
-      ask: { range in
-        guard let passage = readable.passage(range, of: item.id) else { return }
-        ask(passage.locator, excerpt: passage.excerpt)
-      },
-      note: .on(.item(item.id), host: host, changesAllowed: changesAllowed) { id in
-        if let note = notes?.value?.first(where: { $0.id == id }) { ask(note.locator, excerpt: note.excerpt ?? "") }
-      }, changes: changesAllowed)
-  }
-
-  private func ask(_ locator: Locator, excerpt: String) {
-    draft = PassageDraft(content: .item(item.id), locator: locator, excerpt: excerpt)
-    chosen = nil
-    withAnimation(Motion.fold) {
-      tab = .conversation
-      openPanel()
-    }
+      note: .on(.item(item.id), host: host, changesAllowed: changesAllowed), changes: changesAllowed)
   }
 
   private var layout: MediaLayout {
@@ -318,14 +300,6 @@ struct MediaScreen: View {
     }
   }
 
-  private func reveal(_ locator: Locator) {
-    guard let time = locator.time else { return }
-    followedPassage = true
-    player.seek(to: time.start)
-    follow.resume()
-    tab = .transcript
-  }
-
   /// Picks up where the reader left off and wires the player to remember as it goes.
   private func open() async {
     guard !opened else { return }
@@ -335,7 +309,7 @@ struct MediaScreen: View {
     if let initialTime {
       player.seek(to: initialTime)
     } else if !adopted, let state = try? await host.run(ReadReadingState(content: .item(id))),
-      !followedPassage, let time = state.position?.time
+      let time = state.position?.time
     {
       own.seek(to: time.start)
     }

@@ -16,8 +16,6 @@ actor JobQueue {
   private var work: [EntityID: (task: Task<Void, Never>, generation: Int)] = [:]
   private var started = 0
   private var closing = false
-  /// What Loci saved while any of it still had work going on.
-  private var saving: [EntityID] = []
   let gates = Gates()
 
   init(context: LibraryContext) {
@@ -285,27 +283,6 @@ actor JobQueue {
     return Job.Stage.all(for: found, choice: context.choice(of: item))
   }
 
-  /// Adds an item Loci saved to the batch it is saving; an item with no work is left out.
-  func joinSaving(_ item: EntityID) {
-    guard let job = jobs[item], Self.isGoing(job.state), !saving.contains(item) else { return }
-    saving.append(item)
-  }
-
-  var savingBatch: SavingBatch? {
-    guard !saving.isEmpty else { return nil }
-    let finished = saving.count { jobs[$0].map { !Self.isGoing($0.state) } ?? true }
-    return SavingBatch(items: saving, finished: finished)
-  }
-
-  /// The batch's items still waiting their turn before anything readable is made of them: their text, their
-  /// transcript or their media.
-  var notStarted: [EntityID] {
-    saving.filter { item in
-      guard let job = jobs[item], job.state == .queued else { return false }
-      return [.resolve, .fetchPage, .extract, .transcribe, .download].contains(job.stage)
-    }
-  }
-
   private static func isGoing(_ state: Job.State) -> Bool {
     switch state {
     case .queued, .running: true
@@ -313,18 +290,10 @@ actor JobQueue {
     }
   }
 
-  /// Ends the batch once none of it has work going on.
-  private func settleSaving() {
-    if !saving.isEmpty, !saving.contains(where: { jobs[$0].map { Self.isGoing($0.state) } ?? false }) {
-      saving = []
-    }
-  }
-
   private func set(_ job: Job) async {
     let stages = stages(of: job.item, at: job.stage)
     let job = job.stages.isEmpty ? Job(item: job.item, stage: job.stage, state: job.state, stages: stages) : job
     jobs[job.item] = job
-    settleSaving()
     do {
       if job.state == .done {
         try context.database.deleteJob(of: job.item)
