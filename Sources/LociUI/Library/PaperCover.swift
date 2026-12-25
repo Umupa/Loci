@@ -1,8 +1,8 @@
 import LociModel
 import SwiftUI
 
-/// The cover of an item without a picture: its site's initial in a ring of ink and the site's name, on ruled
-/// paper. The title is not set on it, as the card or row around it already shows the title.
+/// The cover of an item without a picture: its site's initial in a ring of ink, on ruled paper. Neither the title
+/// nor the site's name is set on it, as the card or row around it already shows both.
 struct PaperCover: View {
   let item: Item
 
@@ -22,22 +22,7 @@ struct PaperCover: View {
                   .init(color: .black, location: 0.75), .init(color: .clear, location: 0.95),
                 ], startPoint: .top, endPoint: .bottom))
         }
-        VStack(spacing: scale * 0.04) {
-          seal(side: small ? short * 0.5 : scale * 0.2)
-          if !small {
-            Group {
-              if let source = item.sourceName {
-                Text(verbatim: source)
-              } else {
-                Text(.loci("link.files"))
-              }
-            }
-            .font(.system(size: scale * 0.048, weight: .medium).monospacedDigit())
-            .foregroundStyle(Palette.paperInkMuted)
-            .lineLimit(1)
-            .padding(.horizontal, scale * 0.06)
-          }
-        }
+        seal(side: small ? short * 0.5 : scale * 0.24)
       }
       .frame(width: frame.size.width, height: frame.size.height)
     }

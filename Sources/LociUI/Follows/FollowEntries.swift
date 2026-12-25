@@ -59,7 +59,8 @@ private struct FreshSeam: View {
   }
 }
 
-/// One episode: a click takes in one not in the library, through the import card, and opens one that is.
+/// One episode: a click takes in one not in the library, through the import card, and opens one that is. A new
+/// one's dot hangs in the margin, so every row lines up with the head above.
 private struct FollowEntryRow: View {
   @Environment(\.takeIn) private var takeIn
   @Environment(\.openPage) private var openPage
@@ -71,17 +72,17 @@ private struct FollowEntryRow: View {
   var body: some View {
     Button(action: act) {
       HStack(alignment: .center, spacing: Spacing.m) {
-        Circle()
-          .fill(Palette.ink)
-          .frame(width: 7, height: 7)
-          .opacity(isNew ? 1 : 0)
-          .frame(width: 10)
         if follow.source.isChannel { video } else { episode }
         Spacer(minLength: Spacing.s)
         action
       }
       .padding(.vertical, follow.source.isChannel ? 4 : 12)
       .padding(.trailing, Spacing.xs)
+      .overlay(alignment: .leading) {
+        if isNew {
+          Circle().fill(Palette.ink).frame(width: Size.dot, height: Size.dot).offset(x: -Spacing.l + Size.dot / 2)
+        }
+      }
       .background(
         RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
           .fill(hovering ? Palette.fill : Color.clear)

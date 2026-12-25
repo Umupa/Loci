@@ -21,31 +21,35 @@ struct BookChrome: View {
           Button {
             Task { await reader.goBack() }
           } label: {
-            Label {
-              Text(.loci("book.back"))
-            } icon: {
-              Image(systemName: Symbols.followedBack)
+            BarFace(wide: true) {
+              Label {
+                Text(.loci("book.back"))
+              } icon: {
+                Image(systemName: Symbols.followedBack)
+              }
             }
-            .font(Typography.body)
           }
-          .buttonStyle(QuietButtonStyle())
+          .buttonStyle(PressStyle())
           .transition(.opacity)
         }
-        IconButton(symbol: Symbols.contents, title: .loci("book.contents")) { showingContents.toggle() }
-          .disabled(reader.contents.toc.isEmpty)
-          .opacity(reader.contents.toc.isEmpty ? 0.38 : 1)
-          .popover(isPresented: $showingContents, arrowEdge: .bottom) {
-            BookContentsList(reader: reader) { showingContents = false }
-          }
-        IconButton(symbol: Symbols.textSize, title: .loci("book.settings"), glyphLocale: Symbols.latinGlyphs) {
+        BarButton(symbol: Symbols.contents, title: .loci("book.contents"), on: showingContents) {
+          showingContents.toggle()
+        }
+        .disabled(reader.contents.toc.isEmpty)
+        .popover(isPresented: $showingContents, arrowEdge: .bottom) {
+          BookContentsList(reader: reader) { showingContents = false }
+        }
+        BarButton(
+          symbol: Symbols.textSize, title: .loci("book.settings"), on: showingSettings,
+          glyphLocale: Symbols.latinGlyphs
+        ) {
           showingSettings.toggle()
         }
         .popover(isPresented: $showingSettings, arrowEdge: .bottom) {
           BookSettingsForm(size: $size, spacing: $spacing, face: $face, flow: $flow)
         }
       }
-      .padding(.horizontal, Spacing.m)
-      .padding(.top, 14)
+      .topCorner()
       .frame(height: BookPageStyle.top, alignment: .top)
       Spacer()
       BookProgressBar(reader: reader)

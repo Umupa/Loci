@@ -43,6 +43,7 @@ struct LibraryEntries: View {
     switch presentation {
     case .gallery:
       let lookup = itemsByID ?? Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+      let showsKind = Self.mixesKinds(items)
       LibraryGallery(
         tiles: items.map { GalleryPlacement.Tile(id: $0.id) }
       ) { id, width in
@@ -56,7 +57,7 @@ struct LibraryEntries: View {
           ) {
             GalleryCardSlot(
               item: item, job: job, share: progress.share(of: item), chosen: selected,
-              isRenaming: isRenaming, coverWidth: width, snippet: snippets[id],
+              isRenaming: isRenaming, coverWidth: width, snippet: snippets[id], showsKind: showsKind,
               actions: actions, renamed: isRenaming ? { renamed(item, $0) } : nil
             )
             .equatable()
@@ -84,6 +85,12 @@ struct LibraryEntries: View {
       }
     }
   }
+
+  /// Whether `items` hold more than one kind, so each card's byline needs its kind to tell them apart.
+  static func mixesKinds(_ items: [Item]) -> Bool {
+    guard let first = items.first.map({ ItemKind($0.kind) }) else { return false }
+    return items.contains { ItemKind($0.kind) != first }
+  }
 }
 
 /// Wraps one gallery card so a progress tick on a different item skips re-evaluating this card.
@@ -95,11 +102,13 @@ private struct GalleryCardSlot: View, Equatable {
   let isRenaming: Bool
   let coverWidth: CGFloat
   let snippet: String?
+  let showsKind: Bool
   let actions: CardActions
   let renamed: ((String?) -> Void)?
 
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.item == rhs.item
+      && lhs.showsKind == rhs.showsKind
       && lhs.job == rhs.job
       && lhs.share == rhs.share
       && lhs.chosen == rhs.chosen
@@ -111,7 +120,7 @@ private struct GalleryCardSlot: View, Equatable {
   var body: some View {
     GalleryCard(
       item: item, job: job, share: share, chosen: chosen, actions: actions,
-      coverWidth: coverWidth, renamed: renamed, snippet: snippet)
+      coverWidth: coverWidth, renamed: renamed, snippet: snippet, showsKind: showsKind)
   }
 }
 
