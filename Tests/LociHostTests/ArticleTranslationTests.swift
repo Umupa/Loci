@@ -118,4 +118,20 @@ struct ArticleTranslationTests {
       #expect(world.agent.requests.isEmpty)
     }
   }
+
+  @Test func aPromptInACodeBlockIsTranslatedWholeWhileCodeStaysAsItIs() async throws {
+    let prompt = "```\nYou are a patient tutor. Explain {{topic}} in plain words.\nThen ask one question to check.\n```"
+    let text = "# Prompting\n\nStart with a role.\n\n\(prompt)\n\n```python\nclient.create(model=\"m\")\n```\n"
+    try await withMediaHost { host, _ in
+      let item = try await host.run(AddTextItem(fileName: "prompts.md", text: text))
+      _ = try await host.run(TranslateArticle(item: item.id))
+      let page = await value(host.subscribe(OneItem(item: item.id))) {
+        $0.translating == nil && $0.translation?.passages.count == 3
+      }
+
+      let translation = try #require(page?.translation)
+      #expect(translation.bySource[prompt] == "[zh-Hans] \(prompt)")
+      #expect(!translation.passages.contains { $0.source.contains("client.create") })
+    }
+  }
 }

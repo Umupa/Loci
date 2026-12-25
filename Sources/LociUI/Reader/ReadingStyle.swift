@@ -6,6 +6,8 @@ enum ReadingStyle {
   static let bodySize: CGFloat = 17
   static var body: NSFont { NSFont.systemFont(ofSize: bodySize) }
   static var code: NSFont { NSFont.monospacedSystemFont(ofSize: 13, weight: .regular) }
+  /// The language in a code box's corner.
+  static var codeBadge: NSFont { NSFont.monospacedSystemFont(ofSize: 10.5, weight: .medium) }
   static let lineSpacing: CGFloat = 10
   /// An article's title.
   static let articleTitleSize: CGFloat = 30

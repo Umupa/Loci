@@ -40,7 +40,8 @@ enum TidyPrompt {
       block of the article itself.
       - `headings`: headings at the wrong level, with the level from 1 to 6 they should have so that sections nest in \
       one consistent order.
-      - `code`: the language of code blocks, lowercase, only where you are sure.\(terms)
+      - `code`: the language of code blocks, lowercase, only where you are sure; a block of prose such as a prompt, \
+      a quote or a template is `text`.\(terms)
 
       Return only one JSON object: {"drop":[1,2],"headings":[{"i":3,"level":2}],"code":[{"i":5,"language":"swift"}]\(shape)}
 

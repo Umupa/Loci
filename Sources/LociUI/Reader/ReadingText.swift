@@ -50,7 +50,7 @@ struct MarkdownRenderer {
   let body: NSFont
   let output = NSMutableAttributedString()
   let tracker = TranslationMap.Builder()
-  private(set) var codeBlocks: [ReaderCodeBlock] = []
+  var codeBlocks: [ReaderCodeBlock] = []
   private(set) var mermaidSources: Set<String> = []
 
   init(
@@ -131,9 +131,9 @@ struct MarkdownRenderer {
         }
         if FormulaText.blockLanguages.contains(language), formulaBlock(code.code, in: setting) { return }
       }
-      codeBlock(code.code, language: code.language, in: setting)
+      codeBlock(code.code, language: code.language, of: code, in: setting)
     case let html as HTMLBlock:
-      codeBlock(html.rawHTML, language: "html", in: setting)
+      codeBlock(html.rawHTML, language: "html", of: nil, in: setting)
     case let list as UnorderedList:
       for item in list.listItems { listItem(item, marker: "•", in: setting) }
       if !setting.listed { endList() }
@@ -259,40 +259,6 @@ struct MarkdownRenderer {
     output.addAttribute(.paragraphStyle, value: centred, range: shown)
   }
 
-  private mutating func codeBlock(_ code: String, language: String?, in setting: Setting) {
-    let start = output.length
-    var lines = code.split(separator: "\n", omittingEmptySubsequences: false)
-    if lines.last?.isEmpty == true { lines.removeLast() }
-    for (index, line) in lines.enumerated() {
-      let decoration = BlockDecoration.code(line: index, of: lines.count)
-      let paragraphStyle = style(in: setting, spacing: 0, lineSpacing: 3)
-      paragraphStyle.firstLineHeadIndent = setting.indent + ReadingStyle.codePadding
-      paragraphStyle.headIndent = setting.indent + ReadingStyle.codePadding
-      paragraphStyle.tailIndent = -ReadingStyle.codePadding
-      paragraphStyle.lineBreakMode = .byWordWrapping
-      if decoration == .codeFirst || decoration == .codeOnly {
-        paragraphStyle.paragraphSpacingBefore = ReadingStyle.codePadding
-      }
-      if decoration == .codeLast || decoration == .codeOnly {
-        paragraphStyle.paragraphSpacing = ReadingStyle.paragraphSpacing + ReadingStyle.codePadding
-      }
-      var lineAttributes = attributes(font: ReadingStyle.code, style: paragraphStyle, decoration: decoration)
-      if decoration == .codeFirst || decoration == .codeOnly, let language, !language.isEmpty {
-        lineAttributes[.codeLanguage] = language
-      }
-      put(NSAttributedString(string: line + "\n", attributes: lineAttributes))
-    }
-    let blockRange = NSRange(location: start, length: max(0, output.length - start))
-    if blockRange.length > 0 {
-      codeBlocks.append(ReaderCodeBlock(language: language, code: code, range: blockRange))
-    }
-    for (range, color) in CodeColors.colors(of: code, language: language) {
-      let shifted = NSRange(location: start + range.location, length: range.length)
-      guard NSMaxRange(shifted) <= output.length else { continue }
-      output.addAttribute(.foregroundColor, value: color, range: shifted)
-    }
-  }
-
   private func table(_ table: Markdown.Table, in setting: Setting) {
     let cell = NSFont(descriptor: body.fontDescriptor, size: ReadingStyle.tableSize) ?? body
     let header = Array(
@@ -368,7 +334,7 @@ struct MarkdownRenderer {
     }
   }
 
-  private func style(
+  func style(
     in setting: Setting, spacing: CGFloat = ReadingStyle.paragraphSpacing,
     lineSpacing: CGFloat = ReadingStyle.lineSpacing
   ) -> NSMutableParagraphStyle {

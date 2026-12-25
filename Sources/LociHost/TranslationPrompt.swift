@@ -59,9 +59,10 @@ public struct TranslationPrompt: Sendable {
         + previous.joined(separator: "\n") + "\n\n"
     }
     let items = input.enumerated().map { IndexedLine(i: $0.offset + 1, t: $0.element) }
+    let blocks = kind == .article && input.contains { $0.hasPrefix("```") } ? Self.blockRule : ""
     if streaming {
       return """
-        \(languageLine)\(window)Return one JSON object per line (NDJSON), in order, for every item 1...\(input.count), \
+        \(languageLine)\(window)\(blocks)Return one JSON object per line (NDJSON), in order, for every item 1...\(input.count), \
         none empty, no prose or code fences: {"i":1,"t":"…"}
 
         The input:
@@ -69,13 +70,24 @@ public struct TranslationPrompt: Sendable {
         """
     }
     return """
-      \(languageLine)\(window)Return one translation per input for every item 1...\(input.count), none empty.
+      \(languageLine)\(window)\(blocks)Return one translation per input for every item 1...\(input.count), none empty.
       Return only one JSON object, no prose around it: {"items":[{"i":1,"t":"…"}]} or {"lines":["…"]}
 
       The input:
       \(TranscriptPrompts.json(["lines": input]))
       """
   }
+
+  /// How an item set in a fenced block is translated: it is a prompt, a quote or a template, so its words are
+  /// translated and everything a program or a reader relies on stays.
+  private static let blockRule = """
+    An item in ``` fences is a prompt, quote or template shown as a block: keep both fence lines exactly, keep every \
+    line break and blank line, keep each line's leading marker (-, *, 1., #, >) and indentation, and translate only \
+    the natural-language words. Keep placeholders such as {{name}}, {name} or $NAME, tags such as <context>, inline \
+    code, URLs, file names and code identifiers exactly as they are. In the JSON string, line breaks are \\n.
+
+
+    """
 
   /// Builds a lightweight one-shot prompt to extract a concise glossary and tone note (~200-300 tokens).
   static func glossaryRequest(for source: [String], kind: Kind, language: String) -> String {

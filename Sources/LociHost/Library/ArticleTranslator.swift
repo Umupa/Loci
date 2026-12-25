@@ -127,7 +127,7 @@ private struct ArticleDraft: Sendable {
 
   init(text: String, title: String, translation: ArticleTranslation?, language: String) {
     self.language = language
-    all = ArticlePassages.of(text, title: title)
+    all = ArticlePassages.translatable(text, title: title)
     passages = all.filter { ArticlePassages.needsTranslation($0, into: language) }
     translated = translation?.bySource ?? [:]
   }

@@ -155,7 +155,7 @@ struct JobRun: Sendable {
         else { return true }
         if let original = item.language, Self.primary(original) == Self.primary(target) { return true }
         let translated = try store.articleTranslation(of: item.id, into: target)?.bySource ?? [:]
-        return ArticlePassages.of(text, title: item.title)
+        return ArticlePassages.translatable(text, title: item.title)
           .filter { ArticlePassages.needsTranslation($0, into: target) }
           .allSatisfy { translated[$0] != nil }
       }
