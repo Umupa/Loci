@@ -48,12 +48,20 @@ struct LibraryPresentationSnapshots {
   }
 
   @Test(arguments: Snapshot.Appearance.allCases)
-  func collapsedSidebarKeepsLinkFieldClearOfToggle(appearance: Snapshot.Appearance) async throws {
+  func collapsedSidebarKeepsTheBarClearOfTheWindowsButtons(appearance: Snapshot.Appearance) async throws {
     let defaults = LibrarySnapshots.defaults(panel: true)
     defaults.set(false, forKey: "sidebarShown")
     try await LibrarySnapshots.shoot(
       "library-sidebar-collapsed", try Self.library(), at: WindowState(place: .library(nil)), appearance: appearance,
       standIns: StandIns(), size: CGSize(width: 900, height: 640), defaults: defaults)
+  }
+
+  /// A-S1: the card under the add button.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func addCard(appearance: Snapshot.Appearance) async throws {
+    let card = AddCard(category: nil, add: { _ in }, chooseFiles: {}, browse: {}).background(Palette.canvas)
+    try await Snapshot.render(
+      card, named: "library-add-card", size: CGSize(width: Size.addCard, height: 140), appearance: appearance)
   }
 
   @Test(arguments: Snapshot.Appearance.allCases)

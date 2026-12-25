@@ -14,13 +14,13 @@ struct FeedbackKindPicker: View {
         } label: {
           Text(Self.name(of: each))
             .font(.system(size: 12, weight: kind == each ? .semibold : .regular))
-            .foregroundStyle(kind == each ? Palette.accentInk : Palette.inkMuted)
+            .foregroundStyle(kind == each ? Palette.Marked.text : Palette.inkMuted)
             .padding(.horizontal, 10)
             .frame(height: Size.feedbackChip + 4)
-            .background(Capsule(style: .circular).fill(kind == each ? Palette.tint : Palette.fill))
+            .background(Capsule(style: .circular).fill(kind == each ? Palette.Marked.wash : Palette.fill))
             .overlay {
               Capsule(style: .circular)
-                .strokeBorder(kind == each ? Palette.accentLine : .clear, lineWidth: Size.hairline)
+                .strokeBorder(kind == each ? Palette.Marked.line : .clear, lineWidth: Size.hairline)
             }
         }
         .buttonStyle(PressStyle())
@@ -157,7 +157,7 @@ struct FeedbackTrouble: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      Image(systemName: Symbols.problem).foregroundStyle(Palette.accent)
+      Image(systemName: Symbols.problem).foregroundStyle(Palette.inkMuted)
       text.foregroundStyle(Palette.inkMuted).lineLimit(1)
     }
     .font(.system(size: 12))
@@ -200,8 +200,8 @@ struct FeedbackNoticeView: View {
 
   @ViewBuilder private var mark: some View {
     switch notice {
-    case .opened: Image(systemName: Symbols.done).foregroundStyle(Palette.accent)
-    case .waiting, .lost: Image(systemName: Symbols.problem).foregroundStyle(Palette.accent)
+    case .opened: Image(systemName: Symbols.done).foregroundStyle(Palette.ink)
+    case .waiting, .lost: Image(systemName: Symbols.problem).foregroundStyle(Palette.inkMuted)
     }
   }
 

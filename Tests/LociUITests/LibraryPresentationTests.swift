@@ -40,17 +40,25 @@ struct LibraryPresentationTests {
     #expect(GalleryPlacement.lands(from: tiles, to: Array(tiles.dropFirst())))
   }
 
+  /// Scrolling back over a screen just left finds its cards still made.
+  @MainActor @Test func cardsAScreenAwayStayMade() {
+    let shown = CGRect(x: 0, y: 1200, width: 900, height: 700)
+    #expect(GalleryPlacement.kept(around: shown) == 500...2600)
+    #expect(GalleryPlacement.kept(around: CGRect(x: 0, y: 0, width: 900, height: 100)) == -256...356)
+  }
+
   @Test func aListShowsTheSavedPlaceInEachKindOfMaterial() throws {
     let item = try SampleLibrary().video.id
     let updatedAt = Timestamp(millisecondsSince1970: 1_763_337_600_000)
-    func text(_ anchor: ItemAnchor, finished: Bool = false) -> Text {
+    func text(_ anchor: ItemAnchor, finished: Bool = false) -> Text? {
       LibraryRow.readingPosition(ReadingState(position: .item(item, anchor), finished: finished, updatedAt: updatedAt))
     }
     let time = ItemAnchor.time(try TimeSpan(start: .seconds(680)))
     let commit = try #require(CommitID(String(repeating: "a", count: 40)))
     let code = try CodeLines(path: "Sources/Layout.swift", lines: 24...24, commit: commit)
 
-    #expect(LibraryRow.readingPosition(nil) == Text(verbatim: "—"))
+    #expect(LibraryRow.readingPosition(nil) == nil)
+    #expect(text(.whole) == nil)
     #expect(text(time) == Text(verbatim: "11:20"))
     #expect(text(time, finished: true) == Text(.loci("talk.finished")))
     #expect(

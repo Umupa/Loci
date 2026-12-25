@@ -125,7 +125,7 @@ struct UpdateSnapshots {
       ForEach(states, id: \.self) { UpdateMark(state: $0, act: {}) }
     }
     .padding(Spacing.m)
-    .background(Palette.sidebarWash)
+    .background(Palette.shell)
     let file = try await Snapshot.render(
       row, named: "update-states", size: CGSize(width: 420, height: 60), appearance: appearance)
     #expect(try Data(contentsOf: file).count > 1_000)

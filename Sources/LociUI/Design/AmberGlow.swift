@@ -61,8 +61,10 @@ private struct GlowArc: View {
         AngularGradient(
           stops: [
             .init(color: .clear, location: 0), .init(color: .clear, location: 0.52),
-            .init(color: Palette.Glow.amber, location: 0.66), .init(color: Palette.Glow.coral, location: 0.8),
-            .init(color: Palette.Glow.gold, location: 0.9), .init(color: Palette.Glow.gold.opacity(0), location: 1),
+            .init(color: Palette.Active.Glow.amber, location: 0.66),
+            .init(color: Palette.Active.Glow.coral, location: 0.8),
+            .init(color: Palette.Active.Glow.gold, location: 0.9),
+            .init(color: Palette.Active.Glow.gold.opacity(0), location: 1),
           ], center: .center, angle: angle),
         lineWidth: width)
   }

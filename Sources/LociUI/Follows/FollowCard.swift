@@ -166,7 +166,7 @@ struct FollowCardLayer: View {
         Color.clear.contentShape(Rectangle()).onTapGesture(perform: close)
         FollowCard(link: link, close: close)
           .offset(
-            x: (field?.midX ?? window.midX) - window.midX,
+            x: field.map { min($0.maxX, window.maxX - Spacing.m) - FollowCard.width / 2 - window.midX } ?? 0,
             y: (field.map { $0.maxY + 10 } ?? window.minY + 90) - window.minY
           )
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

@@ -2,23 +2,15 @@ import AppKit
 import LociReaderKit
 import Markdown
 
-/// An item's Markdown, set for reading, with the headings it contains.
+/// An item's Markdown, set for reading.
 ///
 /// Mermaid diagrams keep their source in the original text so quotes still find it after rendering.
 struct ReadingText {
   let string: NSAttributedString
-  let headings: [Heading]
   let codeBlocks: [ReaderCodeBlock]
   let mermaidSources: Set<String>
   /// Where the shown text differs from the original: translations beside or in place of passages.
   let map: TranslationMap
-
-  /// A heading, with where it starts in `string` in UTF-16 units.
-  struct Heading: Hashable {
-    let level: Int
-    let title: String
-    let offset: Int
-  }
 
   /// `byline` goes under the title. Pictures named in `images` by their address in the Markdown stand on lines of
   /// their own; the rest show their description. An article reads in the serif. `translation` shows each
@@ -34,7 +26,6 @@ struct ReadingText {
       diagrams: diagrams, cite: cite)
     renderer.render(Document(parsing: markdown))
     string = renderer.finished()
-    headings = renderer.headings
     codeBlocks = renderer.codeBlocks
     mermaidSources = renderer.mermaidSources
     map = renderer.map
@@ -55,12 +46,27 @@ struct MarkdownRenderer {
   let diagrams: [String: NSImage]
   /// The number of the source a link cites, for a link that is a citation.
   var cite: ((URL) -> Int?)?
-  var body: NSFont { serif ? NSFont.serif(ofSize: bodySize) : NSFont.systemFont(ofSize: bodySize) }
+  /// Made once: a long article asks for it thousands of times.
+  let body: NSFont
   let output = NSMutableAttributedString()
   let tracker = TranslationMap.Builder()
-  private(set) var headings: [ReadingText.Heading] = []
   private(set) var codeBlocks: [ReaderCodeBlock] = []
   private(set) var mermaidSources: Set<String> = []
+
+  init(
+    byline: NSAttributedString?, images: [String: NSImage], serif: Bool, bodySize: CGFloat, dark: Bool?,
+    translation: ShownTranslation?, diagrams: [String: NSImage], cite: ((URL) -> Int?)?
+  ) {
+    self.byline = byline
+    self.images = images
+    self.serif = serif
+    self.bodySize = bodySize
+    self.dark = dark
+    self.translation = translation
+    self.diagrams = diagrams
+    self.cite = cite
+    body = serif ? NSFont.serif(ofSize: bodySize) : NSFont.systemFont(ofSize: bodySize)
+  }
 
   /// Where a block sits: how far it is indented, whether it is inside a quote, and the list marker its
   /// first paragraph starts with.
@@ -98,7 +104,6 @@ struct MarkdownRenderer {
           ? NSFont.serif(ofSize: ReadingStyle.articleTitleSize, weight: .semibold)
           : ReadingStyle.heading(heading.level, serif: serif)
       )
-      headings.append(ReadingText.Heading(level: heading.level, title: title.string, offset: output.length))
       let spacing = ReadingStyle.headingSpacing(heading.level)
       let first = output.length == 0
       let underTitle = first && heading.level == 1 ? byline : nil

@@ -32,7 +32,7 @@ struct PaperCover: View {
                 Text(.loci("link.files"))
               }
             }
-            .font(.system(size: scale * 0.048, weight: .medium).monospaced())
+            .font(.system(size: scale * 0.048, weight: .medium).monospacedDigit())
             .foregroundStyle(Palette.paperInkMuted)
             .lineLimit(1)
             .padding(.horizontal, scale * 0.06)

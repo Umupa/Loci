@@ -90,7 +90,7 @@ extension JobRun {
     let images = Dictionary(article.images.map { ($0.name, $0.data) }, uniquingKeysWith: { first, _ in first })
     try stored {
       try context.store.retitle(fetched, from: current.title)
-      try context.store.saveArticle(article.markdown, images: images, of: item.id)
+      try context.store.saveArticle(ArticlePreCleaner.clean(article.markdown), images: images, of: item.id)
     }
   }
 

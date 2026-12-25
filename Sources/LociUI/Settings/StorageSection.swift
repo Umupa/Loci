@@ -39,8 +39,8 @@ struct StorageSection: View {
 
   private func summary(_ report: StorageReport) -> some View {
     let parts: [(LocalizedStringResource, Int64, Color)] = [
-      (.loci("storage.video"), report.bytes(of: .video(duration: nil)), Palette.accent),
-      (.loci("storage.podcast"), report.bytes(of: .audio(duration: nil)), Palette.Glow.coral),
+      (.loci("storage.video"), report.bytes(of: .video(duration: nil)), Palette.ink),
+      (.loci("storage.podcast"), report.bytes(of: .audio(duration: nil)), Palette.inkMuted),
       (.loci("storage.models"), report.modelBytes, Palette.inkFaint),
     ]
     let used = parts.map(\.1).reduce(0, +)
@@ -73,7 +73,8 @@ struct StorageSection: View {
           HStack(spacing: 6) {
             Circle().fill(part.2).frame(width: 8, height: 8)
             Text(part.0).foregroundStyle(Palette.inkMuted)
-            Text(verbatim: Bytes.text(part.1)).font(.system(size: 11.5).monospaced()).foregroundStyle(Palette.inkMuted)
+            Text(verbatim: Bytes.text(part.1)).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(
+              Palette.inkMuted)
           }
         }
       }
@@ -93,8 +94,10 @@ struct StorageSection: View {
     } trailing: {
       HStack(spacing: 12) {
         if let bytes = space.bytes {
-          Text(verbatim: Bytes.text(bytes)).font(.system(size: 11.5).monospaced()).foregroundStyle(Palette.inkMuted)
-            .fixedSize()
+          Text(verbatim: Bytes.text(bytes)).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(
+            Palette.inkMuted
+          )
+          .fixedSize()
         } else {
           OnlineTag()
         }

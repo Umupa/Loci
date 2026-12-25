@@ -51,7 +51,7 @@ import Testing
           speaker: paragraph.speaker.map {
             SpeakerName(item: item, number: $0, name: transcript.name(ofSpeaker: $0))
           },
-          playing: nil, chosen: nil, noted: [], space: "episode")
+          playing: nil, chosen: nil, noted: [], lines: SentenceLines(space: "t"))
       }
     }
 

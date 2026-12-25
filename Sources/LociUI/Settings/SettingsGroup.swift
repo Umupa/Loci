@@ -1,36 +1,72 @@
 import SwiftUI
 
-/// A settings page in the grammar of System Settings: an icon tile and a title, then grouped lists.
+/// A page of settings: the sections side by side in its top bar, then grouped lists.
 struct SettingsPage<Content: View>: View {
-  let symbol: String
-  let title: LocalizedStringResource
   /// Wider for a page with a table in it.
   var width = Size.settingsWidth
   @ViewBuilder let content: Content
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 22) {
-        HStack(spacing: Spacing.s) {
-          Image(systemName: symbol)
-            .font(.system(size: 18, weight: .medium))
-            .foregroundStyle(Palette.inkMuted)
-            .frame(width: Size.settingsTile, height: Size.settingsTile)
-            .background(Palette.fill, in: .rect(cornerRadius: 10))
-            .accessibilityHidden(true)
-          Text(title).font(.system(size: 20, weight: .bold)).foregroundStyle(Palette.ink)
-        }
-        content
+    VStack(spacing: 0) {
+      SettingsBar()
+      ScrollView {
+        VStack(alignment: .leading, spacing: 22) { content }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, Spacing.xl)
+          .padding(.top, Spacing.l)
+          .padding(.bottom, 60)
+          .frame(maxWidth: width)
+          .frame(maxWidth: .infinity)
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, Spacing.xl)
-      .padding(.top, 30)
-      .padding(.bottom, 60)
-      .frame(maxWidth: width)
-      .frame(maxWidth: .infinity)
     }
     .background(Palette.canvas)
   }
+}
+
+/// The sections of settings, the one shown filled in.
+private struct SettingsBar: View {
+  @Environment(\.settingsSection) private var section
+  @Environment(\.showSettings) private var show
+  @Environment(\.machineChoice) private var machineChoice
+  @Environment(\.topBarLeading) private var leading
+
+  var body: some View {
+    HStack(spacing: 2) {
+      ForEach(sections, id: \.self) { each in
+        FilterChip(title: Self.name(of: each), chosen: each == section) { show(each) }
+      }
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.horizontal, leading)
+    .padding(.top, Size.topBarTop)
+    .frame(height: Size.pageBar, alignment: .top)
+  }
+
+  /// Another Mac's model services are set on that Mac.
+  private var sections: [SettingsSection] {
+    SettingsSection.allCases.filter { $0 != .models || machineChoice?.link == nil }
+  }
+
+  private static func name(of section: SettingsSection) -> LocalizedStringResource {
+    switch section {
+    case .general: .loci("settings.general")
+    case .models: .loci("settings.models")
+    case .media: .loci("settings.media")
+    case .remote: .loci("settings.remote")
+    }
+  }
+}
+
+/// Turns the settings to another section, in place.
+struct ShowSettings {
+  var action: @MainActor (SettingsSection) -> Void = { _ in }
+
+  @MainActor func callAsFunction(_ section: SettingsSection) { action(section) }
+}
+
+extension EnvironmentValues {
+  @Entry var settingsSection = SettingsSection.general
+  @Entry var showSettings = ShowSettings()
 }
 
 /// A titled group of rows on a card, with thin lines between them.

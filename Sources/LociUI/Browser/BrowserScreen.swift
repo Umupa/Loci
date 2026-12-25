@@ -14,7 +14,7 @@ struct BrowserScreen: View {
   @Environment(\.changesAllowed) private var changesAllowed
   @Environment(\.openPage) private var openPage
   @Environment(\.reducesMotion) private var reduceMotion
-  @Environment(\.sidebarHidden) private var sidebarHidden
+  @Environment(\.topBarLeading) private var topBarLeading
   @State private var items: Feed<[Item]>?
   @State private var jobs: Feed<[Job]>?
   @State private var choosing = false
@@ -25,11 +25,11 @@ struct BrowserScreen: View {
   var body: some View {
     VStack(spacing: 0) {
       if session.tabs.count > 1 {
-        TabStrip(session: session, leadingInset: sidebarHidden ? Size.sidebarHiddenLeading : 14)
+        TabStrip(session: session, leadingInset: topBarLeading + Spacing.s)
       }
       AddressBar(
         session: session, tab: tab,
-        leadingInset: session.tabs.count <= 1 && sidebarHidden ? Size.sidebarHiddenLeading : 14
+        leadingInset: (session.tabs.count <= 1 ? topBarLeading : 0) + Spacing.s
       ) {
         if !tab.atStart, let address = tab.address { pin(address) }
         if let finds {
@@ -45,12 +45,8 @@ struct BrowserScreen: View {
       } else {
         page
           .id(ObjectIdentifier(tab))
-          .clipShape(RoundedRectangle(cornerRadius: Radius.group, style: .continuous))
-          .overlay(
-            RoundedRectangle(cornerRadius: Radius.group, style: .continuous)
-              .strokeBorder(Palette.lineStrong, lineWidth: Size.hairline)
-          )
-          .padding([.horizontal, .bottom], Spacing.s)
+          .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: Size.hairline) }
+          .padding(.top, Spacing.xs)
       }
     }
     .overlay(alignment: .topTrailing) {

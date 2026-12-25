@@ -58,7 +58,7 @@ extension CardActions {
   }
 }
 
-/// One item in the gallery: its cover, then its title in the serif over two lines and where it comes from.
+/// One item in the gallery: its cover, then its title over two lines and where it comes from.
 /// Every cover has the same shape, so the cards line up in rows. While work goes on the cover blurs and its
 /// foot carries the stage, its share and the stage ruler; pointing at it offers to pause or carry on and to
 /// cancel.
@@ -96,7 +96,7 @@ struct GalleryCard: View {
   @ViewBuilder private var footer: some View {
     if let snippet, !snippet.isEmpty {
       HStack(spacing: 5) {
-        Image(systemName: Symbols.search).font(.system(size: 10)).foregroundStyle(Palette.accentInk)
+        Image(systemName: Symbols.search).font(.system(size: 10)).foregroundStyle(Palette.Marked.text)
         Text(verbatim: snippet).lineLimit(1)
       }
       .font(.system(size: 11.5))
@@ -106,7 +106,7 @@ struct GalleryCard: View {
         Image(systemName: Symbols.kind(ItemKind(item.kind))).font(.system(size: 11))
         Text(verbatim: byline).lineLimit(1)
       }
-      .font(.system(size: 11.5).monospaced())
+      .font(Typography.figures)
       .foregroundStyle(Palette.inkMuted)
     }
   }
@@ -119,10 +119,10 @@ struct GalleryCard: View {
       .joined(separator: " · ")
   }
 
-  private static let titleGap: CGFloat = 11
+  private static let titleGap: CGFloat = 10
   /// Two lines of the title, which a card leaves room for whether it uses them or not.
-  private static let titleHeight: CGFloat = 40
-  private static let bylineGap: CGFloat = 6
+  private static let titleHeight: CGFloat = 34
+  private static let bylineGap: CGFloat = 5
   private static let bylineHeight: CGFloat = 15
 
   /// How tall every card `width` wide is, so a row of them lines up.
@@ -175,17 +175,13 @@ struct GalleryCard: View {
       .overlay { if case .needs(let fix) = state { center(fix) } }
       .overlay {
         shape.strokeBorder(
-          hovering && !chosen ? Palette.inkMuted.opacity(0.45) : Palette.lineStrong,
+          hovering && !chosen ? Palette.inkMuted.opacity(0.5) : Palette.lineStrong,
           lineWidth: hovering && !chosen ? 1 : Size.hairline)
       }
       .overlay {
         if chosen {
-          ring.strokeBorder(Palette.accent, lineWidth: 2).padding(-2)
+          ring.strokeBorder(Palette.Marked.fill, lineWidth: 2).padding(-2)
         }
-      }
-      .background {
-        SoftShadow(shape: shape, color: Palette.warmShadow, opacity: 0.1, radius: 12, y: 6, steps: 4)
-        SoftShadow(shape: shape, opacity: 0.08, radius: 1.5, y: 1, steps: 2)
       }
       .amberGlow(state.glows, corner: Radius.galleryCover)
   }
@@ -217,7 +213,7 @@ struct GalleryCard: View {
             words.name.font(.system(size: 11.5, weight: .semibold))
             Spacer(minLength: 0)
             if let share = words.share {
-              Text(verbatim: StageRuler.percent(share)).font(.system(size: 11.5, weight: .semibold).monospaced())
+              Text(verbatim: StageRuler.percent(share)).font(.system(size: 11.5, weight: .semibold).monospacedDigit())
             }
           }
           .foregroundStyle(Palette.onCover)
@@ -263,6 +259,7 @@ struct GalleryCard: View {
           .font(.system(size: 12.5, weight: .semibold))
           .foregroundStyle(Palette.onCover)
           .lineLimit(1)
+          .help(Text(verbatim: problem.reason))
         HStack(spacing: 6) {
           fixButton(fix)
           Link(destination: source) {
@@ -304,9 +301,10 @@ struct GalleryCard: View {
 
   @ViewBuilder private var title: some View {
     if let renamed {
-      TitleField(title: item.title, font: Typography.cardTitle.latin, ink: Palette.ink, done: renamed)
+      TitleField(title: item.title, font: Typography.cardTitle, ink: Palette.ink, done: renamed)
     } else {
-      Text(serif: item.title, Typography.cardTitle)
+      Text(verbatim: item.title)
+        .font(Typography.cardTitle)
         .foregroundStyle(Palette.ink)
         .lineLimit(2)
         .lineSpacing(1)

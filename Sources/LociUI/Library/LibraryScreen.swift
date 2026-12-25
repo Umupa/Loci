@@ -2,8 +2,8 @@ import AppKit
 import LociModel
 import SwiftUI
 
-/// The library: the link field, instant search, filter and sort controls over every item, and floating at its
-/// foot the bulk selection bar and unified task dock. Pasting or dropping a link adds it too.
+/// The library: a bar that stays at the top, every item under it, and floating at the foot the bulk selection bar
+/// and the task dock. Pasting or dropping a link adds it too.
 struct LibraryScreen: View {
   @Environment(\.host) private var host
   @Environment(\.changesAllowed) private var changesAllowed
@@ -28,7 +28,7 @@ struct LibraryScreen: View {
   @State private var picking: Feed<[EntityID: KeyPointPicking]>?
   @State private var follows: Feed<[FollowSummary]>?
   @State private var index = LibraryIndex()
-  @State private var linkFocus = 0
+  @State private var adding = false
   @State private var searchFocus = 0
   @State private var searchOpen = false
   @State private var searchText = ""
@@ -37,12 +37,10 @@ struct LibraryScreen: View {
   @State private var sort = LibrarySort.added
   @State private var ascending = false
   @State private var taskDockOpen = false
-  @State private var controlsWidth: CGFloat = 900
   @State private var selection = LibrarySelection()
   @State private var renaming: EntityID?
   @State private var didShow = false
   @AppStorage(LibraryPresentation.key) private var presentation = LibraryPresentation.gallery
-  @AppStorage("sidebarShown") private var sidebarShown = true
 
   private var isFiltering: Bool {
     filter != .all || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -53,38 +51,10 @@ struct LibraryScreen: View {
   }
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 0) {
-        controls.padding(.bottom, presentation == .gallery ? 26 : 12)
-        if !followed.isEmpty, !isFiltering {
-          FollowRow(follows: followed, add: { linkFocus += 1 }, open: open, stop: stop)
-            .padding(.bottom, 22)
-            .transition(.opacity.combined(with: .move(edge: .top)))
-        }
-        if !index.items.isEmpty {
-          LibraryEntries(
-            items: index.items, itemsByID: index.itemsByID, jobs: index.jobsByItem, progress: index.progress,
-            chosen: selection.chosen, renaming: renaming, click: { click($0, in: index.items) },
-            actions: cardActions, menu: { menu(for: $0, space: nil) },
-            menuWithSpace: { menu(for: $0, space: $1) }, renamed: rename,
-            presentation: presentation, snippets: index.snippets,
-            sort: sort, ascending: ascending, onSort: toggleSort)
-        } else if feed != nil {
-          LibraryEmptyState(category: category, filtering: isFiltering, reset: resetFilters)
-        }
-      }
-      .padding(.horizontal, 28)
-      .padding(.top, sidebarShown ? 22 : 46)
-      .padding(.bottom, 28)
+    VStack(spacing: 0) {
+      bar
+      entries
     }
-    .id(category)
-    .transaction(value: category) { $0.animation = nil }
-    .animation(Motion.fold, value: sidebarShown)
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      Color.clear.frame(height: bottomInset)
-    }
-    .defaultScrollAnchor(standIns?.galleryAtEnd == true ? .bottom : .top)
-    .scrollIndicators(.automatic)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(Palette.canvas)
     .overlay {
@@ -155,21 +125,45 @@ struct LibraryScreen: View {
     return 0
   }
 
-  private var controls: some View {
-    let tight = controlsWidth < 560
-    return HStack(spacing: tight ? Spacing.xs : Spacing.s) {
-      LinkField(category: category, add: add, chooseFiles: chooseFiles, focusRequest: linkFocus, compact: tight)
-      LibrarySearchBar(
-        text: $searchText, open: $searchOpen, matchCount: index.items.count, focusRequest: searchFocus)
-      LibraryFilterSortControls(
-        filter: $filter, sort: $sort, ascending: $ascending, compact: controlsWidth < 740)
-      PresentationPicker(selection: $presentation)
+  private var entries: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        if !followed.isEmpty, !isFiltering {
+          FollowRow(follows: followed, add: { adding = true }, open: open, stop: stop)
+            .padding(.bottom, 22)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+        if !index.items.isEmpty {
+          LibraryEntries(
+            items: index.items, itemsByID: index.itemsByID, jobs: index.jobsByItem, progress: index.progress,
+            chosen: selection.chosen, renaming: renaming, click: { click($0, in: index.items) },
+            actions: cardActions, menu: { menu(for: $0, space: nil) },
+            menuWithSpace: { menu(for: $0, space: $1) }, renamed: rename,
+            presentation: presentation, snippets: index.snippets,
+            sort: sort, ascending: ascending, onSort: toggleSort)
+        } else if feed != nil {
+          LibraryEmptyState(category: category, filtering: isFiltering, reset: resetFilters)
+        }
+      }
+      .padding(.horizontal, Size.pageMargin)
+      .padding(.top, presentation == .gallery ? Spacing.xs : 0)
+      .padding(.bottom, 28)
     }
-    .onGeometryChange(for: CGFloat.self) {
-      $0.size.width
-    } action: {
-      controlsWidth = $0
+    .id(index.category)
+    .transaction(value: index.category) { $0.animation = nil }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      Color.clear.frame(height: bottomInset)
     }
+    .defaultScrollAnchor(standIns?.galleryAtEnd == true ? .bottom : .top)
+    .scrollIndicators(.automatic)
+  }
+
+  private var bar: some View {
+    LibraryBar(
+      title: category.map { Text(Messages.name(of: $0)) } ?? Text(.loci("sidebar.library")), category: category,
+      filter: $filter, sort: $sort, ascending: $ascending, presentation: $presentation, searchText: $searchText,
+      searchOpen: $searchOpen, matchCount: index.items.count, searchFocus: searchFocus, adding: $adding, add: add,
+      chooseFiles: chooseFiles)
   }
 
   private func rebuildIndex() {
@@ -215,7 +209,7 @@ struct LibraryScreen: View {
 
   /// The follows of this page's kind: channels over videos, shows over podcasts.
   private var followed: [FollowSummary] {
-    switch category {
+    switch index.category {
     case .video: (follows?.value ?? []).filter(\.follow.source.isChannel)
     case .audio: (follows?.value ?? []).filter { !$0.follow.source.isChannel }
     case .article, .book, nil: []
@@ -278,7 +272,6 @@ struct LibraryScreen: View {
   private func key(_ event: NSEvent) -> Bool {
     let modifiers = KeyMonitor.modifiers(of: event)
     if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "f" {
-      withAnimation(Motion.quick) { searchOpen = true }
       searchFocus += 1
       return true
     }
@@ -289,7 +282,7 @@ struct LibraryScreen: View {
       }
       if searchOpen || !searchText.isEmpty {
         searchText = ""
-        withAnimation(Motion.quick) { searchOpen = false }
+        searchOpen = false
         return true
       }
       if !selection.chosen.isEmpty {

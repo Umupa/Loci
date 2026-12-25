@@ -1,27 +1,8 @@
 import Foundation
+import Markdown
 
-/// Deterministic 0ms Markdown pre-cleaning and immutable placeholder protection applied before LLM tidying.
+/// Markdown cleanups that need no model, made before one is asked about the article.
 public enum ArticlePreCleaner {
-  /// A Markdown piece whose code blocks and images are swapped for immutable placeholders so the LLM
-  /// cannot corrupt code or drop body pictures and spends fewer tokens.
-  public struct Protected: Sendable {
-    public let text: String
-    public let codeBlocks: [String]
-    public let images: [String]
-
-    /// Restores every `⟦CODE_k⟧` and `⟦IMG_k⟧` token back to its exact original Markdown.
-    public func restore(_ output: String) -> String {
-      var result = output
-      for (index, block) in codeBlocks.enumerated() {
-        result = result.replacing("⟦CODE_\(index)⟧", with: block)
-      }
-      for (index, image) in images.enumerated() {
-        result = result.replacing("⟦IMG_\(index)⟧", with: image)
-      }
-      return result
-    }
-  }
-
   private static let languageNames: [String: String] = [
     "bash": "bash", "c": "c", "c++": "cpp", "cpp": "cpp", "csharp": "csharp", "c#": "csharp",
     "css": "css", "dockerfile": "dockerfile", "go": "go", "golang": "go", "graphql": "graphql",
@@ -36,6 +17,8 @@ public enum ArticlePreCleaner {
   /// Performs fast, lossless Markdown cleanups that require no language model.
   public static func clean(_ markdown: String) -> String {
     var result = markdown.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
+    let unwrapped = unwrapList(result)
+    if unwrapped != result { result = separateLines(unwrapped) }
     result = cleanBrokenLinksAndNoise(result)
     result = normalizeLatexOutsideFences(result)
     result = cleanBlocks(result)
@@ -43,44 +26,54 @@ public enum ArticlePreCleaner {
     return result.trimmingCharacters(in: .whitespacesAndNewlines) + (markdown.hasSuffix("\n") ? "\n" : "")
   }
 
-  /// Replaces fenced code blocks and Markdown images with `⟦CODE_k⟧` and `⟦IMG_k⟧` placeholders.
-  public static func protect(_ markdown: String) -> Protected {
-    var codeBlocks: [String] = []
-    var images: [String] = []
-    let lines = markdown.components(separatedBy: "\n")
-    var outLines: [String] = []
-    var index = 0
-    while index < lines.count {
-      let line = lines[index]
+  /// A page set as one list, the article its first item and replies to it the rest, taken out of the list. As one
+  /// item the article is a single block: all of it is indented, and none of it can be told apart or changed alone.
+  private static func unwrapList(_ text: String) -> String {
+    guard let first = text.first, "-*+".contains(first) else { return text }
+    let document = Document(parsing: text)
+    guard document.childCount == 1, let list = document.child(at: 0) as? UnorderedList,
+      let article = list.child(at: 0), article.childCount >= 3, article.format().count * 2 > text.count
+    else { return text }
+    return text.components(separatedBy: "\n").map { line in
+      if line.hasPrefix("\(first) ") { return line.dropFirst(2).trimmingCharacters(in: .whitespaces) }
+      if line.hasPrefix("\t") { return String(line.dropFirst()) }
+      let spaces = line.prefix { $0 == " " }.count
+      return String(line.dropFirst(min(spaces, 4)))
+    }.joined(separator: "\n")
+  }
+
+  /// Blank lines around headings, pictures and fences, and between the lines of an unwrapped page, where each line
+  /// was a paragraph of its own.
+  private static func separateLines(_ text: String) -> String {
+    var out: [String] = []
+    var fence: String?
+    for line in text.components(separatedBy: "\n") {
       let trimmed = line.trimmingCharacters(in: .whitespaces)
-      if let fence = fencePrefix(of: trimmed) {
-        var blockLines = [line]
-        index += 1
-        while index < lines.count {
-          blockLines.append(lines[index])
-          if lines[index].trimmingCharacters(in: .whitespaces).hasPrefix(fence)
-            && lines[index].trimmingCharacters(in: .whitespaces).allSatisfy({ $0 == fence.first })
-          {
-            index += 1
-            break
-          }
-          index += 1
+      if let open = fence {
+        out.append(line)
+        if trimmed.hasPrefix(open), trimmed.allSatisfy({ $0 == open.first }) {
+          fence = nil
+          out.append("")
         }
-        let token = "⟦CODE_\(codeBlocks.count)⟧"
-        codeBlocks.append(blockLines.joined(separator: "\n"))
-        outLines.append(token)
         continue
       }
-      var updated = line
-      while let match = updated.firstMatch(of: /!\[[^\]]*\]\([^)\s]+(?:\s+"[^"]*")?\)/) {
-        let token = "⟦IMG_\(images.count)⟧"
-        images.append(String(updated[match.range]))
-        updated.replaceSubrange(match.range, with: token)
-      }
-      outLines.append(updated)
-      index += 1
+      let opening = fencePrefix(of: trimmed)
+      if opening != nil || !continuesBlock(trimmed, after: out.last), out.last?.isEmpty == false { out.append("") }
+      out.append(line)
+      fence = opening
     }
-    return Protected(text: outLines.joined(separator: "\n"), codeBlocks: codeBlocks, images: images)
+    return out.joined(separator: "\n")
+  }
+
+  /// Items of a list, rows of a table and lines of a quote stay together.
+  private static func continuesBlock(_ line: String, after previous: String?) -> Bool {
+    guard let previous = previous?.trimmingCharacters(in: .whitespaces) else { return true }
+    func mark(_ text: String) -> Character? {
+      if text.firstMatch(of: /^(?:[-*+]|\d+[.)])\s/) != nil { return "-" }
+      return text.first.flatMap { "|>".contains($0) ? $0 : nil }
+    }
+    guard let mine = mark(line) else { return false }
+    return mine == mark(previous)
   }
 
   private static func cleanBrokenLinksAndNoise(_ text: String) -> String {

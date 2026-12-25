@@ -10,24 +10,14 @@ enum Palette {
   static let canvas = Color(nsColor: Tones.canvas)
   /// The panel beside the text, and code blocks.
   static let well = Color(nsColor: Tones.well)
-  /// The warm surface under the sidebar's glass.
-  static let sidebarWash = LinearGradient(
-    stops: [
-      .init(color: Color(nsColor: Tones.sidebarTop), location: 0.15),
-      .init(color: Color(nsColor: Tones.sidebarMiddle), location: 0.55),
-      .init(color: Color(nsColor: Tones.sidebarBottom), location: 0.85),
-    ],
-    startPoint: .top, endPoint: .bottom)
+  /// The window itself: under the sidebar, and around the cards the pages sit on.
+  static let shell = Color(nsColor: Tones.shell)
   /// Cards and input fields.
   static let surface = Color(nsColor: Tones.surface)
   /// Under what is lifted while it is dragged.
   static let liftShadow = Color(nsColor: NSColor(dark: 0x000000, light: 0x3C2A0E, alpha: (dark: 0.55, light: 0.22)))
   static let ink = Color(nsColor: Tones.ink)
   static let inkMuted = Color(nsColor: Tones.inkMuted)
-  /// Neutral symbols and text in the sidebar.
-  static let sidebarInkMuted = Color(nsColor: Tones.sidebarInkMuted)
-  static let sidebarSectionInk = Color(dark: 0xA89A89, light: 0x5D5A56)
-  static let sidebarSelectedInk = Color(dark: 0xFFB84D, light: 0x784409)
   /// Section labels, dates and glyphs; never for text that must be read.
   static let inkFaint = Color(nsColor: Tones.inkFaint)
   /// Hairlines between things and around cards.
@@ -38,20 +28,8 @@ enum Palette {
   static let fill = Color(nsColor: Tones.fill)
   /// The track of a segmented control, and behind a button under the pointer.
   static let fillStrong = Color(nsColor: Tones.fillStrong)
-  /// Amber, for marks and controls: progress, highlights, where you are, and the face of a button, a switch or a
-  /// choice that is on. Use `accentInk` when amber is the color of text.
-  static let accent = Color(nsColor: Tones.accent)
-  static let accentInk = Color(nsColor: Tones.accentInk)
-  /// Words and glyphs on an amber fill, such as a button's.
-  static let onAccent = Color(nsColor: Tones.onAccent)
-  /// Behind what is selected: a wash of amber, never a solid block.
-  static let tint = Color(nsColor: Tones.tint)
   /// Behind text selected in the reader: a wash of ink, so it never reads as a highlight.
   static let selection = Color(nsColor: Tones.selection)
-  /// Under the words of a highlight.
-  static let mark = Color(nsColor: Tones.mark)
-  /// Over a passage or card just jumped to, fading out.
-  static let flash = Color(nsColor: Tones.flash)
   /// A thing that is ready to use, such as an installed agent.
   static let ready = Color(nsColor: Tones.ready)
   /// The thumb of a segmented control and the face of a push button.
@@ -83,10 +61,51 @@ enum Palette {
   /// Menus and bars that float over the page.
   static let floating = Color(nsColor: Tones.floating)
 
-  /// A finished stage on the stage ruler.
-  static let accentLine = Color(nsColor: Tones.accentLine)
-  /// A faint amber glow: the heart of the light under the bar.
-  static let glow = Color(nsColor: Tones.glow)
+  /// Amber says one of three things, and every use names which, so amber anywhere else is plain to see: the one
+  /// action a view asks for, work under way or media playing, and what is highlighted or chosen. Anything else is ink.
+  enum Primary {
+    /// The face of the one button a view asks you to press.
+    static let fill = Color(nsColor: Tones.Primary.fill)
+    /// Words and glyphs on that face.
+    static let label = Color(nsColor: Tones.Primary.label)
+  }
+
+  /// Work under way and media playing: progress, the sentence or chapter playing, a stage running.
+  enum Active {
+    static let fill = Color(nsColor: Tones.Active.fill)
+    /// Amber as the color of words, such as a percentage.
+    static let text = Color(nsColor: Tones.Active.text)
+    /// Behind what is playing: a wash, never a solid block.
+    static let wash = Color(nsColor: Tones.Active.wash)
+    /// A stage already done, on the stage ruler.
+    static let line = Color(nsColor: Tones.Active.line)
+    /// Words and glyphs on an amber fill.
+    static let onFill = Color(nsColor: Tones.Primary.label)
+
+    /// The light that flows around work under way, and around the window while Loci saves.
+    enum Glow {
+      static let amber = Color(nsColor: NSColor(rgb: 0xE9A23B))
+      static let coral = Color(nsColor: NSColor(rgb: 0xFF7B5C))
+      static let gold = Color(nsColor: NSColor(rgb: 0xFFD27A))
+    }
+  }
+
+  /// What is highlighted or chosen: highlights, search hits, the option that is on, the field being typed in.
+  enum Marked {
+    static let fill = Color(nsColor: Tones.Marked.fill)
+    static let text = Color(nsColor: Tones.Marked.text)
+    /// Behind what is chosen: a wash, never a solid block.
+    static let wash = Color(nsColor: Tones.Marked.wash)
+    /// Around the field being typed in, or the thing chosen.
+    static let line = Color(nsColor: Tones.Marked.line)
+    /// Words and glyphs on an amber fill, such as a switch's or a checked box's.
+    static let onFill = Color(nsColor: Tones.Primary.label)
+    /// Under the words of a highlight.
+    static let band = Color(nsColor: Tones.Marked.band)
+    /// Over a passage or card just jumped to, fading out.
+    static let flash = Color(nsColor: Tones.Marked.flash)
+  }
+
   /// Work that failed.
   static let failure = Color(nsColor: Tones.failure)
   /// Paper and ink for the cover of an item without a picture.
@@ -94,13 +113,6 @@ enum Palette {
   static let paperFoot = Color(dark: 0x27231E, light: 0xEDE5D6)
   static let paperInk = Color(dark: 0xF2E8D7, light: 0x2B2621)
   static let paperInkMuted = Color(dark: 0xB6A897, light: 0x6F6150)
-
-  /// The light that flows around work under way, and around the window while Loci saves.
-  enum Glow {
-    static let amber = Color(nsColor: NSColor(rgb: 0xE9A23B))
-    static let coral = Color(nsColor: NSColor(rgb: 0xFF7B5C))
-    static let gold = Color(nsColor: NSColor(rgb: 0xFFD27A))
-  }
 
   /// The colors sites mark themselves with, the same in light and dark as their marks are.
   enum Site {
@@ -121,18 +133,13 @@ enum Palette {
   static let readablePairs: [(text: Color, background: Color, name: String)] = [
     (ink, canvas, "ink on canvas"), (ink, surface, "ink on surface"),
     (ink, well, "ink on well"),
-    (ink, Color(nsColor: Tones.sidebarTop), "ink on the sidebar's top"),
-    (ink, Color(nsColor: Tones.sidebarBottom), "ink on the sidebar's bottom"),
-    (sidebarInkMuted, Color(nsColor: Tones.sidebarTop), "muted on the sidebar's top"),
-    (sidebarInkMuted, Color(nsColor: Tones.sidebarBottom), "muted on the sidebar's bottom"),
-    (sidebarSectionInk, Color(nsColor: Tones.sidebarTop), "section on the sidebar's top"),
-    (sidebarSectionInk, Color(nsColor: Tones.sidebarBottom), "section on the sidebar's bottom"),
-    (ink, tint, "selected text"),
-    (ink, selection, "text selected in the reader"), (ink, mark, "highlighted text"),
-    (ink, Color(nsColor: Tones.readerMark), "highlighted text in the reader"),
+    (ink, shell, "ink on the window"), (inkMuted, shell, "muted on the window"),
+    (ink, Marked.wash, "selected text"), (ink, Active.wash, "playing text"),
+    (ink, selection, "text selected in the reader"), (ink, Marked.band, "highlighted text"),
+    (ink, Color(nsColor: Tones.Marked.readerBand), "highlighted text in the reader"),
     (inkMuted, canvas, "muted on canvas"), (inkMuted, surface, "muted on surface"),
-    (accentInk, canvas, "amber text on canvas"), (accentInk, surface, "amber text on surface"),
-    (onAccent, accent, "text on amber"),
+    (Active.text, canvas, "amber text on canvas"), (Active.text, surface, "amber text on surface"),
+    (Marked.text, canvas, "chosen text on canvas"), (Primary.label, Primary.fill, "text on amber"),
     (paperInk, paper, "cover title on paper"), (paperInk, paperFoot, "cover title on paper foot"),
     (paperInkMuted, paper, "cover source on paper"), (paperInkMuted, paperFoot, "cover source on paper foot"),
     (Code.keyword, well, "code keyword"), (Code.string, well, "code string"),
@@ -142,34 +149,48 @@ enum Palette {
 
 /// The same colors for AppKit, which draws the reader's text.
 enum Tones {
-  static let canvas = NSColor(dark: 0x121110, light: 0xFCFBF8)
-  static let well = NSColor(dark: 0x191715, light: 0xF6F3EE)
-  static let surface = NSColor(dark: 0x1E1C19, light: 0xFFFFFF)
-  static let sidebarTop = NSColor(dark: 0x302925, light: 0xF5ECDE)
-  static let sidebarMiddle = NSColor(dark: 0x2C2520, light: 0xE7DCCF)
-  static let sidebarBottom = NSColor(dark: 0x251F1B, light: 0xD6D2CF)
-  static let sidebarInkMuted = NSColor(dark: 0xBCB2A5, light: 0x5D5A56)
+  /// See `Palette.Primary`.
+  enum Primary {
+    static let fill = Amber.solid
+    static let label = NSColor(dark: 0x1A1206, light: 0x1A1206)
+  }
+
+  /// See `Palette.Active`.
+  enum Active {
+    static let fill = Amber.solid
+    static let text = Amber.text
+    static let wash = Amber.wash
+    static let line = Amber.line
+  }
+
+  /// See `Palette.Marked`.
+  enum Marked {
+    static let fill = Amber.solid
+    static let text = Amber.text
+    static let wash = Amber.wash
+    static let line = Amber.line
+    static let band = NSColor(dark: 0xEBA53A, light: 0xD98E1F, alpha: (dark: 0.30, light: 0.26))
+    /// A highlight in the reader, a little lighter in dark so long passages stay readable.
+    static let readerBand = NSColor(dark: 0xF3BA65, light: 0xD98E1F, alpha: (dark: 0.30, light: 0.20))
+    static let flash = NSColor(dark: 0xEBA53A, light: 0xD98E1F, alpha: (dark: 0.6, light: 0.6))
+  }
+
+  static let shell = NSColor(dark: 0x100F0E, light: 0xF4F2EE)
+  static let canvas = NSColor(dark: 0x191816, light: 0xFEFDFB)
+  static let well = NSColor(dark: 0x131211, light: 0xF7F5F1)
+  static let surface = NSColor(dark: 0x22201E, light: 0xFFFFFF)
   static let ink = NSColor(dark: 0xF2EEE6, light: 0x1D1B18)
-  static let inkMuted = NSColor(dark: 0x9A968F, light: 0x6E6B66)
+  static let inkMuted = NSColor(dark: 0x9C9891, light: 0x6B6863)
   static let inkFaint = NSColor(dark: 0x5E5C59, light: 0xACAAA7)
-  static let line = NSColor(dark: 0xFFF5E6, light: 0x1D1B18, alpha: (dark: 0.08, light: 0.09))
-  static let lineStrong = NSColor(dark: 0xFFF5E6, light: 0x1D1B18, alpha: (dark: 0.13, light: 0.14))
-  static let fill = NSColor(dark: 0xFFF5E6, light: 0x1D1B18, alpha: (dark: 0.05, light: 0.045))
-  static let fillStrong = NSColor(dark: 0xFFF5E6, light: 0x1D1B18, alpha: (dark: 0.09, light: 0.08))
-  static let accent = NSColor(dark: 0xEBA53A, light: 0xD98E1F)
-  static let accentInk = NSColor(dark: 0xF3D9AE, light: 0x94590A)
-  static let onAccent = NSColor(dark: 0x1A1206, light: 0x1A1206)
-  static let tint = NSColor(dark: 0xEBA53A, light: 0xD98E1F, alpha: (dark: 0.17, light: 0.15))
+  static let line = NSColor(dark: 0xFFF5E6, light: 0x1D1B18, alpha: (dark: 0.08, light: 0.075))
+  static let lineStrong = NSColor(dark: 0xFFF5E6, light: 0x1D1B18, alpha: (dark: 0.12, light: 0.12))
+  static let fill = NSColor(dark: 0xFFF5E6, light: 0x1D1B18, alpha: (dark: 0.045, light: 0.04))
+  static let fillStrong = NSColor(dark: 0xFFF5E6, light: 0x1D1B18, alpha: (dark: 0.085, light: 0.065))
   static let selection = NSColor(dark: 0xFFF5E6, light: 0x1D1B18, alpha: (dark: 0.16, light: 0.11))
-  static let mark = NSColor(dark: 0xEBA53A, light: 0xD98E1F, alpha: (dark: 0.30, light: 0.26))
-  static let readerMark = NSColor(dark: 0xF3BA65, light: 0xD98E1F, alpha: (dark: 0.30, light: 0.20))
-  static let flash = NSColor(dark: 0xEBA53A, light: 0xD98E1F, alpha: (dark: 0.6, light: 0.6))
   static let ready = NSColor(dark: 0x6CC783, light: 0x34A853)
-  static let thumb = NSColor(dark: 0x5A544D, light: 0xFFFFFF)
+  static let thumb = NSColor(dark: 0x3B3835, light: 0xFFFFFF)
   static let ring = NSColor(dark: 0xFFF5E6, light: 0xFFFFFF, alpha: (dark: 0.14, light: 0.9))
   static let coverBackdrop = NSColor(dark: 0x2A2420, light: 0x2A2420)
-  static let accentLine = NSColor(dark: 0xEBA53A, light: 0xD98E1F, alpha: (dark: 0.6, light: 0.55))
-  static let glow = NSColor(dark: 0xEBA53A, light: 0xD98E1F, alpha: (dark: 0.13, light: 0.16))
   static let failure = NSColor(dark: 0xEE7A60, light: 0xC9503A)
   static let coverPlaceholder = NSColor(dark: 0x2A2420, light: 0xEFEAE2)
   static let menuFace = NSColor(dark: 0x2C2824, light: 0xFDFBF8)
@@ -180,8 +201,6 @@ enum Tones {
   static let codeString = NSColor(dark: 0xA9C27C, light: 0x4F6A22)
   static let codeNumber = NSColor(dark: 0xDDB86E, light: 0x7E5600)
   static let codeName = NSColor(dark: 0x93B9CC, light: 0x2C5F78)
-  /// The number on a citation's amber disc.
-  static let citationInk = NSColor(dark: 0xF0B456, light: 0x94590A)
 }
 
 extension Color {
@@ -206,4 +225,12 @@ extension NSColor {
       srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,
       blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
   }
+}
+
+/// The amber itself, seen only through what it says: `Tones.Primary`, `Tones.Active` and `Tones.Marked`.
+private enum Amber {
+  static let solid = NSColor(dark: 0xEBA53A, light: 0xD98E1F)
+  static let text = NSColor(dark: 0xF3D9AE, light: 0x94590A)
+  static let wash = NSColor(dark: 0xEBA53A, light: 0xD98E1F, alpha: (dark: 0.17, light: 0.15))
+  static let line = NSColor(dark: 0xEBA53A, light: 0xD98E1F, alpha: (dark: 0.6, light: 0.55))
 }

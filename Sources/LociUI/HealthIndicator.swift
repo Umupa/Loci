@@ -17,7 +17,7 @@ struct HealthIndicator: View {
         Button {
           showing.toggle()
         } label: {
-          Image(systemName: Symbols.problem).foregroundStyle(Palette.accent)
+          Image(systemName: Symbols.problem).foregroundStyle(Palette.inkMuted)
         }
         .help(Text(.loci("health.problems")))
         .popover(isPresented: $showing) { ProblemList(health: health) }

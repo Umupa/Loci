@@ -109,7 +109,7 @@ struct AddMacSheet: View {
     return HStack(spacing: Spacing.xs) {
       Image(systemName: Symbols.link)
         .font(.system(size: 13, weight: .medium))
-        .foregroundStyle(validLink ? Palette.accent : Palette.inkFaint)
+        .foregroundStyle(validLink ? Palette.ink : Palette.inkFaint)
         .accessibilityHidden(true)
       TextField(
         text: $inviteText,

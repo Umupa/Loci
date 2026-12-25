@@ -24,7 +24,7 @@ public struct StartupProblemView: View {
     VStack(spacing: Spacing.l) {
       Image(systemName: Symbols.problem)
         .font(.system(size: Size.emptySymbol))
-        .foregroundStyle(Palette.accent)
+        .foregroundStyle(Palette.inkMuted)
       Text(title)
         .font(Typography.title)
         .foregroundStyle(Palette.ink)

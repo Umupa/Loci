@@ -40,10 +40,7 @@ struct ModelTranslationTests {
         keeping: .online, quality: .audio, siteSubtitles: false, recognition: nil,
         translation: .init(language: "fr", model: nil))
 
-      await network.batches.close()
       let item = try await host.run(AddLink(url: Links.url(Links.article), articleHTML: text, choice: choice))
-      while await network.peak < 10 { try await Task.sleep(for: .milliseconds(5)) }
-      await network.batches.open()
       _ = try #require(await job(host, item.id, where: isDone))
       #expect(await network.peak == 10)
     }

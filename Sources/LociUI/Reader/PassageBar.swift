@@ -205,7 +205,9 @@ struct GlassIconButton: View {
     Button(action: action) {
       Image(systemName: symbol)
         .font(.system(size: 14, weight: .medium))
-        .foregroundStyle(!enabled ? Palette.inkFaint : lit ? Palette.accent : hovering ? Palette.ink : Palette.inkMuted)
+        .foregroundStyle(
+          !enabled ? Palette.inkFaint : lit ? Palette.Marked.fill : hovering ? Palette.ink : Palette.inkMuted
+        )
         .frame(width: Size.iconButton, height: Size.iconButton)
         .background(RoundedRectangle(cornerRadius: Radius.row).fill(hovering && enabled ? Palette.fillStrong : .clear))
         .contentShape(Rectangle())

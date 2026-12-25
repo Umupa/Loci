@@ -39,20 +39,23 @@ struct PlaceScreen: View {
   let failed: (HostError) -> Void
   let libraryShown: () -> Void
 
+  @ViewBuilder private func settings(_ section: SettingsSection) -> some View {
+    switch section {
+    case .general: GeneralSettingsPage()
+    case .models: ModelServicesPage()
+    case .media: MediaSettingsPage()
+    case .remote: RemoteSettingsPage()
+    }
+  }
+
   var body: some View {
     switch place {
     case .library(let category):
       LibraryScreen(category: category, chooseFiles: chooseFiles, failed: failed, libraryShown: libraryShown)
     case .browser:
       BrowserScreen(session: browser)
-    case .settings(.general):
-      GeneralSettingsPage()
-    case .settings(.models):
-      ModelServicesPage()
-    case .settings(.media):
-      MediaSettingsPage()
-    case .settings(.remote):
-      RemoteSettingsPage()
+    case .settings(let section):
+      settings(section).environment(\.settingsSection, section)
     }
   }
 }

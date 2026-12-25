@@ -18,28 +18,28 @@ struct KeepButton: View {
     Button(action: action) {
       Image(systemName: filled ? Symbols.libraryKept : Symbols.library)
         .font(.system(size: saving ? 10.5 : 14))
-        .foregroundStyle(Palette.accent)
+        .foregroundStyle(Palette.ink)
         .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace.downUp))
         .frame(width: Size.iconButton, height: Size.iconButton)
         .overlay { if case .saving(let share) = keeping { KeepRing(share: share).padding(5) } }
         .background(Circle().fill(hovering || choosing ? Palette.fillStrong : .clear))
         .overlay(alignment: .topTrailing) {
           if stopped {
-            Image(systemName: Symbols.retry)
+            Image(systemName: Symbols.attention)
               .font(.system(size: 8, weight: .heavy))
-              .foregroundStyle(Palette.onAccent)
+              .foregroundStyle(Palette.Primary.label)
               .frame(width: 13, height: 13)
-              .background(Circle().fill(Palette.accent))
+              .background(Circle().fill(Palette.Primary.fill))
               .overlay(Circle().strokeBorder(badgeRing, lineWidth: 1.5).padding(-1.5))
               .offset(x: 4, y: -1)
               .transition(reduceMotion ? .identity : .scale.combined(with: .opacity))
           } else if keeping == nil, let count = finds.count {
             Text(verbatim: "\(count)")
               .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
-              .foregroundStyle(Palette.onAccent)
+              .foregroundStyle(Palette.Primary.label)
               .padding(.horizontal, 3)
               .frame(minWidth: 13, minHeight: 13)
-              .background(Capsule().fill(Palette.accent))
+              .background(Capsule().fill(Palette.Primary.fill))
               .overlay(Capsule(style: .circular).strokeBorder(badgeRing, lineWidth: 1.5).padding(-1.5))
               .offset(x: 4, y: -1)
               .transition(reduceMotion ? .identity : .scale.combined(with: .opacity))
@@ -97,7 +97,7 @@ private struct KeepRing: View {
       Circle().stroke(Palette.line, lineWidth: 1.5)
       Circle()
         .trim(from: 0, to: share.map { max($0.value, 0.06) } ?? 0.28)
-        .stroke(Palette.accent, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+        .stroke(Palette.Active.fill, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
         .rotationEffect(.degrees(share == nil && turned ? 270 : -90))
         .animation(
           share == nil && !reduceMotion ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default,
@@ -248,8 +248,8 @@ private struct Box: View {
       if kept {
         Image(systemName: Symbols.done).font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.inkFaint)
       } else if on {
-        RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(Palette.accent)
-        Image(systemName: Symbols.done).font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.onAccent)
+        RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(Palette.Marked.fill)
+        Image(systemName: Symbols.done).font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.Marked.onFill)
       } else {
         RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(Palette.thumb)
         RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(Palette.lineStrong, lineWidth: 1)

@@ -53,14 +53,6 @@ struct ReadingTextTests {
     #expect(text.plain.hasSuffix("见 Borg。"))
   }
 
-  @Test func headingsAreListedWithWhereTheyStart() {
-    let text = ReadingText(markdown: Self.lesson)
-
-    #expect(text.headings.map(\.title) == ["调度器", "过滤"])
-    #expect(text.headings.map(\.level) == [1, 2])
-    #expect(text.headings.allSatisfy { (text.plain as NSString).substring(from: $0.offset).hasPrefix($0.title) })
-  }
-
   @Test func listItemsStartWithTheirMarkers() {
     let plain = ReadingText(markdown: Self.lesson).plain
 

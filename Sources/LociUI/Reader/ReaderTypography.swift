@@ -27,22 +27,16 @@ struct ReaderTypographyButton: View {
   @Binding var typeface: ReaderTypeface
   @Binding var readingWidth: ReadingWidth
   @State private var showing = false
-  @State private var hovering = false
 
   var body: some View {
     Button {
       showing.toggle()
     } label: {
-      Image(systemName: Symbols.textSize)
-        .environment(\.locale, Symbols.latinGlyphs)
-        .font(.system(size: 13, weight: .medium))
-        .foregroundStyle(showing || hovering ? Palette.ink : Palette.inkMuted)
-        .frame(width: Size.iconButton, height: Size.iconButton)
-        .background(RoundedRectangle(cornerRadius: Radius.row).fill(hovering || showing ? Palette.fillStrong : .clear))
-        .contentShape(Rectangle())
+      BarFace(on: showing) {
+        Image(systemName: Symbols.textSize).environment(\.locale, Symbols.latinGlyphs)
+      }
     }
     .buttonStyle(PressStyle())
-    .onHover { hovering = $0 }
     .help(Text(.loci("reader.typography")))
     .accessibilityLabel(Text(.loci("reader.typography")))
     .popover(isPresented: $showing, arrowEdge: .bottom) {
@@ -91,52 +85,33 @@ struct ReaderTypographyForm: View {
   }
 }
 
-/// Top-right glass action capsule over an article: key-points switch, typography, tidy, and translate.
+/// The controls over an article, in one capsule: key points only, how the text looks, what a model does to it, and
+/// the panel while that is closed.
 struct ContentReaderCorner: View {
   let hasPoints: Bool
   let showTypography: Bool
-  let tidiness: ArticleTidiness?
-  let language: ArticleLanguage?
+  let work: ArticleWork?
   @Binding var onlyKeyPoints: Bool
   @Binding var fontSize: Int
   @Binding var typeface: ReaderTypeface
   @Binding var readingWidth: ReadingWidth
   @Binding var mode: SubtitleMode
   @Binding var order: SubtitleStyle.BilingualOrder
-  let panelOpen: Bool
-  let tidy: () -> Void
-  let translate: () -> Void
-  let pause: () -> Void
-  let resume: () -> Void
-  let cancel: () -> Void
+  let actions: ArticleActions
+  /// `nil` while the panel is open.
+  let openPanel: (() -> Void)?
 
   var body: some View {
-    let hasControls =
-      hasPoints || showTypography || (tidiness != nil && !onlyKeyPoints) || (language != nil && !onlyKeyPoints)
-    if hasControls {
+    if hasPoints || showTypography || openPanel != nil {
       HStack(spacing: Spacing.xxs) {
         if hasPoints { OnlyKeyPointsButton(on: $onlyKeyPoints) }
         if showTypography {
           ReaderTypographyButton(fontSize: $fontSize, typeface: $typeface, readingWidth: $readingWidth)
         }
-        if let tidiness, !onlyKeyPoints {
-          TidyButton(
-            progress: tidiness.progress, translating: language?.running ?? false, tidy: tidy, pause: pause,
-            resume: resume, cancel: cancel
-          )
-        }
-        if let language, !onlyKeyPoints {
-          TranslateButton(
-            language: language, mode: $mode, order: $order, translate: translate, pause: pause, resume: resume,
-            cancel: cancel
-          )
-          .disabled(tidiness?.running ?? false)
-        }
+        if let work, !onlyKeyPoints { ArticleButton(work: work, mode: $mode, order: $order, actions: actions) }
+        if let openPanel { PanelButton(title: .loci("panel.expand"), action: openPanel) }
       }
-      .padding(3)
-      .solidGlass(in: Capsule(style: .circular))
-      .padding(.top, 11)
-      .padding(.trailing, panelOpen ? Spacing.s : Spacing.s * 2 + Size.iconButton)
+      .topCorner()
     }
   }
 }

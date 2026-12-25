@@ -176,7 +176,7 @@ struct FieldFace: ViewModifier {
       .overlay {
         RoundedRectangle(cornerRadius: 7, style: .continuous)
           .strokeBorder(
-            invalid ? Palette.failure : focused ? Palette.accentLine : Palette.lineStrong,
+            invalid ? Palette.failure : focused ? Palette.Marked.line : Palette.lineStrong,
             lineWidth: focused || invalid ? 1 : Size.hairline)
       }
       .animation(Motion.quick, value: focused)

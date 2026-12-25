@@ -121,154 +121,10 @@ enum LibraryQuery {
   }
 }
 
-/// Icon-only capsule switcher sized to harmonize with `LinkField` in the library toolbar.
-struct PresentationPicker: View {
-  @Binding var selection: LibraryPresentation
-  @Namespace private var thumb
-
-  var body: some View {
-    HStack(spacing: 2) {
-      ForEach(LibraryPresentation.allCases, id: \.self) { option in
-        let chosen = option == selection
-        Button {
-          withAnimation(Motion.quick) { selection = option }
-        } label: {
-          Image(systemName: option.symbol)
-            .font(.system(size: 13, weight: chosen ? .semibold : .regular))
-            .foregroundStyle(chosen ? Palette.ink : Palette.inkMuted)
-            .frame(width: 34, height: Size.linkField - 8)
-            .background {
-              if chosen {
-                Capsule(style: .circular)
-                  .fill(Palette.surface)
-                  .overlay(Capsule(style: .circular).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
-                  .matchedGeometryEffect(id: "presentation", in: thumb)
-              }
-            }
-            .contentShape(Capsule(style: .circular))
-        }
-        .buttonStyle(.plain)
-        .help(Text(option.name))
-        .accessibilityLabel(Text(option.name))
-        .accessibilityAddTraits(chosen ? .isSelected : [])
-      }
-    }
-    .padding(3)
-    .frame(height: Size.linkField)
-    .background(Capsule(style: .circular).fill(Palette.fillStrong))
-    .overlay(Capsule(style: .circular).strokeBorder(Palette.line, lineWidth: Size.hairline))
-  }
-}
-
-/// Compact capsule menus for reading-status filtering and sorting in the library toolbar.
-struct LibraryFilterSortControls: View {
-  @Binding var filter: LibraryFilter
-  @Binding var sort: LibrarySort
-  @Binding var ascending: Bool
-  var compact = false
-
-  var body: some View {
-    HStack(spacing: Spacing.xs) {
-      Menu {
-        ForEach(LibraryFilter.allCases, id: \.self) { option in
-          Button {
-            filter = option
-          } label: {
-            if filter == option {
-              Label {
-                Text(option.name)
-              } icon: {
-                Image(systemName: Symbols.done)
-              }
-            } else {
-              Text(option.name)
-            }
-          }
-        }
-      } label: {
-        ControlPill(
-          symbol: "line.3.horizontal.decrease",
-          title: filter == .all ? .loci("library.filter") : filter.name,
-          active: filter != .all,
-          iconOnly: compact)
-      }
-      .menuStyle(.button)
-      .buttonStyle(.plain)
-      .menuIndicator(.hidden)
-      .help(Text(.loci("library.filter")))
-
-      Menu {
-        ForEach(LibrarySort.allCases, id: \.self) { option in
-          Button {
-            if sort == option {
-              ascending.toggle()
-            } else {
-              sort = option
-              ascending = option.defaultAscending
-            }
-          } label: {
-            if sort == option {
-              Label {
-                Text(option.name)
-              } icon: {
-                Image(systemName: ascending ? "chevron.up" : "chevron.down")
-              }
-            } else {
-              Text(option.name)
-            }
-          }
-        }
-      } label: {
-        ControlPill(
-          symbol: "arrow.up.arrow.down",
-          title: sort.name,
-          active: sort != .added || ascending,
-          iconOnly: compact)
-      }
-      .menuStyle(.button)
-      .buttonStyle(.plain)
-      .menuIndicator(.hidden)
-      .help(Text(.loci("library.sort")))
-    }
-  }
-}
-
-/// A quiet rounded capsule trigger that matches the height and surface of the library bar.
-struct ControlPill: View {
-  let symbol: String
-  let title: LocalizedStringResource
-  var active = false
-  var iconOnly = false
-  @State private var hovering = false
-
-  var body: some View {
-    HStack(spacing: 5) {
-      Image(systemName: symbol)
-        .font(.system(size: 12, weight: .medium))
-      if !iconOnly {
-        Text(title)
-          .font(Typography.control)
-          .lineLimit(1)
-      }
-    }
-    .foregroundStyle(active ? Palette.accentInk : Palette.inkMuted)
-    .padding(.horizontal, iconOnly ? 12 : 12)
-    .frame(height: Size.linkField)
-    .background(
-      Capsule(style: .circular).fill(active ? Palette.tint : hovering ? Palette.fillStrong : Palette.surface)
-    )
-    .overlay(
-      Capsule(style: .circular).strokeBorder(
-        active ? Palette.accentLine : Palette.lineStrong, lineWidth: Size.hairline)
-    )
-    .contentShape(Capsule(style: .circular))
-    .onHover { hovering = $0 }
-    .animation(Motion.quick, value: hovering)
-  }
-}
-
 /// Cached dictionaries and filtered/sorted ordering for `LibraryScreen`, avoiding per-body rebuilds.
 struct LibraryIndex {
+  /// The page it was last built for.
+  private(set) var category: LibraryCategory?
   var items: [Item] = []
   var itemIDs: [EntityID] = []
   var itemsByID: [EntityID: Item] = [:]
@@ -282,6 +138,7 @@ struct LibraryIndex {
     category: LibraryCategory?, filter: LibraryFilter, sort: LibrarySort, ascending: Bool,
     searchText: String, hits: [SearchHit]
   ) {
+    self.category = category
     progress = Progress(states: states)
     allItemsByID = Dictionary(allItems.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     updateJobs(jobs)

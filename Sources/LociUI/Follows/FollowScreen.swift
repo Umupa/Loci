@@ -53,15 +53,11 @@ struct FollowScreen: View {
             .transition(.opacity.combined(with: .move(edge: .top)))
         }
         if !page.entries.isEmpty {
-          CapsulePicker(
-            selection: $filter,
-            options: [
-              (.all, .loci("follow.filterAll")),
-              (.unsaved, .loci("follow.filterUnsaved")),
-              (.fresh, .loci("follow.filterFresh")),
-            ],
-            compact: true
-          )
+          HStack(spacing: 2) {
+            FilterChip(title: .loci("follow.filterAll"), chosen: filter == .all) { filter = .all }
+            FilterChip(title: .loci("follow.filterUnsaved"), chosen: filter == .unsaved) { filter = .unsaved }
+            FilterChip(title: .loci("follow.filterFresh"), chosen: filter == .fresh) { filter = .fresh }
+          }
           .padding(.top, Spacing.m)
         }
         FollowEntries(page: page, seenBefore: seenBefore ?? page.follow.opened, filter: filter)
@@ -195,10 +191,10 @@ private struct FollowingButton: View {
     Button(action: stop) {
       Image(systemName: hovering ? Symbols.cancel : Symbols.done)
         .font(.system(size: 13, weight: .bold))
-        .foregroundStyle(hovering ? Color.white : Palette.onAccent)
+        .foregroundStyle(hovering ? Color.white : Palette.ink)
         .contentTransition(.symbolEffect(.replace))
         .frame(width: 34, height: 34)
-        .background(Circle().fill(hovering ? Palette.failure : Palette.accent))
+        .background(Circle().fill(hovering ? Palette.failure : Palette.fillStrong))
         .contentShape(Circle())
     }
     .buttonStyle(PressStyle())

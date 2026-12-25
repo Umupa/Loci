@@ -43,6 +43,20 @@ struct TranslatedTextTests {
     #expect(plain.components(separatedBy: "let x = 1").count == 2)
   }
 
+  @Test func aTitlesTranslationUnderItIsSetWellBelowTheTitleAndNoSmallerThanTheText() throws {
+    let text = Self.text(.both)
+    let plain = text.plain as NSString
+    let title = try #require(Self.size(at: plain.range(of: "The Tail at Scale").location, in: text))
+    let gloss = try #require(Self.size(at: plain.range(of: "规模化下的长尾").location, in: text))
+    let bodyGloss = try #require(Self.size(at: plain.range(of: "响应快的系统").location, in: text))
+    #expect(gloss <= title * 0.65)
+    #expect(gloss >= bodyGloss)
+  }
+
+  static func size(at location: Int, in text: ReadingText) -> CGFloat? {
+    (text.string.attribute(.font, at: location, effectiveRange: nil) as? NSFont)?.pointSize
+  }
+
   @Test func theTranslationAloneHidesThePassagesItTranslates() {
     let plain = Self.text(.translation).plain
     #expect(!plain.contains("feel more fluid"))

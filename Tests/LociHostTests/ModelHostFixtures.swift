@@ -76,6 +76,10 @@ final class MemoryModelKeys: ModelKeyStore {
 /// and answers anything else with OK.
 actor TranslationModelNetwork: Network {
   let batches = Latch(open: true)
+  /// Holds the answer to a look over a whole article.
+  let looks = Latch(open: true)
+  /// How many of the next translations come back in the language they were in.
+  private var echoes = 0
   private var permits: Int?
   private var permitWaiters: [CheckedContinuation<Void, Never>] = []
   private var active = 0
@@ -83,6 +87,8 @@ actor TranslationModelNetwork: Network {
   private(set) var keys: [String] = []
   private(set) var prompts: [String] = []
   private(set) var translationInputs: [[String]] = []
+
+  func echoNext(_ count: Int) { echoes = count }
 
   func allowNext(_ count: Int) {
     permits = count
@@ -142,20 +148,19 @@ actor TranslationModelNetwork: Network {
       defer { active -= 1 }
       await batches.wait()
       try? await Task.sleep(for: lines.first?.hasPrefix("#") == true ? .milliseconds(110) : .milliseconds(45))
-      let json = try? JSONEncoder().encode(["lines": lines.map { "translated " + $0 }])
+      let echoed = echoes > 0
+      if echoed { echoes -= 1 }
+      let json = try? JSONEncoder().encode(["lines": lines.map { echoed ? $0 : "translated " + $0 }])
       reply = String(decoding: json ?? Data(), as: UTF8.self)
     } else if userPrompt.contains("list at most 20 key domain terms") {
       let snippet = userPrompt.split(separator: "\n").last.map(String.init) ?? "domain"
       reply = "- glossary: \(snippet)"
-    } else if userPrompt.contains("Wrap the tidied Markdown inside `<tidied>`"),
-      let start = userPrompt.range(of: "The piece:\n", options: .backwards)
-    {
-      active += 1
-      peak = max(peak, active)
-      defer { active -= 1 }
-      await waitForPermit()
-      let piece = String(userPrompt[start.upperBound...])
-      reply = "<tidied>\n" + piece.replacing("Continue reading: footer", with: "") + "\n</tidied>"
+    } else if userPrompt.contains("The blocks:") {
+      await looks.wait()
+      let leftovers = userPrompt.components(separatedBy: "The blocks:\n").last?.split(separator: "\n").enumerated()
+        .filter { $0.element.contains("Continue reading") }.map { "\($0.offset + 1)" }
+      let drop = (leftovers ?? []).joined(separator: ",")
+      reply = #"{"drop":[\#(drop)],"headings":[],"code":[],"terms":"- glossary: queueing"}"#
     } else if userPrompt.contains(#"{"chapters":"#) {
       reply = #"{"chapters":[{"start":0,"title":"Model chapter"}]}"#
     } else if userPrompt.contains(#"{"keyPoints":"#) {

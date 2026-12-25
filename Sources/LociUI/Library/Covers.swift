@@ -4,7 +4,8 @@ import LociModel
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Decoded covers for the window, bounded by their pixel storage and kept in order of use.
+/// Decoded covers for the window, bounded by their pixel storage and kept in order of use: room for about sixty at
+/// the gallery's size on a Retina screen, so going back over them decodes none again.
 @MainActor
 @Observable
 final class Covers {
@@ -27,7 +28,7 @@ final class Covers {
   @ObservationIgnored private var bytes = 0
   private(set) var revision = 0
 
-  init(countLimit: Int = 96, byteLimit: Int = 12 * 1024 * 1024) {
+  init(countLimit: Int = 256, byteLimit: Int = 72 * 1024 * 1024) {
     self.countLimit = countLimit
     self.byteLimit = byteLimit
   }

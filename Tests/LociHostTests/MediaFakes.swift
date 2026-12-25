@@ -306,21 +306,24 @@ final class FakeTranscriptAgent: TranscriptAgent {
     return passages.map { "[\(language)] \($0)" }
   }
 
-  /// Leaves out every line that starts with `Continue reading`, unless told to answer otherwise.
-  func tidy(_ piece: String, title: String) async throws(HostError) -> String {
-    asked.withLock { $0.append("tidy") }
+  /// Drops every block that starts with `Continue reading`, unless told to answer otherwise.
+  func look(over survey: ArticleSurvey, title: String, into language: String?) async throws(HostError)
+    -> ArticleReading
+  {
+    asked.withLock { $0.append("look") }
     if let failure = failing.withLock({ $0 }) { throw .invalidRequest(failure) }
-    if let answer = tidyAnswer.withLock({ $0 }) { return answer(piece) }
-    return piece.split(separator: "\n", omittingEmptySubsequences: false)
-      .filter { !$0.hasPrefix("Continue reading") }.joined(separator: "\n")
+    if let edits = tidyEdits.withLock({ $0 }) { return ArticleReading(edits: edits) }
+    let leftovers = survey.listing.split(separator: "\n").enumerated()
+      .filter { $0.element.contains("Continue reading") }.map { $0.offset + 1 }
+    return ArticleReading(edits: ArticleEdits(dropped: Set(leftovers)))
   }
 
-  /// Makes tidying answer with what `answer` makes of each piece.
-  func answerTidying(_ answer: @escaping @Sendable (String) -> String) {
-    tidyAnswer.withLock { $0 = answer }
+  /// Makes tidying answer with `edits`.
+  func answerTidying(_ edits: ArticleEdits) {
+    tidyEdits.withLock { $0 = edits }
   }
 
-  private let tidyAnswer = Mutex<(@Sendable (String) -> String)?>(nil)
+  private let tidyEdits = Mutex<ArticleEdits?>(nil)
 
   /// Makes passage translations, tidying and key points fail with `reason`, or succeed again with `nil`.
   func fail(_ reason: String?) {

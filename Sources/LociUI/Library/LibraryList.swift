@@ -37,7 +37,7 @@ struct LibraryList<Rows: View>: View {
           if sort == column {
             Image(systemName: ascending ? "chevron.up" : "chevron.down")
               .font(.system(size: 8.5, weight: .semibold))
-              .foregroundStyle(Palette.accentInk)
+              .foregroundStyle(Palette.inkMuted)
           }
         }
         .foregroundStyle(sort == column ? Palette.ink : Palette.inkMuted)
@@ -87,7 +87,7 @@ struct LibraryRow: View {
     .frame(height: 54)
     .padding(.horizontal, 8)
     .background {
-      RoundedRectangle(cornerRadius: Radius.row).fill(chosen ? Palette.tint : hovering ? Palette.fill : .clear)
+      RoundedRectangle(cornerRadius: Radius.row).fill(chosen ? Palette.Marked.wash : hovering ? Palette.fill : .clear)
     }
     .overlay(alignment: .bottom) {
       Rectangle().fill(Palette.line).frame(height: Size.hairline).padding(.leading, 76)
@@ -113,8 +113,8 @@ struct LibraryRow: View {
   @ViewBuilder private var statusCell: some View {
     if let job, state.isBusy {
       busyStatus(job)
-    } else {
-      Self.readingPosition(reading)
+    } else if let position = Self.readingPosition(reading) {
+      position
         .font(.system(size: 12))
         .monospacedDigit()
         .foregroundStyle(Palette.inkMuted)
@@ -151,7 +151,7 @@ struct LibraryRow: View {
             if let share = busyShare {
               Text(verbatim: StageRuler.percent(share))
                 .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(state.isPaused ? Palette.inkMuted : Palette.accentInk)
+                .foregroundStyle(state.isPaused ? Palette.inkMuted : Palette.Active.text)
             }
           }
           StageRuler(segments: StageRuler.segments(of: job, kind: item.kind), size: .compact)
@@ -193,11 +193,12 @@ struct LibraryRow: View {
     }
   }
 
-  static func readingPosition(_ reading: ReadingState?) -> Text {
+  /// Where the reader left off; `nil` where there is no place to show, which leaves the cell empty.
+  static func readingPosition(_ reading: ReadingState?) -> Text? {
     if reading?.finished == true { return Text(.loci("talk.finished")) }
-    guard case .item(_, let anchor)? = reading?.position else { return Text(verbatim: "—") }
+    guard case .item(_, let anchor)? = reading?.position else { return nil }
     switch anchor {
-    case .whole: return Text(verbatim: "—")
+    case .whole: return nil
     case .time(let span): return Text(verbatim: MediaTime.text(span.start))
     case .quote(let quote): return Text(verbatim: quote.text)
     case .page(let region): return Text(.loci("library.page \(region.page)"))

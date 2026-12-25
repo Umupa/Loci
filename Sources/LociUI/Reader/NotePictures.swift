@@ -9,7 +9,7 @@ struct NotePictures: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 9) {
-      RoundedRectangle(cornerRadius: 1).fill(Palette.accent.opacity(0.8)).frame(width: 2)
+      RoundedRectangle(cornerRadius: 1).fill(Palette.Marked.fill.opacity(0.8)).frame(width: 2)
       VStack(alignment: .leading, spacing: Spacing.xs) {
         ForEach(addresses, id: \.self) { address in
           if let image = images[address] {

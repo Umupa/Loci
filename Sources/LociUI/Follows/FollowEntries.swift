@@ -52,7 +52,7 @@ struct FollowEntries: View {
 private struct FreshSeam: View {
   var body: some View {
     LinearGradient(
-      colors: [Palette.accent.opacity(0.7), Palette.accent.opacity(0)], startPoint: .leading, endPoint: .trailing
+      colors: [Palette.lineStrong, Palette.lineStrong.opacity(0)], startPoint: .leading, endPoint: .trailing
     )
     .frame(height: 1)
     .frame(maxWidth: 680)
@@ -72,7 +72,7 @@ private struct FollowEntryRow: View {
     Button(action: act) {
       HStack(alignment: .center, spacing: Spacing.m) {
         Circle()
-          .fill(Palette.accent)
+          .fill(Palette.ink)
           .frame(width: 7, height: 7)
           .opacity(isNew ? 1 : 0)
           .frame(width: 10)
@@ -120,7 +120,7 @@ private struct FollowEntryRow: View {
         .background {
           Color.clear.frame(width: 36, height: 36).flightMark(.episode(entry.episode.key))
         }
-      Text(serif: entry.episode.title, Typography.cardTitle)
+      Text(verbatim: entry.episode.title).font(Typography.cardTitle)
         .foregroundStyle(Palette.ink)
         .lineLimit(1)
       Spacer(minLength: Spacing.s)
@@ -134,15 +134,15 @@ private struct FollowEntryRow: View {
     if entry.item != nil {
       Image(systemName: "checkmark.circle")
         .font(.system(size: 19, weight: .regular))
-        .foregroundStyle(Palette.accent)
+        .foregroundStyle(Palette.inkMuted)
         .transition(.scale(scale: 0.4).combined(with: .opacity))
         .help(Text(.loci("follow.inLibrary")))
     } else {
       Image(systemName: Symbols.add)
         .font(.system(size: 12, weight: .bold))
-        .foregroundStyle(Palette.onAccent)
+        .foregroundStyle(Palette.ink)
         .frame(width: 26, height: 26)
-        .background(Circle().fill(Palette.accent))
+        .background(Circle().fill(Palette.fillStrong))
         .opacity(hovering && takeIn != nil ? 1 : 0)
         .scaleEffect(hovering ? 1 : 0.7)
         .help(Text(.loci("follow.take")))

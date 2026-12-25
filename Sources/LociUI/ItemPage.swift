@@ -143,7 +143,7 @@ struct FetchingItem: View {
               Text(serif: item.title, Serif.Face(size: ReadingStyle.articleTitleSize, weight: .semibold))
                 .foregroundStyle(Palette.ink)
               if let source = item.site ?? item.source?.host()?.replacing(/^www\./, with: "") {
-                Text(verbatim: source).font(Typography.mono).foregroundStyle(Palette.inkMuted)
+                Text(verbatim: source).font(Typography.figures).foregroundStyle(Palette.inkMuted)
               }
               if case .action(_, let problem) = JobLine(job) {
                 details
@@ -206,15 +206,15 @@ struct FetchingItem: View {
   }
 }
 
-/// The line under an article's title: its authors, then site and date in a fixed-width face, then a link to the
+/// The line under an article's title: its authors, then site and date, then a link to the
 /// original; below it, why the reader took it in, in the serif's italic.
 enum Byline {
   static func of(_ item: Item) -> NSAttributedString? {
     let line = NSMutableAttributedString()
-    let mono = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
-    let mutedMono: [NSAttributedString.Key: Any] = [.font: mono, .foregroundColor: Tones.inkMuted]
+    let small = NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .regular)
+    let muted: [NSAttributedString.Key: Any] = [.font: small, .foregroundColor: Tones.inkMuted]
     func separate() {
-      if line.length > 0 { line.append(NSAttributedString(string: "  ·  ", attributes: mutedMono)) }
+      if line.length > 0 { line.append(NSAttributedString(string: " · ", attributes: muted)) }
     }
     if !item.authors.isEmpty {
       line.append(
@@ -225,12 +225,12 @@ enum Byline {
     let place = item.site ?? item.source?.host()?.replacing(/^www\./, with: "")
     if let place {
       separate()
-      line.append(NSAttributedString(string: place, attributes: mutedMono))
+      line.append(NSAttributedString(string: place, attributes: muted))
     }
     if let published = item.published {
       separate()
       line.append(
-        NSAttributedString(string: published.date.formatted(.iso8601.year().month().day()), attributes: mutedMono))
+        NSAttributedString(string: published.date.formatted(.iso8601.year().month().day()), attributes: muted))
     }
     if let source = item.source,
       let symbol = NSImage(systemSymbolName: Symbols.external, accessibilityDescription: nil)?
@@ -240,7 +240,7 @@ enum Byline {
       let attachment = NSTextAttachment()
       attachment.image = symbol
       attachment.bounds = CGRect(x: 0, y: -2, width: symbol.size.width, height: symbol.size.height)
-      line.append(NSAttributedString(string: "  ", attributes: mutedMono))
+      line.append(NSAttributedString(string: "  ", attributes: muted))
       let link = NSMutableAttributedString(attachment: attachment)
       link.addAttribute(.link, value: source, range: link.fullRange)
       line.append(link)

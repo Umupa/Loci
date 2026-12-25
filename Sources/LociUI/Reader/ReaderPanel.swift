@@ -124,12 +124,12 @@ private struct ReaderPanelHeader: View {
                 .background {
                   if reduceMotion {
                     Capsule()
-                      .fill(Palette.surface)
+                      .fill(Palette.thumb)
                       .cardShadow(Capsule())
                       .opacity(chosen ? 1 : 0)
                   } else if chosen {
                     Capsule()
-                      .fill(Palette.surface)
+                      .fill(Palette.thumb)
                       .cardShadow(Capsule())
                       .matchedGeometryEffect(id: "thumb", in: thumb)
                   }
@@ -149,7 +149,8 @@ private struct ReaderPanelHeader: View {
       }
     }
     .padding(.horizontal, Spacing.s)
-    .frame(height: 56)
+    .padding(.top, Size.topBarTop)
+    .frame(height: Size.pageBar, alignment: .top)
   }
 
   private static let baseTabs: [(value: SideTab, key: String)] = [
@@ -232,20 +233,13 @@ struct PanelButton: View {
   let title: LocalizedStringResource
   var cachedLabel: String?
   let action: () -> Void
-  @State private var hovering = false
 
   var body: some View {
     let label = cachedLabel.map(Text.init(verbatim:)) ?? Text(title)
     Button(action: action) {
-      Image(systemName: Symbols.panel)
-        .font(.system(size: 14))
-        .foregroundStyle(hovering ? Palette.ink : Palette.inkMuted)
-        .frame(width: Size.iconButton, height: Size.iconButton)
-        .background(RoundedRectangle(cornerRadius: Radius.row).fill(hovering ? Palette.fillStrong : .clear))
-        .contentShape(Rectangle())
+      BarFace { Image(systemName: Symbols.panel) }
     }
     .buttonStyle(PressStyle())
-    .onHover { hovering = $0 }
     .help(label)
     .accessibilityLabel(label)
   }

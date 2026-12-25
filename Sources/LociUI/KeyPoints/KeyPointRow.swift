@@ -22,7 +22,7 @@ struct KeyPointRow: View {
         } else {
           Text(verbatim: "\(number)")
             .font(.system(size: 12, weight: .bold).monospacedDigit())
-            .foregroundStyle(Palette.accentInk)
+            .foregroundStyle(Palette.inkMuted)
             .frame(width: 18, alignment: .leading)
             .padding(.top, 1)
         }
@@ -38,7 +38,7 @@ struct KeyPointRow: View {
             .lineLimit(3)
           Text(verbatim: KeyPointWords.place(point))
             .font(.system(size: 11.5).monospacedDigit())
-            .foregroundStyle(progress != nil ? Palette.accentInk : Palette.inkMuted)
+            .foregroundStyle(progress != nil ? Palette.Active.text : Palette.inkMuted)
             .padding(.top, 1)
         }
         .multilineTextAlignment(.leading)
@@ -48,14 +48,14 @@ struct KeyPointRow: View {
       .padding(Spacing.xs)
       .background(
         RoundedRectangle(cornerRadius: Radius.group, style: .continuous)
-          .fill(progress != nil ? Palette.tint : hovering ? Palette.fill : .clear)
+          .fill(progress != nil ? Palette.Active.wash : hovering ? Palette.fill : .clear)
       )
       .overlay(alignment: .bottom) {
         if let progress {
           GeometryReader { frame in
-            Capsule().fill(Palette.accent.opacity(0.25))
+            Capsule().fill(Palette.Active.fill.opacity(0.25))
               .overlay(alignment: .leading) {
-                Capsule().fill(Palette.accent).frame(width: frame.size.width * min(max(progress, 0), 1))
+                Capsule().fill(Palette.Active.fill).frame(width: frame.size.width * min(max(progress, 0), 1))
               }
           }
           .frame(height: 2)
@@ -81,11 +81,11 @@ struct KeyPointRow: View {
         )
       Text(verbatim: "\(number)")
         .font(.system(size: 11, weight: .bold).monospacedDigit())
-        .foregroundStyle(progress != nil ? Palette.onAccent : Palette.onCover)
+        .foregroundStyle(progress != nil ? Palette.Active.onFill : Palette.onCover)
         .frame(minWidth: 18, minHeight: 18)
         .background {
           if progress != nil {
-            RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Palette.accent)
+            RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Palette.Active.fill)
           } else {
             RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.ultraThinMaterial)
               .environment(\.colorScheme, .dark)

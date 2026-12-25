@@ -244,6 +244,8 @@ public struct SystemNetwork: Network {
   }
 
   private static func failure(_ error: any Error) -> FetchError {
-    FetchError(reason: (error as? URLError)?.localizedDescription ?? error.localizedDescription)
+    let url = error as? URLError
+    let cause: Job.Cause? = url.flatMap { $0.code == .cancelled ? nil : .network }
+    return FetchError(reason: url?.localizedDescription ?? error.localizedDescription, cause: cause)
   }
 }

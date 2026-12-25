@@ -94,7 +94,7 @@ struct TranscriptPending: View {
             .changesData(fix.changesData)
           if case .downloadModel(let model) = fix {
             Text(verbatim: model.sizeText)
-              .font(Typography.mono)
+              .font(Typography.figures)
               .foregroundStyle(Palette.inkMuted)
           }
         }
@@ -141,7 +141,8 @@ struct RecognitionCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Spacing.xs) {
       HStack(spacing: 7) {
-        Image(systemName: Symbols.recognizing).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.accent)
+        Image(systemName: Symbols.recognizing).font(.system(size: 12, weight: .medium)).foregroundStyle(
+          Palette.Active.fill)
         Text(
           joining: Text(.loci("job.recognizing")), Text(verbatim: " · \(Int((progress.value * 100).rounded()))%")
         )

@@ -60,10 +60,10 @@ struct ReaderTableTests {
       let firstWord = (table.string as NSString).range(of: "CubeHypervisor")
       let layout = try #require(table.layoutManager)
       let color = layout.temporaryAttribute(.backgroundColor, atCharacterIndex: firstWord.location, effectiveRange: nil)
-      #expect(color as? NSColor == Tones.readerMark)
+      #expect(color as? NSColor == Tones.Marked.readerBand)
       let underline = layout.temporaryAttribute(
         .underlineColor, atCharacterIndex: firstWord.location, effectiveRange: nil)
-      #expect(underline as? NSColor == Tones.accent)
+      #expect(underline as? NSColor == Tones.Marked.fill)
     }
 
     let quote = try TextQuote("网络\tCubeVS\tnftables\t出网策略")

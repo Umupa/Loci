@@ -88,8 +88,8 @@ public struct RootView: View {
       if let roster {
         MachineMenu(roster: roster, current: current ?? roster.this.id, choose: choose, close: { menuOpen = false })
           .frame(width: PaneWidth.sidebar.clamped(sidebarWidth) - Spacing.xs * 2)
-          .padding(.leading, Spacing.xs * 2)
-          .padding(.bottom, Spacing.xs + Size.machineMenuLift)
+          .padding(.leading, Spacing.xs)
+          .padding(.bottom, Size.machineMenuLift)
       }
     }
     .overlay { sheets }

@@ -71,12 +71,12 @@ struct KeyPassagesReader: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(
         RoundedRectangle(cornerRadius: Radius.group, style: .continuous)
-          .fill(flashing == number ? Palette.flash : Palette.tint)
+          .fill(flashing == number ? Palette.Marked.flash : Palette.Marked.wash)
       )
       .overlay(alignment: .topLeading) {
         Text(verbatim: "\(number)")
-          .font(.system(size: 12, weight: .bold).monospaced())
-          .foregroundStyle(Palette.accentInk)
+          .font(.system(size: 12, weight: .bold).monospacedDigit())
+          .foregroundStyle(Palette.Marked.text)
           .frame(width: 24, alignment: .trailing)
           .offset(x: -30, y: 14)
       }
@@ -121,7 +121,7 @@ private struct FoldDivider: View {
       HStack(spacing: 10) {
         Rectangle().fill(hovering ? Palette.inkMuted : Palette.lineStrong).frame(height: Size.hairline)
         Text(.loci("keypoints.folded \(count)"))
-          .font(.system(size: 11.5).monospaced())
+          .font(.system(size: 11.5).monospacedDigit())
           .foregroundStyle(hovering ? Palette.ink : Palette.inkMuted)
           .fixedSize()
         Rectangle().fill(hovering ? Palette.inkMuted : Palette.lineStrong).frame(height: Size.hairline)

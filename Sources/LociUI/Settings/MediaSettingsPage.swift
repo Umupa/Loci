@@ -8,7 +8,7 @@ struct MediaSettingsPage: View {
   @State private var feed: Feed<MediaSetup>?
 
   var body: some View {
-    SettingsPage(symbol: Symbols.media, title: .loci("settings.media"), width: Size.wideSettingsWidth) {
+    SettingsPage(width: Size.wideSettingsWidth) {
       Group {
         if let setup = feed?.value {
           StorageSection()
@@ -25,7 +25,7 @@ struct MediaSettingsPage: View {
               Button {
                 run(DetectComponents(again: true))
               } label: {
-                Text(.loci("media.detectAgain")).font(Typography.button).foregroundStyle(Palette.accentInk)
+                Text(.loci("media.detectAgain")).font(Typography.button).foregroundStyle(Palette.ink)
               }
               .buttonStyle(.plain)
             }
@@ -72,7 +72,7 @@ struct ComponentRow: View {
         tile
         HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
           Text(verbatim: status.component.name)
-          detail.font(Typography.mono).foregroundStyle(Palette.inkMuted)
+          detail.font(Typography.figures).foregroundStyle(Palette.inkMuted)
         }
         .lineLimit(1)
       }
@@ -80,7 +80,7 @@ struct ComponentRow: View {
       switch work {
       case .running(let share):
         Meter(share: share?.value ?? 0, width: 52)
-        Text(verbatim: share.map { "\(Int(($0.value * 100).rounded()))%" } ?? "").font(Typography.mono)
+        Text(verbatim: share.map { "\(Int(($0.value * 100).rounded()))%" } ?? "").font(Typography.figures)
           .foregroundStyle(Palette.inkMuted)
       case .failed(let reason):
         Text(verbatim: reason).font(.system(size: 12)).foregroundStyle(Palette.inkMuted).lineLimit(1).help(reason)

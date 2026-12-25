@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LociModel
 import LociReaderKit
@@ -25,6 +26,34 @@ import Testing
     #expect(!PlayerSource.ranges(ranged).showsPicture)
     let sound = OnlineStream(url: URL(string: "https://media.example.com/a.m4a")!, audioOnly: true)
     #expect(!PlayerSource.online(sound).showsPicture)
+  }
+
+  /// The play bar under a 1280-point window with the sidebar open is about 1050 points wide: an episode's title of
+  /// forty characters reads whole there, rather than stopping at a fixed width.
+  @MainActor @Test func aTitleThatFitsAWideBarIsNotCutShort() {
+    let title = NSAttributedString(
+      string: "Why Inference Is Eating the Data Center",
+      attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium)])
+    let room = PlayBar.titleRoom(in: 1050, tight: false) - Size.playBarCover - 10
+    #expect(title.size().width <= room)
+    #expect(PlayBar.titleRoom(in: 560, tight: true) == .infinity)
+  }
+
+  /// The way back to the sentence playing points toward it, and is not offered while it shows.
+  @Test func theWayBackPointsTowardTheSentencePlaying() {
+    let visible = CGRect(x: 0, y: 400, width: 600, height: 300)
+    let above = CGRect(x: 0, y: 360, width: 600, height: 20)
+    let shown = CGRect(x: 0, y: 500, width: 600, height: 20)
+    let below = CGRect(x: 0, y: 720, width: 600, height: 20)
+    #expect(PlayingPlace.of(above, visible: visible, playing: 5, laidOut: 3...9) == .above)
+    #expect(PlayingPlace.of(shown, visible: visible, playing: 5, laidOut: 3...9) == .inView)
+    #expect(PlayingPlace.of(below, visible: visible, playing: 5, laidOut: 3...9) == .below)
+    #expect(
+      PlayingPlace.of(
+        CGRect(x: 0, y: 650, width: 600, height: 20), visible: visible, playing: 5, laidOut: nil,
+        coveredBelow: 60) == .below)
+    #expect(PlayingPlace.of(nil, visible: visible, playing: 1, laidOut: 3...9) == .above)
+    #expect(PlayingPlace.of(nil, visible: visible, playing: 40, laidOut: 3...9) == .below)
   }
 
   @Test func theClockShowsMinutesAndSecondsAndHoursOnceThereAreAny() {

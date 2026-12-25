@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LociModel
 import Testing
@@ -28,6 +29,64 @@ struct EpisodeSnapshots {
     )
   }
 
+  /// Scrolled part way down in a window just wide enough for both columns: the transcript passes under the top bar's
+  /// buttons, fading out before it reaches them.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func scrolledUnderTheTopBar(appearance: Snapshot.Appearance) async throws {
+    let library = try SampleLibrary()
+    try await LibrarySnapshots.shoot(
+      "episode-under-bar", library, at: LibrarySnapshots.reading(library.podcast.id), appearance: appearance,
+      standIns: StandIns(moment: MediaMoment(scrolledAway: true, panelFolded: true)),
+      size: CGSize(width: 980, height: 440),
+      defaults: Self.defaults(.both)
+    ) { window in
+      guard let root = window.contentView, let scroll = Self.tallest(in: root) else { return false }
+      let target = CGPoint(x: 0, y: 130)
+      if scroll.contentView.bounds.origin != target {
+        scroll.contentView.scroll(to: target)
+        scroll.reflectScrolledClipView(scroll.contentView)
+      }
+      return true
+    }
+  }
+
+  /// Scrolled to the end, past the sentence playing: an arrow at the top points back up to it.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func scrolledPastThePlayingSentence(appearance: Snapshot.Appearance) async throws {
+    let library = try SampleLibrary()
+    try await LibrarySnapshots.shoot(
+      "episode-back-up", library, at: LibrarySnapshots.reading(library.podcast.id), appearance: appearance,
+      standIns: StandIns(moment: MediaMoment(scrolledAway: true, panelFolded: true)),
+      size: CGSize(width: 980, height: Size.windowMinimum.height),
+      defaults: Self.defaults(.both)
+    ) { window in
+      guard let root = window.contentView, let scroll = Self.tallest(in: root), let document = scroll.documentView
+      else { return false }
+      let end = CGPoint(x: 0, y: document.frame.height - scroll.contentView.bounds.height)
+      if scroll.contentView.bounds.origin != end {
+        scroll.contentView.scroll(to: end)
+        scroll.reflectScrolledClipView(scroll.contentView)
+      }
+      return true
+    }
+  }
+
+  /// The innermost scroll view holding the most, which on an episode's page is its transcript.
+  static func tallest(in view: NSView) -> NSScrollView? {
+    var found: [NSScrollView] = []
+    func walk(_ view: NSView) {
+      if let scroll = view as? NSScrollView,
+        (scroll.documentView?.frame.height ?? 0) > scroll.contentView.bounds.height + 130
+      {
+        found.append(scroll)
+      }
+      view.subviews.forEach(walk)
+    }
+    walk(view)
+    let innermost = found.filter { outer in !found.contains { $0 !== outer && $0.isDescendant(of: outer) } }
+    return innermost.max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
+  }
+
   /// E-S11–E-S15, O-S5: where the transcript goes with none yet, while it is recognized, before and while it is
   /// translated with the sentences translated so far under theirs, and when recognition waits for its model.
   @Test(arguments: [SampleEpisode.untranscribed, .recognizing, .untranslated, .translating, .stopped])
@@ -40,7 +99,7 @@ struct EpisodeSnapshots {
     }
   }
 
-  /// E-S1: the episode goes on playing in the bar at the foot of the sidebar beside the main conversation.
+  /// E-S1: the episode goes on playing in the bar under every page.
   @Test(arguments: Snapshot.Appearance.allCases)
   func playBar(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
@@ -49,26 +108,19 @@ struct EpisodeSnapshots {
       standIns: StandIns(listening: library.podcast.id))
   }
 
-  /// E-S16: the bar opened out in the sidebar to its progress, key points and controls, over an article.
+  /// E-S17: in the narrowest window, over an article and on the episode's own page, where the chapters and the
+  /// transcript take turns.
   @Test(arguments: Snapshot.Appearance.allCases)
-  func openedPlayBar(appearance: Snapshot.Appearance) async throws {
+  func narrow(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
     try await LibrarySnapshots.shoot(
-      "play-bar-opened", library, at: LibrarySnapshots.reading(library.article.id), appearance: appearance,
-      standIns: StandIns(listening: library.podcast.id, playBarOpened: true))
-  }
-
-  /// E-S17: with the sidebar folded, the bar waits in the window's lower corner, and opens out there.
-  @Test(arguments: Snapshot.Appearance.allCases)
-  func playBarInTheCorner(appearance: Snapshot.Appearance) async throws {
-    for opened in [false, true] {
-      let library = try SampleLibrary()
-      let defaults = LibrarySnapshots.defaults(panel: true)
-      defaults.set(false, forKey: "sidebarShown")
-      try await LibrarySnapshots.shoot(
-        opened ? "play-bar-corner-opened" : "play-bar-corner", library, at: WindowState(), appearance: appearance,
-        standIns: StandIns(listening: library.podcast.id, playBarOpened: opened), defaults: defaults)
-    }
+      "play-bar-narrow", library, at: LibrarySnapshots.reading(library.article.id), appearance: appearance,
+      standIns: StandIns(listening: library.podcast.id), size: Size.windowMinimum,
+      defaults: LibrarySnapshots.defaults(panel: false))
+    try await LibrarySnapshots.shoot(
+      "episode-narrow", library, at: LibrarySnapshots.reading(library.podcast.id), appearance: appearance,
+      standIns: StandIns(moment: MediaMoment(panelFolded: true)), size: Size.windowMinimum,
+      defaults: Self.defaults(.original))
   }
 
   /// E-S8: a video left while playing goes on in the corner over the main conversation, its subtitles with it.

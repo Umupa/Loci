@@ -130,7 +130,7 @@ struct DeletedNotice: View {
       Button(action: undo) {
         Text(.loci("library.undo"))
           .font(Typography.control.weight(.semibold))
-          .foregroundStyle(Palette.accentInk)
+          .foregroundStyle(Palette.ink)
           .contentShape(Rectangle())
       }
       .buttonStyle(PressStyle())

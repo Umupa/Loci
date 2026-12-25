@@ -78,7 +78,7 @@ public struct AppUpdateWindow: View {
     case .checked(.waiting(_, let busy)):
       Note(UpdateWords.waiting(for: busy), symbol: Symbols.waiting)
     case .checked(.failed(_, let failure)):
-      Note(UpdateWords.failed(failure), symbol: Symbols.retry)
+      Note(UpdateWords.failed(failure), symbol: Symbols.attention)
     }
   }
 
@@ -171,7 +171,7 @@ private struct Note: View {
       if let symbol {
         Image(systemName: symbol)
           .font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(symbol == Symbols.done ? Palette.accent : Palette.inkMuted)
+          .foregroundStyle(symbol == Symbols.done ? Palette.ink : Palette.inkMuted)
       }
       Text(words)
     }
@@ -193,7 +193,7 @@ private struct DownloadBar: View {
           ProgressView().progressViewStyle(.linear)
         }
       }
-      .tint(Palette.accent)
+      .tint(Palette.Active.fill)
       Text(share.map { $0.value.formatted(.percent.precision(.fractionLength(0))) } ?? "")
         .font(Typography.caption.monospacedDigit())
         .foregroundStyle(Palette.inkMuted)

@@ -54,15 +54,6 @@ struct PaletteTests {
     }
   }
 
-  @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
-  func theSelectedSidebarSymbolIsReadableAnywhereInTheSidebar(appearance: NSAppearance.Name) {
-    let symbol = Self.components(of: Palette.sidebarSelectedInk, in: appearance)
-    for surface in [Tones.sidebarTop, Tones.sidebarMiddle, Tones.sidebarBottom] {
-      let background = Self.components(of: Palette.tint, in: appearance, over: surface)
-      #expect(Self.contrast(symbol, background) >= 4.5)
-    }
-  }
-
   @Test func eachColorHasItsOwnDarkValue() {
     let canvas = (Self.components(of: Palette.canvas, in: .aqua), Self.components(of: Palette.canvas, in: .darkAqua))
 
@@ -73,7 +64,7 @@ struct PaletteTests {
   /// What is selected is washed in amber, not filled with it.
   @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
   func aSelectionIsAWashOfAmber(appearance: NSAppearance.Name) {
-    #expect(Self.alpha(of: Palette.tint, in: appearance) < 0.2)
-    #expect(Self.alpha(of: Palette.mark, in: appearance) < 0.35)
+    #expect(Self.alpha(of: Palette.Marked.wash, in: appearance) < 0.2)
+    #expect(Self.alpha(of: Palette.Marked.band, in: appearance) < 0.35)
   }
 }

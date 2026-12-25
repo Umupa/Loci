@@ -1,9 +1,9 @@
 import LociModel
 import SwiftUI
 
-/// Beside the play button of an episode in another language. Before there is a translation it is a round
-/// translate button; while translating or paused it opens a compact progress card with pause, resume and
-/// cancel controls; once translated it shows only the clean three-segment language switch.
+/// In the top bar of an episode in another language. Before there is a translation it is a translate button; while
+/// translating or paused it rings with progress and opens a card with pause, resume and cancel; once translated it is
+/// a menu of the original, both, and the translation.
 struct EpisodeLanguageControl: View {
   let language: EpisodeState.Language
   @Binding var mode: SubtitleMode
@@ -13,38 +13,49 @@ struct EpisodeLanguageControl: View {
   var cancelTranslation: () -> Void = {}
   @Environment(\.openPlace) private var openPlace
   @Environment(\.reducesMotion) private var reduceMotion
-  @State private var hovering = false
   @State private var popoverOpen = false
   @State private var options: Feed<ModelOptions>?
 
   private var translated: Bool { language == .translated }
 
   var body: some View {
-    HStack(spacing: 2) {
-      if !translated {
-        Button(action: handleTap) { face }
+    Group {
+      if translated {
+        modes
+      } else {
+        Button(action: handleTap) { BarFace { face } }
           .buttonStyle(PressStyle())
           .changesData()
-          .onHover { hovering = $0 }
           .help(Text(help))
           .accessibilityLabel(Text(help))
           .popover(isPresented: $popoverOpen, arrowEdge: .bottom) { progressPopover }
-      } else {
-        ForEach(SubtitleMode.allCases, id: \.self) { choice in
-          ModeSegment(title: choice.name, chosen: mode == choice) { mode = choice }
-        }
-        .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
       }
     }
-    .padding(.horizontal, translated ? 3 : 0)
-    .frame(height: Size.episodePlay)
-    .background(Capsule().fill(Palette.fillStrong))
-    .clipShape(Capsule())
-    .animation(reduceMotion ? nil : Motion.standard, value: translated)
     .onChange(of: inFlight) { _, active in
       if !active { popoverOpen = false }
     }
     .subscribing(AvailableModels(), into: $options)
+  }
+
+  /// Once translated: the original, both, or the translation, from one button that shows which.
+  private var modes: some View {
+    Menu {
+      Picker(selection: $mode) {
+        ForEach(SubtitleMode.allCases, id: \.self) { choice in Text(choice.name).tag(choice) }
+      } label: {
+        EmptyView()
+      }
+      .pickerStyle(.inline)
+    } label: {
+      BarFace(on: mode != .original) { Image(systemName: Symbols.translate) }
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .help(Text(mode.name))
+    .accessibilityLabel(Text(.loci("episode.language")))
+    .accessibilityValue(Text(mode.name))
   }
 
   private var face: some View {
@@ -54,7 +65,7 @@ struct EpisodeLanguageControl: View {
         Circle()
           .trim(from: 0, to: max(progress.value, 0.04))
           .stroke(
-            isPaused ? Palette.inkMuted : Palette.accent,
+            isPaused ? Palette.inkMuted : Palette.Active.fill,
             style: StrokeStyle(lineWidth: 2, lineCap: .round)
           )
           .rotationEffect(.degrees(-90))
@@ -62,15 +73,10 @@ struct EpisodeLanguageControl: View {
       }
       Image(systemName: symbol)
         .font(.system(size: isPaused ? 11 : 14, weight: .medium))
-        .foregroundStyle(
-          isTranslating ? Palette.accentInk : hovering ? Palette.ink : Palette.inkMuted
-        )
+        .foregroundStyle(isTranslating ? Palette.Active.text : Palette.inkMuted)
         .contentTransition(.symbolEffect(.replace))
     }
-    .padding(2)
-    .frame(width: Size.episodePlay, height: Size.episodePlay)
-    .background(Circle().fill(hovering ? Palette.fillStrong : .clear))
-    .contentShape(Circle())
+    .padding(3)
   }
 
   private var progressPopover: some View {
@@ -163,7 +169,7 @@ struct EpisodeLanguageControl: View {
   }
 
   private var symbol: String {
-    if failed { return Symbols.retry }
+    if failed { return Symbols.attention }
     if isPaused { return Symbols.pause }
     return Symbols.translate
   }
@@ -210,32 +216,5 @@ struct EpisodeLanguageControl: View {
     case .translated: .loci("article.languages")
     case .offer, .none: configured ? .loci("article.translate") : .loci("keypoints.configureModels")
     }
-  }
-}
-
-/// One of the original, both and the translation; the chosen one is a raised chip.
-private struct ModeSegment: View {
-  let title: LocalizedStringResource
-  let chosen: Bool
-  let action: () -> Void
-  @State private var hovering = false
-
-  var body: some View {
-    Button(action: action) {
-      Text(title)
-        .font(.system(size: 12.5, weight: chosen ? .semibold : .medium))
-        .foregroundStyle(chosen || hovering ? Palette.ink : Palette.inkMuted)
-        .padding(.horizontal, 11)
-        .frame(height: Size.episodePlay - 6)
-        .background {
-          if chosen {
-            Capsule().fill(Palette.floating).shadow(color: .black.opacity(0.12), radius: 2, y: 1)
-          }
-        }
-        .contentShape(Capsule())
-    }
-    .buttonStyle(.plain)
-    .onHover { hovering = $0 }
-    .animation(Motion.quick, value: chosen)
   }
 }

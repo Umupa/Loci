@@ -2,191 +2,184 @@ import LociModel
 import LociReaderKit
 import SwiftUI
 
-/// The episode playing, wherever the window goes: a fixed-height row at the foot of the sidebar, or its cover
-/// and play button in the window's lower corner while the sidebar is folded. Clicking it opens the floating
-/// control card beside it; clicking its cover opens the episode's page. Time-driven progress is isolated inside
-/// small leaf views so `PlayBar.body` never rebuilds at 4Hz.
+/// What plays, on a card of its own under the page wherever the window goes, as a music player has it: what it is
+/// at one end, its controls and how far it has got in the middle, speed and stop at the other. Only the leaves that
+/// show the time follow the clock.
 struct PlayBar: View {
-  /// Where the bar sits, which sets its compact resting shape.
-  enum Place: Equatable { case sidebar, corner }
-
-  @Environment(\.standIns) private var standIns
-  let episode: Item
+  let item: Item
   let player: Player
-  let place: Place
-  let opened: Bool
-  let toggleOpen: () -> Void
+  /// The page in front is this item's, so there is nowhere to go from here.
+  let onItsPage: Bool
+  /// Shows or hides the picture of a video; `nil` for a podcast.
+  let picture: (() -> Void)?
   let open: () -> Void
-  @State private var hovering = false
+  let stop: () -> Void
+  @State private var keyPoints: Feed<KeyPointsPage>?
+  @State private var media: Feed<MediaPage>?
+  @State private var width: CGFloat = 800
 
-  private var active: Bool { opened || standIns?.playBarOpened == true }
+  private var tight: Bool { width < 620 }
 
   var body: some View {
-    head
-      .padding(padding)
-      .overlay(alignment: .bottom) {
-        if place == .sidebar {
-          PlayBarLineLeaf(player: player, length: length)
-            .padding(.horizontal, 8)
-            .padding(.bottom, 4)
-        }
+    let timeline = timeline
+    HStack(spacing: Spacing.m) {
+      PlayBarTitle(item: item, player: player, timeline: timeline, onItsPage: onItsPage, open: open)
+        .frame(
+          minWidth: tight ? nil : Size.playBarTitle, maxWidth: Self.titleRoom(in: width, tight: tight),
+          alignment: .leading)
+      transport
+      if tight {
+        RemainingLeaf(player: player, length: timeline.length)
+      } else {
+        ElapsedLeaf(player: player)
+        ScrubberLeaf(player: player, timeline: timeline)
+        RemainingLeaf(player: player, length: timeline.length)
       }
-      .background { ground }
-      .contentShape(shape)
-      .anchorPreference(key: PlayBarAnchorKey.self, value: .bounds) { PlayBarAnchor(place: place, bounds: $0) }
-      .onHover { hovering = $0 }
-      .animation(Motion.quick, value: hovering)
-      .animation(Motion.quick, value: active)
+      HStack(spacing: 2) {
+        SpeedChip(player: player)
+        if let picture {
+          BarButton(
+            symbol: Symbols.pictureInPicture, title: .loci("player.pictureInPicture"), action: picture)
+        }
+        BarButton(symbol: Symbols.cancel, title: .loci("player.close"), action: stop)
+      }
+    }
+    .padding(.leading, 10)
+    .padding(.trailing, Spacing.s)
+    .frame(height: Size.playBar)
+    .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+    .overlay(alignment: .top) { if tight { LineLeaf(player: player, length: timeline.length) } }
+    .pageCard()
+    .subscribing(ItemKeyPoints(item: item.id), into: $keyPoints)
+    .subscribing(ItemMedia(item: item.id), into: $media)
   }
 
-  @ViewBuilder private var head: some View {
-    if place == .corner {
-      HStack(spacing: Spacing.xxs) {
-        Button(action: toggleOpen) {
-          PlayBarRingLeaf(episode: episode, player: player, length: length)
-        }
-        .buttonStyle(PressStyle())
-        .help(Text(verbatim: episode.title))
-        .accessibilityLabel(Text(active ? .loci("player.hideControls") : .loci("player.showControls")))
-        if hovering && !active {
-          Text(verbatim: episode.title)
-            .font(Typography.caption.weight(.semibold))
-            .foregroundStyle(Palette.ink)
-            .lineLimit(1)
-            .frame(maxWidth: Size.playBarHoverTitle, alignment: .leading)
-            .transition(.opacity.combined(with: .move(edge: .leading)))
-        }
-        toggle(size: 30)
+  /// The most the title takes: a share of a wide bar, so a title that fits is never cut short, and all that is left
+  /// of a tight one.
+  static func titleRoom(in width: CGFloat, tight: Bool) -> CGFloat {
+    tight ? .infinity : max(Size.playBarTitle, width * 0.32)
+  }
+
+  private var transport: some View {
+    HStack(spacing: Spacing.xxs) {
+      RoundIconButton(symbol: Symbols.back15, title: .loci("player.skipBack"), size: 28, symbolSize: 14, muted: true) {
+        player.skip(by: .seconds(-15))
       }
-    } else {
-      HStack(spacing: 9) {
-        Button(action: open) {
-          SquareCover(item: episode, corner: Radius.small)
-            .frame(width: Size.playBarCover, height: Size.playBarCover)
-            .overlay(
-              RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                .strokeBorder(Palette.lineStrong, lineWidth: Size.hairline)
-            )
-            .opacity(player.playing ? 1 : 0.75)
-        }
-        .buttonStyle(PressStyle())
-        .help(Text(.loci("player.openEpisode")))
-        .accessibilityLabel(Text(.loci("player.openEpisode")))
-        Button(action: toggleOpen) {
-          titles.contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(active ? .loci("player.hideControls") : .loci("player.showControls")))
-        toggle(size: 28)
+      PlayToggle(player: player, size: Size.playBarButton) { player.toggle() }
+      RoundIconButton(
+        symbol: Symbols.forward30, title: .loci("player.skipForward"), size: 28, symbolSize: 14, muted: true
+      ) {
+        player.skip(by: .seconds(30))
       }
     }
   }
 
-  private var titles: some View {
-    VStack(alignment: .leading, spacing: 1) {
-      Text(verbatim: episode.title)
-        .font(Typography.caption.weight(.semibold))
-        .foregroundStyle(Palette.ink)
+  private var timeline: Timeline {
+    Timeline(
+      length: player.length ?? item.length ?? .zero, outline: media?.value?.outline,
+      keyPoints: keyPoints?.value?.keyPoints?.points ?? [])
+  }
+}
+
+/// The cover, the title, and under it the chapter playing or where the item comes from.
+private struct PlayBarTitle: View {
+  let item: Item
+  let player: Player
+  let timeline: Timeline
+  let onItsPage: Bool
+  let open: () -> Void
+
+  var body: some View {
+    Button(action: open) {
+      HStack(spacing: 10) {
+        SquareCover(item: item, corner: Radius.thumbnail)
+          .frame(width: Size.playBarCover, height: Size.playBarCover)
+          .overlay(
+            RoundedRectangle(cornerRadius: Radius.thumbnail, style: .continuous)
+              .strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: item.title).font(Typography.bodyEmphasis).foregroundStyle(Palette.ink)
+          Text(verbatim: timeline.chapter(at: player.time)?.title ?? item.sourceName ?? "")
+            .font(Typography.caption).foregroundStyle(Palette.inkMuted)
+        }
         .lineLimit(1)
-      HStack(spacing: 4) {
-        if let show = episode.site ?? episode.authors.first {
-          Text(verbatim: show).lineLimit(1)
-          Text(verbatim: "·").foregroundStyle(Palette.inkFaint)
-        }
-        PlayBarRemainingLeaf(player: player, length: length)
       }
-      .font(.system(size: 11))
-      .foregroundStyle(Palette.inkMuted)
+      .contentShape(Rectangle())
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .buttonStyle(PressStyle())
+    .disabled(onItsPage)
+    .help(Text(verbatim: item.title))
+    .accessibilityLabel(Text(.loci("player.openEpisode")))
   }
+}
 
-  private func toggle(size: CGFloat) -> some View {
-    RoundIconButton(
-      symbol: player.playing ? Symbols.pause : Symbols.play,
-      title: player.playing ? .loci("player.pause") : .loci("player.play"), size: size, symbolSize: 13
-    ) { player.toggle() }
+/// Play and pause: the one amber button of whatever it stands in.
+struct PlayToggle: View {
+  let player: Player
+  let size: CGFloat
+  let toggle: () -> Void
+
+  var body: some View {
+    let title: LocalizedStringResource = player.playing ? .loci("player.pause") : .loci("player.play")
+    Button(action: toggle) {
+      Image(systemName: player.playing ? Symbols.pause : Symbols.play)
+        .font(.system(size: size * 0.42, weight: .semibold))
+        .foregroundStyle(Palette.Primary.label)
+        .contentTransition(.symbolEffect(.replace))
+        .frame(width: size, height: size)
+        .background(Circle().fill(Palette.Primary.fill))
+        .contentShape(Circle())
+    }
+    .buttonStyle(PressStyle())
     .disabled(!player.canPlay)
-    .contentTransition(.symbolEffect(.replace))
-  }
-
-  @ViewBuilder private var ground: some View {
-    switch place {
-    case .sidebar:
-      RoundedRectangle(cornerRadius: Radius.group, style: .continuous)
-        .fill(active || hovering ? Palette.fillStrong : Palette.fill.opacity(0.6))
-        .overlay(
-          RoundedRectangle(cornerRadius: Radius.group, style: .continuous)
-            .strokeBorder(active ? Palette.lineStrong : Palette.line, lineWidth: Size.hairline)
-        )
-    case .corner:
-      Capsule(style: .circular)
-        .fill(Palette.canvas)
-        .shadow(color: .black.opacity(0.16), radius: 18, y: 8)
-        .overlay(Capsule(style: .circular).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
-    }
-  }
-
-  private var shape: AnyShape {
-    place == .corner
-      ? AnyShape(Capsule(style: .circular))
-      : AnyShape(RoundedRectangle(cornerRadius: Radius.group, style: .continuous))
-  }
-
-  private var padding: EdgeInsets {
-    place == .corner
-      ? EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 6)
-      : EdgeInsets(top: 8, leading: 8, bottom: 11, trailing: 8)
-  }
-
-  private var length: Duration {
-    player.length ?? episode.length ?? .zero
+    .help(Text(title))
+    .accessibilityLabel(Text(title))
   }
 }
 
-private struct PlayBarRemainingLeaf: View {
+private struct ScrubberLeaf: View {
+  let player: Player
+  let timeline: Timeline
+
+  var body: some View {
+    Scrubber(timeline: timeline, time: player.time, onlyKeyPoints: player.only != nil, seek: player.seek)
+  }
+}
+
+private struct ElapsedLeaf: View {
+  let player: Player
+
+  var body: some View {
+    Text(verbatim: MediaTime.text(player.time)).modifier(ClockWords())
+  }
+}
+
+private struct RemainingLeaf: View {
   let player: Player
   let length: Duration
 
   var body: some View {
-    Text(verbatim: MediaTime.remaining(at: player.time, of: length))
-      .monospacedDigit()
-      .foregroundStyle(Palette.inkMuted)
-      .fixedSize()
+    Text(verbatim: MediaTime.remaining(at: player.time, of: length)).modifier(ClockWords())
   }
 }
 
-private struct PlayBarRingLeaf: View {
-  let episode: Item
+private struct ClockWords: ViewModifier {
+  func body(content: Content) -> some View {
+    content.font(Typography.clock).foregroundStyle(Palette.inkMuted).fixedSize()
+  }
+}
+
+/// How far the item has got, along the top of a bar too narrow for the scrubber.
+private struct LineLeaf: View {
   let player: Player
   let length: Duration
 
   var body: some View {
-    let share = Timeline(length: length, outline: nil, keyPoints: []).share(player.time)
-    SquareCover(item: episode, corner: Size.playBarCornerCover / 2)
-      .frame(width: Size.playBarCornerCover, height: Size.playBarCornerCover)
-      .padding(3)
-      .overlay {
-        Circle().stroke(Palette.fillStrong, lineWidth: 2)
-        Circle().trim(from: 0, to: share)
-          .stroke(Palette.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-          .rotationEffect(.degrees(-90))
-      }
-      .contentShape(Circle())
-  }
-}
-
-private struct PlayBarLineLeaf: View {
-  let player: Player
-  let length: Duration
-
-  var body: some View {
-    let share = Timeline(length: length, outline: nil, keyPoints: []).share(player.time)
     GeometryReader { frame in
-      Capsule().fill(Palette.accent).frame(width: frame.size.width * share)
+      Rectangle().fill(Palette.Active.fill)
+        .frame(width: frame.size.width * Timeline.share(player.time, of: length))
     }
     .frame(height: 2)
-    .background(Capsule().fill(Palette.fillStrong))
     .accessibilityHidden(true)
   }
 }

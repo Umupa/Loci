@@ -29,13 +29,17 @@ extension MarkdownRenderer {
         inline(of: translated, font: font), in: setting, before: before, after: Self.besideGap, as: .above(source))
       var under = setting
       under.marker = nil
-      paragraph(Self.quieted(text), in: under, after: after, lineSpacing: Self.besideLineSpacing)
+      paragraph(
+        Self.quieted(text, body: body.pointSize, heading: Self.headingGloss), in: under, after: after,
+        lineSpacing: Self.besideLineSpacing)
     case .both:
       let source = paragraph(text, in: setting, before: before, after: Self.besideGap)
       var under = setting
       under.marker = nil
       paragraph(
-        Self.quieted(inline(of: translated, font: Self.beside(font))), in: under, after: after,
+        Self.quieted(
+          inline(of: translated, font: Self.beside(font)), body: body.pointSize,
+          heading: Self.headingGloss / Self.glossScale), in: under, after: after,
         lineSpacing: Self.besideLineSpacing, as: .beside(source))
     case .translation, .original:
       let source = paragraph(text, in: setting, before: before, after: after, as: .hidden)
@@ -48,12 +52,21 @@ extension MarkdownRenderer {
     markup.detachedFromParent.format().trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
+  /// How much smaller the quieter language of a passage is set.
+  static let glossScale: CGFloat = 0.88
+  /// How much smaller the quieter language of a heading is set than the heading, so the title above it stays the
+  /// one title.
+  static let headingGloss: CGFloat = 0.62
+
   /// `text` a size down in the quieter color, keeping each run's face, so it reads under the language above it.
-  static func quieted(_ text: NSAttributedString) -> NSAttributedString {
+  /// Words larger than `body` are a heading's and shrink by `heading`, but never below the gloss of body text.
+  static func quieted(_ text: NSAttributedString, body: CGFloat, heading: CGFloat) -> NSAttributedString {
     let quiet = NSMutableAttributedString(attributedString: text)
+    let least = max(body * glossScale * glossScale, 13)
     quiet.enumerateAttribute(.font, in: quiet.fullRange) { value, range, _ in
       guard let font = value as? NSFont else { return }
-      quiet.addAttribute(.font, value: font.withSize(max(font.pointSize * 0.88, 13)), range: range)
+      let scale = font.pointSize > body ? heading : glossScale
+      quiet.addAttribute(.font, value: font.withSize(max(font.pointSize * scale, least)), range: range)
     }
     quiet.addAttribute(.foregroundColor, value: Tones.inkMuted, range: quiet.fullRange)
     return quiet
@@ -62,7 +75,7 @@ extension MarkdownRenderer {
   /// The interface face a little smaller than `font`, keeping whether it is bold.
   static func beside(_ font: NSFont) -> NSFont {
     let bold = font.fontDescriptor.symbolicTraits.contains(.bold)
-    return NSFont.systemFont(ofSize: max(font.pointSize * 0.88, 13), weight: bold ? .semibold : .regular)
+    return NSFont.systemFont(ofSize: max(font.pointSize * glossScale, 13), weight: bold ? .semibold : .regular)
   }
 
   /// The words of a translated heading or paragraph, set like the original's.

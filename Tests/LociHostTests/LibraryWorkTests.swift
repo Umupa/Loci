@@ -51,13 +51,14 @@ struct LibraryWorkTests {
       let failed =
         await job(host, item.id, where: { if case .failed = $0?.state { true } else { false } }) ?? nil
       #expect(failed?.stage == .translate)
+      let before = world.agent.requests.count { $0.hasPrefix("translate") }
       world.agent.failBatches(after: nil)
       _ = try await host.run(RetryJob(item: item.id))
 
       #expect(await job(host, item.id, where: isDone) != nil)
       #expect(
-        world.agent.requests.filter { $0.hasPrefix("translate") } == [
-          "translate ja 8", "translate ja 60", "translate ja 8", "translate ja 60", "translate ja 54",
+        world.agent.requests.filter { $0.hasPrefix("translate") }.dropFirst(before) == [
+          "translate ja 8", "translate ja 60", "translate ja 54",
         ])
       let lines = try await host.run(ReadMediaPage(item: item.id)).translations.first?.lines
       #expect(lines?.count == 130)

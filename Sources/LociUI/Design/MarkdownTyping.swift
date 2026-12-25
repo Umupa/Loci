@@ -56,7 +56,7 @@ enum MarkdownTyping {
 
     mutating func visitLink(_ link: Link) {
       guard let whole = range(of: link) else { return }
-      text.addAttribute(.foregroundColor, value: Tones.accentInk, range: whole)
+      text.addAttribute(.foregroundColor, value: Tones.ink, range: whole)
       fainter(marksAround: link, in: whole)
       descendInto(link)
     }

@@ -14,7 +14,8 @@ struct CompanionHeader<Tab: Hashable>: View {
         PanelButton(title: .loci("panel.collapse"), action: collapse)
       }
     }
-    .padding(.horizontal, 18)
-    .frame(height: 60)
+    .padding(.horizontal, Spacing.s)
+    .padding(.top, Size.topBarTop)
+    .frame(height: Size.pageBar, alignment: .top)
   }
 }

@@ -4,6 +4,19 @@ import Testing
 @testable import LociUI
 
 @Suite struct LayoutTests {
+  /// The reading line along the top of the page stops where the card's corners curve away, and runs straight to a
+  /// panel beside the text.
+  @MainActor @Test func theReadingLineFollowsThePagesCorners() {
+    let line = CGRect(x: 0, y: 0, width: 600, height: 2)
+    let rounded = ReadingLineView.cardTop(of: line, roundsTrailing: true)
+    #expect(!rounded.contains(CGPoint(x: 1, y: 1.5)))
+    #expect(!rounded.contains(CGPoint(x: 599, y: 1.5)))
+    #expect(rounded.contains(CGPoint(x: 300, y: 1.5)))
+    let besidePanel = ReadingLineView.cardTop(of: line, roundsTrailing: false)
+    #expect(!besidePanel.contains(CGPoint(x: 1, y: 1.5)))
+    #expect(besidePanel.contains(CGPoint(x: 599, y: 1.5)))
+  }
+
   @Test func aComfortableColumnKeepsItsMeasureInAWideWindow() {
     let width = Typography.readingWidth + 600
     #expect(ReadingWidth.comfortable.margin(in: width) == 300)

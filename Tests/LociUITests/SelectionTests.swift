@@ -12,14 +12,14 @@ struct SelectionTests {
   @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
   func aSelectionDoesNotLookLikeAHighlight(appearance: NSAppearance.Name) {
     let selection = PaletteTests.components(of: Palette.selection, in: appearance)
-    let mark = PaletteTests.components(of: Color(nsColor: Tones.readerMark), in: appearance)
+    let mark = PaletteTests.components(of: Color(nsColor: Tones.Marked.readerBand), in: appearance)
 
     #expect((selection.max() ?? 0) - (selection.min() ?? 0) < 0.06)
     #expect((mark.max() ?? 0) - (mark.min() ?? 0) > 0.1)
   }
 
   @Test func savedHighlightsStandOutOnDarkPaper() {
-    let mark = PaletteTests.components(of: Color(nsColor: Tones.readerMark), in: .darkAqua)
+    let mark = PaletteTests.components(of: Color(nsColor: Tones.Marked.readerBand), in: .darkAqua)
     let paper = PaletteTests.components(of: Palette.canvas, in: .darkAqua)
 
     #expect(PaletteTests.contrast(mark, paper) >= 1.8)

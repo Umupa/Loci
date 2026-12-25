@@ -24,6 +24,7 @@ struct FollowRow: View {
         AddFollowBadge(isChannel: follows.first?.follow.source.isChannel ?? true, add: add)
       }
       .padding(.vertical, 6)
+      .padding(.leading, (Self.side - Self.width) / 2)
       .animation(Motion.standard, value: follows.map(\.id))
     }
     .scrollIndicators(.never)
@@ -52,7 +53,7 @@ private struct FollowBadge: View {
           .overlay(alignment: .topTrailing) {
             if !summary.fresh.isEmpty {
               Circle()
-                .fill(Palette.accent)
+                .fill(Palette.ink)
                 .frame(width: 11, height: 11)
                 .overlay(Circle().strokeBorder(Palette.canvas, lineWidth: 2))
                 .offset(x: follow.source.isChannel ? -2 : 3, y: follow.source.isChannel ? 2 : -3)
@@ -104,11 +105,11 @@ private struct AddFollowBadge: View {
       VStack(spacing: 7) {
         Image(systemName: Symbols.add)
           .font(.system(size: 18, weight: .light))
-          .foregroundStyle(hovering ? Palette.accentInk : Palette.inkFaint)
+          .foregroundStyle(hovering ? Palette.ink : Palette.inkFaint)
           .frame(width: side, height: side)
           .overlay(
             shape.strokeBorder(
-              hovering ? Palette.accent : Palette.lineStrong, style: StrokeStyle(lineWidth: 1.2, dash: [4, 4])))
+              hovering ? Palette.inkMuted : Palette.lineStrong, style: StrokeStyle(lineWidth: 1.2, dash: [4, 4])))
         Text(verbatim: " ").font(.system(size: 11.5))
       }
       .frame(width: FollowRow.width)
@@ -131,7 +132,7 @@ struct FollowPeek: View {
         if summary.follow.source.isChannel {
           EpisodeThumbnail(episode: newest, fallback: summary.follow.picture, width: 246)
         }
-        Text(serif: newest.title, Typography.cardTitle)
+        Text(verbatim: newest.title).font(Typography.cardTitle)
           .foregroundStyle(Palette.ink)
           .lineLimit(3)
           .fixedSize(horizontal: false, vertical: true)

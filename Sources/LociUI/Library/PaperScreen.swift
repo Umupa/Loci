@@ -16,7 +16,7 @@ struct PaperScreen: View {
     HStack(spacing: 0) {
       Group {
         if let document {
-          PaperView(document: document)
+          PaperView(document: document).underTopBar()
         } else {
           FetchingItem(item: page.item, job: job?.value ?? nil)
         }
@@ -38,8 +38,7 @@ struct PaperScreen: View {
     .overlay(alignment: .topTrailing) {
       if !panelShown {
         PanelButton(title: .loci("panel.expand")) { withAnimation(Motion.fold) { panelShown = true } }
-          .glassEffect(.regular, in: .capsule)
-          .padding(Spacing.s)
+          .topCorner()
       }
     }
     .background(Palette.canvas)

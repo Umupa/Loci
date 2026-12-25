@@ -19,6 +19,9 @@ public struct ModelClient: Sendable {
   /// The statuses that say to try again a little later.
   static let busy: Set<Int> = [429, 500, 502, 503, 504, 529]
 
+  /// How often a request that got no answer at all, such as over a connection that dropped, is sent again.
+  static let dropsAllowed = 2
+
   let network: any Network
   private let clock: @Sendable () -> Duration
   private let pause: @Sendable (Duration) async -> Void
@@ -164,8 +167,17 @@ public struct ModelClient: Sendable {
     _ request: URLRequest, key: String, onSignal: (@Sendable (Signal) -> Void)? = nil
   ) async throws(FetchError) -> Data {
     var waits = Self.backoff[...]
+    var drops = 0
     while true {
-      let (data, response) = try await network.rawData(for: request)
+      let (data, response): (Data, HTTPURLResponse)
+      do throws(FetchError) {
+        (data, response) = try await network.rawData(for: request)
+      } catch {
+        guard error.cause == .network, drops < Self.dropsAllowed, !Task.isCancelled else { throw error }
+        await pause(Self.backoff[drops])
+        drops += 1
+        continue
+      }
       if (200..<300).contains(response.statusCode) {
         onSignal?(.succeeded)
         return data

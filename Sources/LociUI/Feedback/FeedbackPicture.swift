@@ -13,7 +13,7 @@ enum FeedbackPicture {
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     else { return nil }
     context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
-    context.setStrokeColor(Tones.accent.usingColorSpace(.sRGB)?.cgColor ?? Tones.accent.cgColor)
+    context.setStrokeColor(Tones.Marked.fill.usingColorSpace(.sRGB)?.cgColor ?? Tones.Marked.fill.cgColor)
     context.setLineWidth(line)
     for box in boxes {
       let frame = CGRect(

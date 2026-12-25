@@ -67,11 +67,11 @@ private struct StepDot: View {
   var body: some View {
     Image(systemName: symbol)
       .font(.system(size: 13, weight: .medium))
-      .foregroundStyle(on ? Palette.accent : Palette.inkFaint)
+      .foregroundStyle(on ? Palette.Marked.fill : Palette.inkFaint)
       .frame(width: 32, height: 32)
-      .background(Circle().fill(on ? Palette.tint : Palette.menuFace))
+      .background(Circle().fill(on ? Palette.Marked.wash : Palette.menuFace))
       .background(Circle().fill(Palette.menuFace))
-      .overlay(Circle().strokeBorder(on ? Palette.accentLine : Palette.lineStrong, lineWidth: 1.5))
+      .overlay(Circle().strokeBorder(on ? Palette.Marked.line : Palette.lineStrong, lineWidth: 1.5))
       .animation(Motion.quick, value: on)
   }
 }
@@ -175,7 +175,7 @@ private struct CardLabelStyle: LabelStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     HStack(spacing: 10) {
-      configuration.icon.font(.system(size: 15)).foregroundStyle(chosen ? Palette.accent : Palette.inkMuted)
+      configuration.icon.font(.system(size: 15)).foregroundStyle(chosen ? Palette.Marked.fill : Palette.inkMuted)
       configuration.title.font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Palette.ink)
     }
   }
@@ -194,7 +194,7 @@ struct QualityCard: View {
         name.font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
         Text(verbatim: size.map(SpeechModel.bytes) ?? "—")
           .font(Typography.clock)
-          .foregroundStyle(chosen ? Palette.accentInk : Palette.inkMuted)
+          .foregroundStyle(chosen ? Palette.Marked.text : Palette.inkMuted)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, Spacing.s)
@@ -210,8 +210,8 @@ extension View {
   /// A choice card's face: a quiet well, amber when chosen.
   fileprivate func cardFace(chosen: Bool) -> some View {
     let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-    return background(shape.fill(chosen ? Palette.tint : Palette.fill))
-      .overlay(shape.strokeBorder(chosen ? Palette.accent : Palette.line, lineWidth: chosen ? 1.5 : 1))
+    return background(shape.fill(chosen ? Palette.Marked.wash : Palette.fill))
+      .overlay(shape.strokeBorder(chosen ? Palette.Marked.fill : Palette.line, lineWidth: chosen ? 1.5 : 1))
       .contentShape(shape)
       .animation(Motion.quick, value: chosen)
   }

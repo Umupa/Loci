@@ -28,8 +28,8 @@ struct MachineFoot: View {
             .frame(width: Spacing.m)
             .opacity(lit ? 1 : 0)
         }
-        .font(.system(size: 13.5))
-        .foregroundStyle(Palette.sidebarInkMuted)
+        .font(Typography.body)
+        .foregroundStyle(Palette.inkMuted)
         .padding(.vertical, 6)
         .padding(.leading, 10)
         .padding(.trailing, 6)
@@ -40,9 +40,7 @@ struct MachineFoot: View {
       }
       .buttonStyle(PressStyle())
       .onHover { hovering = $0 }
-      .padding(.horizontal, 10)
-      .padding(.top, Spacing.xxs)
-      .padding(.bottom, Spacing.xs)
+      .padding(.horizontal, Spacing.xs)
       .accessibilityLabel(Text(verbatim: choice.shown.name))
     }
   }
@@ -56,12 +54,12 @@ struct LinkDot: View {
 
   var body: some View {
     Circle()
-      .fill(link == .reconnecting ? Palette.accent : Palette.inkFaint)
+      .fill(link == .reconnecting ? Palette.Active.fill : Palette.inkFaint)
       .frame(width: Size.dot, height: Size.dot)
       .background {
         if link == .reconnecting {
           Circle()
-            .stroke(Palette.accent.opacity(pulsing ? 0 : 0.6), lineWidth: 1)
+            .stroke(Palette.Active.fill.opacity(pulsing ? 0 : 0.6), lineWidth: 1)
             .scaleEffect(pulsing ? 2.6 : 1)
             .animation(.easeOut(duration: 1.4).repeatForever(autoreverses: false), value: pulsing)
             .onAppear { pulsing = !reduceMotion }

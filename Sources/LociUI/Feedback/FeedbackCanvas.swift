@@ -74,7 +74,7 @@ private struct FeedbackMark: View {
 
   var body: some View {
     RoundedRectangle(cornerRadius: line, style: .continuous)
-      .strokeBorder(Palette.accent, lineWidth: line)
+      .strokeBorder(Palette.Marked.fill, lineWidth: line)
       .contentShape(Rectangle())
       .frame(width: box.width * size.width, height: box.height * size.height)
       .offset(x: box.minX * size.width, y: box.minY * size.height)

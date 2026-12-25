@@ -19,7 +19,7 @@ struct GeneralSettingsPage: View {
   @State private var bringingIn = false
 
   var body: some View {
-    SettingsPage(symbol: Symbols.settings, title: .loci("settings.general")) {
+    SettingsPage {
       SettingsGroup(title: .loci("settings.appearance")) {
         HStack(spacing: 18) {
           ForEach(AppearanceChoice.allCases, id: \.self) { choice in
@@ -137,7 +137,9 @@ private struct AppearanceThumbnail: View {
           .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
           .overlay {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-              .strokeBorder(selected ? Palette.accent : Palette.lineStrong, lineWidth: selected ? 3 : Size.hairline)
+              .strokeBorder(
+                selected ? Palette.Marked.fill : Palette.lineStrong, lineWidth: selected ? 3 : Size.hairline
+              )
               .padding(selected ? -3 : 0)
           }
           .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)

@@ -27,8 +27,8 @@ struct SentenceRow: View, Equatable {
   var body: some View {
     HStack(alignment: .top, spacing: Spacing.xxs) {
       Text(verbatim: timeText)
-        .font(Typography.mono)
-        .foregroundStyle(now ? Palette.accentInk : Palette.inkMuted)
+        .font(Typography.figures)
+        .foregroundStyle(now ? Palette.Active.text : Palette.inkMuted)
         .padding(.top, 5)
         .frame(width: Size.timeColumn, alignment: .leading)
       VStack(alignment: .leading, spacing: 2) {
@@ -46,11 +46,11 @@ struct SentenceRow: View, Equatable {
     .padding(.bottom, 7)
     .background(
       RoundedRectangle(cornerRadius: Radius.cover, style: .continuous)
-        .fill(now ? Palette.tint : isActiveMatch ? Palette.accent.opacity(0.14) : .clear)
+        .fill(now ? Palette.Active.wash : isActiveMatch ? Palette.Marked.fill.opacity(0.14) : .clear)
     )
     .overlay(alignment: .leading) {
       if picked {
-        RoundedRectangle(cornerRadius: 2).fill(Palette.accent).frame(width: 2.5).padding(.vertical, Spacing.xs)
+        RoundedRectangle(cornerRadius: 2).fill(Palette.Marked.fill).frame(width: 2.5).padding(.vertical, Spacing.xs)
       }
     }
     .contentShape(Rectangle())
@@ -107,7 +107,8 @@ private struct WordMarks: TextRenderer {
       let bounds = line.typographicBounds.rect
       if chosen {
         context.fill(
-          Path(roundedRect: bounds.insetBy(dx: -2, dy: -1), cornerRadius: 2), with: .color(Palette.accent.opacity(0.24))
+          Path(roundedRect: bounds.insetBy(dx: -2, dy: -1), cornerRadius: 2),
+          with: .color(Palette.Marked.fill.opacity(0.24))
         )
       } else if noted {
         let band = bounds.height * 0.38
@@ -115,13 +116,13 @@ private struct WordMarks: TextRenderer {
           Path(
             roundedRect: CGRect(x: bounds.minX, y: bounds.maxY - band, width: bounds.width, height: band),
             cornerRadius: 2),
-          with: .color(Palette.mark))
+          with: .color(Palette.Marked.band))
       }
       context.draw(line)
     }
     if noted, !chosen, let last = layout.last?.typographicBounds.rect {
       let dot = CGRect(x: last.maxX + 3, y: last.minY + last.height * 0.2, width: 5, height: 5)
-      context.fill(Path(ellipseIn: dot), with: .color(Palette.accent))
+      context.fill(Path(ellipseIn: dot), with: .color(Palette.Marked.fill))
     }
   }
 }
@@ -139,24 +140,44 @@ struct GhostLines: View {
   }
 }
 
-/// Brings the sentence playing back into view, once the reader has scrolled away from it.
+/// Where the sentence playing is from what a transcript shows.
+enum PlayingPlace: Equatable {
+  case above, inView, below
+
+  /// From the playing sentence's frame when it is laid out, otherwise from the sentences laid out around it.
+  /// `coveredBelow` is the foot of the view that something floats over.
+  static func of(
+    _ frame: CGRect?, visible: CGRect, playing: Int, laidOut: ClosedRange<Int>?, coveredBelow: CGFloat = 0
+  ) -> PlayingPlace {
+    if let frame, visible.height > 0 {
+      if frame.maxY <= visible.minY { return .above }
+      if frame.minY >= visible.maxY - coveredBelow { return .below }
+      return .inView
+    }
+    if let laidOut, playing < laidOut.lowerBound { return .above }
+    return .below
+  }
+}
+
+/// Brings the sentence playing back into view, once the reader has scrolled away from it: an arrow toward it, at
+/// the edge it is beyond.
 struct BackToPlaying: View {
+  let place: PlayingPlace
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: 6) {
-        Image(systemName: Symbols.backToPlaying).font(.system(size: 11, weight: .semibold)).foregroundStyle(
-          Palette.accent)
-        Text(.loci("transcript.backToPlaying")).font(Typography.button).foregroundStyle(Palette.ink)
-      }
-      .padding(.leading, 11)
-      .padding(.trailing, 14)
-      .frame(height: 30)
-      .background(Capsule().fill(Palette.floating).shadow(color: .black.opacity(0.14), radius: 12, y: 8))
-      .overlay(Capsule(style: .circular).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
+      Image(systemName: place == .above ? Symbols.backToPlayingAbove : Symbols.backToPlayingBelow)
+        .font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(Palette.Active.fill)
+        .frame(width: 32, height: 32)
+        .background(Circle().fill(Palette.floating).shadow(color: .black.opacity(0.14), radius: 12, y: 6))
+        .overlay(Circle().strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
+        .contentShape(Circle())
     }
     .buttonStyle(PressStyle())
+    .help(Text(.loci("transcript.backToPlaying")))
+    .accessibilityLabel(Text(.loci("transcript.backToPlaying")))
   }
 }
 

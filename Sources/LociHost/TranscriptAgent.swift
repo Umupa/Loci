@@ -1,3 +1,4 @@
+import LociMedia
 import LociModel
 
 /// Writes what a model service adds to a transcript or an article: translations, chapters, tidying,
@@ -19,11 +20,9 @@ public protocol TranscriptAgent: Sendable {
   func outline(_ transcript: Transcript, title: String) async throws(HostError) -> Outline
   /// One translation per passage of an article, in order, each still Markdown.
   func translate(passages: [String], into language: String) async throws(HostError) -> [String]
-  /// A piece of an article's Markdown tidied: the site's leftovers gone, headings, code and captions set right,
-  /// in the same language, with every picture, code block and link it had.
-  func tidy(_ piece: String, title: String) async throws(HostError) -> String
-  /// Tidies `piece`, feeding back why a previous attempt failed when retrying.
-  func tidy(_ piece: String, title: String, feedback: String?) async throws(HostError) -> String
+  /// One look over a whole article: which blocks the web site put around it, how its headings should nest and, given
+  /// a language, the terms its translation should keep to.
+  func look(over survey: ArticleSurvey, title: String, into language: String?) async throws(HostError) -> ArticleReading
   /// Within `count.range`, or as many as there are sentences or passages when there are fewer; in order.
   func keyPoints(of source: KeyPointSource, count: KeyPointCount, for reader: KeyPointReader)
     async throws(HostError) -> [KeyPoint]
@@ -76,10 +75,6 @@ extension TranscriptAgent {
     async throws(HostError) -> String?
   {
     nil
-  }
-
-  public func tidy(_ piece: String, title: String, feedback: String?) async throws(HostError) -> String {
-    try await tidy(piece, title: title)
   }
 
   public func keyPoints(

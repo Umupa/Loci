@@ -144,13 +144,13 @@ extension ReaderTextView {
 
   func drawSearchMatches(in rect: NSRect) {
     if !searchMatchBands.isEmpty {
-      Tones.tint.setFill()
+      Tones.Marked.wash.setFill()
       for band in searchMatchBands where band.intersects(rect) {
         NSBezierPath(roundedRect: band, xRadius: 3, yRadius: 3).fill()
       }
     }
     if !activeSearchBands.isEmpty {
-      Tones.flash.setFill()
+      Tones.Marked.flash.setFill()
       for band in activeSearchBands where band.intersects(rect) {
         NSBezierPath(roundedRect: band, xRadius: 3, yRadius: 3).fill()
       }

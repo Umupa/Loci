@@ -73,7 +73,7 @@ struct ModelChoiceMenu: View {
   private var compactFace: some View {
     if let face {
       ModelMark(preset: face.group.preset, name: face.group.name, size: 15)
-      Text(verbatim: face.model).font(.system(size: 12).monospaced())
+      Text(verbatim: face.model).font(Typography.control)
     } else if selection == nil, shown == nil, let following {
       Text(following)
     } else {

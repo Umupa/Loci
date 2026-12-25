@@ -19,7 +19,7 @@ struct SidebarFitTests {
       view, named: "sidebar-shortest", size: Size.windowMinimum, appearance: appearance, settle: .seconds(1))
     let bitmap = try #require(NSBitmapImageRep(data: try Data(contentsOf: file)))
 
-    let right = Spacing.xs + PaneWidth.sidebar.ideal - Spacing.xs
+    let right = PaneWidth.sidebar.ideal - Spacing.xs
     let button = CGRect(
       x: right - Size.iconButton, y: Spacing.xs, width: Size.iconButton, height: Size.trafficLights)
     #expect(Self.inked(in: button, of: bitmap, appearance: appearance) > 20)

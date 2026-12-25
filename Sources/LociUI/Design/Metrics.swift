@@ -37,7 +37,11 @@ enum Radius {
   /// The field at the foot of a conversation, a capsule while it holds one line.
   static let composer: CGFloat = 24
   /// A row of the sidebar.
-  static let sidebarRow: CGFloat = 9
+  static let sidebarRow: CGFloat = 8
+  /// A control in a page's top bar.
+  static let control: CGFloat = 8
+  /// The card a page sits on.
+  static let page: CGFloat = 12
   /// A sheet dropped over the window.
   static let sheet: CGFloat = 24
   static let importSheet: CGFloat = 22
@@ -51,18 +55,21 @@ enum Radius {
 }
 
 enum Size {
-  static let sidebarIdeal: CGFloat = 228
-  /// The vertical center of every top-bar control, aligned with the window's traffic lights.
-  static let topBarCenterY: CGFloat = 28
+  static let sidebarIdeal: CGFloat = 212
+  /// The room between the window's edge and the cards its pages sit on.
+  static let cardInset: CGFloat = 8
+  /// The vertical center of the window's traffic lights and of every control level with them.
+  static let windowBarCenterY: CGFloat = 30
+  /// The same line, from the top of a page's card.
+  static let topBarCenterY: CGFloat = windowBarCenterY - cardInset
   /// The top inset for a `Size.iconButton`-tall control so its center lands on `topBarCenterY`.
   static let topBarTop: CGFloat = topBarCenterY - iconButton / 2
   /// Room at the top of the sidebar for the window's close, minimize and zoom buttons.
-  static let trafficLights: CGFloat = (topBarCenterY - Spacing.xs) * 2
-  /// Where the close button sits: inside the floating sidebar, as far from its edge as the panel is from the
-  /// window's.
-  static let windowButtons = CGPoint(x: 22, y: 22)
+  static let trafficLights: CGFloat = windowBarCenterY * 2
+  /// How far the close button sits from the window's leading edge.
+  static let windowButtonsLeading: CGFloat = 20
   /// Leading clearance a full-width top bar keeps when the sidebar is hidden, past traffic lights and the toggle.
-  static let sidebarHiddenLeading: CGFloat = 118
+  static let sidebarHiddenLeading: CGFloat = 112
   static let cardMinimumWidth: CGFloat = 200
   static let panelWidth: CGFloat = 384
   static let updateButton: CGFloat = 28
@@ -89,7 +96,7 @@ enum Size {
   /// The strip along a pane's edge that drags it wider.
   static let resizer: CGFloat = 8
   /// Where the button that brings the sidebar back sits, clear of the window's buttons.
-  static let sidebarToggleLeading: CGFloat = 84
+  static let sidebarToggleLeading: CGFloat = 86
   /// The narrowest the reading column gets when the panel beside it is dragged wide.
   static let readerMinimum: CGFloat = 320
   static let thoughtFieldWidth: CGFloat = 240
@@ -114,8 +121,8 @@ enum Size {
   static let settingsWidth: CGFloat = 600
   static let wideSettingsWidth: CGFloat = 640
   static let hairline: CGFloat = 0.5
-  /// From the top of the window to the first line of a lesson; the title sits within 40 of the edge.
-  static let readingTop: CGFloat = 34
+  /// From the top of the page to the first line of a text, clear of the controls in its corners.
+  static let readingTop: CGFloat = 60
   static let windowMinimum = CGSize(width: 720, height: 460)
 
   /// What went wrong, told in full on an item's own page.
@@ -131,29 +138,34 @@ enum Size {
   static let scrubberHeight: CGFloat = 22
   static let knob: CGFloat = 12
   static let controlButton: CGFloat = 32
-  /// The cover at the top of an episode's page.
-  static let episodeCover: CGFloat = 112
-  /// The column an episode's page reads in.
-  static let episodeColumn: CGFloat = 620
-  static let episodePlay: CGFloat = 36
-  /// The play bar's cover as a sidebar row and round in the window's corner; how wide the floating play card
-  /// opens, and how much of the title shows next to the corner pill under the pointer.
-  static let playBarCover: CGFloat = 32
-  static let playBarCornerCover: CGFloat = 34
-  static let playBarCard: CGFloat = 320
-  static let playBarCardCover: CGFloat = 52
-  static let playBarHoverTitle: CGFloat = 150
+  /// The cover at the top of an episode's page, beside the transcript and over it in a narrow window.
+  static let episodeCover: CGFloat = 132
+  static let episodeCoverSmall: CGFloat = 72
+  /// The column an episode's transcript reads in, and the one its chapters keep beside it.
+  static let episodeColumn: CGFloat = 640
+  static let episodeSide: CGFloat = 288
+  /// The play bar under the page, its cover, its play button, and the least its title takes.
+  static let playBar: CGFloat = 60
+  static let playBarCover: CGFloat = 40
+  static let playBarButton: CGFloat = 32
+  static let playBarTitle: CGFloat = 160
   /// A video left while playing, in a corner of the window.
   static let videoCorner = CGSize(width: 320, height: 180)
   /// The column a transcript keeps for the time of each sentence.
   static let timeColumn: CGFloat = 40
 
-  static let addressHeight: CGFloat = 32
+  static let addressHeight: CGFloat = 28
   static let tabHeight: CGFloat = 28
   static let primaryHeight: CGFloat = 30
   static let largeButtonHeight: CGFloat = 34
-  static let browserField = CGSize(width: 560, height: 52)
-  static let linkField: CGFloat = 44
+  static let browserField = CGSize(width: 520, height: 44)
+  static let linkField: CGFloat = 36
+  /// The controls in a page's top bar, and the room the bar takes.
+  static let barControl: CGFloat = 28
+  static let pageBar: CGFloat = 52
+  static let pageMargin: CGFloat = 24
+  static let librarySearch: CGFloat = 200
+  static let addCard: CGFloat = 340
   static let siteTile: CGFloat = 58
   static let keepList: CGFloat = 340
 
@@ -163,7 +175,7 @@ enum Size {
   static let dot: CGFloat = 6
 
   /// From the bottom of the sidebar to the menu of Macs that rises from its foot.
-  static let machineMenuLift: CGFloat = 40
+  static let machineMenuLift: CGFloat = 78
   /// A row of a grouped list, in settings and in sheets.
   static let settingsRow: CGFloat = 44
   static let machineGlyph: CGFloat = 54
@@ -273,8 +285,8 @@ enum Motion {
 
 extension EnvironmentValues {
   @Entry var suppressMotion = false
-  /// True while the window's sidebar is folded away, so top bars keep clear of the traffic lights and toggle.
-  @Entry var sidebarHidden = false
+  /// How far from the page's leading edge its top bar starts, clear of the buttons in the window's corner.
+  @Entry var topBarLeading: CGFloat = 0
 
   var reducesMotion: Bool { suppressMotion || accessibilityReduceMotion }
 }

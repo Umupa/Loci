@@ -164,9 +164,10 @@ struct HighlightSnapshots {
       ForEach([false, true], id: \.self) { on in
         HStack(spacing: Spacing.xs) {
           OnlyKeyPointsButton(on: .constant(on))
-          TranslateButton(
-            language: ArticleLanguage(translation: nil, progress: nil), mode: .constant(.both),
-            order: .constant(.translationAbove), translate: {})
+          ArticleButton(
+            work: ArticleWork(language: ArticleLanguage(translation: nil, progress: nil), tidiness: nil),
+            mode: .constant(.both), order: .constant(.translationAbove),
+            actions: ArticleActions(translate: {}, tidy: {}))
         }
       }
     }

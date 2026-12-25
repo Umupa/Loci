@@ -12,11 +12,11 @@ struct AddressBar<Trailing: View>: View {
 
   var body: some View {
     HStack(spacing: Spacing.xxs) {
-      IconButton(symbol: Symbols.back, title: .loci("browser.back"), tint: Palette.ink) { tab.back() }
+      IconButton(symbol: Symbols.back, title: .loci("browser.back")) { tab.back() }
         .disabled(!tab.canGoBack)
-      IconButton(symbol: Symbols.forward, title: .loci("browser.forward"), tint: Palette.ink) { tab.forward() }
+      IconButton(symbol: Symbols.forward, title: .loci("browser.forward")) { tab.forward() }
         .disabled(!tab.canGoForward || tab.atStart)
-      IconButton(symbol: Symbols.home, title: .loci("browser.home"), tint: Palette.ink) { tab.home() }
+      IconButton(symbol: Symbols.home, title: .loci("browser.home")) { tab.home() }
         .disabled(tab.atStart)
       if tab.atStart {
         Spacer(minLength: 0)
@@ -26,15 +26,16 @@ struct AddressBar<Trailing: View>: View {
       trailing()
     }
     .frame(height: Size.addressHeight)
-    .padding(.top, Spacing.s)
+    .padding(.top, Size.topBarTop)
     .padding(.leading, leadingInset)
     .padding(.trailing, 14)
-    .padding(.bottom, 10)
+    .padding(.bottom, Spacing.s)
     .onChange(of: session.addressFocus) { startEditing() }
   }
 
   private var field: some View {
-    HStack(spacing: Spacing.xs) {
+    let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+    return HStack(spacing: Spacing.xs) {
       if tab.address?.scheme == "https" {
         Image(systemName: Symbols.lock).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.inkFaint)
       }
@@ -63,13 +64,13 @@ struct AddressBar<Trailing: View>: View {
     .padding(.leading, 14)
     .padding(.trailing, 6)
     .frame(height: Size.addressHeight)
-    .background(Capsule().fill(Palette.surface).shadow(color: .black.opacity(0.04), radius: 1, y: 1))
+    .background(shape.fill(Palette.surface))
     .overlay(
-      Capsule(style: .circular)
-        .strokeBorder(focused ? Palette.accentLine : Palette.lineStrong, lineWidth: focused ? 1 : Size.hairline)
+      shape
+        .strokeBorder(focused ? Palette.Marked.line : Palette.lineStrong, lineWidth: focused ? 1 : Size.hairline)
     )
     .overlay(alignment: .bottom) { LoadingLine(progress: tab.progress) }
-    .clipShape(Capsule())
+    .clipShape(shape)
     .padding(.horizontal, 6)
   }
 
@@ -99,7 +100,7 @@ struct LoadingLine: View {
   var body: some View {
     GeometryReader { space in
       Rectangle()
-        .fill(Palette.accent)
+        .fill(Palette.Active.fill)
         .frame(width: space.size.width * max(progress ?? 0, 0.08), height: 2)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .opacity(progress == nil ? 0 : 1)
@@ -114,7 +115,7 @@ struct IconButton: View {
   let symbol: String
   let title: LocalizedStringResource
   var size: CGFloat = Size.iconButton
-  var symbolSize: CGFloat = 14
+  var symbolSize: CGFloat = 13
   var tint: Color = Palette.inkMuted
   /// The language the glyph is drawn in, for a symbol SF Symbols would otherwise draw as a word.
   var glyphLocale: Locale?
@@ -127,11 +128,14 @@ struct IconButton: View {
     Button(action: action) {
       Image(systemName: symbol)
         .environment(\.locale, glyphLocale ?? locale)
-        .font(.system(size: symbolSize))
+        .font(.system(size: symbolSize, weight: .medium))
         .foregroundStyle(enabled && hovering ? Palette.ink : tint)
         .frame(width: size, height: size)
-        .background(Circle().fill(enabled && hovering ? Palette.fillStrong : .clear))
-        .contentShape(Circle())
+        .background(
+          RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+            .fill(enabled && hovering ? Palette.fill : .clear)
+        )
+        .contentShape(Rectangle())
     }
     .buttonStyle(PressStyle())
     .opacity(enabled ? 1 : 0.38)

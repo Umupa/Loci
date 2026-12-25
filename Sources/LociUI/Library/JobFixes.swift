@@ -35,15 +35,7 @@ struct JobFixes {
     }
   }
 
-  private func run<C: Command>(_ command: C) {
-    Task {
-      do throws(HostError) {
-        _ = try await host.run(command)
-      } catch {
-        failed(error)
-      }
-    }
-  }
+  private func run<C: Command>(_ command: C) { failed.unless(command, runsOn: host) }
 }
 
 extension JobLine.Fix {
@@ -62,6 +54,17 @@ struct ShowFailure {
 
   func callAsFunction(_ error: HostError) {
     action(error)
+  }
+
+  /// Runs `command`, showing why when it fails.
+  @MainActor func unless<C: Command>(_ command: C, runsOn host: any LociModel.Host) {
+    Task {
+      do throws(HostError) {
+        _ = try await host.run(command)
+      } catch {
+        action(error)
+      }
+    }
   }
 }
 

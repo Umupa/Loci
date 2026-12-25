@@ -56,7 +56,7 @@ struct CapsulePicker<Value: Hashable>: View {
             .background {
               if chosen {
                 Capsule()
-                  .fill(Palette.surface)
+                  .fill(Palette.thumb)
                   .cardShadow(Capsule())
                   .matchedGeometryEffect(id: "thumb", in: thumb)
               }
@@ -83,8 +83,7 @@ struct PressStyle: ButtonStyle {
   }
 }
 
-/// A pop-up button as System Settings draws one: the chosen title in ink on a light face, sized to that title,
-/// with an amber square holding the up and down arrows. The system's own takes the tint for its text and
+/// A pop-up button: the chosen title in ink on a light face, sized to that title, with the up and down arrows. The system's own takes the tint for its text and
 /// sizes itself to its longest choice.
 struct PopupPicker<Value: Hashable>: View {
   @Binding var selection: Value
@@ -114,7 +113,7 @@ struct PopupPicker<Value: Hashable>: View {
   }
 }
 
-/// The shared face of every pop-up control in settings: thumb fill, hairline border and amber up-down arrow badge.
+/// The shared face of every pop-up control in settings: thumb fill, hairline border and up-down arrows.
 struct PopupChrome<Content: View>: View {
   @ViewBuilder let content: Content
 
@@ -122,16 +121,42 @@ struct PopupChrome<Content: View>: View {
     HStack(spacing: Spacing.xs) {
       content
       Image(systemName: Symbols.popup)
-        .font(.system(size: 8, weight: .bold))
-        .foregroundStyle(Palette.onAccent)
+        .font(.system(size: 9, weight: .semibold))
+        .foregroundStyle(Palette.inkMuted)
         .frame(width: Spacing.m, height: Spacing.m)
-        .background(RoundedRectangle(cornerRadius: 4).fill(Palette.accent))
     }
     .padding(.leading, 9)
     .padding(.trailing, 3)
     .frame(height: 24)
     .background(RoundedRectangle(cornerRadius: 6).fill(Palette.thumb))
     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
-    .shadow(color: .black.opacity(0.1), radius: 1, y: 1)
+  }
+}
+
+/// One of a few choices side by side; the chosen one is filled in.
+struct FilterChip: View {
+  let title: LocalizedStringResource
+  let chosen: Bool
+  let choose: () -> Void
+  @State private var hovering = false
+
+  var body: some View {
+    Button(action: choose) {
+      Text(title)
+        .font(Typography.control)
+        .foregroundStyle(chosen || hovering ? Palette.ink : Palette.inkMuted)
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, 10)
+        .frame(height: Size.barControl)
+        .background(
+          RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+            .fill(chosen ? Palette.fillStrong : hovering ? Palette.fill : .clear)
+        )
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { hovering = $0 }
+    .accessibilityAddTraits(chosen ? .isSelected : [])
   }
 }

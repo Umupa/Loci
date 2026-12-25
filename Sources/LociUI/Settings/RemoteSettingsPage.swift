@@ -9,7 +9,7 @@ struct RemoteSettingsPage: View {
   @State private var hovered: Peer?
 
   var body: some View {
-    SettingsPage(symbol: Symbols.remote, title: .loci("settings.remote"), width: Size.wideSettingsWidth) {
+    SettingsPage(width: Size.wideSettingsWidth) {
       if let choice, !choice.roster.paired.isEmpty || !choice.roster.phones.isEmpty {
         VStack(alignment: .trailing, spacing: 6) {
           NetworkMap(layout: NetworkLayout(choice.roster), this: choice.roster.this, hovered: $hovered)

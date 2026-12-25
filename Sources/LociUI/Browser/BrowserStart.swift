@@ -20,29 +20,25 @@ struct BrowserStart: View {
   var body: some View {
     VStack(spacing: 34) {
       HStack(spacing: Spacing.s) {
-        Image(systemName: Symbols.search).font(.system(size: 15)).foregroundStyle(Palette.inkFaint)
+        Image(systemName: Symbols.search).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.inkMuted)
         TextField(text: $text, prompt: Text(.loci("browser.prompt")).foregroundStyle(Palette.inkFaint)) {
           Text(.loci("browser.prompt"))
         }
         .textFieldStyle(.plain)
-        .font(.system(size: 16))
+        .font(.system(size: 14))
         .focused($focused)
         .onSubmit {
           session.go(to: text)
           text = ""
         }
       }
-      .padding(.horizontal, 20)
+      .padding(.horizontal, Spacing.m)
       .frame(maxWidth: Size.browserField.width)
       .frame(height: Size.browserField.height)
-      .background(
-        Capsule().fill(Palette.surface)
-          .shadow(color: Color(nsColor: NSColor(rgb: 0x281905)).opacity(0.1), radius: 22, y: 14)
-          .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
-      )
+      .background(RoundedRectangle(cornerRadius: Radius.group, style: .continuous).fill(Palette.surface))
       .overlay(
-        Capsule(style: .circular)
-          .strokeBorder(focused ? Palette.accentLine : Palette.lineStrong, lineWidth: focused ? 1 : Size.hairline)
+        RoundedRectangle(cornerRadius: Radius.group, style: .continuous)
+          .strokeBorder(focused ? Palette.Marked.line : Palette.lineStrong, lineWidth: focused ? 1 : Size.hairline)
       )
       .padding(.horizontal, Spacing.l)
       LazyVGrid(columns: columns, alignment: .center, spacing: 22) {
@@ -85,7 +81,7 @@ private struct SignInOffer: View {
           Text(.loci("browser.useSignIns \(browser.name)"))
         }
         .font(Typography.button)
-        .foregroundStyle(Palette.accentInk)
+        .foregroundStyle(Palette.ink)
         .padding(.leading, 14)
         .padding(.trailing, Spacing.xxs)
         .frame(height: Size.primaryHeight)

@@ -74,15 +74,15 @@ struct SpeechModels: View {
         if status.model == .recommended {
           Text(.loci("media.recommended"))
             .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(Palette.accentInk)
+            .foregroundStyle(Palette.inkMuted)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(Capsule().fill(Palette.tint))
+            .background(Capsule().fill(Palette.fill))
         }
       }
       .lineLimit(1),
       Dots(filled: status.model.speed), Dots(filled: status.model.accuracy),
-      Text(verbatim: status.model.sizeText).font(Typography.mono).foregroundStyle(Palette.inkMuted)
+      Text(verbatim: status.model.sizeText).font(Typography.figures).foregroundStyle(Palette.inkMuted)
         .frame(maxWidth: .infinity, alignment: .trailing),
       action(status)
     )
@@ -105,7 +105,7 @@ struct SpeechModels: View {
         }
       case .transferring(.running(let share)):
         Meter(share: share?.value ?? 0, width: 52)
-        Text(verbatim: share.map { "\(Int(($0.value * 100).rounded()))%" } ?? "").font(Typography.mono)
+        Text(verbatim: share.map { "\(Int(($0.value * 100).rounded()))%" } ?? "").font(Typography.figures)
           .foregroundStyle(Palette.inkMuted)
       case .transferring(.failed(let reason)):
         Button {
@@ -174,8 +174,8 @@ private struct Radio: View {
     Button(action: choose) {
       ZStack {
         if on {
-          Circle().fill(Palette.accent)
-          Circle().fill(Palette.onAccent).frame(width: 6, height: 6)
+          Circle().fill(Palette.Marked.fill)
+          Circle().fill(Palette.Marked.onFill).frame(width: 6, height: 6)
         } else {
           Circle().fill(Palette.thumb)
           Circle().strokeBorder(Palette.lineStrong, lineWidth: 1)

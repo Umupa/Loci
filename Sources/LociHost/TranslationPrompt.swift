@@ -26,7 +26,7 @@ public struct TranslationPrompt: Sendable {
     self.glossary = cleanedGlossary.flatMap { $0.isEmpty ? nil : $0 }
     self.previous = Array(previous.suffix(2))
     let glossaryKey = self.glossary.map { TranslationCacheKey([$0]).digest } ?? ""
-    cacheIdentity = ["2", kind.rawValue, language, instructions, glossaryKey]
+    cacheIdentity = ["3", kind.rawValue, language, instructions, glossaryKey]
   }
 
   func with(glossary: String? = nil, previous: [String] = []) -> TranslationPrompt {

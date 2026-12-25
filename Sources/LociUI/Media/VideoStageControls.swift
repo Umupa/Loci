@@ -11,7 +11,7 @@ struct SpeedChip: View {
     Chip(action: {
       player.set(player.speed == .double ? .half : player.speed.faster)
     }) {
-      Text(verbatim: player.speed.label).font(.system(size: 12, weight: .medium).monospaced())
+      Text(verbatim: player.speed.label).font(.system(size: 12, weight: .medium).monospacedDigit())
     }
     .help(Text(.loci("player.speed")))
   }
@@ -135,7 +135,7 @@ struct VideoShortcutHelp: View {
       ForEach(rows, id: \.key) { row in
         HStack(spacing: Spacing.m) {
           Text(verbatim: row.key)
-            .font(.system(size: 11.5, weight: .semibold).monospaced())
+            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -173,7 +173,7 @@ struct ItemMeta: View {
         .help(Text(.loci("item.openOriginal")))
       }
     }
-    .font(.system(size: 11.5).monospaced())
+    .font(.system(size: 11.5).monospacedDigit())
     .foregroundStyle(Palette.inkMuted)
   }
 

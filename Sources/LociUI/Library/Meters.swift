@@ -10,7 +10,7 @@ struct ProgressLine: View {
       GeometryReader { frame in
         ZStack(alignment: .leading) {
           Rectangle().fill(.black.opacity(0.28))
-          Rectangle().fill(Palette.accent).frame(width: frame.size.width * share)
+          Rectangle().fill(Palette.Active.fill).frame(width: frame.size.width * share)
         }
       }
       .frame(height: 3)
@@ -27,13 +27,13 @@ struct ActivityMark: View {
     if activity == .recognizing {
       Image(systemName: Symbols.recognizing)
         .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(Palette.accent)
+        .foregroundStyle(Palette.Active.fill)
         .frame(width: 13, height: 13)
     } else if let progress {
       ZStack {
-        Circle().stroke(Palette.accent.opacity(0.3), lineWidth: 1.8)
+        Circle().stroke(Palette.Active.fill.opacity(0.3), lineWidth: 1.8)
         Circle().trim(from: 0, to: progress.value)
-          .stroke(Palette.accent, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+          .stroke(Palette.Active.fill, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
           .rotationEffect(.degrees(-90))
       }
       .padding(1.5)
@@ -53,7 +53,7 @@ struct Meter: View {
     Capsule()
       .fill(Palette.fillStrong)
       .overlay(alignment: .leading) {
-        Capsule().fill(Palette.accent).frame(width: width * min(max(share, 0), 1))
+        Capsule().fill(Palette.Active.fill).frame(width: width * min(max(share, 0), 1))
       }
       .frame(width: width, height: Size.meterHeight)
   }

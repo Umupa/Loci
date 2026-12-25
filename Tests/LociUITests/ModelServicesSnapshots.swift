@@ -37,7 +37,7 @@ struct ModelServicesSnapshots {
   ) async throws {
     let host = FakeHost(try Sample(), modelSettings: SampleModelAccess())
     let file = try await Snapshot.render(
-      page.lociHost(host).tint(Palette.accent), named: name, size: CGSize(width: 760, height: 980),
+      page.lociHost(host).tint(Palette.Marked.fill), named: name, size: CGSize(width: 760, height: 980),
       appearance: appearance, locale: locale(appearance),
       until: { window in
         guard let content = window.contentView else { return false }

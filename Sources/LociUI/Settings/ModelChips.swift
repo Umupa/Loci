@@ -67,7 +67,7 @@ struct ModelChips: View {
         .frame(width: 190)
         .padding(.horizontal, 9)
         .frame(height: 28)
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.accentLine))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.Marked.line))
         .onSubmit(addModel)
         .onExitCommand {
           newModel = ""
@@ -124,7 +124,7 @@ private struct ModelChip: View {
     Button(action: toggle) {
       HStack(spacing: 6) {
         RoundedRectangle(cornerRadius: 4, style: .continuous)
-          .fill(entry.checked ? Palette.accent : .clear)
+          .fill(entry.checked ? Palette.Marked.fill : .clear)
           .overlay {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
               .strokeBorder(entry.checked ? .clear : Palette.lineStrong, lineWidth: 1)
@@ -132,7 +132,7 @@ private struct ModelChip: View {
           .overlay {
             Image(systemName: Symbols.done)
               .font(.system(size: 8, weight: .heavy))
-              .foregroundStyle(Palette.onAccent)
+              .foregroundStyle(Palette.Marked.onFill)
               .scaleEffect(entry.checked ? 1 : 0.5)
               .opacity(entry.checked ? 1 : 0)
           }
@@ -146,11 +146,11 @@ private struct ModelChip: View {
       .padding(.trailing, 10)
       .frame(height: 28)
       .background(
-        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(entry.checked ? Palette.tint : Palette.fill)
+        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(entry.checked ? Palette.Marked.wash : Palette.fill)
       )
       .overlay {
         RoundedRectangle(cornerRadius: 8, style: .continuous)
-          .strokeBorder(entry.checked ? Palette.accentLine : .clear, lineWidth: Size.hairline)
+          .strokeBorder(entry.checked ? Palette.Marked.line : .clear, lineWidth: Size.hairline)
       }
       .contentShape(Rectangle())
       .animation(.spring(duration: 0.25, bounce: 0.4), value: entry.checked)

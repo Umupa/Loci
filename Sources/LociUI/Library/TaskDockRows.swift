@@ -132,7 +132,7 @@ struct KeyPointRuler: View {
         if let progress = picking.progress {
           Text(verbatim: StageRuler.percent(progress))
             .font(.system(size: 11).monospacedDigit())
-            .foregroundStyle(picking.isRunning ? Palette.accentInk : Palette.inkMuted)
+            .foregroundStyle(picking.isRunning ? Palette.Active.text : Palette.inkMuted)
         }
         if let counts = picking.counts {
           Text(verbatim: "\(counts.done)/\(counts.total)")
@@ -167,7 +167,7 @@ struct KeyPointRuler: View {
             }
             .frame(width: frame.size.width * value)
           } else {
-            shape.fill(Palette.accent).frame(width: frame.size.width * value)
+            shape.fill(Palette.Active.fill).frame(width: frame.size.width * value)
             if !reduceMotion {
               TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: activeState == .inactive)) { context in
                 let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8

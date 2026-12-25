@@ -30,8 +30,6 @@ struct StandIns {
   var galleryAtEnd = false
   /// The episode playing in the play bar.
   var listening: EntityID?
-  /// The play bar is opened out to its controls.
-  var playBarOpened = false
   /// How far down the reading text is.
   var readThrough: Double?
 }

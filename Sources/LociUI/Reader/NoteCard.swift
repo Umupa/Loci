@@ -48,11 +48,11 @@ struct NoteCard: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.surface))
     .background(
-      RoundedRectangle(cornerRadius: Radius.card).fill(Palette.flash).opacity(flashing ? 1 : 0).padding(-1)
+      RoundedRectangle(cornerRadius: Radius.card).fill(Palette.Marked.flash).opacity(flashing ? 1 : 0).padding(-1)
     )
     .overlay(
       RoundedRectangle(cornerRadius: Radius.card).strokeBorder(
-        selected ? Palette.accent.opacity(0.6) : hovering ? Palette.lineStrong : Palette.line,
+        selected ? Palette.Marked.fill.opacity(0.6) : hovering ? Palette.lineStrong : Palette.line,
         lineWidth: selected ? 1 : Size.hairline)
     )
     .shadow(color: .black.opacity(hovering || selected ? 0.06 : 0), radius: 8, y: 4)
@@ -96,7 +96,7 @@ struct NoteCard: View {
           Image(systemName: Symbols.problem)
         }
         .font(Typography.caption)
-        .foregroundStyle(Palette.accentInk)
+        .foregroundStyle(Palette.inkMuted)
       }
     }
   }
@@ -194,10 +194,10 @@ struct Quote: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 9) {
-      RoundedRectangle(cornerRadius: 1).fill(Palette.accent.opacity(0.8)).frame(width: 2)
+      RoundedRectangle(cornerRadius: 1).fill(Palette.Marked.fill.opacity(0.8)).frame(width: 2)
       if let at {
         Text(
-          joining: Text(verbatim: at + " ").font(Typography.mono).foregroundStyle(Palette.accentInk),
+          joining: Text(verbatim: at + " ").font(Typography.figures).foregroundStyle(Palette.inkMuted),
           Text(serif: text, font)
         )
         .lineSpacing(3)

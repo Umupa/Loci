@@ -110,6 +110,23 @@ enum TranscriptAnswers {
     return lines
   }
 
+  /// Which of `lines` are the source sent back instead of its translation, whatever became of its punctuation, as a
+  /// model now and then does with a whole batch. Short ones are left alone: a name may well read the same in both.
+  static func untranslated(_ lines: [Int: String], of source: [String]) -> Set<Int> {
+    func words(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+    return Set(
+      lines.filter { index, line in
+        source.indices.contains(index) && source[index].count >= shortestTelling && words(line) == words(source[index])
+      }.keys)
+  }
+
+  /// Whether so few lines came back untranslated, after asking twice, that the model must mean it.
+  static func meansIt(_ untranslated: Set<Int>, of count: Int) -> Bool {
+    untranslated.count == 1 || untranslated.count * 5 <= count
+  }
+
+  private static let shortestTelling = 40
+
   /// Chapters in order within the piece, from `start` to `end`, allowing 1s slack on both boundaries and
   /// sorting/deduplicating mildly out-of-order chapters instead of discarding the entire reply.
   static func outline(in reply: String, from start: Duration, to end: Duration) throws(TranscriptAnswerError)

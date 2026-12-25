@@ -57,7 +57,6 @@ struct ReaderEnhancementTests {
     let picture = NSImage(size: NSSize(width: 800, height: 400), flipped: false) { _ in true }
     let text = ReadingText(markdown: markdown, images: ["images/diagram.png": picture])
 
-    #expect(text.headings.count == 3)
     let block = try #require(text.codeBlocks.first)
     #expect(block.language == "swift")
     #expect(block.code.contains("let answer = 42"))

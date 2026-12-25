@@ -16,9 +16,9 @@ struct RecognitionRule: View {
         if let progress {
           GeometryReader { frame in
             Capsule()
-              .fill(Palette.accent)
+              .fill(Palette.Active.fill)
               .frame(width: frame.size.width * progress.value, height: 1.5)
-              .shadow(color: Palette.accent.opacity(0.6), radius: 3)
+              .shadow(color: Palette.Active.fill.opacity(0.6), radius: 3)
               .animation(reduceMotion ? nil : .easeOut(duration: 0.6), value: progress)
           }
           .frame(height: 1.5)
@@ -33,7 +33,7 @@ struct RecognitionRule: View {
             )
             .font(.system(size: 11.5, weight: .medium))
             .monospacedDigit()
-            .foregroundStyle(Palette.accentInk)
+            .foregroundStyle(Palette.Active.text)
             .contentTransition(.numericText())
             if let pause {
               Button(action: pause) {
@@ -110,7 +110,7 @@ struct RecognitionOffer: View {
       Button(action: { recognize(language) }) {
         HStack(spacing: 8) {
           Image(systemName: Symbols.recognizing).font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.ink)
           Text(.loci("episode.recognize")).font(.system(size: 13.5, weight: .semibold))
             .foregroundStyle(Palette.ink)
         }
@@ -176,7 +176,7 @@ struct EpisodeTrouble: View {
         .help(problem.map { Text(verbatim: $0.reason) } ?? Text(verbatim: ""))
       Spacer(minLength: Spacing.s)
       if case .downloadModel(let model) = fix {
-        Text(verbatim: model.sizeText).font(Typography.mono).foregroundStyle(Palette.inkMuted)
+        Text(verbatim: model.sizeText).font(Typography.figures).foregroundStyle(Palette.inkMuted)
       }
       Button(action: { act(fix) }) { button }
         .buttonStyle(AmberButtonStyle())

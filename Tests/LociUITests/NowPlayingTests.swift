@@ -46,57 +46,42 @@ import Testing
     now.stop()
     #expect(!player.playing)
     #expect(now.item == nil)
-    #expect(now.presentation(front: nil) == .none)
+    #expect(!now.showsBar(front: nil))
   }
 
-  @Test func anEpisodeShowsTheBarWhereverTheWindowIsEvenPaused() {
+  @Test func anEpisodeShowsTheBarOnEveryPageEvenPausedAndOnItsOwn() {
     let now = NowPlaying()
     now.play(episode, on: Player(start: .zero, length: .seconds(600)))
+    #expect(now.showsBar(front: episode.id))
     now.left(episode.id)
     #expect(now.item == episode)
-    #expect(now.presentation(front: nil) == .bar)
-    #expect(now.presentation(front: other.id) == .bar)
+    #expect(now.showsBar(front: nil))
+    #expect(now.showsBar(front: other.id))
   }
 
-  @Test func anEpisodeHidesTheBarWhileItsControlsAreInView() {
-    let now = NowPlaying()
-    now.play(episode, on: Player(start: .zero, length: .seconds(600)))
-    now.setEpisodeControlsVisible(true, for: episode.id)
-    #expect(now.presentation(front: episode.id) == .none)
-    #expect(now.presentation(front: other.id) == .bar)
-  }
-
-  @Test func scrollingPastAnEpisodesControlsBringsTheBarBack() {
-    let now = NowPlaying()
-    now.play(episode, on: Player(start: .zero, length: .seconds(600)))
-    now.setEpisodeControlsVisible(true, for: episode.id)
-    #expect(now.presentation(front: episode.id) == .none)
-    now.setEpisodeControlsVisible(false, for: episode.id)
-    #expect(now.presentation(front: episode.id) == .bar)
-  }
-
-  @Test func switchingEpisodesOrStoppingClosesThePlayCard() {
-    let now = NowPlaying()
-    now.play(episode, on: Player(start: .zero, length: .seconds(600)))
-    now.toggleBar()
-    #expect(now.barOpen)
-    now.play(other, on: Player(start: .zero, length: .seconds(900)))
-    #expect(!now.barOpen)
-    now.toggleBar()
-    #expect(now.barOpen)
-    now.stop()
-    #expect(!now.barOpen)
-  }
-
-  @Test func aVideoLeftWhilePlayingGoesOnInTheCorner() {
+  @Test func aVideoLeftWhilePlayingGoesOnInTheBarWithItsPictureInTheCorner() {
     let now = NowPlaying()
     let player = Player(start: .zero, length: .seconds(1200))
     now.play(video, on: player)
     player.showPlaying()
-    #expect(now.presentation(front: video.id) == .none)
+    #expect(!now.showsBar(front: video.id))
+    #expect(now.picture(front: video.id) == .none)
     now.left(video.id)
-    #expect(now.presentation(front: nil) == .corner)
-    #expect(now.presentation(front: other.id) == .corner)
+    #expect(now.showsBar(front: nil))
+    #expect(now.picture(front: other.id) == .corner)
+  }
+
+  @Test func puttingThePictureAwayKeepsTheSoundGoing() {
+    let now = NowPlaying()
+    let player = Player(start: .zero, length: .seconds(1200))
+    now.play(video, on: player)
+    player.showPlaying()
+    now.togglePicture()
+    #expect(now.picture(front: nil) == .none)
+    #expect(now.showsBar(front: nil))
+    #expect(player.playing)
+    now.togglePicture()
+    #expect(now.picture(front: nil) == .corner)
   }
 
   @Test func aVideoLeftPausedStops() {
@@ -112,9 +97,9 @@ import Testing
     now.play(video, on: player)
     player.showPlaying()
     now.handOver(toSystem: true)
-    #expect(now.presentation(front: nil) == .system)
+    #expect(now.picture(front: nil) == .system)
     now.handOver(toSystem: false)
-    #expect(now.presentation(front: nil) == .corner)
+    #expect(now.picture(front: nil) == .corner)
   }
 
   @Test func theBarBringsTheEpisodeBackOverWhereverTheWindowIs() {

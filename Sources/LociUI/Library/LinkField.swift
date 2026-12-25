@@ -1,20 +1,13 @@
 import LociModel
 import SwiftUI
 
-/// The field at the top of each library page. A link pasted or typed in adds on Return; the button beside it
-/// chooses files on this Mac. The link icon turns amber once the field holds a link.
+/// The field that takes a link into the library, on Return or with the button that appears once it holds one. The
+/// keyboard is in it as soon as it shows.
 struct LinkField: View {
   let category: LibraryCategory?
   let add: (URL) -> Void
-  let chooseFiles: () -> Void
-  /// Puts the keyboard in the field each time it changes.
-  var focusRequest = 0
-  /// Uses an icon-only local-file button when the bar is narrow.
-  var compact = false
   @Environment(\.changesAllowed) private var changesAllowed
-  @Environment(\.followCardLink) private var followCardLink
   @State private var text = ""
-  @State private var hoveringFiles = false
   @State private var invalid = false
   @FocusState private var focused: Bool
 
@@ -24,25 +17,25 @@ struct LinkField: View {
 
   private var borderColor: Color {
     if invalid { return Palette.failure }
-    if followCardLink != nil { return Palette.accent }
-    if focused { return Palette.accentLine }
+    if focused { return Palette.Marked.line }
     return Palette.lineStrong
   }
 
   private var borderWidth: CGFloat {
-    invalid || followCardLink != nil || focused ? 1 : Size.hairline
+    invalid || focused ? 1 : Size.hairline
   }
 
   var body: some View {
     let prompt = Text(Self.prompt(for: category))
-    HStack(spacing: Spacing.s) {
+    let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+    HStack(spacing: Spacing.xs) {
       Image(systemName: leadingSymbol)
-        .font(.system(size: 14, weight: .medium))
-        .foregroundStyle(Self.link(in: text) == nil && followCardLink == nil ? Palette.inkMuted : Palette.accent)
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(Self.link(in: text) == nil ? Palette.inkMuted : Palette.ink)
         .accessibilityHidden(true)
       TextField(text: $text, prompt: prompt.foregroundStyle(Palette.inkMuted.opacity(0.75))) { prompt }
         .textFieldStyle(.plain)
-        .font(.system(size: 14))
+        .font(Typography.body)
         .focused($focused)
         .onSubmit(submit)
         .onChange(of: text) { if invalid { invalid = false } }
@@ -54,38 +47,29 @@ struct LinkField: View {
           .fixedSize()
           .transition(.opacity)
       }
-      Button(action: chooseFiles) {
-        HStack(spacing: 6) {
-          Image(systemName: Symbols.folder).font(.system(size: 12, weight: .medium))
-          if !compact {
-            Text(.loci("link.files")).lineLimit(1).fixedSize()
-          }
+      if Self.link(in: text) != nil {
+        Button(action: submit) {
+          Image(systemName: Symbols.send)
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(Palette.Primary.label)
+            .frame(width: 24, height: 24)
+            .background(RoundedRectangle(cornerRadius: Radius.push, style: .continuous).fill(Palette.Primary.fill))
         }
-        .font(Typography.control)
-        .foregroundStyle(Palette.ink)
-        .padding(.horizontal, compact ? 10 : 12)
-        .frame(height: Size.linkField - 12)
-        .background(Capsule(style: .circular).fill(hoveringFiles ? Palette.fillStrong : Palette.fill))
-        .overlay(Capsule(style: .circular).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
-        .contentShape(Capsule(style: .circular))
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(Text(.loci("library.add")))
+        .transition(.scale(scale: 0.8).combined(with: .opacity))
       }
-      .buttonStyle(PressStyle())
-      .help(Text(.loci("link.files")))
-      .accessibilityLabel(Text(.loci("link.files")))
-      .onHover { hoveringFiles = $0 }
     }
-    .padding(.leading, 18)
+    .padding(.leading, Spacing.s)
     .padding(.trailing, 6)
     .frame(height: Size.linkField)
-    .background(Capsule(style: .circular).fill(Palette.surface))
-    .overlay(Capsule(style: .circular).strokeBorder(borderColor, lineWidth: borderWidth))
-    .animation(Motion.quick, value: followCardLink)
+    .background(shape.fill(Palette.surface))
+    .overlay(shape.strokeBorder(borderColor, lineWidth: borderWidth))
     .animation(Motion.quick, value: focused)
     .animation(Motion.quick, value: invalid)
-    .animation(Motion.quick, value: hoveringFiles)
-    .flightMark(.linkField)
+    .animation(Motion.quick, value: Self.link(in: text) != nil)
     .disabled(!changesAllowed)
-    .onChange(of: focusRequest) { focused = true }
+    .onAppear { focused = true }
     .task(id: invalid) {
       guard invalid else { return }
       try? await Task.sleep(for: .seconds(2.5))

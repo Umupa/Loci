@@ -1,29 +1,28 @@
 import AppKit
 import SwiftUI
 
-/// Moves the window's close, minimize and zoom buttons so they sit inside the floating sidebar, `inset`
-/// from the window's top-left corner, keeping the system's spacing between them. AppKit puts them back
+/// Moves the window's close, minimize and zoom buttons level with the top bar, `leading` from the window's edge, keeping the system's spacing between them. AppKit puts them back
 /// whenever it lays out the title bar, so they are moved again after every layout and resize.
 struct WindowButtons: NSViewRepresentable {
-  let inset: CGPoint
+  let leading: CGFloat
 
   func makeNSView(context: Context) -> WindowButtonsAnchor {
-    WindowButtonsAnchor(inset: inset)
+    WindowButtonsAnchor(leading: leading)
   }
 
   func updateNSView(_ view: WindowButtonsAnchor, context: Context) {
-    view.inset = inset
+    view.leading = leading
     view.place()
   }
 }
 
 final class WindowButtonsAnchor: NSView {
-  var inset: CGPoint
+  var leading: CGFloat
   private var observers: [NSObjectProtocol] = []
   private static let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
 
-  init(inset: CGPoint) {
-    self.inset = inset
+  init(leading: CGFloat) {
+    self.leading = leading
     super.init(frame: .zero)
   }
 
@@ -65,9 +64,9 @@ final class WindowButtonsAnchor: NSView {
     let spacing = buttons[1].frame.minX - buttons[0].frame.minX
     guard spacing > 0 else { return }
     for (index, button) in buttons.enumerated() {
-      let top = Size.topBarCenterY - button.frame.height / 2
+      let top = Size.windowBarCenterY - button.frame.height / 2
       let y = bar.isFlipped ? top : bar.bounds.height - top - button.frame.height
-      let origin = CGPoint(x: inset.x + CGFloat(index) * spacing, y: y)
+      let origin = CGPoint(x: leading + CGFloat(index) * spacing, y: y)
       if button.frame.origin != origin { button.setFrameOrigin(origin) }
     }
   }

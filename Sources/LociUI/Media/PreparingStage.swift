@@ -34,7 +34,7 @@ struct PreparingStage: View {
             .foregroundStyle(Palette.ink)
             .fixedSize(horizontal: false, vertical: true)
           Text(verbatim: Self.line(of: item))
-            .font(.system(size: 12).monospaced())
+            .font(.system(size: 12).monospacedDigit())
             .foregroundStyle(Palette.inkMuted)
         }
         .padding(.top, 6)
@@ -82,7 +82,7 @@ struct PreparingStage: View {
           ProgressView().controlSize(.regular).tint(.white)
         }
         if case .running(_, let amount?) = job.state, let words = Self.bytes(amount) {
-          Text(verbatim: words).font(.system(size: 12).monospaced()).monospacedDigit().opacity(0.8)
+          Text(verbatim: words).font(.system(size: 12).monospacedDigit()).opacity(0.8)
         }
       }
       .foregroundStyle(.white)
@@ -179,7 +179,7 @@ struct OnlyThereStage: View {
         VStack(alignment: .leading, spacing: 6) {
           Text(serif: item.title, Typography.preparingTitle).foregroundStyle(Palette.ink)
             .fixedSize(horizontal: false, vertical: true)
-          Text(verbatim: PreparingStage.line(of: item)).font(.system(size: 12).monospaced())
+          Text(verbatim: PreparingStage.line(of: item)).font(.system(size: 12).monospacedDigit())
             .foregroundStyle(Palette.inkMuted)
         }
       }

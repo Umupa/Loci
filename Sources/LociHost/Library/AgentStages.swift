@@ -80,6 +80,7 @@ extension JobRun {
     let sourceDigest = Self.source(of: sentences)
     let persist: ([(Int, String)]) async throws(StageStop) -> Void = { pairs in
       if Task.isCancelled { return }
+      if pairs.isEmpty { return }
       for (idx, line) in pairs { byIndex[idx] = line }
       var contiguous: [String] = []
       while let line = byIndex[contiguous.count] { contiguous.append(line) }
@@ -112,51 +113,35 @@ extension JobRun {
       try await persist(Array(zip(firstIndices, firstLines)))
       guard !Task.isCancelled else { return (0..<total).compactMap { byIndex[$0] } }
       let sharedPrompt = basePrompt.with(glossary: await extracted)
-      let workBatches: [(indices: [Int], batch: [String], previous: [String])] = restIndices.map { indices in
-        (indices, indices.map { sentences[$0] }, Self.windowBefore(indices.first ?? 0, in: sentences))
-      }
-      let translate = {
-        @Sendable (_: Int, entry: (indices: [Int], batch: [String], previous: [String]))
-          async throws(StageStop) -> [(Int, String)] in
-        let translated: [String]
-        do throws(HostError) {
-          translated = try await work.translate(entry.batch, using: sharedPrompt.with(previous: entry.previous))
-        } catch {
-          throw .failed(Self.describe(error))
-        }
-        return Array(zip(entry.indices, translated))
-      }
-      try await Batches.runUnordered(workBatches, parallelism: work.parallelism, work: translate) {
-        _, pairs async throws(StageStop) in
-        try await persist(pairs)
-      }
+      try await translate(restIndices, of: sentences, using: sharedPrompt, work: work, persist: persist)
       return (0..<total).compactMap { byIndex[$0] }
     }
-
-    let workBatches: [(indices: [Int], batch: [String], previous: [String], foreground: Bool)] =
-      indexBatches.enumerated()
-      .map { offset, indices in
-        (indices, indices.map { sentences[$0] }, Self.windowBefore(indices.first ?? 0, in: sentences), offset == 0)
-      }
-    let translate = {
-      @Sendable
-      (
-        _: Int, entry: (indices: [Int], batch: [String], previous: [String], foreground: Bool)
-      ) async throws(StageStop) -> [(Int, String)] in
-      let translated: [String]
-      do throws(HostError) {
-        translated = try await work.translate(
-          entry.batch, using: basePrompt.with(previous: entry.previous), foreground: entry.foreground)
-      } catch {
-        throw .failed(Self.describe(error))
-      }
-      return Array(zip(entry.indices, translated))
-    }
-    try await Batches.runUnordered(workBatches, parallelism: work.parallelism, work: translate) {
-      _, pairs async throws(StageStop) in
-      try await persist(pairs)
-    }
+    try await translate(
+      indexBatches, of: sentences, using: basePrompt, work: work, firstIsForeground: true, persist: persist)
     return (0..<total).compactMap { byIndex[$0] }
+  }
+
+  private func translate(
+    _ batches: [[Int]], of sentences: [String], using prompt: TranslationPrompt, work: TranscriptWork,
+    firstIsForeground: Bool = false, persist: ([(Int, String)]) async throws(StageStop) -> Void
+  ) async throws(StageStop) {
+    let entries: [(batch: [String], previous: [String], foreground: Bool)] = batches.enumerated().map { offset, batch in
+      (
+        batch.map { sentences[$0] }, Self.windowBefore(batch.first ?? 0, in: sentences),
+        firstIsForeground && offset == 0
+      )
+    }
+    var patience = Patience()
+    try await Batches.runUnordered(entries, parallelism: work.parallelism) {
+      @Sendable (_: Int, entry: (batch: [String], previous: [String], foreground: Bool))
+        async throws(StageStop) -> PartialAnswer in
+      await work.translateInParts(
+        entry.batch, using: prompt.with(previous: entry.previous), foreground: entry.foreground)
+    } keep: { index, answer async throws(StageStop) in
+      try await persist(answer.lines.map { (batches[index][$0.key], $0.value) })
+      try patience.note(answer)
+    }
+    if let reason = patience.reason, !Task.isCancelled { throw .failed(reason) }
   }
 
   private static func windowBefore(_ index: Int, in sentences: [String]) -> [String] {

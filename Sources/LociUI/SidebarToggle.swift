@@ -4,18 +4,12 @@ import SwiftUI
 struct SidebarToggle: View {
   let shown: Bool
   let toggle: () -> Void
-  @State private var hovering = false
 
   var body: some View {
     Button(action: toggle) {
-      SidebarGlyph(shown: shown)
-        .foregroundStyle(hovering ? Palette.ink : Palette.inkMuted)
-        .frame(width: Size.iconButton, height: Size.iconButton)
-        .background(RoundedRectangle(cornerRadius: Radius.row).fill(hovering && shown ? Palette.fillStrong : .clear))
-        .contentShape(Rectangle())
+      BarFace { SidebarGlyph(shown: shown) }
     }
     .buttonStyle(PressStyle())
-    .onHover { hovering = $0 }
     .help(Text(shown ? .loci("sidebar.hide") : .loci("sidebar.show")))
     .accessibilityLabel(Text(shown ? .loci("sidebar.hide") : .loci("sidebar.show")))
   }

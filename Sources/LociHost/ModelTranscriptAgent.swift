@@ -119,12 +119,10 @@ struct ModelTranscriptAgent: TranscriptAgent {
     try await writing.extractGlossary(from: source, kind: kind, into: language)
   }
 
-  func tidy(_ piece: String, title: String) async throws(HostError) -> String {
-    try await writing.tidy(piece, title: title)
-  }
-
-  func tidy(_ piece: String, title: String, feedback: String?) async throws(HostError) -> String {
-    try await writing.tidy(piece, title: title, feedback: feedback)
+  func look(over survey: ArticleSurvey, title: String, into language: String?) async throws(HostError)
+    -> ArticleReading
+  {
+    try await writing.look(over: survey, title: title, into: language)
   }
 
   func outline(_ transcript: Transcript, title: String) async throws(HostError) -> Outline {

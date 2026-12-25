@@ -223,7 +223,7 @@ final class ReaderTableView: NSTextView, NSTextViewDelegate {
     textContainer?.widthTracksTextView = false
     textContainer?.heightTracksTextView = false
     textContainer?.lineFragmentPadding = 0
-    linkTextAttributes = [.foregroundColor: Tones.accentInk, .cursor: NSCursor.pointingHand]
+    linkTextAttributes = [.foregroundColor: Tones.ink, .cursor: NSCursor.pointingHand]
     selectedTextAttributes = [.backgroundColor: Tones.selection]
     textStorage?.setAttributedString(table.content)
     delegate = self
@@ -296,10 +296,12 @@ final class ReaderTableView: NSTextView, NSTextViewDelegate {
       layoutManager.removeTemporaryAttribute(key, forCharacterRange: textStorage.fullRange)
     }
     for mark in local {
-      layoutManager.addTemporaryAttribute(.backgroundColor, value: Tones.readerMark, forCharacterRange: mark.range)
+      layoutManager.addTemporaryAttribute(
+        .backgroundColor, value: Tones.Marked.readerBand, forCharacterRange: mark.range)
       guard mark.thought else { continue }
       layoutManager.addTemporaryAttributes(
-        [.underlineStyle: NSUnderlineStyle.thick.rawValue, .underlineColor: Tones.accent], forCharacterRange: mark.range
+        [.underlineStyle: NSUnderlineStyle.thick.rawValue, .underlineColor: Tones.Marked.fill],
+        forCharacterRange: mark.range
       )
     }
     marked = local

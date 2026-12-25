@@ -9,6 +9,25 @@ enum Batches {
     return [Array(values.prefix(first))] + pieces(of: Array(values.dropFirst(first)), size: size)
   }
 
+  /// Like `pieces(of:first:size:)`, closing a piece early once it holds `characters`, so none takes much longer than
+  /// the others to come back.
+  static func pieces(of texts: [String], first: Int, size: Int, characters: Int) -> [[String]] {
+    pieces(of: texts, first: first, size: size).flatMap { piece in
+      var split: [[String]] = []
+      var held = 0
+      for text in piece {
+        if let last = split.indices.last, held + text.count <= characters {
+          split[last].append(text)
+          held += text.count
+        } else {
+          split.append([text])
+          held = text.count
+        }
+      }
+      return split
+    }
+  }
+
   static func run<Input: Sendable, Output: Sendable, Failure: Error>(
     _ inputs: [Input], parallelism: Int, isolation: isolated (any Actor)? = #isolation,
     work: @escaping @Sendable (Int, Input) async throws(Failure) -> Output,

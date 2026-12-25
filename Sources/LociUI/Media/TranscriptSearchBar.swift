@@ -46,7 +46,7 @@ enum TranscriptSearch {
         of: needle, options: [.caseInsensitive, .diacriticInsensitive], range: searchStart..<text.endIndex)
     {
       if let attrRange = Range(range, in: result) {
-        result[attrRange].backgroundColor = Palette.accent.opacity(0.32)
+        result[attrRange].backgroundColor = Palette.Marked.fill.opacity(0.32)
         result[attrRange].foregroundColor = Palette.ink
       }
       searchStart = range.upperBound

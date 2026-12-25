@@ -4,37 +4,51 @@ import Testing
 
 @testable import LociUI
 
-/// TD-S1, TD-S2, TD-S4: the tidy button beside the translate button, ready, running, failed and waiting for a
-/// translation, in light and dark; and over the article.
+/// TD-S1, TD-S2, TD-S4: the one button for what a model does to an article, ready, working, paused, failed and
+/// done, in light and dark; the card that says why it failed; and over the article.
 @MainActor
 @Suite(.serialized, .onStage)
 struct TidySnapshots {
-  static func corner(_ tidy: TidyProgress?, translating: Bool = false) -> some View {
-    HStack(spacing: Spacing.xs) {
-      TidyButton(progress: tidy, translating: translating) {}
-      TranslateButton(
-        language: ArticleLanguage(
-          translation: nil, progress: translating ? .running(Fraction(0.3)) : nil),
-        mode: .constant(.both), order: .constant(.translationAbove)
-      ) {}
-      .disabled(tidy.map { if case .running = $0 { true } else { false } } ?? false)
-    }
+  static func button(_ work: ArticleWork) -> some View {
+    ArticleButton(
+      work: work, mode: .constant(.both), order: .constant(.translationAbove),
+      actions: ArticleActions(translate: {}, tidy: {}))
+  }
+
+  static func work(
+    translating: TranslationProgress? = nil, translated: Bool = false, tidying: TidyProgress? = nil,
+    foreign: Bool = true
+  ) throws -> ArticleWork {
+    let translation = translated ? try ArticleTranslation(language: "zh-Hans", passages: []) : nil
+    return ArticleWork(
+      language: foreign ? ArticleLanguage(translation: translation, progress: translating) : nil,
+      tidiness: ArticleTidiness(progress: tidying))
   }
 
   @Test(arguments: Snapshot.Appearance.allCases)
   func states(appearance: Snapshot.Appearance) async throws {
-    let view = VStack(alignment: .trailing, spacing: Spacing.m) {
-      Self.corner(nil)
-      Self.corner(.running(Fraction(0.45), done: 3, total: 8))
-      Self.corner(.paused(Fraction(0.45), done: 3, total: 8))
-      Self.corner(.failed("the model ran out of time"))
-      Self.corner(nil, translating: true)
+    let works = [
+      try Self.work(),
+      try Self.work(foreign: false),
+      try Self.work(translating: .running(Fraction(0.45), done: 3, total: 8)),
+      try Self.work(tidying: .running(Fraction(0.45)), foreign: false),
+      try Self.work(translating: .paused(Fraction(0.45), done: 3, total: 8)),
+      try Self.work(translating: .failed("HTTP 401")),
+      try Self.work(translated: true),
+    ]
+    let view = VStack(spacing: Spacing.m) {
+      HStack(spacing: Spacing.m) {
+        ForEach(works.indices, id: \.self) { Self.button(works[$0]) }
+      }
+      ArticleFailureCard(
+        kind: .translating, reason: "HTTP 429: Rate limit reached for requests per minute.", retry: {}, settings: {})
     }
     .padding(Spacing.m)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(Palette.canvas)
     .lociHost(FakeHost(try Sample(problems: false)))
-    try await Snapshot.render(view, named: "tidy-button", size: CGSize(width: 220, height: 260), appearance: appearance)
+    try await Snapshot.render(
+      view, named: "article-button", size: CGSize(width: 380, height: 240), appearance: appearance)
   }
 
   @Test(arguments: Snapshot.Appearance.allCases)
@@ -44,17 +58,14 @@ struct TidySnapshots {
       size: ScreenSnapshots.wide)
   }
 
-  @Test func theButtonSaysWhereTidyingStands() {
-    #expect(TidyFace(progress: nil, translating: false, justTidied: false) == .ready)
-    #expect(
-      TidyFace(progress: .running(Fraction(0.5)), translating: false, justTidied: false) == .running(Fraction(0.5)))
-    #expect(
-      TidyFace(progress: .paused(Fraction(0.5)), translating: false, justTidied: false) == .paused(Fraction(0.5)))
-    #expect(TidyFace(progress: nil, translating: false, justTidied: true) == .tidied)
-    #expect(TidyFace(progress: .failed("no"), translating: false, justTidied: false) == .failed("no"))
-    #expect(TidyFace(progress: nil, translating: true, justTidied: false) == .waiting)
-    #expect(TidyFace.ready.clickable && TidyFace.failed("no").clickable)
-    #expect(TidyFace.running(Fraction(0.5)).clickable && TidyFace.paused(Fraction(0.5)).clickable)
-    #expect(!TidyFace.waiting.clickable && !TidyFace.tidied.clickable)
+  @Test func theButtonSaysWhereTheWorkStands() throws {
+    let half = Fraction(0.5)
+    #expect(try Self.work().face == .ready(.translating))
+    #expect(try Self.work(foreign: false).face == .ready(.tidying))
+    #expect(try Self.work(translating: .running(half)).face == .working(.translating, half, paused: false))
+    #expect(try Self.work(tidying: .paused(half)).face == .working(.tidying, half, paused: true))
+    #expect(try Self.work(translating: .failed("no")).face == .failed(.translating, reason: "no"))
+    #expect(try Self.work(translated: true).face == .translated)
+    #expect(try Self.work(translated: true, tidying: .failed("no")).face == .failed(.tidying, reason: "no"))
   }
 }

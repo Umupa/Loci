@@ -34,7 +34,7 @@ extension JobLine.Fix {
         Text(.loci("job.downloadModel"))
         Text(verbatim: " · ")
         Text(verbatim: model.sizeText)
-          .font(Typography.mono)
+          .font(Typography.figures)
           .foregroundStyle(onCover ? Palette.onCover.opacity(0.88) : Palette.inkMuted)
       }
     case .signIn: Text(.loci("job.signIn"))

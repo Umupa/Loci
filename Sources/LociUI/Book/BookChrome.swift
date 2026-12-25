@@ -79,14 +79,14 @@ struct BookContentsList: View {
               } label: {
                 Text(verbatim: entry.title)
                   .font(entry.depth == 0 ? Typography.bodyEmphasis : Typography.body)
-                  .foregroundStyle(index == current ? Palette.accentInk : Palette.inkMuted)
+                  .foregroundStyle(index == current ? Palette.Marked.text : Palette.inkMuted)
                   .lineLimit(2)
                   .frame(maxWidth: .infinity, alignment: .leading)
                   .padding(.leading, CGFloat(entry.depth) * Spacing.m)
                   .padding(.vertical, 7)
                   .padding(.horizontal, Spacing.s)
                   .background(
-                    RoundedRectangle(cornerRadius: Radius.row).fill(index == current ? Palette.tint : .clear)
+                    RoundedRectangle(cornerRadius: Radius.row).fill(index == current ? Palette.Marked.wash : .clear)
                   )
                   .contentShape(Rectangle())
               }
@@ -196,10 +196,10 @@ struct BookProgressBar: View {
         ZStack(alignment: .leading) {
           Capsule().fill(Palette.fillStrong).frame(height: 3)
           Capsule()
-            .fill(Palette.accent.opacity(active ? 1 : 0.7))
+            .fill(Palette.Active.fill.opacity(active ? 1 : 0.7))
             .frame(width: max(3, x), height: 3)
           Circle()
-            .fill(Palette.accent)
+            .fill(Palette.Active.fill)
             .frame(width: 11, height: 11)
             .offset(x: x - 5.5)
             .opacity(active ? 1 : 0)

@@ -235,7 +235,7 @@ struct TaskDock: View {
     return ZStack {
       Circle().stroke(Palette.fillStrong, lineWidth: 3)
       Circle().trim(from: 0, to: share)
-        .stroke(Palette.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+        .stroke(Palette.Active.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round))
         .rotationEffect(.degrees(-90))
       GalleryArt(item: item).frame(width: 24, height: 24).clipShape(Circle())
     }

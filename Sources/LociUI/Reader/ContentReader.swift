@@ -43,6 +43,9 @@ struct ContentReader: View {
   @State private var onlyKeyPoints = false
   @State private var revealedKey: (number: Int, serial: Int)?
   @State private var text: ReadingText?
+  /// The translation `text` was last set with, and when.
+  @State private var setTranslation: ShownTranslation?
+  @State private var translationSet: ContinuousClock.Instant?
   @State private var mermaidImages: [String: NSImage] = [:]
   @State private var start: TextQuote?
   @State private var notes: Feed<[Note]>?
@@ -96,7 +99,7 @@ struct ContentReader: View {
 
   var body: some View {
     let width = beside ? pane.fitting(panelWidth, in: available) : pane.overlaid(panelWidth, in: available)
-    SidePanel(open: panelOpen, beside: beside, width: width, expand: openPanel) {
+    SidePanel(open: panelOpen, beside: beside, width: width, expand: nil) {
       reader
         .animation(placeholder != nil && !reduceMotion ? Motion.standard : nil, value: text != nil)
     } panel: {
@@ -129,11 +132,12 @@ struct ContentReader: View {
         start = saved
       }
       text = loaded
+      setTranslation = shownTranslation
       remark()
     }
     .onChange(of: markdown) { refreshText() }
     .onChange(of: images.keys.sorted()) { refreshText() }
-    .onChange(of: shownTranslation) { refreshText() }
+    .task(id: shownTranslation) { await refreshTranslation() }
     .onChange(of: mermaidImages) { refreshText() }
     .onChange(of: colorScheme) { refreshText() }
     .onChange(of: fontSize) { refreshText() }
@@ -160,6 +164,7 @@ struct ContentReader: View {
   @ViewBuilder private var reader: some View {
     if onlyKeyPoints, !points.isEmpty {
       KeyPassagesReader(title: title, markdown: markdown, points: points, revealed: revealedKey)
+        .underTopBar()
         .overlay(alignment: .topTrailing) { corner }
     } else if let text {
       Reader(
@@ -169,13 +174,7 @@ struct ContentReader: View {
       )
       .transition(.opacity)
       .onDisappear { passageBar.close() }
-      .overlay(alignment: .leading) {
-        if text.headings.count >= 3, available >= 520 {
-          ReaderTOC(headings: text.headings, progress: progress, textLength: text.string.length) { heading in
-            show(NSRange(location: heading.offset, length: 0), original: nil)
-          }
-        }
-      }
+      .underTopBar()
       .overlay(alignment: .topTrailing) {
         VStack(alignment: .trailing, spacing: Spacing.xs) {
           corner
@@ -190,9 +189,7 @@ struct ContentReader: View {
           }
         }
       }
-      .overlay(alignment: .top) {
-        if showsProgress { ObservedReadingLine(progress: progress, overrideShare: standIns?.readThrough) }
-      }
+      .readingLine(progress, fixed: standIns?.readThrough, shown: showsProgress, roundsTrailing: !(beside && panelOpen))
     } else if let placeholder {
       placeholder
     } else {
@@ -202,26 +199,18 @@ struct ContentReader: View {
 
   private var corner: some View {
     ContentReaderCorner(
-      hasPoints: !points.isEmpty, showTypography: item != nil && !onlyKeyPoints, tidiness: tidiness,
-      language: language, onlyKeyPoints: $onlyKeyPoints, fontSize: $fontSize, typeface: $typeface,
-      readingWidth: $readingWidth, mode: $mode, order: $style.order, panelOpen: panelOpen,
-      tidy: { runCommand(TidyArticle(item: itemID)) },
-      translate: { runCommand(TranslateArticle(item: itemID)) },
-      pause: { runCommand(PauseJob(item: itemID)) },
-      resume: { runCommand(RetryJob(item: itemID)) },
-      cancel: { runCommand(CancelJob(item: itemID)) }
-    )
+      hasPoints: !points.isEmpty, showTypography: item != nil && !onlyKeyPoints,
+      work: tidiness == nil && language == nil ? nil : ArticleWork(language: language, tidiness: tidiness),
+      onlyKeyPoints: $onlyKeyPoints, fontSize: $fontSize, typeface: $typeface, readingWidth: $readingWidth,
+      mode: $mode, order: $style.order,
+      actions: ArticleActions(
+        translate: { runCommand(TranslateArticle(item: itemID)) }, tidy: { runCommand(TidyArticle(item: itemID)) },
+        pause: { runCommand(PauseJob(item: itemID)) }, resume: { runCommand(RetryJob(item: itemID)) },
+        cancel: { runCommand(CancelJob(item: itemID)) }),
+      openPanel: panelOpen ? nil : { openPanel() })
   }
 
-  private func runCommand<C: Command>(_ command: C) {
-    Task {
-      do throws(HostError) {
-        _ = try await host.run(command)
-      } catch {
-        showFailure(error)
-      }
-    }
-  }
+  private func runCommand<C: Command>(_ command: C) { showFailure.unless(command, runsOn: host) }
 
   private var beside: Bool { pane.fitsBeside(in: available) }
 
@@ -311,9 +300,24 @@ struct ContentReader: View {
     let dark: Bool
   }
 
+  /// Sets the text again with the translation that has arrived. While more keeps arriving it is set at most once in
+  /// `translationPace`, as setting a long article holds up scrolling for a few frames each time.
+  private func refreshTranslation() async {
+    guard text != nil, setTranslation != shownTranslation else { return }
+    if language?.running == true, let due = translationSet?.advanced(by: Self.translationPace), due > .now {
+      try? await Task.sleep(until: due)
+      guard !Task.isCancelled else { return }
+    }
+    refreshText()
+  }
+
+  private static let translationPace = Duration.milliseconds(800)
+
   private func refreshText() {
     guard text != nil else { return }
     text = setText()
+    setTranslation = shownTranslation
+    translationSet = .now
     remark()
     if showingFind { recomputeFind(jump: false) }
   }

@@ -104,7 +104,7 @@ private struct StartTileFace<Mark: View>: View {
       .background(quiet && !lit ? Color.clear : Palette.surface, in: tile)
       .overlay(
         tile.strokeBorder(
-          lit ? Palette.accent : Palette.lineStrong,
+          lit ? Palette.Marked.fill : Palette.lineStrong,
           style: StrokeStyle(lineWidth: lit ? 1.5 : Size.hairline, dash: quiet && !lit ? [3, 3] : []))
       )
       .animation(Motion.quick, value: lit)

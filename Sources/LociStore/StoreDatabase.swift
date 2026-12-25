@@ -29,7 +29,7 @@ public struct StoreDatabase: Sendable {
     let path = url.path(percentEncoded: false)
     if FileManager.default.fileExists(atPath: path) {
       var check = Configuration()
-      check.readonly = true
+      check.readonly = canReadAlone(path)
       check.busyMode = .timeout(5)
       do {
         let reader = try DatabaseQueue(path: path, configuration: check)
@@ -65,6 +65,13 @@ public struct StoreDatabase: Sendable {
       throw .unreadable(String(describing: error))
     }
     return try StoreDatabase(pool, preflighted: true)
+  }
+
+  /// Whether a connection that may not write can open the database at `path`. SQLite reads one in WAL mode only
+  /// through its `-shm` file and makes that file when it is missing, as after the database alone came back from a
+  /// backup; a connection that may not write cannot make it.
+  private static func canReadAlone(_ path: String) -> Bool {
+    FileManager.default.fileExists(atPath: path + "-shm")
   }
 
   /// A database that lives only in memory, for tests and previews.

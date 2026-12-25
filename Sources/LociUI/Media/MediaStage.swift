@@ -44,7 +44,7 @@ struct VideoStage: View {
   private var windowedStage: some View {
     GeometryReader { frame in
       let tight = frame.size.height < 520
-      let topInset: CGFloat = 44
+      let topInset = Size.pageBar
       let bottomInset: CGFloat = tight ? 16 : 32
       let chromeReserve: CGFloat = tight ? 136 : 168
       let maxWidth = max(frame.size.width - 52, 0)
@@ -75,7 +75,7 @@ struct VideoStage: View {
       .frame(width: width)
       .padding(.top, topInset)
       .padding(.bottom, bottomInset)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
   }
 
@@ -144,8 +144,6 @@ struct VideoStage: View {
             .strokeBorder(Palette.lineStrong, lineWidth: Size.hairline)
         }
       }
-      .shadow(color: Color(nsColor: NSColor(rgb: 0x281905)).opacity(model.fullScreen ? 0 : 0.18), radius: 25, y: 18)
-      .shadow(color: .black.opacity(model.fullScreen ? 0 : 0.1), radius: 3, y: 2)
   }
 
   /// Below this the picture is too narrow for every control; skipping, the chapter and the speed fold away

@@ -87,7 +87,7 @@ final class ReaderTextView: NSTextView {
     autoresizingMask = [.width]
     maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
     selectedTextAttributes = [.backgroundColor: Tones.selection]
-    linkTextAttributes = [.foregroundColor: Tones.accentInk, .cursor: NSCursor.pointingHand]
+    linkTextAttributes = [.foregroundColor: Tones.ink, .cursor: NSCursor.pointingHand]
     textContainerInset = ReadingStyle.inset
   }
 
@@ -190,11 +190,11 @@ final class ReaderTextView: NSTextView {
   override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)
     drawSearchMatches(in: rect)
-    Tones.readerMark.setFill()
+    Tones.Marked.readerBand.setFill()
     for band in highlights.flatMap(\.bands) where band.intersects(rect) {
       NSBezierPath(roundedRect: band, xRadius: 3, yRadius: 3).fill()
     }
-    Tones.accent.setFill()
+    Tones.Marked.fill.setFill()
     for line in underlines where line.intersects(rect) { NSBezierPath(rect: line).fill() }
     for picture in markedPictures.map(\.frame) where Self.markedArea(of: picture).intersects(rect) {
       Self.drawMarked(picture)
@@ -211,7 +211,7 @@ final class ReaderTextView: NSTextView {
     guard let layoutManager = textLayoutManager, let textRange = textRange(range) else { return }
     layoutManager.removeRenderingAttribute(.backgroundColor, for: textRange)
     guard strength > 0 else { return }
-    let color = Tones.flash.withAlphaComponent(Tones.flash.alphaComponent * strength)
+    let color = Tones.Marked.flash.withAlphaComponent(Tones.Marked.flash.alphaComponent * strength)
     layoutManager.addRenderingAttribute(.backgroundColor, value: color, for: textRange)
   }
 

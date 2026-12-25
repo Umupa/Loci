@@ -41,11 +41,11 @@ struct UpdateMark: View {
     if let symbol {
       Button(action: act) {
         ZStack {
-          Circle().fill(amber ? Palette.accent : hovering ? Palette.fillStrong : Palette.fill)
+          Circle().fill(amber ? Palette.Primary.fill : hovering ? Palette.fillStrong : Palette.fill)
           if case .downloading(_, let share) = state { DownloadRing(share: share) }
           Image(systemName: symbol)
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(amber ? Palette.onAccent : downloading ? Palette.inkMuted : Palette.ink)
+            .foregroundStyle(amber ? Palette.Primary.label : downloading ? Palette.inkMuted : Palette.ink)
         }
         .frame(width: Size.updateButton, height: Size.updateButton)
         .contentShape(Circle())
@@ -63,7 +63,7 @@ struct UpdateMark: View {
     case .downloading: Symbols.latest
     case .ready: Symbols.restart
     case .waiting: Symbols.waiting
-    case .failed, .misplaced: Symbols.retry
+    case .failed, .misplaced: Symbols.attention
     case .current: nil
     }
   }
@@ -91,7 +91,7 @@ private struct DownloadRing: View {
   var body: some View {
     Circle()
       .trim(from: 0, to: share.map { max($0.value, 0.02) } ?? 0.25)
-      .stroke(Palette.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+      .stroke(Palette.Active.fill, style: StrokeStyle(lineWidth: 2, lineCap: .round))
       .rotationEffect(.degrees(-90 + (share == nil && turned ? 360 : 0)))
       .padding(1)
       .animation(.smooth, value: share)

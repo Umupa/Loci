@@ -14,8 +14,8 @@ struct EpisodeParagraph: View, Equatable {
   let playing: Int?
   let chosen: ClosedRange<Int>?
   let noted: Set<Int>
-  /// Where its lines are drawn within the transcript.
-  let space: String
+  /// Where it leaves its lines for whoever asks.
+  let lines: SentenceLines
   var dimmed = false
   var flashed = false
   var query = ""
@@ -24,7 +24,7 @@ struct EpisodeParagraph: View, Equatable {
     VStack(alignment: .leading, spacing: 6) {
       HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
         if let speaker { speaker }
-        Text(verbatim: MediaTime.text(paragraph.start)).font(Typography.mono).foregroundStyle(Palette.inkMuted)
+        Text(verbatim: MediaTime.text(paragraph.start)).font(Typography.figures).foregroundStyle(Palette.inkMuted)
       }
       words
       if let translation { translated(translation).transition(.opacity.combined(with: .offset(y: -4))) }
@@ -34,7 +34,7 @@ struct EpisodeParagraph: View, Equatable {
     .padding(.vertical, flashed ? Spacing.xxs : 0)
     .background(
       RoundedRectangle(cornerRadius: Radius.cover, style: .continuous)
-        .fill(flashed ? Palette.accent.opacity(0.16) : .clear)
+        .fill(flashed ? Palette.Marked.fill.opacity(0.16) : .clear)
     )
     .opacity(dimmed ? 0.34 : 1)
     .animation(Motion.flashFade, value: flashed)
@@ -49,9 +49,11 @@ struct EpisodeParagraph: View, Equatable {
       .fixedSize(horizontal: false, vertical: true)
       .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
         GeometryReader { proxy in
-          Color.clear.preference(key: SentenceLines.self, value: SentenceLines.of(layouts, in: proxy, space: space))
+          let _ = lines.keep(layouts, in: proxy, of: paragraph)
+          Color.clear
         }
       }
+      .onDisappear { lines.forget(paragraph) }
       .pointerStyle(.link)
   }
 
@@ -110,14 +112,14 @@ struct SpeakerName: View, Equatable {
         if hovering || focused {
           Image(systemName: focused ? "line.3.horizontal.decrease.circle.fill" : "pencil")
             .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(focused ? Palette.accentInk : Palette.inkMuted)
+            .foregroundStyle(focused ? Palette.Marked.text : Palette.inkMuted)
             .transition(.opacity)
         }
       }
       .padding(.horizontal, hovering || focused ? 6 : 0)
       .padding(.vertical, 2)
       .background(
-        Capsule().fill(focused ? Palette.tint : hovering ? Palette.fillStrong : .clear)
+        Capsule().fill(focused ? Palette.Marked.wash : hovering ? Palette.fillStrong : .clear)
       )
       .contentShape(Capsule())
     }
@@ -160,7 +162,7 @@ struct SpeakerName: View, Equatable {
                 .font(.system(size: 12.5, weight: .medium))
               Spacer(minLength: 0)
             }
-            .foregroundStyle(focused ? Palette.accentInk : Palette.ink)
+            .foregroundStyle(focused ? Palette.Marked.text : Palette.ink)
             .padding(.vertical, 4)
             .contentShape(Rectangle())
           }
@@ -218,7 +220,7 @@ extension Text {
   /// Sentences run on into one text, each marked with its index, with optional search hit highlight.
   init(sentences: [(index: Int, text: String)], query: String = "") {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    var whole = Text(verbatim: "")
+    var whole = LocalizedStringKey.StringInterpolation(literalCapacity: 0, interpolationCount: sentences.count)
     var before = ""
     for sentence in sentences {
       let body = TranscriptParagraph.separator(after: before) + sentence.text
@@ -226,12 +228,10 @@ extension Text {
         trimmed.isEmpty
         ? Text(verbatim: body)
         : Text(TranscriptSearch.highlighted(body, query: trimmed))
-      let part = piece.customAttribute(SentenceMark(index: sentence.index))
-      let joined: LocalizedStringKey = "\(whole)\(part)"
-      whole = Text(joined)
+      whole.appendInterpolation(piece.customAttribute(SentenceMark(index: sentence.index)))
       before = sentence.text
     }
-    self = whole
+    self.init(LocalizedStringKey(stringInterpolation: whole))
   }
 }
 
@@ -253,16 +253,16 @@ private struct SentenceMarks: TextRenderer {
         guard let index = run[SentenceMark.self]?.index else { continue }
         let bounds = run.typographicBounds.rect
         if chosen?.contains(index) == true {
-          context.fill(wash(bounds), with: .color(Palette.accent.opacity(0.24)))
+          context.fill(wash(bounds), with: .color(Palette.Marked.fill.opacity(0.24)))
         } else if index == playing {
-          context.fill(wash(bounds), with: .color(Palette.tint))
+          context.fill(wash(bounds), with: .color(Palette.Active.wash))
         }
         if noted.contains(index) {
           let band = bounds.height * 0.38
           context.fill(
             Path(
               roundedRect: CGRect(x: bounds.minX, y: bounds.maxY - band, width: bounds.width, height: band),
-              cornerRadius: 2), with: .color(Palette.mark))
+              cornerRadius: 2), with: .color(Palette.Marked.band))
         }
       }
     }
@@ -274,26 +274,59 @@ private struct SentenceMarks: TextRenderer {
   }
 }
 
-/// Non-observed container for sentence line rects so scrolling never causes SwiftUI body invalidations.
+/// Where each sentence's words lie in the transcript, for the paragraphs on screen. A paragraph only leaves its layout
+/// here as it is drawn; lines are measured when something asks, such as a click, so scrolling measures none.
 @MainActor
-final class SentenceLinesBox {
-  var lines: [Int: [CGRect]] = [:]
-}
-
-/// Where each sentence's words lie in the transcript, line by line.
-struct SentenceLines: PreferenceKey {
-  static let defaultValue: [Int: [CGRect]] = [:]
-
-  static func reduce(value: inout [Int: [CGRect]], nextValue: () -> [Int: [CGRect]]) {
-    value.merge(nextValue()) { $0 + $1 }
+final class SentenceLines {
+  private struct Drawn {
+    let layouts: [Text.LayoutKey.AnchoredLayout]
+    let proxy: GeometryProxy
+    let sentences: ClosedRange<Int>
   }
 
-  static func of(_ layouts: [Text.LayoutKey.AnchoredLayout], in proxy: GeometryProxy, space: String) -> [Int: [CGRect]]
-  {
-    let offset = proxy.frame(in: .named(space)).origin
+  private let space: String
+  private var drawn: [Int: Drawn] = [:]
+
+  init(space: String) {
+    self.space = space
+  }
+
+  func keep(_ layouts: [Text.LayoutKey.AnchoredLayout], in proxy: GeometryProxy, of paragraph: TranscriptParagraph) {
+    guard let first = paragraph.sentences.first, let last = paragraph.sentences.last, first <= last else { return }
+    drawn[paragraph.id] = Drawn(layouts: layouts, proxy: proxy, sentences: first...last)
+  }
+
+  func forget(_ paragraph: TranscriptParagraph) {
+    drawn[paragraph.id] = nil
+  }
+
+  /// The sentences of the paragraphs laid out, first to last; `nil` while none is.
+  var laidOut: ClosedRange<Int>? {
+    guard let low = drawn.values.map(\.sentences.lowerBound).min(),
+      let high = drawn.values.map(\.sentences.upperBound).max()
+    else { return nil }
+    return low...high
+  }
+
+  /// The lines of a sentence, top to bottom; `nil` while its paragraph is off screen.
+  subscript(sentence: Int) -> [CGRect]? {
+    drawn.values.first { $0.sentences.contains(sentence) }.flatMap { lines(of: $0)[sentence] }
+  }
+
+  func sentence(at point: CGPoint) -> Int? {
+    for paragraph in drawn.values where paragraph.proxy.frame(in: .named(space)).insetBy(dx: -2, dy: -3).contains(point)
+    {
+      let hit = lines(of: paragraph).first { $0.value.contains { $0.insetBy(dx: -2, dy: -3).contains(point) } }
+      if let hit { return hit.key }
+    }
+    return nil
+  }
+
+  private func lines(of paragraph: Drawn) -> [Int: [CGRect]] {
+    let offset = paragraph.proxy.frame(in: .named(space)).origin
     var lines: [Int: [CGRect]] = [:]
-    for anchored in layouts {
-      let origin = proxy[anchored.origin]
+    for anchored in paragraph.layouts {
+      let origin = paragraph.proxy[anchored.origin]
       for line in anchored.layout {
         for run in line {
           guard let index = run[SentenceMark.self]?.index else { continue }

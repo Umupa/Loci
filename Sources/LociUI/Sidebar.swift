@@ -1,63 +1,36 @@
 import LociModel
 import SwiftUI
 
-/// The library at the top, settings at the foot.
-///
-/// The sidebar draws its own selection: an amber wash, the same whether or not the sidebar has keyboard
-/// focus. The system's list selection follows the system accent color and turns gray when focus is
-/// elsewhere.
+/// The library's categories. Everything else the window can go to is in the foot.
 struct Sidebar: View {
-  @Environment(\.machineChoice) private var machineChoice
   @Environment(\.flights) private var flights
-  @Environment(\.feedback) private var feedback
   @Binding var place: Place
 
-  /// The settings at the foot when the rows fit; when the window is too short for them, the rows scroll under the
-  /// sidebar's button instead of pushing it out of the window.
   var body: some View {
-    ViewThatFits(in: .vertical) {
-      rows(spread: true)
-      ScrollView { rows(spread: false) }.scrollIndicators(.never)
-    }
-  }
-
-  private func rows(spread: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      SidebarLabel(text: Text(.loci("sidebar.library")), topPadding: Spacing.xs)
-      row(.library(nil), Text(.loci("sidebar.allItems")), symbol: Symbols.library)
-      ForEach(LibraryCategory.allCases, id: \.self) { category in
-        row(
-          .library(category), Text(Messages.name(of: category)), symbol: Symbols.category(category),
-          mark: .category(category)
-        )
-        .overlay {
-          RoundedRectangle(cornerRadius: Radius.sidebarRow, style: .continuous)
-            .fill(Palette.accent.opacity(flights?.glowing == category ? 0.32 : 0))
-            .allowsHitTesting(false)
-        }
-        .task(id: flights?.glowing == category) {
-          guard flights?.glowing == category else { return }
-          try? await Task.sleep(for: .milliseconds(420))
-          withAnimation(.easeOut(duration: 0.7)) { flights?.settled(category) }
+    ScrollView {
+      VStack(spacing: 2) {
+        row(.library(nil), Text(.loci("sidebar.allItems")), symbol: Symbols.library)
+        ForEach(LibraryCategory.allCases, id: \.self) { category in
+          row(
+            .library(category), Text(Messages.name(of: category)), symbol: Symbols.category(category),
+            mark: .category(category)
+          )
+          .overlay {
+            RoundedRectangle(cornerRadius: Radius.sidebarRow, style: .continuous)
+              .fill(Palette.Active.fill.opacity(flights?.glowing == category ? 0.32 : 0))
+              .allowsHitTesting(false)
+          }
+          .task(id: flights?.glowing == category) {
+            guard flights?.glowing == category else { return }
+            try? await Task.sleep(for: .milliseconds(420))
+            withAnimation(.easeOut(duration: 0.7)) { flights?.settled(category) }
+          }
         }
       }
-      row(.browser, Text(.loci("sidebar.browser")), symbol: Symbols.browser)
-        .padding(.top, Spacing.xs)
-      if spread { Spacer(minLength: 0) }
-      SidebarLabel(text: Text(.loci("sidebar.settings")))
-      row(.settings(.general), Text(.loci("settings.general")), symbol: Symbols.settings)
-      if machineChoice?.link == nil {
-        row(.settings(.models), Text(.loci("settings.models")), symbol: Symbols.models)
-      }
-      row(.settings(.media), Text(.loci("settings.media")), symbol: Symbols.media)
-      row(.settings(.remote), Text(.loci("settings.remote")), symbol: Symbols.remote)
-      if let feedback {
-        SidebarRow(
-          selected: false, title: Text(.loci("feedback.button")), symbol: Symbols.feedback, choose: feedback.begin)
-      }
+      .padding(.horizontal, Spacing.xs)
     }
-    .padding(.horizontal, 10)
-    .padding(.bottom, Spacing.xs)
+    .scrollIndicators(.never)
+    .scrollBounceBehavior(.basedOnSize)
   }
 
   private func row(_ target: Place, _ title: Text, symbol: String, mark: FlightMark? = nil) -> some View {
@@ -65,7 +38,7 @@ struct Sidebar: View {
   }
 }
 
-/// A destination whose symbol takes the accent when selected.
+/// A destination in the sidebar. The chosen one is a quiet gray, so amber stays for what is under way.
 private struct SidebarRow: View {
   let selected: Bool
   let title: Text
@@ -76,22 +49,22 @@ private struct SidebarRow: View {
 
   var body: some View {
     Button(action: choose) {
-      HStack(spacing: 10) {
+      HStack(spacing: 9) {
         if let mark {
           icon.flightMark(mark)
         } else {
           icon
         }
-        title.lineLimit(1).fontWeight(selected ? .medium : .regular)
+        title.lineLimit(1)
         Spacer(minLength: 0)
       }
-      .font(.system(size: 13.5))
-      .foregroundStyle(Palette.ink)
-      .padding(.vertical, 6)
+      .font(Typography.bodyEmphasis)
+      .foregroundStyle(Palette.ink.opacity(selected || hovering ? 1 : 0.82))
       .padding(.horizontal, 10)
+      .frame(height: 30)
       .background(
         RoundedRectangle(cornerRadius: Radius.sidebarRow, style: .continuous).fill(
-          selected ? Palette.tint : hovering ? Palette.fill : Color.clear)
+          selected ? Palette.fillStrong : hovering ? Palette.fill : Color.clear)
       )
       .contentShape(Rectangle())
     }
@@ -102,23 +75,44 @@ private struct SidebarRow: View {
 
   private var icon: some View {
     Image(systemName: symbol)
-      .font(.system(size: 14))
-      .foregroundStyle(selected ? Palette.sidebarSelectedInk : Palette.sidebarInkMuted)
-      .frame(width: 17, height: 17)
+      .font(.system(size: 13.5, weight: .medium))
+      .foregroundStyle(selected ? Palette.ink : Palette.inkMuted)
+      .frame(width: 18, height: 18)
   }
 }
 
-/// Above a group of rows.
-struct SidebarLabel: View {
-  let text: Text
-  var topPadding: CGFloat = 14
+/// The foot of the sidebar: the browser, feedback and settings as plain icons, the Mac being shown when there are
+/// several, and the update button when there is something to say.
+struct SidebarFoot: View {
+  @Environment(\.feedback) private var feedback
+  @Binding var place: Place
+  let health: Health?
 
   var body: some View {
-    text
-      .font(.system(size: 11.5, weight: .medium))
-      .foregroundStyle(Palette.sidebarSectionInk)
-      .padding(.top, topPadding)
-      .padding(.horizontal, 10)
-      .padding(.bottom, 5)
+    VStack(spacing: Spacing.xxs) {
+      MachineFoot()
+      HStack(spacing: 2) {
+        icon(Symbols.settings, .loci("sidebar.settings"), on: isSettings) { place = .settings(.general) }
+        icon(Symbols.browser, .loci("sidebar.browser"), on: place == .browser) { place = .browser }
+        if let feedback {
+          icon(Symbols.feedback, .loci("feedback.button"), on: false, choose: feedback.begin)
+        }
+        Spacer(minLength: 0)
+        HealthIndicator(health: health)
+        UpdateButton()
+      }
+      .padding(.horizontal, Spacing.xs)
+    }
+    .padding(.bottom, Spacing.s)
+  }
+
+  private var isSettings: Bool {
+    if case .settings = place { true } else { false }
+  }
+
+  private func icon(
+    _ symbol: String, _ title: LocalizedStringResource, on: Bool, choose: @escaping () -> Void
+  ) -> some View {
+    BarButton(symbol: symbol, title: title, on: on, action: choose)
   }
 }

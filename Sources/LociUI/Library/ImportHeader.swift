@@ -214,7 +214,7 @@ struct WhyField: View {
     HStack(alignment: .firstTextBaseline, spacing: 10) {
       Image(systemName: Symbols.why)
         .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(text.isEmpty ? Palette.inkFaint : Palette.accent)
+        .foregroundStyle(text.isEmpty ? Palette.inkFaint : Palette.ink)
       TextField(text: $text, prompt: prompt.foregroundStyle(Palette.inkFaint), axis: .vertical) { prompt }
         .textFieldStyle(.plain)
         .font(usesItalic ? .system(size: 14, design: .serif).italic() : .system(size: 14, design: .serif))

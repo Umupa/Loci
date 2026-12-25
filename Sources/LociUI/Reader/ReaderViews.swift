@@ -73,7 +73,7 @@ final class NoteDot: NSView {
   var clicked: () -> Void = {}
 
   override func draw(_ dirtyRect: NSRect) {
-    Tones.accent.setFill()
+    Tones.Marked.fill.setFill()
     NSBezierPath(ovalIn: bounds).fill()
   }
 

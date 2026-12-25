@@ -56,6 +56,7 @@ struct TranscriptView: View {
   @State private var dragStart: Int?
   @State private var position = ScrollPosition(idType: String.self)
   @State private var visibleBox = ScrollRectBox()
+  @State private var playingPlace = PlayingPlace.inView
   @State private var barSize = CGSize(width: 44, height: 36)
   @State private var chosenRects: [CGRect] = []
   @State private var query = ""
@@ -113,8 +114,14 @@ struct TranscriptView: View {
     .onScrollPhaseChange { _, phase in
       if phase == .interacting { follow.scrolledByHand() }
     }
-    .onChange(of: playing, initial: true) { keepInView() }
-    .onChange(of: follow) { keepInView() }
+    .onChange(of: playing, initial: true) {
+      keepInView()
+      placePlaying()
+    }
+    .onChange(of: follow) {
+      keepInView()
+      placePlaying()
+    }
     .onChange(of: transcript.segments.count) { if growing { keepInView() } }
     .onChange(of: query) { _, _ in
       matchCursor = 0
@@ -128,10 +135,12 @@ struct TranscriptView: View {
     }
     .onScrollGeometryChange(for: CGRect.self, of: \.visibleRect) { _, rect in
       visibleBox.rect = rect
+      placePlaying()
     }
     .onPreferenceChange(SentenceFrames.self) { found in
       framesBox.frames = found
       refreshChosenRects()
+      placePlaying()
     }
     .onChange(of: chosen) { refreshChosenRects() }
     .overlay(alignment: .top) {
@@ -146,10 +155,12 @@ struct TranscriptView: View {
         .transition(.move(edge: .top).combined(with: .opacity))
       }
     }
-    .overlay(alignment: .bottom) {
-      if !follow.following, playing != nil {
-        BackToPlaying { follow.resume() }
+    .overlay(alignment: playingPlace == .above ? .top : .bottom) {
+      if !follow.following, playing != nil, playingPlace != .inView {
+        BackToPlaying(place: playingPlace) { follow.resume() }
+          .padding(.top, searching ? 56 : Spacing.m)
           .padding(.bottom, growing ? 76 : Spacing.m)
+          .transition(.opacity)
       }
     }
     .onExitCommand {
@@ -193,6 +204,15 @@ struct TranscriptView: View {
   }
 
   private static let coveredBelow: CGFloat = 90
+
+  /// Works out where the sentence playing is, while the reader is away from it.
+  private func placePlaying() {
+    guard !follow.following, let playing else { return }
+    let frames = framesBox.frames
+    let laidOut = frames.keys.min().flatMap { low in frames.keys.max().map { low...$0 } }
+    let place = PlayingPlace.of(frames[playing], visible: visibleBox.rect, playing: playing, laidOut: laidOut)
+    if place != playingPlace { playingPlace = place }
+  }
 
   private func refreshChosenRects() {
     guard let chosen, let first = framesBox.frames[chosen.lowerBound], let last = framesBox.frames[chosen.upperBound]
@@ -242,7 +262,7 @@ struct TranscriptView: View {
     switch line {
     case .chapter(let chapter):
       HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
-        Text(verbatim: MediaTime.text(chapter.start)).font(Typography.mono).foregroundStyle(Palette.inkMuted)
+        Text(verbatim: MediaTime.text(chapter.start)).font(Typography.figures).foregroundStyle(Palette.inkMuted)
           .frame(width: Size.timeColumn, alignment: .leading)
         Text(serif: chapter.title, Typography.chapterTitle).foregroundStyle(Palette.ink)
       }

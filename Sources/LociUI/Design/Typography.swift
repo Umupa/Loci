@@ -7,6 +7,8 @@ import SwiftUI
 enum Typography {
   /// The name at the top of an item's page and of a settings page.
   static let title = Font.system(size: 20, weight: .bold)
+  /// The name of the page in its top bar.
+  static let pageTitle = Font.system(size: 16, weight: .semibold)
   static let body = Font.system(size: 13)
   static let bodyEmphasis = Font.system(size: 13, weight: .medium)
   /// Above a group of rows in the sidebar.
@@ -14,7 +16,10 @@ enum Typography {
   /// The words of a segmented control or a chip.
   static let control = Font.system(size: 12, weight: .medium)
   static let caption = Font.system(size: 11)
+  /// Paths, versions and addresses.
   static let mono = Font.system(size: 11).monospaced()
+  /// Times, dates and lengths: the interface's own face with figures of one width.
+  static let figures = Font.system(size: 11.5).monospacedDigit()
 
   /// Words quoted from the text, in a message or a card.
   static let quote = Serif.Face(size: 13)
@@ -22,9 +27,11 @@ enum Typography {
   static let highlightQuote = Serif.Face(size: 14)
 
   /// A card's title in the gallery.
-  static let cardTitle = Serif.Face(size: 15, weight: .semibold)
+  static let cardTitle = Font.system(size: 13, weight: .medium)
   /// The title under a video still being prepared.
   static let preparingTitle = Serif.Face(size: 26, weight: .semibold)
+  /// The title of an episode on its page.
+  static let episodeTitle = Serif.Face(size: 18, weight: .semibold)
   /// The title under a player.
   static let mediaTitle = Serif.Face(size: 22, weight: .semibold)
   /// A chapter's name between the sentences of a transcript.
@@ -35,7 +42,7 @@ enum Typography {
   /// A paragraph of talk on an episode's page.
   static let episodeTranscript = Font.system(size: 15)
   /// The clock under a player.
-  static let clock = Font.system(size: 11.5).monospaced()
+  static let clock = Font.system(size: 11.5).monospacedDigit()
   /// A small button's words.
   static let button = Font.system(size: 12.5, weight: .medium)
   static let buttonStrong = Font.system(size: 13, weight: .semibold)

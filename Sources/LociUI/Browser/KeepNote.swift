@@ -19,7 +19,7 @@ struct KeepNote: View {
     HStack(spacing: Spacing.s) {
       Image(systemName: saved ? Symbols.done : Symbols.problem)
         .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(Palette.accent)
+        .foregroundStyle(Palette.ink)
       words
         .font(Typography.control)
         .foregroundStyle(Palette.ink)
@@ -89,7 +89,7 @@ struct KeepNote: View {
     Button(action: action) {
       label
         .font(Typography.control.weight(.semibold))
-        .foregroundStyle(Palette.accentInk)
+        .foregroundStyle(Palette.ink)
         .padding(.horizontal, Spacing.xxs)
         .contentShape(Rectangle())
     }

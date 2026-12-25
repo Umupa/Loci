@@ -6,13 +6,13 @@ enum Citation {
   static func badge(_ number: Int, opening url: URL, beside font: NSFont) -> NSAttributedString {
     let side = (font.pointSize * 0.94).rounded()
     let image = NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
-      Tones.tint.setFill()
+      Tones.fillStrong.setFill()
       NSBezierPath(ovalIn: rect).fill()
       let label = NSAttributedString(
         string: "\(number)",
         attributes: [
           .font: NSFont.monospacedSystemFont(ofSize: side * 0.6, weight: .semibold),
-          .foregroundColor: Tones.citationInk,
+          .foregroundColor: Tones.inkMuted,
         ])
       let size = label.size()
       label.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))

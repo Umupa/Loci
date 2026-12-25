@@ -103,23 +103,6 @@
         }
       }
     },
-    "article.tidied": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tidied Up"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已整理排版"
-          }
-        }
-      }
-    },
     "article.tidy": {
       "extractionState": "manual",
       "localizations": {
@@ -133,74 +116,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "整理排版"
-          }
-        }
-      }
-    },
-    "article.tidyFailed %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t tidy up: %@. Click to try again."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没能整理排版：%@。点按重试。"
-          }
-        }
-      }
-    },
-    "article.tidyPaused": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tidying paused"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "排版已暂停"
-          }
-        }
-      }
-    },
-    "article.tidyUnit": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "chunks"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "块"
-          }
-        }
-      }
-    },
-    "article.tidyWaits": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tidy up after translating"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "翻译完再整理排版"
           }
         }
       }
@@ -239,19 +154,19 @@
         }
       }
     },
-    "article.translateAgain": {
+    "article.translateAndTidy": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue Translating"
+            "value": "Translate and Tidy Up"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "继续翻译"
+            "value": "翻译并整理排版"
           }
         }
       }
@@ -303,23 +218,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "没能翻译：%@。点按重试。"
-          }
-        }
-      }
-    },
-    "article.translationPaused": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Translation paused"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "翻译已暂停"
           }
         }
       }
@@ -1565,6 +1463,40 @@
         }
       }
     },
+    "episode.chapters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chapters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "章节"
+          }
+        }
+      }
+    },
+    "episode.language": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语言"
+          }
+        }
+      }
+    },
     "episode.needsComponent %@": {
       "extractionState": "manual",
       "localizations": {
@@ -1629,6 +1561,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "识别文稿"
+          }
+        }
+      }
+    },
+    "episode.transcript": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcript"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文稿"
           }
         }
       }
@@ -4127,6 +4076,23 @@
         }
       }
     },
+    "library.add": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加"
+          }
+        }
+      }
+    },
     "library.added": {
       "extractionState": "manual",
       "localizations": {
@@ -4220,23 +4186,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "链接 · PDF · EPUB · 音视频"
-          }
-        }
-      }
-    },
-    "library.filter": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filter"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "筛选"
           }
         }
       }
@@ -4441,40 +4390,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有找到匹配的资料"
-          }
-        }
-      }
-    },
-    "library.searchPrompt": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search titles, text, highlights…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜索标题、正文、文稿与划线…"
-          }
-        }
-      }
-    },
-    "library.searchResults %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld matches"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "找到 %lld 项"
           }
         }
       }
@@ -6451,23 +6366,6 @@
         }
       }
     },
-    "player.hideControls": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide Playback Controls"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "收起播放控制"
-          }
-        }
-      }
-    },
     "player.onlyThere": {
       "extractionState": "manual",
       "localizations": {
@@ -6698,23 +6596,6 @@
         }
       }
     },
-    "player.showControls": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show Playback Controls"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "展开播放控制"
-          }
-        }
-      }
-    },
     "player.skipBack": {
       "extractionState": "manual",
       "localizations": {
@@ -6915,23 +6796,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "在文中查找"
-          }
-        }
-      }
-    },
-    "reader.toc": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Contents"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目录"
           }
         }
       }

@@ -49,8 +49,10 @@ struct SubtitleStylePanel: View {
 
   private var header: some View {
     HStack(spacing: 7) {
-      Image(systemName: Symbols.subtitleStyle).font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.accent)
-        .environment(\.locale, Locale(identifier: "en"))
+      Image(systemName: Symbols.subtitleStyle).font(.system(size: 13, weight: .medium)).foregroundStyle(
+        Palette.inkMuted
+      )
+      .environment(\.locale, Locale(identifier: "en"))
       Text(.loci("caption.title")).font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.ink)
       Spacer(minLength: 0)
       RoundIconButton(
@@ -184,10 +186,11 @@ private struct PresetTile: View {
           }
           .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-              .strokeBorder(chosen ? Palette.accent : Palette.lineStrong, lineWidth: chosen ? 2 : Size.hairline)
+              .strokeBorder(chosen ? Palette.Marked.fill : Palette.lineStrong, lineWidth: chosen ? 2 : Size.hairline)
           )
           .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(chosen ? Palette.tint : .clear).padding(-3))
+            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(chosen ? Palette.Marked.wash : .clear).padding(
+              -3))
         Text(preset.name)
           .font(.system(size: 12, weight: chosen ? .semibold : .regular))
           .foregroundStyle(chosen ? Palette.ink : Palette.inkMuted)
@@ -212,7 +215,7 @@ private struct Swatch: View {
         .overlay(Circle().strokeBorder(.black.opacity(0.25), lineWidth: Size.hairline))
         .frame(width: 20, height: 20)
         .padding(3)
-        .overlay(Circle().strokeBorder(chosen ? Palette.accent : .clear, lineWidth: 1.5))
+        .overlay(Circle().strokeBorder(chosen ? Palette.Marked.fill : .clear, lineWidth: 1.5))
         .contentShape(Circle())
     }
     .buttonStyle(PressStyle())

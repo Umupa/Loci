@@ -111,14 +111,14 @@ struct StageRuler: View {
       HStack(spacing: 4) {
         name.font(font.weight(.semibold)).foregroundStyle(Palette.ink)
         if let progress {
-          Text(verbatim: Self.percent(progress)).font(font.monospaced()).foregroundStyle(Palette.accentInk)
+          Text(verbatim: Self.percent(progress)).font(font.monospacedDigit()).foregroundStyle(Palette.Active.text)
         }
       }
     case .paused(let progress):
       HStack(spacing: 4) {
         name.font(font).foregroundStyle(Palette.inkMuted)
         if let progress {
-          Text(verbatim: Self.percent(progress)).font(font.monospaced()).foregroundStyle(Palette.inkMuted)
+          Text(verbatim: Self.percent(progress)).font(font.monospacedDigit()).foregroundStyle(Palette.inkMuted)
         }
       }
     case .stopped:
@@ -147,7 +147,7 @@ private struct SegmentBar: View {
       .overlay(alignment: .leading) {
         if case .running(let progress) = mark {
           GeometryReader { frame in
-            shape.fill(Palette.accent).frame(width: frame.size.width * (progress?.value ?? 0))
+            shape.fill(Palette.Active.fill).frame(width: frame.size.width * (progress?.value ?? 0))
             if !reduceMotion { sheen(width: frame.size.width) }
           }
         } else if case .paused(let progress) = mark {
@@ -170,7 +170,7 @@ private struct SegmentBar: View {
 
   private var fill: Color {
     switch mark {
-    case .done: onCover ? Palette.onCover.opacity(0.9) : Palette.accentLine
+    case .done: onCover ? Palette.onCover.opacity(0.9) : Palette.Active.line
     case .stopped: onCover ? Palette.failure : Palette.failure.opacity(0.55)
     case .upcoming, .running, .paused: onCover ? Palette.onCover.opacity(0.28) : Palette.fillStrong
     }

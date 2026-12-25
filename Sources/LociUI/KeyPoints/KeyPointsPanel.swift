@@ -83,7 +83,7 @@ struct KeyPointsPanel: View {
 
   private func summary(_ points: [KeyPoint]) -> some View {
     HStack(spacing: 6) {
-      Image(systemName: Symbols.keyPoints).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.accent)
+      Image(systemName: Symbols.keyPoints).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.inkMuted)
       Text(verbatim: KeyPointWords.summary(points, in: locale))
     }
     .font(.system(size: 12).monospacedDigit())
@@ -148,12 +148,12 @@ struct KeyPointsPanel: View {
       } else {
         Image(systemName: Symbols.keyPoints)
           .font(.system(size: 28, weight: .regular))
-          .foregroundStyle(Palette.accent)
+          .foregroundStyle(Palette.inkFaint)
           .frame(width: 64, height: 64)
-          .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.tint))
+          .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.fill))
           .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(
-              Palette.accent.opacity(0.35), lineWidth: Size.hairline))
+              Palette.lineStrong, lineWidth: Size.hairline))
         Button {
           pick(page.choice)
         } label: {
@@ -180,7 +180,7 @@ private struct KeyPointProgressCard: View {
       HStack(spacing: Spacing.xs) {
         Image(systemName: picking.isPaused ? Symbols.pause : Symbols.keyPoints)
           .font(.system(size: 11.5, weight: .semibold))
-          .foregroundStyle(picking.isPaused ? Palette.inkMuted : Palette.accent)
+          .foregroundStyle(picking.isPaused ? Palette.inkMuted : Palette.Active.fill)
         Text(verbatim: KeyPointWords.status(picking, in: locale) ?? "")
           .font(.system(size: 12.5, weight: .medium).monospacedDigit())
           .foregroundStyle(Palette.ink)
@@ -212,10 +212,10 @@ private struct KeyPointProgressCard: View {
             Image(systemName: Symbols.play).font(.system(size: 9.5, weight: .bold))
             Text(.loci("keypoints.resume")).font(.system(size: 11.5, weight: .semibold))
           }
-          .foregroundStyle(Palette.onAccent)
+          .foregroundStyle(Palette.Primary.label)
           .padding(.horizontal, 9)
           .frame(height: 24)
-          .background(Capsule().fill(Palette.accent))
+          .background(Capsule().fill(Palette.Primary.fill))
           .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
@@ -235,7 +235,7 @@ private struct KeyPointProgressCard: View {
             .fill(Palette.fillStrong)
             .overlay(alignment: .leading) {
               Capsule()
-                .fill(picking.isPaused ? Palette.inkMuted.opacity(0.65) : Palette.accent)
+                .fill(picking.isPaused ? Palette.inkMuted.opacity(0.65) : Palette.Active.fill)
                 .frame(width: max(frame.size.width * fraction, fraction > 0 ? 4 : 0))
             }
         }

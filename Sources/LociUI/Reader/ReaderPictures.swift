@@ -56,17 +56,17 @@ extension ReaderTextView {
 
   /// A soft amber glow and a firmer amber line around the picture, and an amber bar in the margin beside it.
   static func drawMarked(_ picture: CGRect) {
-    Tones.accent.withAlphaComponent(0.15).setStroke()
+    Tones.Marked.fill.withAlphaComponent(0.15).setStroke()
     let glow = NSBezierPath(
       roundedRect: picture.insetBy(dx: -4, dy: -4), xRadius: Radius.group + 4, yRadius: Radius.group + 4)
     glow.lineWidth = 4
     glow.stroke()
-    Tones.accent.withAlphaComponent(0.6).setStroke()
+    Tones.Marked.fill.withAlphaComponent(0.6).setStroke()
     let edge = NSBezierPath(
       roundedRect: picture.insetBy(dx: -1, dy: -1), xRadius: Radius.group + 1, yRadius: Radius.group + 1)
     edge.lineWidth = 2
     edge.stroke()
-    Tones.accent.setFill()
+    Tones.Marked.fill.setFill()
     let bar = CGRect(x: picture.minX - pictureBarOffset, y: picture.minY + 6, width: 3, height: picture.height - 12)
     NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill()
   }
@@ -95,8 +95,8 @@ private final class PictureSweep: NSView {
   func run() {
     guard let layer else { return }
     let band = CAGradientLayer()
-    let amber = Tones.accent.withAlphaComponent(0.32).cgColor
-    let clear = Tones.accent.withAlphaComponent(0).cgColor
+    let amber = Tones.Marked.fill.withAlphaComponent(0.32).cgColor
+    let clear = Tones.Marked.fill.withAlphaComponent(0).cgColor
     band.colors = [clear, amber, clear]
     band.locations = [0.3, 0.5, 0.7]
     band.startPoint = CGPoint(x: 0, y: 0.4)

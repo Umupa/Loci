@@ -46,16 +46,16 @@ struct NetworkMap: View {
     let oval = NetworkLayout.oval
     return ZStack(alignment: .topLeading) {
       Ellipse()
-        .fill(Palette.accent.opacity(0.06))
+        .fill(Palette.Active.fill.opacity(0.06))
         .overlay {
           Ellipse().stroke(
-            Palette.accent.opacity(0.3), style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [2, 5]))
+            Palette.Active.fill.opacity(0.3), style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [2, 5]))
         }
         .frame(width: oval.frame.width, height: oval.frame.height)
         .position(oval.center)
       Image(systemName: "wifi")
         .font(.system(size: 13, weight: .medium))
-        .foregroundStyle(Palette.accent.opacity(0.5))
+        .foregroundStyle(Palette.Active.fill.opacity(0.5))
         .position(NetworkLayout.network)
     }
   }
@@ -64,11 +64,11 @@ struct NetworkMap: View {
     ZStack(alignment: .topLeading) {
       Wire(route: .direct, end: node.place)
         .trim(from: 0, to: node.route == .direct ? 1 : 0)
-        .stroke(Palette.accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+        .stroke(Palette.Active.fill, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
         .opacity(node.route == .direct ? 0.9 : 0)
       Wire(route: .tunnel, end: node.place)
         .trim(from: 0, to: node.route == .tunnel ? 1 : 0)
-        .stroke(Palette.accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+        .stroke(Palette.Active.fill, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
         .opacity(node.route == .tunnel ? 0.9 : 0)
       tube(to: node.place)
         .opacity(node.route == .tunnel ? 1 : 0)
@@ -100,7 +100,7 @@ struct NetworkMap: View {
           let point = NetworkLayout.point(on: NetworkLayout.wire(route, to: node.place), at: progress)
           context.fill(
             Path(ellipseIn: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6)),
-            with: .color(route == .relay ? Palette.inkMuted : Palette.accent))
+            with: .color(route == .relay ? Palette.inkMuted : Palette.Active.fill))
         }
       }
     }
@@ -150,7 +150,7 @@ private struct MapNode: View {
       .frame(width: radius * 2, height: radius * 2)
       .background(Circle().fill(Palette.surface))
       .overlay {
-        Circle().strokeBorder(lit ? Palette.accent : Palette.lineStrong, lineWidth: lit ? 1.4 : Size.hairline * 2)
+        Circle().strokeBorder(lit ? Palette.Active.fill : Palette.lineStrong, lineWidth: lit ? 1.4 : Size.hairline * 2)
       }
       .shadow(color: .black.opacity(0.12), radius: 7, y: 4)
       .animation(Motion.quick, value: lit)

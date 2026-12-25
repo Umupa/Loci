@@ -40,7 +40,7 @@ struct Scrubber: View {
             let spanW = max(4, w * (span.upperBound - span.lowerBound))
             let bar = Path(
               roundedRect: CGRect(x: w * span.lowerBound, y: 7, width: spanW, height: 8), cornerRadius: 3)
-            context.fill(bar, with: .color(Palette.accent))
+            context.fill(bar, with: .color(Palette.Active.fill))
           }
         }
         .frame(width: width, height: Size.scrubberHeight)
@@ -98,7 +98,7 @@ private struct ScrubberPreview: View {
     VStack(spacing: 2) {
       if let keyPoint {
         HStack(spacing: 4) {
-          Circle().fill(Palette.accent).frame(width: 5, height: 5)
+          Circle().fill(Palette.Marked.fill).frame(width: 5, height: 5)
           Text(verbatim: keyPoint.title)
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(Palette.ink)
@@ -144,10 +144,10 @@ struct RoundIconButton: View {
     Button(action: action) {
       Image(systemName: symbol)
         .font(.system(size: symbolSize, weight: .regular))
-        .foregroundStyle(on ? Palette.onAccent : (muted && !hovering ? Palette.inkMuted : Palette.ink))
+        .foregroundStyle(on ? Palette.Marked.onFill : (muted && !hovering ? Palette.inkMuted : Palette.ink))
         .environment(\.locale, Locale(identifier: "en"))
         .frame(width: size, height: size)
-        .background(Circle().fill(on ? Palette.accent : hovering ? Palette.fillStrong : .clear))
+        .background(Circle().fill(on ? Palette.Marked.fill : hovering ? Palette.fillStrong : .clear))
         .contentShape(Circle())
     }
     .buttonStyle(PressStyle())

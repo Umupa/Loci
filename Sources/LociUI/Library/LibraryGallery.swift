@@ -48,7 +48,7 @@ private struct GalleryColumn<Cards: View>: View {
     .frame(width: column.width, height: column.height, alignment: .topLeading)
     .onGeometryChange(for: Range<Int>.self) { [column] geometry in
       let bounds = geometry.bounds(of: .scrollView) ?? CGRect(origin: .zero, size: geometry.size)
-      return column.visible(in: (bounds.minY - 256)...(bounds.maxY + 256))
+      return column.visible(in: GalleryPlacement.kept(around: bounds))
     } action: {
       visible = $0
     }
@@ -86,6 +86,13 @@ struct GalleryPlacement {
       }
       return start
     }
+  }
+
+  /// The stretch of a column whose cards stay made: a screen above and below what shows, so scrolling back and
+  /// forth does not make the same cards again, and a library a few screens long is made once.
+  static func kept(around shown: CGRect) -> ClosedRange<CGFloat> {
+    let ahead = max(shown.height, 256)
+    return (shown.minY - ahead)...(shown.maxY + ahead)
   }
 
   /// Cards land or fade only when some arrive or leave; a new order moves them without a bounce.

@@ -86,8 +86,7 @@ struct MediaScreen: View {
     .overlay(alignment: .topTrailing) {
       if !fullScreen, !panelOpen {
         PanelButton(title: .loci("panel.expand")) { withAnimation(Motion.fold) { openPanel() } }
-          .glassEffect(.regular, in: .capsule)
-          .padding(Spacing.s)
+          .topCorner()
       }
     }
     .onChange(of: panelOpen, initial: true) { _, isOpen in
@@ -288,8 +287,7 @@ struct MediaScreen: View {
   private var episode: some View {
     EpisodePage(
       model: EpisodeModel(
-        item: item, player: player, length: length,
-        timeline: Timeline(length: length, outline: media?.value?.outline, keyPoints: points),
+        item: item, player: player, inBar: adopted, length: length,
         onlyKeyPoints: points.isEmpty ? nil : $onlyKeyPoints, transcript: readable,
         chapters: media?.value?.outline?.chapters ?? [], notes: notes?.value ?? [], mode: $subtitles,
         state: EpisodeState(
@@ -298,7 +296,8 @@ struct MediaScreen: View {
         actions: passageActions, toggle: toggle, play: play(from:), fix: { fixes.apply($0, to: item) },
         pauseJob: { send(PauseJob(item: item.id)) }, resumeJob: { send(RetryJob(item: item.id)) },
         cancelJob: { send(CancelJob(item: item.id)) }),
-      follow: $follow, chosen: $chosen, searching: $searching)
+      follow: $follow, chosen: $chosen, searching: $searching,
+      trailingRoom: layout.besideStage || layout.overStage ? 0 : Size.barControl + Spacing.xxs)
   }
 
   private func styleSubtitles() {

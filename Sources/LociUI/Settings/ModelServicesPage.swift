@@ -17,7 +17,7 @@ struct ModelServicesPage: View {
   }
 
   var body: some View {
-    SettingsPage(symbol: Symbols.models, title: .loci("settings.models")) {
+    SettingsPage {
       if let model, model.state != nil {
         providers(model)
         toolModel(model)
@@ -188,7 +188,7 @@ private struct PromptEditor: View {
         .background(Palette.canvas, in: .rect(cornerRadius: 7))
         .overlay {
           RoundedRectangle(cornerRadius: 7)
-            .strokeBorder(editing ? Palette.accentLine : Palette.lineStrong, lineWidth: editing ? 1 : Size.hairline)
+            .strokeBorder(editing ? Palette.Marked.line : Palette.lineStrong, lineWidth: editing ? 1 : Size.hairline)
         }
         .animation(Motion.quick, value: editing)
         .onChange(of: editing) { _, now in

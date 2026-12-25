@@ -1,27 +1,20 @@
 import SwiftUI
 
-/// Shows or plays only the key points: a circular icon button that harmonizes with round transport and reader
-/// controls, amber with dark ink while active.
+/// Shows or plays only the key points: a bar button, pressed in while on.
 struct OnlyKeyPointsButton: View {
   @Binding var on: Bool
-  @State private var hovering = false
 
   var body: some View {
     Button {
       withAnimation(Motion.quick) { on.toggle() }
     } label: {
-      FoldOthers()
-        .stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-        .frame(width: 15, height: 15)
-        .foregroundStyle(on ? Palette.onAccent : hovering ? Palette.ink : Palette.inkMuted)
-        .frame(width: Size.iconButton, height: Size.iconButton)
-        .background(
-          Circle().fill(on ? Palette.accent : hovering ? Palette.fillStrong : .clear)
-        )
-        .contentShape(Circle())
+      BarFace(on: on) {
+        FoldOthers()
+          .stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+          .frame(width: 15, height: 15)
+      }
     }
     .buttonStyle(PressStyle())
-    .onHover { hovering = $0 }
     .help(Text(.loci("keypoints.only")))
     .accessibilityLabel(Text(.loci("keypoints.only")))
     .accessibilityAddTraits(on ? .isSelected : [])

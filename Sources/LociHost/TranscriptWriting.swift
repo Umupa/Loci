@@ -1,3 +1,4 @@
+import LociMedia
 import LociModel
 
 struct TranscriptWriting: TranscriptAgent {
@@ -97,16 +98,15 @@ struct TranscriptWriting: TranscriptAgent {
     return trimmed.isEmpty ? nil : String(trimmed.prefix(1600))
   }
 
-  func tidy(_ piece: String, title: String) async throws(HostError) -> String {
-    try await tidy(piece, title: title, feedback: nil)
-  }
-
-  func tidy(_ piece: String, title: String, feedback: String?) async throws(HostError) -> String {
+  func look(over survey: ArticleSurvey, title: String, into language: String?) async throws(HostError)
+    -> ArticleReading
+  {
+    guard !survey.isEmpty else { return ArticleReading() }
     let call = Call(
-      TidyPrompt.request(for: piece, title: title, feedback: feedback),
-      system: TidyPrompt.systemMessage, temperature: 0.15, priority: .background)
+      TidyPrompt.request(for: survey, title: title, into: language), system: TidyPrompt.systemMessage,
+      temperature: 0.1, priority: .foreground)
     return try await answerCall(call, piece: 1, of: 1) { reply throws(TranscriptAnswerError) in
-      try TidyPrompt.markdown(in: reply)
+      try TidyPrompt.reading(in: reply)
     }
   }
 
@@ -226,16 +226,20 @@ struct TranscriptWriting: TranscriptAgent {
     for attemptIndex in 0..<2 {
       if Task.isCancelled { throw .invalidRequest("The request was cancelled.") }
       let reply = try await askCall(call)
+      var collected: [Int: String]
       do throws(TranscriptAnswerError) {
-        return try TranscriptAnswers.lines(in: reply, count: input.count)
+        let lines = try TranscriptAnswers.lines(in: reply, count: input.count)
+        collected = Dictionary(uniqueKeysWithValues: lines.enumerated().map { ($0.offset, $0.element) })
       } catch {
         problem = error.reason
-        if attemptIndex == 0,
-          let partial = TranscriptAnswers.partialIndexedLines(in: reply, count: input.count),
-          !partial.isEmpty, partial.count < input.count
-        {
-          return try await patchMissing(input, collected: partial, using: prompt, priority: priority, onItem: nil)
-        }
+        collected = TranscriptAnswers.partialIndexedLines(in: reply, count: input.count) ?? [:]
+      }
+      let untranslated = TranscriptAnswers.untranslated(collected, of: input)
+      if !untranslated.isEmpty { problem = "\(untranslated.count) of \(input.count) came back untranslated" }
+      for index in untranslated { collected[index] = nil }
+      if collected.count == input.count { return (0..<input.count).compactMap { collected[$0] } }
+      if attemptIndex == 0, !collected.isEmpty {
+        return try await patchMissing(input, collected: collected, using: prompt, priority: priority, onItem: nil)
       }
     }
     throw .invalidRequest("The \(author)'s answer could not be used: \(problem)")
@@ -250,8 +254,17 @@ struct TranscriptWriting: TranscriptAgent {
     let missingInputs = missingIndices.map { input[$0] }
     let patchCall = Call(
       prompt.request(for: missingInputs), system: prompt.systemMessage, temperature: 0.15, priority: priority)
+    var asked = 0
     let patched = try await answerCall(patchCall, piece: 1, of: 1) { reply throws(TranscriptAnswerError) in
-      try TranscriptAnswers.lines(in: reply, count: missingInputs.count)
+      let lines = try TranscriptAnswers.lines(in: reply, count: missingInputs.count)
+      let numbered = Dictionary(uniqueKeysWithValues: lines.enumerated().map { ($0.offset, $0.element) })
+      let untranslated = TranscriptAnswers.untranslated(numbered, of: missingInputs)
+      asked += 1
+      guard untranslated.isEmpty || (asked > 1 && TranscriptAnswers.meansIt(untranslated, of: missingInputs.count))
+      else {
+        throw TranscriptAnswerError("\(untranslated.count) of \(missingInputs.count) came back untranslated")
+      }
+      return lines
     }
     for (offset, originalIndex) in missingIndices.enumerated() {
       merged[originalIndex] = patched[offset]

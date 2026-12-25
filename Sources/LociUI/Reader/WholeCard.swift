@@ -48,15 +48,15 @@ struct WholeCard: View {
       RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
         .fill(Palette.surface)
         .overlay(
-          RadialGradient(colors: [Palette.tint, .clear], center: .topLeading, startRadius: 0, endRadius: 260)
+          RadialGradient(colors: [Palette.Marked.wash, .clear], center: .topLeading, startRadius: 0, endRadius: 260)
             .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         )
     )
     .overlay(
       RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(
-        focused ? Palette.accent.opacity(0.55) : Palette.line, lineWidth: focused ? 1 : Size.hairline)
+        focused ? Palette.Marked.fill.opacity(0.55) : Palette.line, lineWidth: focused ? 1 : Size.hairline)
     )
-    .shadow(color: focused ? Palette.tint : .clear, radius: 4)
+    .shadow(color: focused ? Palette.Marked.wash : .clear, radius: 4)
     .contentShape(Rectangle())
     .onTapGesture { edit() }
     .animation(reduceMotion ? nil : Motion.quick, value: focused)

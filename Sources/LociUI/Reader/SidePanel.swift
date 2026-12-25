@@ -14,7 +14,8 @@ struct SidePanel<Main: View, Panel: View>: View {
   let open: Bool
   let beside: Bool
   let width: CGFloat
-  let expand: () -> Void
+  /// Opens the panel from a button of its own; `nil` where the text's controls have one.
+  let expand: (() -> Void)?
   @ViewBuilder let main: () -> Main
   @ViewBuilder let panel: () -> Panel
   @State private var mounted = false
@@ -40,11 +41,8 @@ struct SidePanel<Main: View, Panel: View>: View {
     }
     .clipped()
     .overlay(alignment: .topTrailing) {
-      if !open {
-        PanelButton(title: .loci("panel.expand"), action: expand)
-          .glassEffect(.regular, in: .capsule)
-          .padding(.top, Size.topBarTop)
-          .padding(.trailing, Spacing.s)
+      if !open, let expand {
+        PanelButton(title: .loci("panel.expand"), action: expand).topCorner()
       }
     }
     .onChange(of: open, initial: true) { _, isOpen in

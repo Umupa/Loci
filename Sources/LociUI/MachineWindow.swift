@@ -90,36 +90,30 @@ struct MachineWindow: View {
       .overlay { FlightLayer() }
       .overlay { WindowFloating(dialogs: $dialogs) { window = window.opening(.item($0)) } }
       .animation(Motion.standard, value: dialogs.intake)
-      .background(WindowButtons(inset: Size.windowButtons))
+      .background(WindowButtons(leading: Size.windowButtonsLeading))
       .background(WindowKeys(whileTyping: true, handle: key))
       .background(BackGestures(back: goBack))
       .toolbar(removing: .title)
       .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-      .tint(Palette.accent)
+      .tint(Palette.Marked.fill)
       .frame(minWidth: Size.windowMinimum.width, minHeight: Size.windowMinimum.height)
   }
 
-  /// The sidebar beside the place and the pages over it, with the buttons that float at the top.
+  /// The sidebar on the window itself, beside the card the place and the pages over it sit on, and under that card
+  /// the play bar while something plays.
   private var layout: some View {
     HStack(spacing: 0) {
       if sidebarShown { sidebar.transition(.move(edge: .leading).combined(with: .opacity)) }
-      PageStack(pages: $window.pages) {
-        PlaceScreen(
-          place: window.place, browser: browser, chooseFiles: windowActions.attach, failed: windowActions.failed,
-          libraryShown: libraryShown
-        )
-        .environment(\.openPlace, openPlace)
-      } destination: { page in
-        PageScreen(page: page).environment(\.openPlace, openPlace)
+      VStack(spacing: Size.cardInset) {
+        pages
+          .nowPlaying(nowPlaying, items: standInListeningItems, front: window.pages.last?.itemID) {
+            window = window.opening($0)
+          }
+          .pageCard()
+        PlayingBar(nowPlaying: nowPlaying, front: window.pages.last?.itemID) { window = window.opening($0) }
       }
-      .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-      .environment(\.sidebarHidden, !sidebarShown)
-      .nowPlaying(
-        nowPlaying, items: standInListeningItems, front: window.pages.last?.itemID, barInCorner: !sidebarShown
-      ) { window = window.opening($0) }
-    }
-    .playCard(nowPlaying: nowPlaying, front: window.pages.last?.itemID) {
-      window = window.opening($0)
+      .padding([.vertical, .trailing], Size.cardInset)
+      .padding(.leading, sidebarShown ? 0 : Size.cardInset)
     }
     .onGeometryChange(for: CGFloat.self) {
       $0.size.width
@@ -129,28 +123,41 @@ struct MachineWindow: View {
     .onChange(of: width) { refit() }
     .onChange(of: reading) { refit() }
     .overlayPreferenceValue(WindowCornerItems.self, alignment: .topLeading) { placeButtons in
-      let buttons = WindowCornerItem.row(back: goBack, place: placeButtons, pagesOver: !window.pages.isEmpty)
-      Group {
-        if sidebarShown {
-          HStack(spacing: Spacing.xxs) {
-            ForEach(buttons) { WindowCornerButton(button: $0) }
-          }
-        } else {
-          HStack(spacing: Spacing.xxs) {
-            SidebarToggle(shown: false, toggle: toggleSidebar)
-            ForEach(buttons) { WindowCornerButton(button: $0, inCapsule: true) }
-          }
-          .glassEffect(.regular, in: .capsule)
+      HStack(spacing: Spacing.xxs) {
+        if !sidebarShown { SidebarToggle(shown: false, toggle: toggleSidebar) }
+        ForEach(WindowCornerItem.row(back: goBack, place: placeButtons, pagesOver: !window.pages.isEmpty)) {
+          WindowCornerButton(button: $0)
         }
       }
-      .padding(.leading, sidebarShown ? sidebarEdge + Spacing.s : Size.sidebarToggleLeading)
-      .padding(.top, Size.topBarTop)
+      .padding(.leading, sidebarShown ? sidebarWidth + Spacing.s : Size.sidebarToggleLeading)
+      .padding(.top, Size.windowBarCenterY - Size.iconButton / 2)
     }
     .ignoresSafeArea(edges: .top)
-    .background(Palette.canvas)
+    .background(Palette.shell)
     .peekingLinks()
     .environment(\.openPage, windowActions.openPage)
     .environment(\.openPlace, windowActions.openPlace)
+  }
+
+  private var pages: some View {
+    PageStack(pages: $window.pages) {
+      PlaceScreen(
+        place: window.place, browser: browser, chooseFiles: windowActions.attach, failed: windowActions.failed,
+        libraryShown: libraryShown
+      )
+      .environment(\.openPlace, openPlace)
+      .environment(\.showSettings, ShowSettings { window = WindowState(place: .settings($0)) })
+    } destination: { page in
+      PageScreen(page: page).environment(\.openPlace, openPlace)
+    }
+    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+    .environment(\.topBarLeading, topBarLeading)
+  }
+
+  /// Where a page's top bar starts: past the window's own buttons while the sidebar is away, and past back.
+  private var topBarLeading: CGFloat {
+    let back = goBack == nil ? 0 : Size.iconButton + Spacing.xxs
+    return (sidebarShown ? 0 : Size.sidebarHiddenLeading - Size.cardInset) + back
   }
 
   /// Goes back one step; `nil` where there is nowhere to go back to.
@@ -161,34 +168,19 @@ struct MachineWindow: View {
 
   private var sidebar: some View {
     VStack(spacing: 0) {
-      sidebarList
-      MachineFoot()
+      SidebarToggle(shown: true, toggle: toggleSidebar)
+        .frame(maxWidth: .infinity, minHeight: Size.trafficLights, alignment: .trailing)
+        .padding(.trailing, Spacing.xs)
+      Sidebar(place: placeBinding)
+      SidebarFoot(place: placeBinding, health: health?.value)
     }
-    .frame(width: PaneWidth.sidebar.clamped(currentSidebarWidth))
-    .background(Palette.sidebarWash, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-    .padding(Spacing.xs)
+    .frame(width: sidebarWidth)
     .overlay(alignment: .trailing) {
       PaneResizer(pane: .sidebar, width: sidebarWidthBinding) { committed in
         storedSidebarWidth = committed
         draggedSidebarWidth = nil
       }
     }
-  }
-
-  /// The sidebar's rows, above its foot.
-  private var sidebarList: some View {
-    Sidebar(place: placeBinding)
-      .safeAreaInset(edge: .top, spacing: 0) {
-        SidebarToggle(shown: true, toggle: toggleSidebar)
-          .frame(maxWidth: .infinity, minHeight: Size.trafficLights, alignment: .trailing)
-          .padding(.trailing, Spacing.xs)
-      }
-      .safeAreaInset(edge: .bottom, alignment: .leading) {
-        SidebarCorner(health: health?.value, nowPlaying: nowPlaying, front: window.pages.last?.itemID) {
-          window = window.opening($0)
-        }
-      }
   }
 
   private var currentSidebarWidth: Double {
@@ -199,10 +191,7 @@ struct MachineWindow: View {
     Binding(get: { currentSidebarWidth }, set: { draggedSidebarWidth = $0 })
   }
 
-  /// Where the sidebar's floating card ends.
-  private var sidebarEdge: CGFloat {
-    PaneWidth.sidebar.clamped(currentSidebarWidth) + Spacing.xs * 2
-  }
+  private var sidebarWidth: CGFloat { PaneWidth.sidebar.clamped(currentSidebarWidth) }
 
   private var sidebarShown: Bool { fit.shows(sidebarPreferred) }
 

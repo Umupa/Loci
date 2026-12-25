@@ -27,13 +27,13 @@ struct RouteMark: View {
     switch route {
     case .direct:
       let wire = Curve(from: CGPoint(x: 7, y: 9), to: CGPoint(x: 27, y: 9))
-      let amber = GraphicsContext.Shading.color(Palette.accent)
+      let amber = GraphicsContext.Shading.color(Palette.Active.fill)
       context.stroke(wire.path, with: amber, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
       ends(y: 9, in: &context, with: amber)
       if let progress { dot(at: wire.point(at: progress), in: &context, with: amber) }
     case .tunnel:
       let wire = Curve(from: CGPoint(x: 7, y: 9), to: CGPoint(x: 27, y: 9))
-      let amber = GraphicsContext.Shading.color(Palette.accent)
+      let amber = GraphicsContext.Shading.color(Palette.Active.fill)
       context.stroke(wire.path, with: amber, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
       context.stroke(
         Path(roundedRect: CGRect(x: 11.5, y: 5, width: 11, height: 8), cornerRadius: 4),

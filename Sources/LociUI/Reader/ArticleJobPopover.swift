@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Compact glass popover showing live chunk/passage progress for tidying or translating an article,
 /// with in-place pause, resume, and cancel controls.
-struct ArticleJobPopover<Extra: View>: View {
+struct ArticleJobPopover: View {
   let title: LocalizedStringResource
   let unit: LocalizedStringResource
   let share: Fraction
@@ -13,7 +13,6 @@ struct ArticleJobPopover<Extra: View>: View {
   let resume: () -> Void
   let cancel: () -> Void
   let close: () -> Void
-  @ViewBuilder var extra: () -> Extra
 
   @Environment(\.changesAllowed) private var changesAllowed
   @Environment(\.locale) private var locale
@@ -28,7 +27,7 @@ struct ArticleJobPopover<Extra: View>: View {
         Spacer(minLength: Spacing.s)
         Text(verbatim: "\(percent)%")
           .font(.system(size: 12, weight: .medium).monospacedDigit())
-          .foregroundStyle(paused ? Palette.inkMuted : Palette.accentInk)
+          .foregroundStyle(paused ? Palette.inkMuted : Palette.Active.text)
       }
       progressBar
       HStack(spacing: Spacing.xs) {
@@ -73,7 +72,6 @@ struct ArticleJobPopover<Extra: View>: View {
         .buttonStyle(QuietButtonStyle())
         .disabled(!changesAllowed)
       }
-      extra()
     }
     .padding(Spacing.s)
     .frame(width: 248)
@@ -100,29 +98,10 @@ struct ArticleJobPopover<Extra: View>: View {
       ZStack(alignment: .leading) {
         Capsule().fill(Palette.fillStrong)
         Capsule()
-          .fill(paused ? Palette.accent.opacity(0.45) : Palette.accent)
+          .fill(paused ? Palette.Active.fill.opacity(0.45) : Palette.Active.fill)
           .frame(width: max(4, frame.size.width * min(max(share.value, 0), 1)))
       }
     }
     .frame(height: Size.meterHeight)
-  }
-}
-
-extension ArticleJobPopover where Extra == EmptyView {
-  init(
-    title: LocalizedStringResource, unit: LocalizedStringResource, share: Fraction, counts: (done: Int, total: Int)?,
-    paused: Bool, pause: @escaping () -> Void, resume: @escaping () -> Void, cancel: @escaping () -> Void,
-    close: @escaping () -> Void
-  ) {
-    self.title = title
-    self.unit = unit
-    self.share = share
-    self.counts = counts
-    self.paused = paused
-    self.pause = pause
-    self.resume = resume
-    self.cancel = cancel
-    self.close = close
-    self.extra = { EmptyView() }
   }
 }

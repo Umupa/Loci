@@ -92,8 +92,8 @@ private struct AcceptingDrops: ViewModifier {
       .overlay {
         if targeted {
           RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-            .fill(Palette.accent.opacity(0.06))
-            .strokeBorder(Palette.accent, lineWidth: 2)
+            .fill(Palette.Marked.fill.opacity(0.06))
+            .strokeBorder(Palette.Marked.fill, lineWidth: 2)
             .padding(Spacing.xs)
             .allowsHitTesting(false)
         }

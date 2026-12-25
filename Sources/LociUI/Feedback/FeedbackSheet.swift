@@ -60,7 +60,7 @@ struct FeedbackSheet: View {
         .solidGlass(in: RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous))
         .overlay {
           RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous)
-            .stroke(Palette.accent, lineWidth: dropping ? 2 : 0)
+            .stroke(Palette.Marked.fill, lineWidth: dropping ? 2 : 0)
         }
         .onDrop(of: FeedbackImages.droppable, isTargeted: $dropping) { providers in
           FeedbackImages.load(providers) { form.added.append($0) }
@@ -129,7 +129,7 @@ struct FeedbackSheet: View {
       .background(Palette.fill, in: Capsule())
       .overlay {
         Capsule(style: .circular)
-          .strokeBorder(titleFocused ? Palette.accentLine : .clear, lineWidth: 1)
+          .strokeBorder(titleFocused ? Palette.Marked.line : .clear, lineWidth: 1)
       }
       .disabled(settled)
       MarkdownField(text: $form.details, focused: $writingDetails, editable: !settled, escape: escape)
@@ -153,7 +153,7 @@ struct FeedbackSheet: View {
         }
         .overlay {
           RoundedRectangle(cornerRadius: Radius.group, style: .continuous)
-            .strokeBorder(writingDetails ? Palette.accentLine : .clear, lineWidth: 1)
+            .strokeBorder(writingDetails ? Palette.Marked.line : .clear, lineWidth: 1)
         }
         .pointerStyle(.horizontalText)
         .disabled(settled)

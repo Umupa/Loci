@@ -43,7 +43,7 @@ struct ReaderCodeBar: View {
           Text(copied ? .loci("reader.copied") : .loci("note.copy"))
             .font(.system(size: 11.5, weight: .medium))
         }
-        .foregroundStyle(copied ? Palette.accent : hovering ? Palette.ink : Palette.inkMuted)
+        .foregroundStyle(copied ? Palette.ink : hovering ? Palette.ink : Palette.inkMuted)
         .padding(.horizontal, Spacing.xs)
         .frame(height: 24)
         .background(

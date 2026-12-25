@@ -108,14 +108,14 @@ private struct CapsuleFace: View {
   private var face: Color {
     switch look {
     case .quiet: enabled && hovering ? Palette.lineStrong : Palette.fillStrong
-    case .amber: enabled ? Palette.accent : Palette.fillStrong
+    case .amber: enabled ? Palette.Primary.fill : Palette.fillStrong
     }
   }
 
   private var words: Color {
     switch look {
     case .quiet: enabled ? Palette.ink : Palette.inkFaint
-    case .amber: enabled ? Palette.onAccent : Palette.inkFaint
+    case .amber: enabled ? Palette.Primary.label : Palette.inkFaint
     }
   }
 }
@@ -138,11 +138,11 @@ private struct AmberSwitchFace: View {
   var body: some View {
     let on = configuration.isOn
     Capsule()
-      .fill(on ? Palette.accent : Palette.fillStrong)
+      .fill(on ? Palette.Marked.fill : Palette.fillStrong)
       .overlay(Capsule(style: .circular).strokeBorder(on ? .clear : Palette.lineStrong, lineWidth: Size.hairline))
       .overlay(alignment: on ? .trailing : .leading) {
         Circle()
-          .fill(on ? Palette.onAccent : .white)
+          .fill(on ? Palette.Marked.onFill : .white)
           .shadow(color: .black.opacity(0.28), radius: 1.5, y: 1)
           .padding(2)
       }
