@@ -154,9 +154,32 @@ struct NavigationTests {
   }
 
   /// UI-S29: a place chosen in the sidebar starts the way back over.
-  @Test(arguments: [Place.library(nil), .browser, .settings(.general)])
+  @Test(arguments: [Place.library(nil), .browser])
   func aPlaceChosenInTheSidebarHasNoWayBack(place: Place) {
     #expect(WindowState(place: place).back == nil)
+  }
+
+  /// UI-S10: settings opened from anywhere leave back to it, whichever sections were turned to in between.
+  @Test func settingsLeaveForWhereTheyWereOpenedFromAfterTurningSections() throws {
+    let sample = try Sample()
+    let reading = WindowState(place: .library(.video), pages: [.item(sample.borg.id)])
+
+    let turned = reading.openingSettings.showing(.media).showing(.remote)
+
+    #expect(turned.place == .settings(.remote))
+    #expect(turned.back == reading)
+    #expect(turned.openingSettings == turned)
+  }
+
+  /// UI-S10: settings with nothing left for them, as at first launch, leave for the library.
+  @Test func settingsWithNothingBehindThemLeaveForTheLibrary() {
+    #expect(WindowState(place: .settings(.models)).back == WindowState())
+  }
+
+  /// UI-S2: another Mac's model services are set on that Mac, so its settings have no such section.
+  @Test func anotherMacsSettingsHaveNoModelServices() {
+    #expect(SettingsSection.shown(onAnotherMac: false) == [.general, .models, .media, .remote])
+    #expect(SettingsSection.shown(onAnotherMac: true) == [.general, .media, .remote])
   }
 
   /// UI-S29: going to a place already on the way back returns there instead of going round in a circle.

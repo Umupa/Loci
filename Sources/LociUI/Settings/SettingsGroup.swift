@@ -1,72 +1,88 @@
 import SwiftUI
 
-/// A page of settings: the sections side by side in its top bar, then grouped lists.
+/// A page of settings: the section's name level with the window's buttons, over grouped lists in a column.
 struct SettingsPage<Content: View>: View {
   /// Wider for a page with a table in it.
   var width = Size.settingsWidth
   @ViewBuilder let content: Content
+  /// The room inside the scroll view, short of its scroller where one shows.
+  @State private var scrolledWidth: CGFloat = 0
 
   var body: some View {
-    VStack(spacing: 0) {
-      SettingsBar()
-      ScrollView {
-        VStack(alignment: .leading, spacing: 22) { content }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.horizontal, Spacing.xl)
-          .padding(.top, Spacing.l)
-          .padding(.bottom, 60)
-          .frame(maxWidth: width)
-          .frame(maxWidth: .infinity)
-      }
+    ScrollView {
+      VStack(alignment: .leading, spacing: 22) { content }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Spacing.xl)
+        .padding(.top, Size.pageBar + Spacing.xs)
+        .padding(.bottom, 60)
+        .frame(maxWidth: width)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) {
+          $0.size.width
+        } action: {
+          scrolledWidth = $0
+        }
     }
+    .underTopBar()
+    .overlay(alignment: .topLeading) { SettingsTitle(columnLeading: columnLeading) }
     .background(Palette.canvas)
+  }
+
+  /// Where the column's groups start, from the card's leading edge.
+  private var columnLeading: CGFloat {
+    max(0, (scrolledWidth - width) / 2) + Spacing.xl
   }
 }
 
-/// The sections of settings, the one shown filled in.
-private struct SettingsBar: View {
+/// The name of the section on screen, over the column. With the sidebar away it is a menu of the other sections.
+private struct SettingsTitle: View {
+  let columnLeading: CGFloat
   @Environment(\.settingsSection) private var section
   @Environment(\.showSettings) private var show
+  @Environment(\.settingsInSidebar) private var inSidebar
   @Environment(\.machineChoice) private var machineChoice
   @Environment(\.topBarLeading) private var leading
 
   var body: some View {
-    HStack(spacing: 2) {
-      ForEach(sections, id: \.self) { each in
-        FilterChip(title: Self.name(of: each), chosen: each == section) { show(each) }
+    Group {
+      if inSidebar {
+        Text(section.name).padding(.horizontal, Self.menuPadding)
+      } else {
+        Menu {
+          ForEach(SettingsSection.shown(onAnotherMac: machineChoice?.link != nil), id: \.self) { each in
+            Toggle(isOn: Binding(get: { each == section }, set: { _ in show(each) })) {
+              Label {
+                Text(each.name)
+              } icon: {
+                Image(systemName: each.symbol)
+              }
+            }
+          }
+        } label: {
+          BarFace(wide: true) {
+            HStack(spacing: 6) {
+              Text(section.name)
+              Image(systemName: Symbols.unfold).font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Palette.inkFaint)
+            }
+            .foregroundStyle(Palette.ink)
+          }
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
       }
     }
-    .frame(maxWidth: .infinity)
-    .padding(.horizontal, leading)
+    .font(Typography.pageTitle)
+    .foregroundStyle(Palette.ink)
+    .frame(height: Size.iconButton)
+    .padding(.leading, max(columnLeading, leading + Spacing.s))
     .padding(.top, Size.topBarTop)
-    .frame(height: Size.pageBar, alignment: .top)
   }
 
-  /// Another Mac's model services are set on that Mac.
-  private var sections: [SettingsSection] {
-    SettingsSection.allCases.filter { $0 != .models || machineChoice?.link == nil }
-  }
-
-  private static func name(of section: SettingsSection) -> LocalizedStringResource {
-    switch section {
-    case .general: .loci("settings.general")
-    case .models: .loci("settings.models")
-    case .media: .loci("settings.media")
-    case .remote: .loci("settings.remote")
-    }
-  }
-}
-
-/// Turns the settings to another section, in place.
-struct ShowSettings {
-  var action: @MainActor (SettingsSection) -> Void = { _ in }
-
-  @MainActor func callAsFunction(_ section: SettingsSection) { action(section) }
-}
-
-extension EnvironmentValues {
-  @Entry var settingsSection = SettingsSection.general
-  @Entry var showSettings = ShowSettings()
+  /// The room `BarFace` keeps beside words, so the name stands over the rows' text with or without a menu.
+  private static let menuPadding: CGFloat = 10
 }
 
 /// A titled group of rows on a card, with thin lines between them.
