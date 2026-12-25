@@ -205,16 +205,16 @@ private struct ChatStarters: View {
   private var keys: [String] {
     let about =
       switch kind {
-      case .video: "chat.start.video"
-      case .audio: "chat.start.podcast"
-      case .article, .paper, .repository, .book: "chat.start.article"
+      case .video: "chat.startVideo"
+      case .audio: "chat.startPodcast"
+      case .article, .paper, .repository, .book: "chat.startArticle"
       }
     let here =
       switch kind {
-      case .video, .audio: "chat.start.justSaid"
-      case .article, .paper, .repository, .book: "chat.start.reading"
+      case .video, .audio: "chat.startJustSaid"
+      case .article, .paper, .repository, .book: "chat.startReading"
       }
-    return [about, here, "chat.start.remember"]
+    return [about, here, "chat.startRemember"]
   }
 
   var body: some View {
@@ -245,7 +245,8 @@ private struct Starter: View {
           RoundedRectangle(cornerRadius: 17, style: .continuous).fill(hovering ? Palette.fill : Palette.canvas)
         )
         .overlay(
-          RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(Palette.lineStrong, lineWidth: Size.hairline)
+          RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(
+            Palette.lineStrong, lineWidth: Size.hairline)
         )
         .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
     }

@@ -1378,7 +1378,7 @@
         }
       }
     },
-    "chat.start.article": {
+    "chat.startArticle": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1395,7 +1395,7 @@
         }
       }
     },
-    "chat.start.justSaid": {
+    "chat.startJustSaid": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1412,7 +1412,7 @@
         }
       }
     },
-    "chat.start.podcast": {
+    "chat.startPodcast": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1429,7 +1429,7 @@
         }
       }
     },
-    "chat.start.reading": {
+    "chat.startReading": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1446,7 +1446,7 @@
         }
       }
     },
-    "chat.start.remember": {
+    "chat.startRemember": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1463,7 +1463,7 @@
         }
       }
     },
-    "chat.start.video": {
+    "chat.startVideo": {
       "extractionState": "manual",
       "localizations": {
         "en": {

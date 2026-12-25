@@ -23,7 +23,9 @@ struct KeyPointsLine: View {
         Image(systemName: Symbols.keyPoints).foregroundStyle(Palette.Marked.text)
         Text(verbatim: KeyPointWords.summary(points, in: locale)).foregroundStyle(Palette.inkMuted)
       } else {
-        LineButton(symbol: Symbols.keyPoints, title: .loci("keypoints.pick")) { run(PickKeyPoints(item: item, choice: page.choice)) }
+        LineButton(symbol: Symbols.keyPoints, title: .loci("keypoints.pick")) {
+          run(PickKeyPoints(item: item, choice: page.choice))
+        }
       }
       Spacer(minLength: 4)
       if page.model != nil, page.picking?.isRunning != true, page.picking?.isPaused != true {
@@ -69,7 +71,9 @@ struct KeyPointsLine: View {
       Image(systemName: Symbols.problem).foregroundStyle(Palette.inkFaint)
       Text(verbatim: reason).foregroundStyle(Palette.inkMuted).truncationMode(.tail)
         .help(Text(verbatim: reason))
-      LineButton(symbol: nil, title: .loci("keypoints.pickAgain")) { run(PickKeyPoints(item: item, choice: page.choice)) }
+      LineButton(symbol: nil, title: .loci("keypoints.pickAgain")) {
+        run(PickKeyPoints(item: item, choice: page.choice))
+      }
     }
   }
 

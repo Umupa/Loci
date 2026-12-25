@@ -7,6 +7,7 @@ import SwiftUI
 /// themselves once the item is ready; while they are, their rows shimmer in place.
 struct MarksPage: View {
   @Environment(\.host) private var host
+  @Environment(\.changesAllowed) private var changesAllowed
   let content: ContentRef
   /// The item, for the card of the thought on the whole of it.
   let item: Item?
@@ -48,8 +49,10 @@ struct MarksPage: View {
         withAnimation(Motion.standard) { proxy.scrollTo(chosen.note.description, anchor: .center) }
       }
     }
-    .task(id: OfferKey(item: content.item, ready: keyPoints?.model != nil)) {
-      guard keyPoints?.model != nil, keyPoints?.keyPoints == nil, keyPoints?.picking == nil else { return }
+    .task(id: OfferKey(item: content.item, ready: changesAllowed && keyPoints?.model != nil)) {
+      guard changesAllowed, keyPoints?.model != nil, keyPoints?.keyPoints == nil, keyPoints?.picking == nil else {
+        return
+      }
       _ = try? await host.run(OfferKeyPoints(item: content.item))
     }
   }

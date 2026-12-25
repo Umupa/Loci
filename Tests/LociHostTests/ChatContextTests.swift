@@ -42,7 +42,8 @@ struct ChatContextTests {
   @Test func aTranscriptIsToldInStretchesWithTheirTimesAndTheReaderAtThePlayingOne() throws {
     let segments = try (0..<60).map { index in
       try Transcript.Segment(
-        start: .seconds(index * 10), end: .seconds(index * 10 + 9), text: "Sentence \(index) " + String(repeating: "a", count: 90))
+        start: .seconds(index * 10), end: .seconds(index * 10 + 9),
+        text: "Sentence \(index) " + String(repeating: "a", count: 90))
     }
     let chapter = try Outline.Chapter(start: .seconds(300), title: "Trunks")
     let point = try KeyPoint(
@@ -64,7 +65,8 @@ struct ChatContextTests {
   @Test func earlierMessagesKeepTheNewestWithinTheBudgetAndStartWithAQuestion() {
     let said = (0..<6).map { index in
       ChatMessage(
-        id: EntityID(), role: index.isMultiple(of: 2) ? .reader : .model, text: "\(index) " + String(repeating: "x", count: 98),
+        id: EntityID(), role: index.isMultiple(of: 2) ? .reader : .model,
+        text: "\(index) " + String(repeating: "x", count: 98),
         at: TestWorld.instant)
     }
 

@@ -10,7 +10,8 @@ struct MarkListTests {
   static let item = EntityID()
 
   static func point(_ start: Int, _ title: String) throws -> KeyPoint {
-    try KeyPoint(place: .time(try TimeSpan(start: .seconds(start), end: .seconds(start + 5))), title: title, reason: "R")
+    try KeyPoint(
+      place: .time(try TimeSpan(start: .seconds(start), end: .seconds(start + 5))), title: title, reason: "R")
   }
 
   static func note(at start: Int?) throws -> PlacedNote {

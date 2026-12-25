@@ -58,7 +58,12 @@ actor ChatModelNetwork: Network {
     if let refusal {
       let response = HTTPURLResponse(url: url, statusCode: 400, httpVersion: nil, headerFields: nil)
       let error = #"{"error":{"message":"\#(refusal)"}}"#
-      return (AsyncThrowingStream { $0.yield(error); $0.finish() }, response ?? HTTPURLResponse())
+      return (
+        AsyncThrowingStream {
+          $0.yield(error)
+          $0.finish()
+        }, response ?? HTTPURLResponse()
+      )
     }
     let lines = pieces.map { piece in
       let delta = (try? JSONEncoder().encode(["choices": [["delta": ["content": piece]]]])) ?? Data()

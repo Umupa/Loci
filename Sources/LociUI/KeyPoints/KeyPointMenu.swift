@@ -25,19 +25,37 @@ struct KeyPointMenu: View {
       }
       Section {
         ForEach(KeyPointCount.allCases, id: \.self) { count in
-          Toggle(isOn: Binding { choice.count == count } set: { _ in pick(KeyPointChoice(model: choice.model, count: count)) }) {
+          Toggle(
+            isOn: Binding {
+              choice.count == count
+            } set: { _ in
+              pick(KeyPointChoice(model: choice.model, count: count))
+            }
+          ) {
             Text(KeyPointWords.count(count))
           }
         }
       }
       Section {
-        Toggle(isOn: Binding { choice.model == nil } set: { _ in pick(KeyPointChoice(model: nil, count: choice.count)) }) {
+        Toggle(
+          isOn: Binding {
+            choice.model == nil
+          } set: { _ in
+            pick(KeyPointChoice(model: nil, count: choice.count))
+          }
+        ) {
           Text(.loci("models.followToolModel"))
         }
         ForEach(options?.value?.groups ?? [], id: \.provider) { group in
           Menu {
             ForEach(group.choices(), id: \.self) { model in
-              Toggle(isOn: Binding { choice.model == model } set: { _ in pick(KeyPointChoice(model: model, count: choice.count)) }) {
+              Toggle(
+                isOn: Binding {
+                  choice.model == model
+                } set: { _ in
+                  pick(KeyPointChoice(model: model, count: choice.count))
+                }
+              ) {
                 Text(verbatim: model.model)
               }
             }
@@ -60,6 +78,7 @@ struct KeyPointMenu: View {
     .fixedSize()
     .onHover { hovering = $0 }
     .help(Text(.loci("keypoints.pickAgain")))
+    .changesData()
     .accessibilityLabel(Text(.loci("keypoints.pickAgain")))
     .subscribing(AvailableModels(), into: $options)
   }

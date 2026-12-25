@@ -35,7 +35,8 @@ struct ChatScenarioTests {
       #expect(page?.answer == nil)
       #expect(page?.messages.map(\.role) == [.reader, .model])
       #expect(page?.messages.last?.text == "The elephants have **long** trunks.")
-      #expect(try host.store.chat(of: item.id).map(\.text) == ["What is this about?", "The elephants have **long** trunks."])
+      #expect(
+        try host.store.chat(of: item.id).map(\.text) == ["What is this about?", "The elephants have **long** trunks."])
     }
   }
 

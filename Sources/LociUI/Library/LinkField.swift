@@ -135,7 +135,7 @@ struct LinkField: View {
   /// The link in what was typed or pasted: the text itself, or the one link in words shared along with it, as apps
   /// do when sharing a video. Only a link written out with its scheme counts, so a search for a site's name stays
   /// a search.
-  static func link(in text: String) -> URL? {
+  nonisolated static func link(in text: String) -> URL? {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard trimmed.localizedCaseInsensitiveContains("://") else { return nil }
     return Dropped.link(in: trimmed)

@@ -35,7 +35,8 @@ public enum Wire {
   public static let subscriptions: [any Subscription.Type] = [
     AllItems.self, OneItem.self, ItemCover.self, NotesOn.self, AllJobs.self, ItemJob.self,
     ItemMedia.self, MediaSettings.self, HealthReport.self, StorageUse.self, ItemKeyPoints.self,
-    AllKeyPointPicking.self, ItemChat.self, AllReadingStates.self, AvailableModels.self, AllFollows.self, OneFollow.self,
+    AllKeyPointPicking.self, ItemChat.self, AllReadingStates.self, AvailableModels.self, AllFollows.self,
+    OneFollow.self,
   ]
 
   private static let routesByName: [String: CommandRoute] = Dictionary(

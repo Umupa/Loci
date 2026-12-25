@@ -93,7 +93,8 @@ struct KeyPointSnapshots {
     let page = KeyPointsPage(
       keyPoints: nil, picking: .running(stage: .analyzing, progress: Fraction(0.5), done: 2, total: 4),
       choice: .standard, model: ModelOptions.sample.toolModel)
-    try await Self.shootPanel("marks-progress", library: library, item: library.video, page: page, appearance: appearance)
+    try await Self.shootPanel(
+      "marks-progress", library: library, item: library.video, page: page, appearance: appearance)
   }
 
   /// A failed pick says why in one line and offers to pick again; the key points picked before stay.
@@ -103,7 +104,8 @@ struct KeyPointSnapshots {
     let page = KeyPointsPage(
       keyPoints: try library.keyPoints(of: library.podcast.id), picking: .failed("The model service timed out."),
       choice: .standard, model: ModelOptions.sample.toolModel)
-    try await Self.shootPanel("marks-failed", library: library, item: library.podcast, page: page, appearance: appearance)
+    try await Self.shootPanel(
+      "marks-failed", library: library, item: library.podcast, page: page, appearance: appearance)
   }
 
   /// A podcast's key points use numbers, not the same cover on every row, among its highlights.
