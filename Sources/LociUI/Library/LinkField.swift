@@ -1,98 +1,144 @@
 import LociModel
 import SwiftUI
 
-/// The field that takes a link into the library, on Return or with the button that appears once it holds one. The
-/// keyboard is in it as soon as it shows.
+/// The one field at the heart of the library's top bar. What is in it decides what it does: a link is taken in on
+/// Return or with the amber button that appears beside it, anything else searches the library as it is typed.
 struct LinkField: View {
   let category: LibraryCategory?
+  @Binding var text: String
+  let matchCount: Int
+  let focusRequest: Int
   let add: (URL) -> Void
   @Environment(\.changesAllowed) private var changesAllowed
-  @State private var text = ""
-  @State private var invalid = false
   @FocusState private var focused: Bool
+  @State private var hovering = false
 
-  private var leadingSymbol: String {
-    category == .book ? Symbols.kind(.book) : Symbols.link
-  }
+  private var intent: Intent { Intent(text) }
 
-  private var borderColor: Color {
-    if invalid { return Palette.failure }
-    if focused { return Palette.Marked.line }
-    return Palette.lineStrong
-  }
-
-  private var borderWidth: CGFloat {
-    invalid || focused ? 1 : Size.hairline
+  private var taking: Bool {
+    if case .add = intent { return changesAllowed }
+    return false
   }
 
   var body: some View {
-    let prompt = Text(Self.prompt(for: category))
     let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-    HStack(spacing: Spacing.xs) {
-      Image(systemName: leadingSymbol)
-        .font(.system(size: 13, weight: .medium))
-        .foregroundStyle(Self.link(in: text) == nil ? Palette.inkMuted : Palette.ink)
+    let prompt = Text(Self.prompt(for: category))
+    HStack(spacing: 7) {
+      Image(systemName: taking ? Symbols.link : Symbols.search)
+        .font(.system(size: 12.5, weight: .medium))
+        .foregroundStyle(taking ? Palette.ink : Palette.inkMuted)
+        .contentTransition(.symbolEffect(.replace))
+        .frame(width: 16)
         .accessibilityHidden(true)
-      TextField(text: $text, prompt: prompt.foregroundStyle(Palette.inkMuted.opacity(0.75))) { prompt }
-        .textFieldStyle(.plain)
-        .font(Typography.body)
-        .focused($focused)
-        .onSubmit(submit)
-        .onChange(of: text) { if invalid { invalid = false } }
-      if invalid {
-        Text(.loci("link.invalid"))
-          .font(.system(size: 11.5, weight: .medium))
-          .foregroundStyle(Palette.failure)
-          .lineLimit(1)
-          .fixedSize()
-          .transition(.opacity)
+      TextField(text: $text, prompt: prompt.foregroundStyle(Palette.inkMuted)) {
+        Text(.loci("library.search"))
       }
-      if Self.link(in: text) != nil {
-        Button(action: submit) {
-          Image(systemName: Symbols.send)
-            .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(Palette.Primary.label)
-            .frame(width: 24, height: 24)
-            .background(RoundedRectangle(cornerRadius: Radius.push, style: .continuous).fill(Palette.Primary.fill))
+      .textFieldStyle(.plain)
+      .font(Typography.body)
+      .focused($focused)
+      .onSubmit(submit)
+      .onExitCommand { focused = false }
+      trailing
+    }
+    .padding(.leading, 10)
+    .padding(.trailing, 4)
+    .frame(height: Size.libraryField)
+    .background(shape.fill(focused ? Palette.surface : hovering ? Palette.fillStrong : Palette.fill))
+    .overlay(shape.strokeBorder(focused ? Palette.Marked.line : .clear, lineWidth: 1))
+    .background(shape.inset(by: -3).fill(focused ? Palette.Marked.wash : .clear))
+    .contentShape(shape)
+    .onTapGesture { focused = true }
+    .onHover { hovering = $0 }
+    .animation(Motion.quick, value: focused)
+    .animation(Motion.quick, value: hovering)
+    .animation(Motion.quick, value: taking)
+    .animation(Motion.quick, value: text.isEmpty)
+    .flightMark(.linkField)
+    .onChange(of: focusRequest) { focused = true }
+  }
+
+  @ViewBuilder private var trailing: some View {
+    switch intent {
+    case .add where changesAllowed:
+      Button(action: submit) {
+        Image(systemName: Symbols.send)
+          .font(.system(size: 11, weight: .bold))
+          .foregroundStyle(Palette.Primary.label)
+          .frame(width: 22, height: 22)
+          .background(RoundedRectangle(cornerRadius: Radius.push, style: .continuous).fill(Palette.Primary.fill))
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(PressStyle())
+      .help(Text(.loci("library.add")))
+      .accessibilityLabel(Text(.loci("library.add")))
+      .transition(.scale(scale: 0.6).combined(with: .opacity))
+    case .search:
+      HStack(spacing: 2) {
+        Text(verbatim: "\(matchCount)")
+          .font(Typography.figures)
+          .foregroundStyle(Palette.inkFaint)
+          .contentTransition(.numericText())
+          .animation(Motion.quick, value: matchCount)
+        Button(action: clear) {
+          Image(systemName: Symbols.cancel)
+            .font(.system(size: 8.5, weight: .bold))
+            .foregroundStyle(Palette.inkMuted)
+            .frame(width: 22, height: 22)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .accessibilityLabel(Text(.loci("library.add")))
-        .transition(.scale(scale: 0.8).combined(with: .opacity))
+        .accessibilityLabel(Text(.loci("library.clearFilter")))
       }
-    }
-    .padding(.leading, Spacing.s)
-    .padding(.trailing, 6)
-    .frame(height: Size.linkField)
-    .background(shape.fill(Palette.surface))
-    .overlay(shape.strokeBorder(borderColor, lineWidth: borderWidth))
-    .animation(Motion.quick, value: focused)
-    .animation(Motion.quick, value: invalid)
-    .animation(Motion.quick, value: Self.link(in: text) != nil)
-    .disabled(!changesAllowed)
-    .onAppear { focused = true }
-    .task(id: invalid) {
-      guard invalid else { return }
-      try? await Task.sleep(for: .seconds(2.5))
-      if !Task.isCancelled { invalid = false }
+      .transition(.opacity)
+    case .add, .none:
+      EmptyView()
     }
   }
 
   private func submit() {
-    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return }
-    guard let link = Self.link(in: trimmed) else {
-      invalid = true
-      return
-    }
-    invalid = false
+    guard case .add(let link) = intent, changesAllowed else { return }
     text = ""
     add(link)
   }
 
-  /// The link in what was typed or pasted: the text itself, or the one link in words shared along with it,
-  /// as apps do when sharing a video.
+  private func clear() {
+    text = ""
+    focused = false
+  }
+
+  /// What the field does with what is in it.
+  enum Intent: Equatable {
+    case none
+    /// Words to find in the library.
+    case search(String)
+    /// A link to take in.
+    case add(URL)
+
+    init(_ text: String) {
+      let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      if trimmed.isEmpty {
+        self = .none
+      } else if let link = LinkField.link(in: trimmed) {
+        self = .add(link)
+      } else {
+        self = .search(trimmed)
+      }
+    }
+
+    /// The words the library is searched for; none while the field holds a link.
+    var searchText: String {
+      if case .search(let words) = self { return words }
+      return ""
+    }
+  }
+
+  /// The link in what was typed or pasted: the text itself, or the one link in words shared along with it, as apps
+  /// do when sharing a video. Only a link written out with its scheme counts, so a search for a site's name stays
+  /// a search.
   static func link(in text: String) -> URL? {
-    Dropped.link(in: text.trimmingCharacters(in: .whitespacesAndNewlines))
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.localizedCaseInsensitiveContains("://") else { return nil }
+    return Dropped.link(in: trimmed)
   }
 
   static func prompt(for category: LibraryCategory?) -> LocalizedStringResource {

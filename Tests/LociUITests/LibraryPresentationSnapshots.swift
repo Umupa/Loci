@@ -56,12 +56,36 @@ struct LibraryPresentationSnapshots {
       standIns: StandIns(), size: CGSize(width: 900, height: 640), defaults: defaults)
   }
 
-  /// A-S1: the card under the add button.
+  /// A-S2: a link typed into the field, which takes it in on Return.
   @Test(arguments: Snapshot.Appearance.allCases)
-  func addCard(appearance: Snapshot.Appearance) async throws {
-    let card = AddCard(category: nil, add: { _ in }, chooseFiles: {}, browse: {}).background(Palette.canvas)
-    try await Snapshot.render(
-      card, named: "library-add-card", size: CGSize(width: Size.addCard, height: 140), appearance: appearance)
+  func fieldHoldingALink(appearance: Snapshot.Appearance) async throws {
+    try await LibrarySnapshots.shoot(
+      "library-field-link", try Self.library(), at: WindowState(place: .library(nil)), appearance: appearance,
+      standIns: StandIns(typed: "https://blog.cloudflare.com/pingora-open-source/"))
+  }
+
+  /// A-S12: words typed into the field search the library as they are typed.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func fieldSearching(appearance: Snapshot.Appearance) async throws {
+    try await LibrarySnapshots.shoot(
+      "library-field-search", try Self.library(), at: WindowState(place: .library(nil)), appearance: appearance,
+      standIns: StandIns(typed: "the"))
+  }
+
+  /// A-S1: a narrow window keeps the field, narrower and slid clear of the title.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func narrowBar(appearance: Snapshot.Appearance) async throws {
+    try await LibrarySnapshots.shoot(
+      "library-bar-narrow", try Self.library(), at: WindowState(place: .library(.article)), appearance: appearance,
+      standIns: StandIns(), size: CGSize(width: Size.windowMinimum.width, height: 560))
+  }
+
+  /// A-S13: only part of the library is shown, and the view menu's button carries a dot.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func filteredByReading(appearance: Snapshot.Appearance) async throws {
+    try await LibrarySnapshots.shoot(
+      "library-filtered", try Self.library(), at: WindowState(place: .library(nil)), appearance: appearance,
+      standIns: StandIns(libraryFilter: .reading))
   }
 
   @Test(arguments: Snapshot.Appearance.allCases)

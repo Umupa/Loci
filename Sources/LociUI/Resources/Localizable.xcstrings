@@ -4093,6 +4093,23 @@
         }
       }
     },
+    "library.addFiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Files…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加本地文件…"
+          }
+        }
+      }
+    },
     "library.added": {
       "extractionState": "manual",
       "localizations": {
@@ -4106,6 +4123,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "加入时间"
+          }
+        }
+      }
+    },
+    "library.arrange": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Options"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示方式"
           }
         }
       }
@@ -4411,23 +4445,6 @@
         }
       }
     },
-    "library.sort": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sort"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "排序"
-          }
-        }
-      }
-    },
     "library.sortAdded": {
       "extractionState": "manual",
       "localizations": {
@@ -4649,36 +4666,19 @@
         }
       }
     },
-    "link.invalid": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter a web link"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请输入有效的网页链接"
-          }
-        }
-      }
-    },
     "link.prompt": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paste a link, or drop a file here"
+            "value": "Paste a link or search"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "粘贴链接，或把文件拖进来"
+            "value": "粘贴链接，或搜索"
           }
         }
       }
@@ -4689,13 +4689,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paste an article or paper link"
+            "value": "Paste an article link or search"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "粘贴文章或论文链接"
+            "value": "粘贴文章链接，或搜索"
           }
         }
       }
@@ -4706,13 +4706,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paste an episode link, or drop audio here"
+            "value": "Paste an episode link or search"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "粘贴播客链接，或把本地音频拖进来"
+            "value": "粘贴播客链接，或搜索"
           }
         }
       }
@@ -4723,13 +4723,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drop an EPUB or TXT book here"
+            "value": "Search books"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把 EPUB 或 TXT 书拖进来"
+            "value": "搜索书"
           }
         }
       }
@@ -4740,13 +4740,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paste a video link, or drop a video here"
+            "value": "Paste a video link or search"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "粘贴视频链接，或把本地视频拖进来"
+            "value": "粘贴视频链接，或搜索"
           }
         }
       }

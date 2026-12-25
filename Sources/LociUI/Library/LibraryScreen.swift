@@ -28,10 +28,8 @@ struct LibraryScreen: View {
   @State private var picking: Feed<[EntityID: KeyPointPicking]>?
   @State private var follows: Feed<[FollowSummary]>?
   @State private var index = LibraryIndex()
-  @State private var adding = false
-  @State private var searchFocus = 0
-  @State private var searchOpen = false
-  @State private var searchText = ""
+  @State private var fieldFocus = 0
+  @State private var fieldText = ""
   @State private var searchHits: [SearchHit] = []
   @State private var filter = LibraryFilter.all
   @State private var sort = LibrarySort.added
@@ -42,8 +40,13 @@ struct LibraryScreen: View {
   @State private var didShow = false
   @AppStorage(LibraryPresentation.key) private var presentation = LibraryPresentation.gallery
 
+  /// The words searched for: what is in the link field, unless it holds a link.
+  private var searchText: String {
+    LinkField.Intent(fieldText).searchText
+  }
+
   private var isFiltering: Bool {
-    filter != .all || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    filter != .all || !searchText.isEmpty
   }
 
   private var dockShown: Bool {
@@ -96,6 +99,11 @@ struct LibraryScreen: View {
     .subscribing(AllKeyPointPicking(), into: $picking)
     .subscribing(AllFollows(), into: $follows)
     .onAppear {
+      if let typed = standIns?.typed {
+        fieldText = typed
+        fieldFocus += 1
+      }
+      if let shown = standIns?.libraryFilter { filter = shown }
       rebuildIndex()
       guard !didShow else { return }
       didShow = true
@@ -129,7 +137,7 @@ struct LibraryScreen: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         if !followed.isEmpty, !isFiltering {
-          FollowRow(follows: followed, add: { adding = true }, open: open, stop: stop)
+          FollowRow(follows: followed, add: { fieldFocus += 1 }, open: open, stop: stop)
             .padding(.bottom, 22)
             .transition(.opacity.combined(with: .move(edge: .top)))
         }
@@ -161,9 +169,8 @@ struct LibraryScreen: View {
   private var bar: some View {
     LibraryBar(
       title: category.map { Text(Messages.name(of: $0)) } ?? Text(.loci("sidebar.library")), category: category,
-      filter: $filter, sort: $sort, ascending: $ascending, presentation: $presentation, searchText: $searchText,
-      searchOpen: $searchOpen, matchCount: index.items.count, searchFocus: searchFocus, adding: $adding, add: add,
-      chooseFiles: chooseFiles)
+      filter: $filter, sort: $sort, ascending: $ascending, presentation: $presentation, text: $fieldText,
+      matchCount: index.items.count, focusRequest: fieldFocus, add: add, chooseFiles: chooseFiles)
   }
 
   private func rebuildIndex() {
@@ -202,8 +209,7 @@ struct LibraryScreen: View {
 
   private func resetFilters() {
     filter = .all
-    searchText = ""
-    searchOpen = false
+    fieldText = ""
     searchHits = []
   }
 
@@ -268,11 +274,12 @@ struct LibraryScreen: View {
     }
   }
 
-  /// ⌘F opens search; ⌘⌫ deletes chosen items; Escape dismisses dock, search, or selection.
+  /// ⌘F or ⌘L puts the keyboard in the link field; ⌘⌫ deletes chosen items; Escape dismisses the dock, empties the
+  /// field, or clears the selection.
   private func key(_ event: NSEvent) -> Bool {
     let modifiers = KeyMonitor.modifiers(of: event)
-    if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "f" {
-      searchFocus += 1
+    if modifiers == .command, ["f", "l"].contains(event.charactersIgnoringModifiers?.lowercased()) {
+      fieldFocus += 1
       return true
     }
     if event.charactersIgnoringModifiers == "\u{1B}" {
@@ -280,9 +287,8 @@ struct LibraryScreen: View {
         taskDockOpen = false
         return true
       }
-      if searchOpen || !searchText.isEmpty {
-        searchText = ""
-        searchOpen = false
+      if !fieldText.isEmpty {
+        fieldText = ""
         return true
       }
       if !selection.chosen.isEmpty {

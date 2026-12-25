@@ -159,13 +159,14 @@ enum Size {
   static let primaryHeight: CGFloat = 30
   static let largeButtonHeight: CGFloat = 34
   static let browserField = CGSize(width: 520, height: 44)
-  static let linkField: CGFloat = 36
   /// The controls in a page's top bar, and the room the bar takes.
   static let barControl: CGFloat = 28
   static let pageBar: CGFloat = 52
   static let pageMargin: CGFloat = 24
-  static let librarySearch: CGFloat = 200
-  static let addCard: CGFloat = 340
+  /// The link field in the middle of the library's top bar: its height, and how narrow and how wide it is drawn.
+  static let libraryField: CGFloat = 30
+  static let libraryFieldNarrowest: CGFloat = 240
+  static let libraryFieldWidest: CGFloat = 460
   static let siteTile: CGFloat = 58
   static let keepList: CGFloat = 340
 

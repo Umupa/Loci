@@ -1,9 +1,8 @@
 import LociModel
 import SwiftUI
 
-/// The top bar of a library page: what page it is, how far the reader has got as chips, then search, a menu for the
-/// order and the view, and the one amber button, which takes something in. It stays while the list scrolls. A narrow
-/// page folds the chips into the menu, then the search into its button.
+/// The top bar of a library page: what page it is, the link field in the middle of the page, a menu for what is
+/// shown and in what order, and a button for files on this Mac. It stays while the list scrolls.
 struct LibraryBar: View {
   let title: Text
   let category: LibraryCategory?
@@ -11,49 +10,45 @@ struct LibraryBar: View {
   @Binding var sort: LibrarySort
   @Binding var ascending: Bool
   @Binding var presentation: LibraryPresentation
-  @Binding var searchText: String
-  @Binding var searchOpen: Bool
+  @Binding var text: String
   let matchCount: Int
-  let searchFocus: Int
-  @Binding var adding: Bool
+  let focusRequest: Int
   let add: (URL) -> Void
   let chooseFiles: () -> Void
   @Environment(\.topBarLeading) private var leading
-  @State private var width: CGFloat = 900
+  @Environment(\.changesAllowed) private var changesAllowed
 
-  private var room: CGFloat { width - leading }
-  private var chipsFit: Bool { room >= 640 }
-  private var searchFits: Bool { room >= 460 }
+  private var leadingInset: CGFloat { leading + (leading > 0 ? Spacing.xs : Size.pageMargin) }
 
   var body: some View {
-    HStack(spacing: Spacing.xs) {
+    CenteredBar(spacing: Spacing.m, leadingInset: leadingInset, trailingInset: Spacing.s) {
       title
         .font(Typography.pageTitle)
         .foregroundStyle(Palette.ink)
         .lineLimit(1)
         .fixedSize()
-        .padding(.trailing, Spacing.xs)
-      if chipsFit {
-        HStack(spacing: 2) {
-          ForEach(LibraryFilter.allCases, id: \.self) { each in
-            FilterChip(title: each.name, chosen: filter == each) { filter = each }
-          }
-        }
+      LinkField(category: category, text: $text, matchCount: matchCount, focusRequest: focusRequest, add: add)
+      HStack(spacing: Spacing.xxs) {
+        LibraryArrangeMenu(filter: $filter, sort: $sort, ascending: $ascending, presentation: $presentation)
+        BarButton(symbol: Symbols.add, title: .loci("library.addFiles"), action: chooseFiles)
+          .disabled(!changesAllowed)
       }
-      Spacer(minLength: 0)
-      LibrarySearchField(
-        text: $searchText, open: $searchOpen, matchCount: matchCount, focusRequest: searchFocus, fits: searchFits)
-      arrangeMenu
-      AddButton(category: category, open: $adding, add: add, chooseFiles: chooseFiles)
+      .fixedSize()
     }
-    .padding(.leading, leading + (leading > 0 ? Spacing.xs : Size.pageMargin))
-    .padding(.trailing, Spacing.s)
     .padding(.top, Size.topBarTop)
     .frame(height: Size.pageBar, alignment: .top)
-    .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
   }
+}
 
-  private var arrangeMenu: some View {
+/// What the library shows and in what order: the gallery or the list, the order, and how far the reader has got.
+/// While only part of the library is shown, a dot on the button says so.
+struct LibraryArrangeMenu: View {
+  @Binding var filter: LibraryFilter
+  @Binding var sort: LibrarySort
+  @Binding var ascending: Bool
+  @Binding var presentation: LibraryPresentation
+
+  var body: some View {
     Menu {
       Picker(selection: $presentation) {
         ForEach(LibraryPresentation.allCases, id: \.self) { each in
@@ -71,12 +66,7 @@ struct LibraryBar: View {
       Divider()
       ForEach(LibrarySort.allCases, id: \.self) { each in
         Button {
-          if sort == each {
-            ascending.toggle()
-          } else {
-            sort = each
-            ascending = each.defaultAscending
-          }
+          choose(each)
         } label: {
           if sort == each {
             Label {
@@ -89,192 +79,76 @@ struct LibraryBar: View {
           }
         }
       }
-      if !chipsFit {
-        Divider()
-        Picker(selection: $filter) {
-          ForEach(LibraryFilter.allCases, id: \.self) { Text($0.name).tag($0) }
-        } label: {
-          EmptyView()
-        }
-        .pickerStyle(.inline)
+      Divider()
+      Picker(selection: $filter) {
+        ForEach(LibraryFilter.allCases, id: \.self) { Text($0.name).tag($0) }
+      } label: {
+        EmptyView()
       }
+      .pickerStyle(.inline)
     } label: {
-      BarFace(on: !chipsFit && filter != .all) {
+      BarFace {
         Image(systemName: presentation.symbol)
       }
+      .overlay(alignment: .topTrailing) {
+        if filter != .all {
+          Circle()
+            .fill(Palette.Marked.fill)
+            .frame(width: Size.dot, height: Size.dot)
+            .offset(x: -4, y: 4)
+            .transition(.scale.combined(with: .opacity))
+        }
+      }
+      .animation(Motion.quick, value: filter)
     }
     .menuStyle(.button)
     .buttonStyle(.plain)
     .menuIndicator(.hidden)
     .fixedSize()
-    .help(Text(.loci("library.sort")))
-    .accessibilityLabel(Text(.loci("library.sort")))
-  }
-}
-
-/// Searches the library as it is typed in. Where there is no room it is a button until it is wanted.
-private struct LibrarySearchField: View {
-  @Binding var text: String
-  @Binding var open: Bool
-  let matchCount: Int
-  let focusRequest: Int
-  let fits: Bool
-  @FocusState private var focused: Bool
-
-  var body: some View {
-    Group {
-      if fits || open || !text.isEmpty {
-        field
-      } else {
-        BarButton(symbol: Symbols.search, title: .loci("library.search")) {
-          open = true
-          focused = true
-        }
-      }
-    }
-    .onChange(of: focusRequest) {
-      open = true
-      focused = true
-    }
-    .onChange(of: focused) { _, focused in
-      if !focused, text.isEmpty { open = false }
-    }
+    .help(Text(.loci("library.arrange")))
+    .accessibilityLabel(Text(.loci("library.arrange")))
+    .accessibilityValue(Text(filter.name))
   }
 
-  private var field: some View {
-    let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-    return HStack(spacing: 6) {
-      Image(systemName: Symbols.search)
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(Palette.inkMuted)
-        .accessibilityHidden(true)
-      TextField(text: $text, prompt: Text(.loci("library.search")).foregroundStyle(Palette.inkMuted.opacity(0.8))) {
-        Text(.loci("library.search"))
-      }
-      .textFieldStyle(.plain)
-      .font(Typography.body)
-      .focused($focused)
-      .onExitCommand(perform: clear)
-      if !text.isEmpty {
-        Text(verbatim: "\(matchCount)").font(Typography.figures).foregroundStyle(Palette.inkMuted)
-        Button(action: clear) {
-          Image(systemName: Symbols.cancel)
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(Palette.inkMuted)
-            .frame(width: 16, height: 16)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(Text(.loci("library.clearFilter")))
-      }
-    }
-    .padding(.horizontal, 9)
-    .frame(maxWidth: Size.librarySearch)
-    .frame(height: Size.barControl)
-    .background(shape.fill(Palette.surface))
-    .overlay(
-      shape.strokeBorder(focused ? Palette.Marked.line : Palette.lineStrong, lineWidth: focused ? 1 : Size.hairline))
-  }
-
-  private func clear() {
-    text = ""
-    focused = false
-    open = false
-  }
-}
-
-/// Takes something into the library: a link pasted into the card it opens, a file on this Mac, or something found
-/// in the browser. A link pasted with ⌘V or anything dropped on the page needs no button.
-private struct AddButton: View {
-  let category: LibraryCategory?
-  @Binding var open: Bool
-  let add: (URL) -> Void
-  let chooseFiles: () -> Void
-  @Environment(\.changesAllowed) private var changesAllowed
-  @Environment(\.openPlace) private var openPlace
-  @State private var hovering = false
-
-  var body: some View {
-    Button {
-      open.toggle()
-    } label: {
-      Image(systemName: Symbols.add)
-        .font(.system(size: 13, weight: .bold))
-        .foregroundStyle(Palette.Primary.label)
-        .frame(width: Size.barControl, height: Size.barControl)
-        .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Palette.Primary.fill))
-        .brightness(hovering ? 0.04 : 0)
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(PressStyle())
-    .onHover { hovering = $0 }
-    .disabled(!changesAllowed)
-    .flightMark(.linkField)
-    .help(Text(.loci("library.add")))
-    .accessibilityLabel(Text(.loci("library.add")))
-    .popover(isPresented: $open, arrowEdge: .bottom) {
-      AddCard(
-        category: category,
-        add: {
-          open = false
-          add($0)
-        },
-        chooseFiles: {
-          open = false
-          chooseFiles()
-        },
-        browse: {
-          open = false
-          openPlace(.browser)
-        })
+  private func choose(_ each: LibrarySort) {
+    if sort == each {
+      ascending.toggle()
+    } else {
+      sort = each
+      ascending = each.defaultAscending
     }
   }
 }
 
-/// The card under the add button.
-struct AddCard: View {
-  let category: LibraryCategory?
-  let add: (URL) -> Void
-  let chooseFiles: () -> Void
-  let browse: () -> Void
+/// A top bar in three parts: the first at the leading edge, the last at the trailing edge, and the middle centered
+/// on the whole bar, as wide as a share of it. When the sides leave too little room it slides over and narrows.
+struct CenteredBar: Layout {
+  var spacing: CGFloat
+  var leadingInset: CGFloat
+  var trailingInset: CGFloat
 
-  var body: some View {
-    VStack(alignment: .leading, spacing: Spacing.xs) {
-      LinkField(category: category, add: add)
-      VStack(spacing: 0) {
-        AddRow(symbol: Symbols.folder, title: .loci("link.files"), action: chooseFiles)
-        AddRow(symbol: Symbols.browser, title: .loci("sidebar.browser"), action: browse)
-      }
-    }
-    .padding(Spacing.s)
-    .frame(width: Size.addCard)
+  /// How wide the middle part is for a bar `width` wide, before the sides take their room.
+  static func middleWidth(in width: CGFloat) -> CGFloat {
+    min(max(width * 0.42, Size.libraryFieldNarrowest), Size.libraryFieldWidest)
   }
-}
 
-private struct AddRow: View {
-  let symbol: String
-  let title: LocalizedStringResource
-  let action: () -> Void
-  @State private var hovering = false
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    CGSize(width: proposal.width ?? Size.libraryFieldWidest * 2, height: Size.barControl)
+  }
 
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 10) {
-        Image(systemName: symbol)
-          .font(.system(size: 13, weight: .medium))
-          .foregroundStyle(Palette.inkMuted)
-          .frame(width: 18)
-        Text(title).font(Typography.bodyEmphasis).foregroundStyle(Palette.ink)
-        Spacer(minLength: 0)
-      }
-      .padding(.horizontal, 10)
-      .frame(height: 32)
-      .background(
-        RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(hovering ? Palette.fill : .clear)
-      )
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .onHover { hovering = $0 }
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard subviews.count == 3 else { return }
+    let first = subviews[0].sizeThatFits(.unspecified)
+    let last = subviews[2].sizeThatFits(.unspecified)
+    let start = bounds.minX + leadingInset + first.width + spacing
+    let end = bounds.maxX - trailingInset - last.width - spacing
+    let width = max(0, min(Self.middleWidth(in: bounds.width), end - start))
+    let x = min(max(bounds.midX - width / 2, start), end - width)
+    subviews[0].place(
+      at: CGPoint(x: bounds.minX + leadingInset, y: bounds.midY), anchor: .leading, proposal: .unspecified)
+    subviews[1].place(
+      at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: nil))
+    subviews[2].place(
+      at: CGPoint(x: bounds.maxX - trailingInset, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
   }
 }

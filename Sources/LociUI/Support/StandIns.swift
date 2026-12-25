@@ -32,6 +32,10 @@ struct StandIns {
   var listening: EntityID?
   /// How far down the reading text is.
   var readThrough: Double?
+  /// Typed into the library's link field, with the keyboard in it.
+  var typed: String?
+  /// The library shows only the items this far along.
+  var libraryFilter: LibraryFilter?
 }
 
 /// A reader of a video or audio item caught part way through.

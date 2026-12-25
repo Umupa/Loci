@@ -114,6 +114,29 @@ struct LinkInputTests {
     #expect(LinkField.link(in: "") == nil)
   }
 
+  /// A-S2: a link in the field is taken in, and the library is not searched for it.
+  @Test func aLinkInTheFieldIsTakenInRatherThanSearchedFor() {
+    let shared = "看看这个 https://v.douyin.com/iRNBho6u/ 你好"
+    #expect(LinkField.Intent("  \(Self.link.absoluteString)\n") == .add(Self.link))
+    #expect(LinkField.Intent(shared) == .add(URL(string: "https://v.douyin.com/iRNBho6u/")!))
+    #expect(LinkField.Intent(Self.link.absoluteString).searchText.isEmpty)
+  }
+
+  /// A-S12: words in the field search the library; a site's bare name is a search too.
+  @Test func wordsInTheFieldSearchTheLibrary() {
+    #expect(LinkField.Intent(" scheduler ") == .search("scheduler"))
+    #expect(LinkField.Intent("cloudflare.com") == .search("cloudflare.com"))
+    #expect(LinkField.Intent("kubernetes scheduler").searchText == "kubernetes scheduler")
+    #expect(LinkField.Intent("   ") == .none)
+  }
+
+  /// A-S1: the field grows with the window, but never past a comfortable line.
+  @Test func theFieldGrowsWithTheWindowWithinLimits() {
+    #expect(CenteredBar.middleWidth(in: 400) == Size.libraryFieldNarrowest)
+    #expect(CenteredBar.middleWidth(in: 800) > CenteredBar.middleWidth(in: 700))
+    #expect(CenteredBar.middleWidth(in: 3000) == Size.libraryFieldWidest)
+  }
+
   /// A-S1: each page says what it takes.
   @Test func theLinkFieldSaysWhatEachPageTakes() {
     #expect(LinkField.prompt(for: nil).key == "link.prompt")
