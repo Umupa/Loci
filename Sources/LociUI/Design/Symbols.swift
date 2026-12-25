@@ -26,6 +26,7 @@ enum Symbols {
   static let highlight = "highlighter"
   static let thought = "text.bubble"
   static let ask = "bubble.left"
+  static let newChat = "square.and.pencil"
   static let delete = "trash"
   static let picture = "photo"
   static let file = "doc"

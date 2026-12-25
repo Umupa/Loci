@@ -4,12 +4,14 @@ import Testing
 
 @testable import LociHost
 
-/// K-S2, K-S3: chapters come with the job; key points only when the reader asks, with the choice they made.
+/// K-S2, K-S3: key points are picked by themselves once an item is ready, once; picking again uses the choice made.
 struct KeyPointScenarioTests {
+  /// A video whose job is done and whose key points were picked by themselves.
   static func video(_ host: LocalHost, _ world: MediaWorld, chapters: [(Double, String)] = []) async throws -> Item {
     world.programs.site(Links.youtube, FakeSite(title: "Me at the zoo", subtitles: zooSubtitles, chapters: chapters))
     let item = try await host.run(AddLink(url: Links.url(Links.youtube)))
     #expect(await job(host, item.id, where: isDone) != nil)
+    #expect(await settled(host, item.id) != nil)
     return item
   }
 
@@ -17,25 +19,82 @@ struct KeyPointScenarioTests {
     await value(host.subscribe(ItemKeyPoints(item: item))) { $0.keyPoints != nil && $0.picking == nil }
   }
 
-  @Test func keyPointsArePickedOnlyWhenAsked() async throws {
+  /// The page once picking has stopped, whichever way.
+  static func settled(_ host: LocalHost, _ item: EntityID) async -> KeyPointsPage? {
+    await value(host.subscribe(ItemKeyPoints(item: item))) { page in
+      if case .failed = page.picking { return true }
+      return page.keyPoints != nil && page.picking == nil
+    }
+  }
+
+  static func picks(_ world: MediaWorld) -> [String] {
+    world.agent.requests.filter { $0.hasPrefix("keyPoints") }
+  }
+
+  @Test func keyPointsArePickedByThemselvesOnceTheItemIsReady() async throws {
     try await withMediaHost { host, world in
       let item = try await Self.video(host, world)
 
-      let before = try await host.keyPointsPage(item.id)
-      #expect(before.keyPoints == nil)
-      #expect(before.picking == nil)
-      #expect(!world.agent.requests.contains { $0.hasPrefix("keyPoints") })
-
-      _ = try await host.run(PickKeyPoints(item: item.id, choice: .standard))
-      let page = await Self.picked(host, item.id)
+      let page = try await host.keyPointsPage(item.id)
 
       #expect(
-        page?.keyPoints?.points.map(\.title) == [
+        page.keyPoints?.points.map(\.title) == [
           "All right, so here we are in front of the elephants",
           "the cool thing about these guys is that they have really long trunks",
         ])
-      #expect(page?.keyPoints?.choice == .standard)
-      #expect(world.agent.requests.filter { $0.hasPrefix("keyPoints") } == ["keyPoints some"])
+      #expect(page.keyPoints?.choice == .standard)
+      #expect(Self.picks(world) == ["keyPoints some"])
+    }
+  }
+
+  @Test func offeringKeyPointsAgainDoesNotPickThemAgain() async throws {
+    try await withMediaHost { host, world in
+      let item = try await Self.video(host, world)
+
+      _ = try await host.run(OfferKeyPoints(item: item.id))
+      _ = try await host.run(OfferKeyPoints(item: item.id))
+
+      #expect(Self.picks(world) == ["keyPoints some"])
+    }
+  }
+
+  @Test func aFailedPickIsNotTriedAgainByItself() async throws {
+    try await withMediaHost { host, world in
+      world.agent.fail("the agent ran out of time")
+      let item = try await Self.video(host, world)
+      world.agent.fail(nil)
+
+      _ = try await host.run(OfferKeyPoints(item: item.id))
+
+      #expect(try await host.keyPointsPage(item.id).picking == .failed("the agent ran out of time"))
+      #expect(Self.picks(world) == ["keyPoints some"])
+    }
+  }
+
+  @Test func withoutAModelServiceNothingIsPickedUntilOneIsSetUp() async throws {
+    try await withMediaHost(agent: false) { host, world in
+      world.programs.site(Links.youtube, FakeSite(title: "Me at the zoo", subtitles: zooSubtitles))
+      let item = try await host.run(AddLink(url: Links.url(Links.youtube)))
+      #expect(await job(host, item.id, where: { $0?.state == .waiting(.modelService) }) != nil)
+      _ = try await host.run(OfferKeyPoints(item: item.id))
+      #expect(Self.picks(world).isEmpty)
+
+      world.configureModels()
+      _ = try await host.run(OfferKeyPoints(item: item.id))
+
+      #expect(await Self.picked(host, item.id) != nil)
+      #expect(Self.picks(world) == ["keyPoints some"])
+    }
+  }
+
+  @Test func pickingAgainWithAnotherChoiceReplacesThePick() async throws {
+    try await withMediaHost { host, world in
+      let item = try await Self.video(host, world)
+
+      _ = try await host.run(PickKeyPoints(item: item.id, choice: KeyPointChoice(count: .many)))
+
+      #expect(await value(host.subscribe(ItemKeyPoints(item: item.id))) { $0.keyPoints?.choice.count == .many } != nil)
+      #expect(Self.picks(world) == ["keyPoints some", "keyPoints many"])
     }
   }
 
@@ -107,10 +166,7 @@ struct KeyPointScenarioTests {
 
   @Test func theReaderIsToldInTheirLanguage() async throws {
     try await withMediaHost(readerLanguage: "zh-Hans") { host, world in
-      let item = try await Self.video(host, world)
-
-      _ = try await host.run(PickKeyPoints(item: item.id, choice: .standard))
-      _ = await Self.picked(host, item.id)
+      _ = try await Self.video(host, world)
 
       #expect(world.agent.keyPointReaders.map(\.language) == ["zh-Hans"])
     }
@@ -126,7 +182,7 @@ struct KeyPointScenarioTests {
       _ = try await host.run(PickKeyPoints(item: item.id, choice: .standard))
       _ = await Self.picked(host, item.id)
 
-      #expect(world.agent.keyPointReaders.map(\.language) == ["zh-Hans"])
+      #expect(world.agent.keyPointReaders.last?.language == "zh-Hans")
     }
   }
 
@@ -143,7 +199,7 @@ struct KeyPointScenarioTests {
       _ = try await host.run(PickKeyPoints(item: item.id, choice: .standard))
       _ = await Self.picked(host, item.id)
 
-      #expect(world.agent.keyPointReaders.map(\.why) == ["For the scheduling interview"])
+      #expect(world.agent.keyPointReaders.last?.why == "For the scheduling interview")
     }
   }
 

@@ -24,6 +24,7 @@ struct ChangeMapTests {
       ("\(Self.itemFolder)/transcript.json", [.itemMedia(Self.item)]),
       ("\(Self.itemFolder)/outline.json", [.itemMedia(Self.item)]),
       ("\(Self.itemFolder)/keypoints.json", [.itemMedia(Self.item)]),
+      ("\(Self.itemFolder)/chat.jsonl", [.chat(Self.item)]),
       ("\(Self.itemFolder)/content.pdf", [.itemMedia(Self.item)]),
       ("\(Self.itemFolder)/images/a.png", [.itemMedia(Self.item)]),
       ("notes/library/\(Self.item).jsonl", [.notes(.item(Self.item))]),

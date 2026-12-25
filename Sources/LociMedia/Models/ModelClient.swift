@@ -58,8 +58,8 @@ public struct ModelClient: Sendable {
     onSignal: (@Sendable (Signal) -> Void)? = nil
   ) async throws(FetchError) -> String {
     let request = try Self.completionRequest(
-      prompt, system: system, using: service, key: key, temperature: temperature, cacheSystem: cacheSystem,
-      stream: false, timeout: timeout)
+      [ModelTurn(.user, prompt)], system: system, using: service, key: key, temperature: temperature,
+      cacheSystem: cacheSystem, stream: false, timeout: timeout)
     let data = try await send(request, key: key, onSignal: onSignal)
     let text: String?
     do {
@@ -85,11 +85,22 @@ public struct ModelClient: Sendable {
     temperature: Double? = nil, cacheSystem: Bool = true, timeout: TimeInterval = 120,
     onSignal: (@Sendable (Signal) -> Void)? = nil
   ) -> AsyncThrowingStream<String, any Error> {
+    streamAnswer(
+      [ModelTurn(.user, prompt)], system: system, using: service, key: key, temperature: temperature,
+      cacheSystem: cacheSystem, timeout: timeout, onSignal: onSignal)
+  }
+
+  /// Streams the next turn of a conversation: `turns` in order, the last one the user's.
+  public func streamAnswer(
+    _ turns: [ModelTurn], system: String? = nil, using service: ModelService, key: String,
+    temperature: Double? = nil, cacheSystem: Bool = true, timeout: TimeInterval = 120,
+    onSignal: (@Sendable (Signal) -> Void)? = nil
+  ) -> AsyncThrowingStream<String, any Error> {
     AsyncThrowingStream { continuation in
       let task = Task {
         do {
           let request = try Self.completionRequest(
-            prompt, system: system, using: service, key: key, temperature: temperature, cacheSystem: cacheSystem,
+            turns, system: system, using: service, key: key, temperature: temperature, cacheSystem: cacheSystem,
             stream: true, timeout: timeout)
           let lines = try await openStream(request, key: key, onSignal: onSignal)
           var yielded = false
@@ -113,7 +124,7 @@ public struct ModelClient: Sendable {
   }
 
   static func completionRequest(
-    _ prompt: String, system: String?, using service: ModelService, key: String,
+    _ turns: [ModelTurn], system: String?, using service: ModelService, key: String,
     temperature: Double?, cacheSystem: Bool, stream: Bool, timeout: TimeInterval
   ) throws(FetchError) -> URLRequest {
     var request = Self.request(service.endpoint, api: service.api, key: key, timeout: timeout)
@@ -134,12 +145,12 @@ public struct ModelClient: Sendable {
           : nil
         request.httpBody = try JSONEncoder().encode(
           AnthropicRequest(
-            model: service.model, system: blocks, messages: [Message(role: "user", content: prompt)],
+            model: service.model, system: blocks, messages: turns.map(\.message),
             maxTokens: 8192, temperature: temperature, stream: stream ? true : nil))
       } else {
         var messages: [Message] = []
         if hasSystem, let trimmedSystem { messages.append(Message(role: "system", content: trimmedSystem)) }
-        messages.append(Message(role: "user", content: prompt))
+        messages += turns.map(\.message)
         request.httpBody = try JSONEncoder().encode(
           OpenAIRequest(
             model: service.model, messages: messages, temperature: temperature, stream: stream ? true : nil))
@@ -225,6 +236,23 @@ public struct ModelClient: Sendable {
     let seconds = Double(components.seconds) + Double(components.attoseconds) / 1e18
     return .milliseconds(max(50, Int64((seconds * factor * 1000).rounded())))
   }
+}
+
+/// One message of a conversation sent to a model service.
+public struct ModelTurn: Hashable, Sendable {
+  public enum Role: String, Hashable, Sendable {
+    case user, assistant
+  }
+
+  public let role: Role
+  public let text: String
+
+  public init(_ role: Role, _ text: String) {
+    self.role = role
+    self.text = text
+  }
+
+  var message: ModelClient.Message { ModelClient.Message(role: role.rawValue, content: text) }
 }
 
 private final class ModelRedirects: NSObject, URLSessionTaskDelegate, Sendable {

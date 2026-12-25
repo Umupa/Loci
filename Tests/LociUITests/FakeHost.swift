@@ -23,13 +23,16 @@ final class FakeHost: LociModel.Host, CommandHandler {
   let modelOptions: ModelOptions
   /// The books this host serves; none unless a test gives them.
   let books: SampleBooks?
+  /// What was said about every item, and the answer being written.
+  let chat: (messages: [ChatMessage], answer: ChatAnswer?)
 
   init(
     _ sample: Sample, library: SampleLibrary? = nil, recognizing: Bool = false, episode: SampleEpisode = .translated,
     activity: Activity = Activity(), lastChoice: ImportChoice? = nil, keyPoints: SampleKeyPoints = .picked,
     modelSettings: (any ModelSettingsAccess)? = nil, modelOptions: ModelOptions = .sample,
-    books: SampleBooks? = nil
+    books: SampleBooks? = nil, chat: (messages: [ChatMessage], answer: ChatAnswer?) = ([], nil)
   ) {
+    self.chat = chat
     self.modelOptions = modelOptions
     self.books = books
     self.lastChoice = lastChoice

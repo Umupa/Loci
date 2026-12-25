@@ -14,6 +14,9 @@ struct KeyPointRow: View {
   let open: () -> Void
   @State private var hovering = false
 
+  /// The size of a video's frame in the row.
+  static let thumbnail = CGSize(width: 96, height: 54)
+
   var body: some View {
     Button(action: open) {
       HStack(alignment: .top, spacing: Spacing.s) {
@@ -22,7 +25,7 @@ struct KeyPointRow: View {
         } else {
           Text(verbatim: "\(number)")
             .font(.system(size: 12, weight: .bold).monospacedDigit())
-            .foregroundStyle(Palette.inkMuted)
+            .foregroundStyle(Palette.Marked.text)
             .frame(width: 18, alignment: .leading)
             .padding(.top, 1)
         }
@@ -35,7 +38,7 @@ struct KeyPointRow: View {
             .font(.system(size: 12.5))
             .foregroundStyle(Palette.inkMuted)
             .lineSpacing(1.5)
-            .lineLimit(3)
+            .lineLimit(2)
           Text(verbatim: KeyPointWords.place(point))
             .font(.system(size: 11.5).monospacedDigit())
             .foregroundStyle(progress != nil ? Palette.Active.text : Palette.inkMuted)
@@ -73,7 +76,7 @@ struct KeyPointRow: View {
   private func thumbnail(_ media: Item) -> some View {
     ZStack(alignment: .topLeading) {
       KeyPointPicture(item: media, at: point.span?.start, frames: frames)
-        .frame(width: 104, height: 58.5)
+        .frame(width: Self.thumbnail.width, height: Self.thumbnail.height)
         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .overlay(
           RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(

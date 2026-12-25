@@ -191,7 +191,7 @@ actor Hub {
   private static func isBurstOnly(_ changes: Set<ContentChange>) -> Bool {
     changes.allSatisfy { change in
       switch change {
-      case .job, .translation, .itemMedia: true
+      case .job, .translation, .itemMedia, .chat: true
       case .item, .notes, .reading, .media, .follows, .everything: false
       }
     }
@@ -274,7 +274,7 @@ extension ContentChange {
     switch self {
     case .item(let id): .item(id)
     case .notes(let content): .notes(content)
-    case .everything, .reading, .job, .media, .follows, .itemMedia, .translation: nil
+    case .everything, .reading, .job, .media, .follows, .itemMedia, .translation, .chat: nil
     }
   }
 }

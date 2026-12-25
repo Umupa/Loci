@@ -10,6 +10,8 @@ import os
 /// stages one; resolving a link never waits, so a pasted video can play at once.
 actor JobQueue {
   private let context: LibraryContext
+  /// Hears of each item whose job is done, so what follows a ready item, such as picking its key points, starts.
+  private let ready: @Sendable (EntityID) async -> Void
   private var jobs: [EntityID: Job] = [:]
   /// The jobs of items deleted a moment ago, as they stood.
   private var setAside: [EntityID: Job] = [:]
@@ -18,8 +20,9 @@ actor JobQueue {
   private var closing = false
   let gates = Gates()
 
-  init(context: LibraryContext) {
+  init(context: LibraryContext, ready: @escaping @Sendable (EntityID) async -> Void = { _ in }) {
     self.context = context
+    self.ready = ready
   }
 
   struct Gates {
@@ -324,5 +327,6 @@ actor JobQueue {
         "could not save a job: \(String(describing: error), privacy: .public)")
     }
     await context.notify([.job(job.item)])
+    if job.state == .done { await ready(job.item) }
   }
 }

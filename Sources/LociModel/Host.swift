@@ -123,6 +123,11 @@ public protocol CommandHandler: Sendable {
   func pauseKeyPoints(_ item: EntityID) async throws(HostError) -> Done
   func resumeKeyPoints(_ item: EntityID) async throws(HostError) -> Done
   func cancelKeyPoints(_ item: EntityID) async throws(HostError) -> Done
+  func offerKeyPoints(_ item: EntityID) async throws(HostError) -> Done
+  func chatPage(_ item: EntityID) async throws(HostError) -> ChatPage
+  func askAboutItem(_ command: AskAboutItem) async throws(HostError) -> Done
+  func answerAgain(_ item: EntityID) async throws(HostError) -> Done
+  func clearChat(_ item: EntityID) async throws(HostError) -> Done
   func keyPointsPage(_ item: EntityID) async throws(HostError) -> KeyPointsPage
   func allKeyPointPicking() async throws(HostError) -> [EntityID: KeyPointPicking]
   func modelOptions() async throws(HostError) -> ModelOptions

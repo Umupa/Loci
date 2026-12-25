@@ -55,6 +55,13 @@ extension FakeHost {
   func resumeKeyPoints(_ item: EntityID) async throws(HostError) -> Done { Done() }
   func cancelKeyPoints(_ item: EntityID) async throws(HostError) -> Done { Done() }
   func allKeyPointPicking() async throws(HostError) -> [EntityID: KeyPointPicking] { [:] }
+  func offerKeyPoints(_ item: EntityID) async throws(HostError) -> Done { Done() }
+  func chatPage(_ item: EntityID) async throws(HostError) -> ChatPage {
+    ChatPage(messages: chat.messages, answer: chat.answer, model: modelOptions.model(preferring: nil, for: .tool))
+  }
+  func askAboutItem(_ command: AskAboutItem) async throws(HostError) -> Done { Done() }
+  func answerAgain(_ item: EntityID) async throws(HostError) -> Done { Done() }
+  func clearChat(_ item: EntityID) async throws(HostError) -> Done { Done() }
 
   func keyPointsPage(_ item: EntityID) async throws(HostError) -> KeyPointsPage {
     let choice = KeyPointChoice(model: nil, count: .some)

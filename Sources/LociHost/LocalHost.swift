@@ -109,6 +109,7 @@ public final class LocalHost: LociModel.Host, CommandHandler {
   public func close() async {
     await library.queue.close()
     await library.picker.close()
+    await library.chat.close()
     await discardSetAside()
     await hub.stop()
   }

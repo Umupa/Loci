@@ -51,7 +51,7 @@ public struct AllReadingStates: Subscription {
     changes.contains { change in
       switch change {
       case .reading, .everything: true
-      case .item, .itemMedia, .translation, .notes, .job, .media, .follows: false
+      case .item, .itemMedia, .translation, .notes, .job, .media, .follows, .chat: false
       }
     }
   }

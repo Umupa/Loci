@@ -44,7 +44,7 @@ extension ContentChange {
   /// are read afresh each time.
   var leavesMirrorsAlone: Bool {
     switch self {
-    case .reading, .job, .media, .follows, .itemMedia, .translation: true
+    case .reading, .job, .media, .follows, .itemMedia, .translation, .chat: true
     case .item, .notes, .everything: false
     }
   }

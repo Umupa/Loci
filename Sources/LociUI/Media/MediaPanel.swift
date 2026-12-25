@@ -2,67 +2,6 @@ import LociModel
 import LociReaderKit
 import SwiftUI
 
-/// The highlights left on a video or podcast, in time order, under the thought on the whole of it; a click
-/// plays from one.
-struct MediaNotesPage: View {
-  let item: Item
-  let notes: [Note]
-  let segments: [Transcript.Segment]
-  var active = true
-  let play: (Duration) -> Void
-  @State private var selected: EntityID?
-  @State private var placed: [PlacedNote] = []
-  @State private var lastKey: PlacementKey?
-
-  private struct PlacementKey: Equatable {
-    let notes: [Note]
-    let segmentCount: Int
-  }
-
-  private var placementKey: PlacementKey {
-    PlacementKey(notes: notes, segmentCount: segments.count)
-  }
-
-  var body: some View {
-    ScrollView {
-      LazyVStack(alignment: .leading, spacing: Spacing.xs) {
-        WholeCard(item: item, thought: notes.first(where: \.isWhole)?.thought)
-        ForEach(placed) { note in
-          NoteCard(
-            content: .item(item.id), placed: note, selected: selected == note.id, flash: nil
-          ) {
-            selected = note.id
-            if let time = note.note.locator.time { play(time.start) }
-          }
-        }
-      }
-      .padding(.horizontal, Spacing.s)
-      .padding(.bottom, 20)
-    }
-    .scrollIndicators(.never)
-    .onChange(of: active, initial: true) { _, isActive in
-      if isActive { refreshPlaced() }
-    }
-    .onChange(of: placementKey) { _, _ in
-      if active { refreshPlaced() }
-    }
-  }
-
-  private func refreshPlaced() {
-    let key = placementKey
-    guard key != lastKey else { return }
-    lastKey = key
-    placed =
-      notes
-      .filter { !$0.isWhole }
-      .sorted { ($0.locator.time?.start ?? .zero) < ($1.locator.time?.start ?? .zero) }
-      .map { note in
-        let index = note.locator.time.flatMap { TranscriptFollow.playing(in: segments, at: $0.start) } ?? 0
-        return PlacedNote(note: note, range: NSRange(location: index, length: 1))
-      }
-  }
-}
-
 /// Where the transcript will be, before there is one.
 struct TranscriptPending: View {
   let job: Job?
@@ -182,19 +121,19 @@ struct RecognitionCard: View {
 
 /// The pages of the panel beside a video or a podcast.
 enum MediaTab: Hashable {
-  case transcript, keyPoints, highlights
+  case transcript, highlights, chat
 
   /// An episode's transcript is its page, so its panel has no transcript.
   static func all(for item: Item) -> [(value: MediaTab, title: LocalizedStringResource)] {
     let rest: [(value: MediaTab, title: LocalizedStringResource)] = [
-      (.keyPoints, .loci("panel.keyPoints")), (.highlights, .loci("panel.highlights")),
+      (.highlights, .loci("panel.highlights")), (.chat, .loci("panel.chat")),
     ]
     if case .audio = item.kind { return rest }
     return [(.transcript, .loci("panel.transcript"))] + rest
   }
 }
 
-/// Keeps visited media side-panel tabs mounted so switching between transcript, key points and highlights
+/// Keeps visited media side-panel tabs mounted so switching between the transcript, the highlights and the chat
 /// never tears down subscriptions or scroll state.
 struct MediaTabContent<TranscriptContent: View>: View {
   let item: Item
@@ -214,18 +153,15 @@ struct MediaTabContent<TranscriptContent: View>: View {
       if shown.contains(.transcript) {
         page(.transcript) { transcript() }
       }
-      if shown.contains(.keyPoints) {
-        page(.keyPoints) {
-          MediaKeyPointsTab(
-            item: item, player: player, page: keyPoints, frames: frames, active: tab == .keyPoints
-          ) { if let span = $0.span { play(span.start) } }
-        }
-      }
       if shown.contains(.highlights) {
         page(.highlights) {
-          MediaNotesPage(
-            item: item, notes: notes, segments: segments, active: tab == .highlights, play: player.seek)
+          MediaMarksTab(
+            item: item, player: player, keyPoints: keyPoints, frames: frames, notes: notes, segments: segments,
+            active: tab == .highlights, play: play)
         }
+      }
+      if shown.contains(.chat) {
+        page(.chat) { ChatPanel(item: item) }
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -277,25 +213,45 @@ struct MediaTranscriptTab: View {
   }
 }
 
-/// Keeps `player.time` observation inside the key-points tab so playback ticks never invalidate `MediaScreen`.
-struct MediaKeyPointsTab: View {
+/// The highlights page beside a video or a podcast, keeping `player.time` observation here so playback ticks never
+/// invalidate `MediaScreen`. A click plays from a key point or a highlight.
+struct MediaMarksTab: View {
   let item: Item
   let player: Player
-  let page: KeyPointsPage?
+  let keyPoints: KeyPointsPage?
   let frames: KeyPointFrames
+  let notes: [Note]
+  let segments: [Transcript.Segment]
   let active: Bool
-  let open: (KeyPoint) -> Void
+  let play: (Duration) -> Void
 
   var body: some View {
-    KeyPointsPanel(
-      item: item.id, media: item, page: page, current: active ? currentKeyPoint : nil, frames: frames, open: open)
+    MarksPage(
+      content: .item(item.id), item: item, whole: notes.first(where: \.isWhole), keyPoints: keyPoints,
+      marks: MarkList.timed(keyPoints: points, notes: placed), video: isVideo ? item : nil, frames: frames,
+      progress: { point in active ? Self.progress(of: point, at: player.time) : nil },
+      openKeyPoint: { if let span = $0.span { play(span.start) } },
+      openNote: { if let time = $0.note.locator.time { play(time.start) } })
   }
 
-  private var currentKeyPoint: (index: Int, progress: Double?)? {
-    let playback = KeyPointPlayback(page?.keyPoints?.points ?? [])
-    guard let index = playback.playing(at: player.time) else { return nil }
-    let span = playback.spans[index]
-    let length = Double((span.upperBound - span.lowerBound).roundedMilliseconds)
-    return (index, Double((player.time - span.lowerBound).roundedMilliseconds) / max(length, 1))
+  private var isVideo: Bool {
+    if case .video = item.kind { true } else { false }
   }
+
+  private var points: [KeyPoint] { keyPoints?.keyPoints?.points ?? [] }
+
+  private var placed: [PlacedNote] {
+    notes.filter { !$0.isWhole }.map { note in
+      let index = note.locator.time.flatMap { TranscriptFollow.playing(in: segments, at: $0.start) } ?? 0
+      return PlacedNote(note: note, range: NSRange(location: index, length: 1))
+    }
+  }
+
+  /// How far through `point` playback is at `time`; `nil` outside it.
+  static func progress(of point: KeyPoint, at time: Duration) -> Double? {
+    guard let span = point.span, let end = span.end, span.start <= time, time < end else { return nil }
+    let length = Double((end - span.start).roundedMilliseconds)
+    return Double((time - span.start).roundedMilliseconds) / max(length, 1)
+  }
+
 }
