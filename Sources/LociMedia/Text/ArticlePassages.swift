@@ -2,13 +2,23 @@ import Foundation
 import Markdown
 import NaturalLanguage
 
-/// The passages of an article that are translated: each heading and each paragraph, also inside lists and
-/// quotes, as the Markdown the parser writes back for it. Code, tables, raw HTML, pictures standing alone and
-/// display formulas stay as they are. The reader finds a passage's translation by the same Markdown.
+/// The passages of an article: each heading and each paragraph, also inside lists and quotes, as the Markdown the
+/// parser writes back for it. Code, tables, raw HTML, pictures standing alone and display formulas are not
+/// passages. The reader finds a passage's translation by the same Markdown.
 public enum ArticlePassages {
-  /// In reading order, each once. `title` heads the article when its text does not start with a title of its own,
-  /// as the reader shows it.
+  /// In reading order, each once, as key points count them. `title` heads the article when its text does not start
+  /// with a title of its own, as the reader shows it.
   public static func of(_ markdown: String, title: String? = nil) -> [String] {
+    passages(of: markdown, title: title, proseBlocks: false)
+  }
+
+  /// What is translated, in reading order, each once: the passages, and each code block that is a `ProseBlock`,
+  /// whole, fences and all.
+  public static func translatable(_ markdown: String, title: String? = nil) -> [String] {
+    passages(of: markdown, title: title, proseBlocks: true)
+  }
+
+  private static func passages(of markdown: String, title: String?, proseBlocks: Bool) -> [String] {
     var passages: [String] = []
     var seen: Set<String> = []
     func visit(_ markup: any Markup) {
@@ -17,7 +27,9 @@ public enum ArticlePassages {
         add(heading)
       case let paragraph as Paragraph:
         if isTranslatable(paragraph) { add(paragraph) }
-      case is CodeBlock, is HTMLBlock, is Table, is ThematicBreak:
+      case let code as CodeBlock:
+        if proseBlocks, ProseBlock.isProse(code.code, language: code.language) { add(code) }
+      case is HTMLBlock, is Table, is ThematicBreak:
         break
       default:
         for child in markup.children { visit(child) }
@@ -38,7 +50,7 @@ public enum ArticlePassages {
     return "# \(title)\n\n" + markdown
   }
 
-  /// The Markdown a heading or paragraph is known by.
+  /// The Markdown a heading, paragraph or prose block is known by.
   public static func source(of markup: any Markup) -> String {
     markup.detachedFromParent.format().trimmingCharacters(in: .whitespacesAndNewlines)
   }
@@ -109,6 +121,10 @@ public enum ArticlePassages {
   }
 
   private static func plainText(of markdown: String) -> String {
+    let document = Document(parsing: markdown)
+    if document.childCount == 1, let block = document.child(at: 0) as? CodeBlock {
+      return block.code.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     let stripped = markdown.replacingOccurrences(
       of: #"^#{1,6}\s+"#, with: "", options: .regularExpression)
     return Document(parsing: stripped).format()

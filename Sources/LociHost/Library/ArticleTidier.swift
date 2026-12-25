@@ -43,7 +43,7 @@ extension JobRun {
     _ existing: [ArticleTranslation], to tidied: String, title: String
   ) -> [ArticleTranslation] {
     guard !existing.isEmpty else { return [] }
-    let newPassages = ArticlePassages.of(tidied, title: title)
+    let newPassages = ArticlePassages.translatable(tidied, title: title)
     guard !newPassages.isEmpty else { return [] }
     return existing.compactMap { translation in
       let oldSources = translation.passages.map(\.source)

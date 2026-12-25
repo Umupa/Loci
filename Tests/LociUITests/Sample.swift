@@ -11,7 +11,7 @@ struct Sample: Sendable {
   var health: Health
   /// Borg in Chinese, when the reader should see it translated.
   var translation: ArticleTranslation?
-  let text = """
+  var text = """
     Large-scale cluster management at Google with Borg
 
     Google’s Borg system is a cluster manager that runs hundreds of thousands of jobs, from many thousands \

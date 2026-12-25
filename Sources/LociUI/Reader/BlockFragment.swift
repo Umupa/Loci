@@ -23,10 +23,13 @@ final class BlockFragment: NSTextLayoutFragment {
     return nil
   }
 
-  /// The decoration reaches the column's edges, beyond the text.
+  /// The decoration reaches the column's edges, beyond the text, and a code box its padding past the last line, which
+  /// the text's last paragraph leaves no room for.
   override var renderingSurfaceBounds: CGRect {
     super.renderingSurfaceBounds.union(
-      CGRect(x: -layoutFragmentFrame.minX, y: 0, width: columnWidth, height: layoutFragmentFrame.height))
+      CGRect(
+        x: -layoutFragmentFrame.minX, y: 0, width: columnWidth,
+        height: layoutFragmentFrame.height + ReadingStyle.codePadding))
   }
 
   override func draw(at point: CGPoint, in context: CGContext) {
@@ -123,7 +126,7 @@ final class BlockFragment: NSTextLayoutFragment {
 
   private func drawLanguageBadge(_ language: String, in rect: CGRect, context: CGContext) {
     let attributes: [NSAttributedString.Key: Any] = [
-      .font: NSFont.monospacedSystemFont(ofSize: 10.5, weight: .medium),
+      .font: ReadingStyle.codeBadge,
       .foregroundColor: Tones.inkMuted.withAlphaComponent(0.75),
     ]
     let attributed = NSAttributedString(string: language, attributes: attributes)
@@ -134,6 +137,11 @@ final class BlockFragment: NSTextLayoutFragment {
     NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
     attributed.draw(at: badgeOrigin)
     NSGraphicsContext.restoreGraphicsState()
+  }
+
+  /// How far a code box's first line stops short of its edge, so the language in its corner never sits on the code.
+  static func badgeRoom(for language: String) -> CGFloat {
+    (language as NSString).size(withAttributes: [.font: ReadingStyle.codeBadge]).width + ReadingStyle.codePadding
   }
 
   private static func path(_ rect: CGRect, top: CGFloat, bottom: CGFloat) -> CGPath {
