@@ -22,6 +22,7 @@ final class FakeMachines: Machines {
   let waiting: [PairingRequest]
   let removed = Mutex<[MachineID]>([])
   let removedPhones = Mutex<[PhoneID]>([])
+  let relay = Mutex(RelaySettings())
   /// `accept` waits for the other Mac until it is cancelled, then says so here.
   let acceptWaits: Bool
   let acceptFailure: PairingFailure?
@@ -129,5 +130,24 @@ final class FakeMachines: Machines {
 
   func remove(_ phone: PhoneID) async {
     removedPhones.withLock { $0.append(phone) }
+  }
+
+  func relaySettings() async -> RelaySettings {
+    relay.withLock { $0 }
+  }
+
+  @discardableResult
+  func setRelaySettings(_ settings: SetRelaySettings) async throws(HostError) -> RelaySettings {
+    let url = try RelaySettings.parseURL(settings.url)
+    return relay.withLock { current in
+      let hasKey: Bool
+      switch settings.registrationKey {
+      case .keep: hasKey = current.hasRegistrationKey
+      case .set(let key): hasKey = !(key?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+      }
+      let next = RelaySettings(url: url, hasRegistrationKey: url != nil && hasKey)
+      current = next
+      return next
+    }
   }
 }

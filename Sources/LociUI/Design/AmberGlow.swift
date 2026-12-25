@@ -5,12 +5,13 @@ import SwiftUI
 struct AmberGlow: ViewModifier {
   @Environment(\.reducesMotion) private var reduceMotion
   @Environment(\.controlActiveState) private var activeState
+  @Environment(\.pageCovered) private var pageCovered
   let active: Bool
   let corner: CGFloat
   var width: CGFloat = 2
 
   private var paused: Bool {
-    reduceMotion || !active || activeState == .inactive
+    reduceMotion || !active || activeState == .inactive || pageCovered
   }
 
   func body(content: Content) -> some View {

@@ -36,6 +36,8 @@ struct StandIns {
   var typed: String?
   /// The library shows only the items this far along.
   var libraryFilter: LibraryFilter?
+  /// Expands the self-hosted relay group in Remote Settings.
+  var relayExpanded = false
 }
 
 /// A reader of a video or audio item caught part way through.

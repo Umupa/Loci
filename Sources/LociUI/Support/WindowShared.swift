@@ -4,6 +4,7 @@ import SwiftUI
 /// What every page of the window shares: covers, pictures, deletions and pictures in flight.
 struct WindowShared: ViewModifier {
   let covers: Covers
+  let itemPages: ItemPageCache
   let deletions: Deletions
   let pictures: WebPictures
   let flights: Flights
@@ -12,6 +13,7 @@ struct WindowShared: ViewModifier {
   func body(content: Content) -> some View {
     content
       .environment(\.covers, covers)
+      .environment(\.itemPages, itemPages)
       .environment(\.deletions, deletions)
       .environment(\.webPictures, pictures)
       .environment(\.flights, flights)

@@ -26,6 +26,8 @@ final class MobileShell {
 
   @ObservationIgnored let overlays = OverlayState()
   @ObservationIgnored let library = LibraryState()
+  @ObservationIgnored let articleCache = MobileArticleCache()
+  @ObservationIgnored let formulaCache = PhoneReadingCache()
 
   /// An article, paper, or book currently open for reading.
   var reading: Opening? {

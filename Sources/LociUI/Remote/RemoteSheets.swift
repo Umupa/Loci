@@ -11,6 +11,7 @@ enum RemoteSheetState: Hashable {
   case invitingPhone
   /// A pasted invite link being used to pair with the Mac that made it.
   case joining(Invite)
+  case relay(returnToAdd: Bool)
   case failed(PairingFailure)
 
   /// Where a pairing that did not happen leaves the window: telling why, or closed when it was given up here.
@@ -32,6 +33,7 @@ struct RemoteSheets: View {
     case .inviting: InviteSheet(machines: machines, go: go)
     case .invitingPhone: PhoneInviteSheet(machines: machines, go: go)
     case .joining(let invite): JoiningSheet(invite: invite, machines: machines, go: go)
+    case .relay(let returnToAdd): RelaySheet(machines: machines, returnToAdd: returnToAdd, go: go)
     case .failed(let failure): FailedSheet(failure: failure) { go(nil) }
     }
   }
@@ -187,6 +189,14 @@ struct AddMacSheet: View {
         Palette.line, lineWidth: Size.hairline)
     }
     HStack {
+      if machines.availability == .missingRelay {
+        Button {
+          go(.relay(returnToAdd: true))
+        } label: {
+          Text(.loci("remote.relay"))
+        }
+        .buttonStyle(QuietButtonStyle())
+      }
       Spacer(minLength: 0)
       Button(action: close) {
         Text(.loci("dialog.ok"))

@@ -42,6 +42,7 @@ struct ContentReader: View {
   @State private var keyPoints: Feed<KeyPointsPage>?
   @State private var onlyKeyPoints = false
   @State private var revealedKey: (number: Int, serial: Int)?
+  @State private var textPlan = ReadingTextPlan()
   @State private var text: ReadingText?
   /// The translation `text` was last set with, and when.
   @State private var setTranslation: ShownTranslation?
@@ -252,7 +253,7 @@ struct ContentReader: View {
   private func setText() -> ReadingText {
     let useSerif = item != nil ? typeface == .serif : serif
     let size = item != nil ? CGFloat(fontSize) : ReadingStyle.bodySize
-    return ReadingText(
+    return textPlan.render(
       markdown: markdown, byline: byline, images: images, serif: useSerif, bodySize: size, dark: colorScheme == .dark,
       translation: shownTranslation, cite: cite, diagrams: mermaidImages)
   }
@@ -312,7 +313,7 @@ struct ContentReader: View {
     refreshText()
   }
 
-  private static let translationPace = Duration.milliseconds(800)
+  private static let translationPace = Duration.milliseconds(90)
 
   private func refreshText() {
     guard text != nil else { return }

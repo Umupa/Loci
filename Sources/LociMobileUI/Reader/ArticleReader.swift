@@ -24,18 +24,33 @@ struct ArticleReader: View {
   @State private var chrome = ReaderChrome()
   @State private var jump: ReadingJump?
   @State private var lookOpen = false
-  @State private var renderCache = PhoneReadingCache()
+
+  private var cachedEntry: MobileArticleCache.Entry? {
+    shell.articleCache.entry(for: item)
+  }
+
+  private var resolvedPage: ItemPage? {
+    page?.value ?? cachedEntry?.page
+  }
+
+  private var resolvedImages: [String: PlatformImage] {
+    guard let cached = cachedEntry?.images, !cached.isEmpty else { return images }
+    if images.isEmpty { return cached }
+    return cached.merging(images) { _, updated in updated }
+  }
 
   var body: some View {
-    let notes = self.notes?.value ?? []
-    let plain = text?.string ?? ""
+    let notes = self.notes?.value ?? cachedEntry?.notes ?? []
+    let activeText = text ?? matchingCachedText()
+    let plain = activeText?.string ?? ""
     let highlights = ReadingMarks.highlights(notes, of: item.id, in: plain)
+    let startOffset = resume ?? initialStartOffset(in: plain)
     ZStack(alignment: .top) {
       Backdrop()
-      if let text {
+      if let activeText {
         let side = ReadingMeasure.side(in: width)
         ReaderTextView(
-          text: text, highlights: highlights, start: resume, jump: jump,
+          text: activeText, highlights: highlights, start: startOffset, jump: jump,
           insets: EdgeInsets(top: insets.top + 28, leading: side, bottom: insets.bottom + 36, trailing: side),
           actions: actions(plain: plain)
         )
@@ -63,12 +78,19 @@ struct ArticleReader: View {
     .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
     .subscribing(OneItem(item: item.id), into: $page)
     .subscribing(NotesOn(content: .item(item.id)), into: $notes)
+    .onChange(of: page?.value) { _, latest in
+      if let latest { shell.articleCache.rememberPage(latest) }
+    }
+    .onChange(of: self.notes?.value) { _, latest in
+      if let latest { shell.articleCache.rememberNotes(latest, for: item) }
+    }
     .task(
-      id: RenderKey(text: page?.value?.text, pictures: images.count, dark: scheme == .dark, width: width, look: look)
+      id: RenderKey(
+        text: resolvedPage?.text, pictures: resolvedImages.count, dark: scheme == .dark, width: width, look: look)
     ) {
       render()
     }
-    .task(id: page?.value?.text) { await fetchPictures() }
+    .task(id: resolvedPage?.text) { await fetchPictures() }
     .task(id: item.id) { await findStart() }
     .onAppear {
       if opening != .text { chrome.show() }
@@ -96,6 +118,7 @@ struct ArticleReader: View {
       rested: { [chrome] offset in
         chrome.syncShare()
         guard !offline, let place = ReadingMarks.place(at: offset, of: item.id, in: plain) else { return }
+        shell.articleCache.rememberPosition(place, for: item)
         Task { _ = try? await host.run(SaveReadingPosition(content: .item(item.id), position: place)) }
       },
       ended: {
@@ -104,13 +127,36 @@ struct ArticleReader: View {
       })
   }
 
+  private func matchingCachedText() -> NSAttributedString? {
+    guard let markdown = resolvedPage?.text, width > 0, let cached = cachedEntry?.rendered else { return nil }
+    let signature = MobileArticleCache.RenderSignature(
+      text: markdown, pictures: resolvedImages.count, dark: scheme == .dark,
+      column: ReadingMeasure.column(in: width), look: look)
+    return cached.signature == signature ? cached.text : nil
+  }
+
+  private func initialStartOffset(in plain: String) -> Int? {
+    guard !plain.isEmpty else { return nil }
+    return ReadingMarks.offset(of: start ?? left ?? cachedEntry?.savedPosition, of: item.id, in: plain)
+  }
+
   private func render() {
-    guard let markdown = page?.value?.text, width > 0 else { return }
+    guard let markdown = resolvedPage?.text, width > 0 else { return }
+    let column = ReadingMeasure.column(in: width)
+    let activeImages = resolvedImages
+    let signature = MobileArticleCache.RenderSignature(
+      text: markdown, pictures: activeImages.count, dark: scheme == .dark, column: column, look: look)
+    if let cached = cachedEntry?.rendered, cached.signature == signature {
+      text = cached.text
+      place()
+      return
+    }
     let rendered = PhoneReadingText(
-      markdown: markdown, images: images, serif: true, dark: scheme == .dark,
-      column: ReadingMeasure.column(in: width), look: look, cache: renderCache
+      markdown: markdown, images: activeImages, serif: true, dark: scheme == .dark,
+      column: column, look: look, cache: shell.formulaCache
     ).string
     text = rendered
+    shell.articleCache.rememberRendered(rendered, signature: signature, for: item)
     place()
   }
 
@@ -118,17 +164,19 @@ struct ArticleReader: View {
   private func findStart() async {
     guard start == nil, let state = try? await host.run(ReadReadingState(content: .item(item.id))) else { return }
     left = state.position
+    shell.articleCache.rememberPosition(state.position, for: item)
     place()
   }
 
   /// Opens at the place asked for, otherwise where the person left off, once both the text and the place are here.
   private func place() {
-    guard resume == nil, let text else { return }
-    resume = ReadingMarks.offset(of: start ?? left, of: item.id, in: text.string)
+    guard resume == nil, let current = text ?? matchingCachedText() else { return }
+    resume = ReadingMarks.offset(of: start ?? left ?? cachedEntry?.savedPosition, of: item.id, in: current.string)
   }
 
   private func fetchPictures() async {
-    let missing = Downloads.pictures(in: page?.value?.text ?? "").filter { images[$0] == nil }
+    let activeImages = resolvedImages
+    let missing = Downloads.pictures(in: resolvedPage?.text ?? "").filter { activeImages[$0] == nil }
     guard !missing.isEmpty else { return }
     let itemID = item.id
     let host = host
@@ -154,6 +202,7 @@ struct ArticleReader: View {
       next[name] = Picture.platformImage(from: cgImage)
     }
     images.merge(next) { _, updated in updated }
+    shell.articleCache.rememberImages(next, for: item)
   }
 
   private nonisolated static func fetchThumbnail(

@@ -92,7 +92,7 @@ private struct PlayBarTitle: View {
   var body: some View {
     Button(action: open) {
       HStack(spacing: 10) {
-        SquareCover(item: item, corner: Radius.thumbnail)
+        SquareCover(item: item, corner: Radius.thumbnail, edge: Size.playBarCover)
           .frame(width: Size.playBarCover, height: Size.playBarCover)
           .overlay(
             RoundedRectangle(cornerRadius: Radius.thumbnail, style: .continuous)

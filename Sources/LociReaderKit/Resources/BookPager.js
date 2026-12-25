@@ -8,6 +8,8 @@ window.loci = (() => {
   let margin = 0;
   let shift = 0;
   let scrolling = false;
+  let unjustified = false;
+  let cachedTexts = null;
 
   function layout(css, edge, language, scroll) {
     if (language && !document.documentElement.getAttribute('lang') && !document.documentElement.getAttribute('xml:lang')) {
@@ -19,7 +21,8 @@ window.loci = (() => {
     scrolling = scroll;
     shift = 0;
     document.body.style.transform = '';
-    if (!/^(zh|ja)/i.test(document.documentElement.lang || document.documentElement.getAttribute('xml:lang') || '')) {
+    if (!unjustified && !/^(zh|ja)/i.test(document.documentElement.lang || document.documentElement.getAttribute('xml:lang') || '')) {
+      unjustified = true;
       const justified = [];
       for (const block of document.querySelectorAll('p, div, li')) {
         if (getComputedStyle(block).textAlign === 'justify') justified.push(block);
@@ -90,12 +93,14 @@ window.loci = (() => {
   }
 
   function texts() {
+    if (cachedTexts) return cachedTexts;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) => (node.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
     });
     const all = [];
     let node;
     while ((node = walker.nextNode())) all.push(node);
+    cachedTexts = all;
     return all;
   }
 

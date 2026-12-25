@@ -135,13 +135,14 @@ struct StageRuler: View {
 private struct SegmentBar: View {
   @Environment(\.reducesMotion) private var reduceMotion
   @Environment(\.controlActiveState) private var activeState
+  @Environment(\.pageCovered) private var pageCovered
   @Environment(\.colorScheme) private var colorScheme
   let mark: StageRuler.Mark
   let height: CGFloat
   let onCover: Bool
 
   var body: some View {
-    let shape = Capsule()
+    let shape = Capsule(style: .circular)
     shape
       .fill(fill)
       .overlay(alignment: .leading) {
@@ -178,7 +179,10 @@ private struct SegmentBar: View {
 
   /// A band of light running left to right, over and over.
   private func sheen(width: CGFloat) -> some View {
-    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || activeState == .inactive)) { context in
+    TimelineView(
+      .animation(
+        minimumInterval: 1.0 / 30.0, paused: reduceMotion || activeState == .inactive || pageCovered)
+    ) { context in
       let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
       LinearGradient(
         colors: [.white.opacity(0), .white.opacity(0.6), .white.opacity(0)], startPoint: .leading, endPoint: .trailing

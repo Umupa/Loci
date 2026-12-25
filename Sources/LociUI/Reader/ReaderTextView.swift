@@ -64,6 +64,11 @@ final class ReaderTextView: NSTextView {
     wholeLaidOutAt = nil
     lastVisibleMarkRange = nil
   }
+
+  func resetLayoutTrackingAfterIncrementalEdit() {
+    wholeLaidOutAt = nil
+    lastVisibleMarkRange = nil
+  }
   var highlights: [(note: EntityID, rects: [CGRect], bands: [CGRect])] = []
 
   convenience init() {

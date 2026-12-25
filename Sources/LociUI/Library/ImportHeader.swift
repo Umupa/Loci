@@ -107,13 +107,13 @@ struct ImportHeader: View {
   @ViewBuilder private var art: some View {
     switch reading {
     case .media(let media):
-      if let data = media.cover, let image = NSImage(data: data) {
-        CoverArt(image: image, square: media.isAudio)
+      if let data = media.cover {
+        DecodedImportArt(data: data, square: media.isAudio, fallbackSymbol: Symbols.kind(kind))
       } else {
         placeholder(Symbols.kind(kind))
       }
     case .saved(let item):
-      Cover(item: item, corner: 9)
+      Cover(item: item, corner: 9, edge: Size.importCover.width)
     case .waiting:
       switch pending {
       case .files: placeholder(Symbols.recognizing)
@@ -150,17 +150,43 @@ struct ImportHeader: View {
   }
 }
 
+/// Decodes probed cover bytes and color wash off the main actor once per payload.
+private struct DecodedImportArt: View {
+  let data: Data
+  let square: Bool
+  let fallbackSymbol: String
+  @State private var decoded: CoverPicture?
+
+  var body: some View {
+    Group {
+      if let decoded {
+        CoverArt(picture: decoded, square: square)
+      } else {
+        Rectangle().fill(Palette.coverBackdrop)
+          .overlay {
+            Image(systemName: fallbackSymbol).font(.system(size: 26, weight: .light)).foregroundStyle(Palette.inkFaint)
+          }
+      }
+    }
+    .task(id: data) {
+      let picture = await Covers.decodePicture(data, pixels: 256)
+      if !Task.isCancelled { decoded = picture }
+    }
+  }
+}
+
 /// A picture read with the link: a video's frame fills the box; an episode's square art sits on a blurred
 /// wash of itself.
 private struct CoverArt: View {
-  let image: NSImage
+  let picture: CoverPicture
   let square: Bool
 
   var body: some View {
+    let image = picture.image
     if square {
       GeometryReader { frame in
         ZStack {
-          if let wash = CoverWash.of(image) {
+          if let wash = picture.wash {
             Image(nsImage: wash).resizable().scaledToFill()
               .frame(width: frame.size.width, height: frame.size.height)
           } else {
@@ -186,9 +212,14 @@ private struct CoverArt: View {
 /// A placeholder with light passing over it, for something still being read.
 struct Shimmer: View {
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.controlActiveState) private var activeState
+  @Environment(\.pageCovered) private var pageCovered
 
   var body: some View {
-    TimelineView(.animation(paused: reduceMotion)) { context in
+    TimelineView(
+      .animation(
+        minimumInterval: 1.0 / 30.0, paused: reduceMotion || activeState == .inactive || pageCovered)
+    ) { context in
       let phase =
         reduceMotion ? 0.35 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2
       RoundedRectangle(cornerRadius: 6, style: .continuous)

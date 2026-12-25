@@ -20,6 +20,8 @@ struct MacControl {
   let remove: (MachineID) -> Void
   let choose: (MachineID) -> Void
   let pairAnother: () -> Void
+  var relayURL: (MachineID) async -> URL? = { _ in nil }
+  var setRelayURL: (String?, MachineID) async throws(HostError) -> URL? = { _, _ in nil }
 
   /// Changes nothing, for a gallery of the screens.
   static var none: MacControl {

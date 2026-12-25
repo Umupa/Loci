@@ -30,6 +30,8 @@ struct RemoteSettingsPage: View {
             }
           }
           addButtons.padding(.horizontal, 6).padding(.top, 2)
+          RelaySettingsGroup()
+            .padding(.top, 10)
         }
         .onAppear {
           if standIns?.pointerOnFirstPairedMac == true, let first = choice.roster.paired.first {
@@ -44,6 +46,7 @@ struct RemoteSettingsPage: View {
             .frame(width: 96, height: 96)
             .accessibilityHidden(true)
           addButtons
+          RelaySummaryPill()
         }
         .frame(maxWidth: .infinity, minHeight: 560)
         .padding(.bottom, 120)

@@ -7,6 +7,7 @@ import LociModel
 /// The mirrors can always be rebuilt from the files, and the files win whenever the two disagree.
 public struct StoreDatabase: Sendable {
   let queue: any DatabaseWriter
+  let queryCache = QueryCache()
 
   private init(_ queue: any DatabaseWriter, preflighted: Bool) throws(DatabaseOpenError) {
     self.queue = queue
@@ -52,13 +53,15 @@ public struct StoreDatabase: Sendable {
       try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
       var configuration = Configuration()
       configuration.busyMode = .timeout(5)
+      configuration.maximumReaderCount = 8
       configuration.prepareDatabase { db in
         if !db.configuration.readonly {
           try db.execute(sql: "PRAGMA synchronous = NORMAL")
+          try db.execute(sql: "PRAGMA journal_size_limit = 67108864")
         }
         try db.execute(sql: "PRAGMA temp_store = MEMORY")
-        try db.execute(sql: "PRAGMA cache_size = -16000")
-        try db.execute(sql: "PRAGMA mmap_size = 67108864")
+        try db.execute(sql: "PRAGMA cache_size = -32000")
+        try db.execute(sql: "PRAGMA mmap_size = 268435456")
       }
       pool = try DatabasePool(path: path, configuration: configuration)
     } catch {

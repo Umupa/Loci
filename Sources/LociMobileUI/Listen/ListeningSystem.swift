@@ -21,11 +21,10 @@ final class ListeningSystem {
     self.listening = listening
     listen()
     follow()
-    if let id = listening.item?.id {
+    if let item = listening.item {
       Task { [weak self] in
-        guard let data = try? await host.run(ReadCover(item: id)) ?? nil, let image = PlatformImage(data: data) else {
-          return
-        }
+        guard let loaded = await CoverThumbnailCache.load(for: item, pixels: 640, from: host) else { return }
+        let image = loaded.platformImage
         self?.artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         self?.show()
       }

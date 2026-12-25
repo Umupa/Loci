@@ -142,7 +142,7 @@ struct GalleryCard: View {
     let picture = Cover(
       item: item, corner: 0, squareInset: 0.09, squareCorner: 6, edge: coverWidth, watch: state.isBusy)
     if state.isBusy {
-      let softened = item.kind != .article || covers?.image(of: item.id) == nil
+      let softened = item.kind != .article || covers?.image(of: item.id, contentHash: item.contentHash) == nil
       picture
         .blur(radius: softened ? 9 : 0)
         .scaleEffect(softened ? 1.12 : 1)
@@ -321,9 +321,10 @@ struct GalleryCard: View {
 /// The item's cover in the wide frames of the task dock and the preparation page.
 struct GalleryArt: View {
   let item: Item
+  var edge: CGFloat?
 
   var body: some View {
-    Cover(item: item, corner: 0, squareInset: 0.1)
+    Cover(item: item, corner: 0, squareInset: 0.1, edge: edge)
   }
 }
 

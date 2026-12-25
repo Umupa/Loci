@@ -17,6 +17,10 @@ struct MachineChoice {
   let acceptInvite: (Invite) -> Void
   /// Chooses how another Mac may be reached from this one.
   var setReach: (Reach, MachineID) -> Void = { _, _ in }
+  var configureRelay: () -> Void = {}
+  var relayRevision: Int = 0
+  var relaySettings: () async -> RelaySettings = { RelaySettings() }
+  var setRelaySettings: (SetRelaySettings) async throws(HostError) -> RelaySettings = { _ in RelaySettings() }
 
   /// Whether the shown Mac is another one that cannot take changes now: it is offline or being dialed again.
   var offline: Machine? {

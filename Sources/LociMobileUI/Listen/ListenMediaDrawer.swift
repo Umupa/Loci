@@ -78,9 +78,44 @@ enum ListenMediaFollow {
   }
 }
 
+/// Isolates `player.time` observation in a zero-size leaf so chapter and transcript lists only update when the
+/// active index crosses a boundary.
+private struct MobilePlayingChapterTracker: View {
+  let chapters: [Outline.Chapter]
+  let player: Player?
+  @Binding var current: Int?
+
+  var body: some View {
+    let resolved = ListenMediaFollow.chapterIndex(in: chapters, at: player?.time ?? .zero)
+    Color.clear
+      .frame(width: 0, height: 0)
+      .allowsHitTesting(false)
+      .onChange(of: resolved, initial: true) { _, next in
+        if current != next { current = next }
+      }
+  }
+}
+
+private struct MobilePlayingSegmentTracker: View {
+  let segments: [Transcript.Segment]
+  let player: Player?
+  @Binding var current: Int?
+
+  var body: some View {
+    let resolved = ListenMediaFollow.segmentIndex(in: segments, at: player?.time ?? .zero)
+    Color.clear
+      .frame(width: 0, height: 0)
+      .allowsHitTesting(false)
+      .onChange(of: resolved, initial: true) { _, next in
+        if current != next { current = next }
+      }
+  }
+}
+
 private struct ChaptersList: View {
   let chapters: [Outline.Chapter]
   let player: Player?
+  @State private var current: Int?
 
   var body: some View {
     if chapters.isEmpty {
@@ -91,53 +126,70 @@ private struct ChaptersList: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
-      let current = ListenMediaFollow.chapterIndex(in: chapters, at: player?.time ?? .zero)
       ScrollViewReader { proxy in
         ScrollView {
           LazyVStack(spacing: 4) {
             ForEach(Array(chapters.enumerated()), id: \.offset) { index, chapter in
-              let active = index == current
-              Button {
+              MobileChapterRow(index: index, chapter: chapter, active: index == current) {
                 player?.seek(to: chapter.start)
                 if player?.playing != true { player?.play() }
-              } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                  Text(verbatim: ListenClock.text(chapter.start))
-                    .font(Typeface.monoSmall)
-                    .foregroundStyle(active ? Ink.accentInk : Ink.inkMuted)
-                    .frame(width: 50, alignment: .leading)
-                  Text(verbatim: chapter.title)
-                    .font(active ? Typeface.line.weight(.semibold) : Typeface.line)
-                    .foregroundStyle(active ? Ink.accentInk : Ink.ink)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
-                .background(
-                  Ink.accent.opacity(active ? 0.14 : 0),
-                  in: .rect(cornerRadius: 12, style: .continuous)
-                )
-                .contentShape(.rect)
               }
-              .buttonStyle(.plain)
+              .equatable()
               .id(index)
             }
           }
           .padding(.horizontal, 12)
           .padding(.bottom, 24)
         }
+        .background { MobilePlayingChapterTracker(chapters: chapters, player: player, current: $current) }
         .onAppear {
-          if let current { proxy.scrollTo(current, anchor: .center) }
+          let initial = current ?? ListenMediaFollow.chapterIndex(in: chapters, at: player?.time ?? .zero)
+          if let initial { proxy.scrollTo(initial, anchor: .center) }
         }
       }
     }
   }
 }
 
+private struct MobileChapterRow: View, Equatable {
+  let index: Int
+  let chapter: Outline.Chapter
+  let active: Bool
+  let tap: () -> Void
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.index == rhs.index && lhs.chapter == rhs.chapter && lhs.active == rhs.active
+  }
+
+  var body: some View {
+    Button(action: tap) {
+      HStack(alignment: .firstTextBaseline, spacing: 12) {
+        Text(verbatim: ListenClock.text(chapter.start))
+          .font(Typeface.monoSmall)
+          .foregroundStyle(active ? Ink.accentInk : Ink.inkMuted)
+          .frame(width: 50, alignment: .leading)
+        Text(verbatim: chapter.title)
+          .font(active ? Typeface.line.weight(.semibold) : Typeface.line)
+          .foregroundStyle(active ? Ink.accentInk : Ink.ink)
+          .multilineTextAlignment(.leading)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .padding(.horizontal, 14)
+      .padding(.vertical, 11)
+      .background(
+        Ink.accent.opacity(active ? 0.14 : 0),
+        in: .rect(cornerRadius: 12, style: .continuous)
+      )
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+  }
+}
+
 private struct TranscriptList: View {
   let media: MediaPage?
   let player: Player?
+  @State private var current: Int?
 
   var body: some View {
     let segments = media?.transcript?.segments ?? []
@@ -150,7 +202,6 @@ private struct TranscriptList: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
       let translation = ListenMediaFollow.translation(for: media)
-      let current = ListenMediaFollow.segmentIndex(in: segments, at: player?.time ?? .zero)
       ScrollViewReader { proxy in
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 6) {
@@ -158,20 +209,23 @@ private struct TranscriptList: View {
               let active = index == current
               let translated = translation.flatMap { index < $0.lines.count ? $0.lines[index] : nil }
               TranscriptSentenceRow(
-                segment: segment, translated: translated, active: active,
+                index: index, segment: segment, translated: translated, active: active,
                 speaker: segment.speaker.flatMap { media?.transcript?.name(ofSpeaker: $0) }
               ) {
                 player?.seek(to: segment.start)
                 if player?.playing != true { player?.play() }
               }
+              .equatable()
               .id(index)
             }
           }
           .padding(.horizontal, 12)
           .padding(.bottom, 28)
         }
+        .background { MobilePlayingSegmentTracker(segments: segments, player: player, current: $current) }
         .onAppear {
-          if let current { proxy.scrollTo(current, anchor: .center) }
+          let initial = current ?? ListenMediaFollow.segmentIndex(in: segments, at: player?.time ?? .zero)
+          if let initial { proxy.scrollTo(initial, anchor: .center) }
         }
         .onChange(of: current) { _, next in
           if let next {
@@ -185,12 +239,18 @@ private struct TranscriptList: View {
   }
 }
 
-private struct TranscriptSentenceRow: View {
+private struct TranscriptSentenceRow: View, Equatable {
+  let index: Int
   let segment: Transcript.Segment
   let translated: String?
   let active: Bool
   let speaker: String?
   let tap: () -> Void
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.index == rhs.index && lhs.segment == rhs.segment && lhs.translated == rhs.translated
+      && lhs.active == rhs.active && lhs.speaker == rhs.speaker
+  }
 
   var body: some View {
     Button(action: tap) {

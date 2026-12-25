@@ -9,11 +9,18 @@ struct ItemFace: View {
   var size = CGSize(width: 52, height: 62)
   @State private var image: Image?
 
-  private var pixels: Int { max(Int(ceil(max(size.width, size.height) * 3)), 96) }
+  private var pixels: Int { CoverThumbnailCache.bucket(for: max(Int(ceil(max(size.width, size.height) * 3)), 96)) }
+
+  private struct LoadKey: Equatable {
+    let id: EntityID
+    let contentHash: ContentHash?
+    let pixels: Int
+  }
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-    let shown = image ?? CoverThumbnailCache.image(for: item.id, pixels: pixels)
+    let exact = CoverThumbnailCache.image(for: item.id, contentHash: item.contentHash, pixels: pixels)
+    let shown = exact ?? image ?? CoverThumbnailCache.bestImage(for: item.id, contentHash: item.contentHash)
     Group {
       if let shown {
         shown.resizable().scaledToFill()
@@ -27,17 +34,14 @@ struct ItemFace: View {
     .frame(width: size.width, height: size.height)
     .clipShape(shape)
     .overlay(shape.strokeBorder(Ink.line, lineWidth: Metrics.hairline))
-    .task(id: item.id) {
-      if let cached = CoverThumbnailCache.image(for: item.id, pixels: pixels) {
+    .task(id: LoadKey(id: item.id, contentHash: item.contentHash, pixels: pixels)) {
+      if let cached = CoverThumbnailCache.image(for: item.id, contentHash: item.contentHash, pixels: pixels) {
         image = cached
         return
       }
-      guard let data = try? await host.run(ReadCover(item: item.id)) ?? nil,
-        let decoded = await Picture.thumbnail(data, maxPixels: pixels),
-        !Task.isCancelled
-      else { return }
-      CoverThumbnailCache.store(decoded, for: item.id, pixels: pixels)
-      image = decoded
+      if let loaded = await CoverThumbnailCache.load(for: item, pixels: pixels, from: host), !Task.isCancelled {
+        image = loaded.image
+      }
     }
   }
 }

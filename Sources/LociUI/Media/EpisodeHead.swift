@@ -52,7 +52,7 @@ struct EpisodeHead: View {
   }
 
   private func cover(_ side: CGFloat) -> some View {
-    SquareCover(item: model.item, corner: Radius.cover)
+    SquareCover(item: model.item, corner: Radius.cover, edge: side)
       .frame(width: side, height: side)
       .overlay(
         RoundedRectangle(cornerRadius: Radius.cover, style: .continuous)

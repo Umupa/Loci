@@ -38,7 +38,7 @@ private struct TaskRow: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      GalleryArt(item: item).blur(radius: 3).brightness(-0.08).drawingGroup()
+      GalleryArt(item: item, edge: 64).blur(radius: 3).brightness(-0.08).drawingGroup()
         .frame(width: 64, height: 40)
         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
       VStack(alignment: .leading, spacing: 7) {
@@ -119,6 +119,7 @@ private struct TaskRow: View {
 struct KeyPointRuler: View {
   @Environment(\.reducesMotion) private var reduceMotion
   @Environment(\.controlActiveState) private var activeState
+  @Environment(\.pageCovered) private var pageCovered
   @Environment(\.colorScheme) private var colorScheme
   let picking: KeyPointPicking
 
@@ -169,7 +170,9 @@ struct KeyPointRuler: View {
           } else {
             shape.fill(Palette.Active.fill).frame(width: frame.size.width * value)
             if !reduceMotion {
-              TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: activeState == .inactive)) { context in
+              TimelineView(
+                .animation(minimumInterval: 1.0 / 30.0, paused: activeState == .inactive || pageCovered)
+              ) { context in
                 let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
                 LinearGradient(
                   colors: [.white.opacity(0), .white.opacity(0.6), .white.opacity(0)],

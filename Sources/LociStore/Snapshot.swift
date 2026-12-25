@@ -14,8 +14,14 @@ public struct Snapshot: Sendable {
 extension Store {
   public func load() -> Snapshot {
     var problems: [FileProblem] = []
-    let items = unique(subfolders(of: libraryFolder), as: FileProblem.Subject.item, problems: &problems) { folder in
-      try decodeJSON(Item.self, at: folder.appending(path: Self.itemFile))
+    let folders = folderIndex.librarySnapshot(in: libraryPath) { subfolders(of: libraryFolder) }.folders
+    let items = unique(folders, as: FileProblem.Subject.item, problems: &problems) { folder in
+      let file = folder.appending(path: Self.itemFile)
+      return try fileCache.item(at: file) { try decodeJSON(Item.self, at: file) }
+    }
+    let libPath = libraryPath
+    for entry in items {
+      folderIndex.remember(folder: entry.folder, id: entry.value.id, in: libPath)
     }
     return Snapshot(
       items: items.map(\.value), notes: allNotes(problems: &problems), problems: problems,

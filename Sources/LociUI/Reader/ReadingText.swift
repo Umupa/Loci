@@ -11,6 +11,18 @@ struct ReadingText {
   let mermaidSources: Set<String>
   /// Where the shown text differs from the original: translations beside or in place of passages.
   let map: TranslationMap
+  let fragments: [ReadingBlockFragment]?
+
+  init(
+    string: NSAttributedString, codeBlocks: [ReaderCodeBlock], mermaidSources: Set<String>,
+    map: TranslationMap, fragments: [ReadingBlockFragment]? = nil
+  ) {
+    self.string = string
+    self.codeBlocks = codeBlocks
+    self.mermaidSources = mermaidSources
+    self.map = map
+    self.fragments = fragments
+  }
 
   /// `byline` goes under the title. Pictures named in `images` by their address in the Markdown stand on lines of
   /// their own; the rest show their description. An article reads in the serif. `translation` shows each
@@ -29,6 +41,7 @@ struct ReadingText {
     codeBlocks = renderer.codeBlocks
     mermaidSources = renderer.mermaidSources
     map = renderer.map
+    fragments = nil
   }
 
   var plain: String { string.string }
@@ -46,6 +59,7 @@ struct MarkdownRenderer {
   let diagrams: [String: NSImage]
   /// The number of the source a link cites, for a link that is a citation.
   var cite: ((URL) -> Int?)?
+  let startsAtTop: Bool
   /// Made once: a long article asks for it thousands of times.
   let body: NSFont
   let output = NSMutableAttributedString()
@@ -55,7 +69,8 @@ struct MarkdownRenderer {
 
   init(
     byline: NSAttributedString?, images: [String: NSImage], serif: Bool, bodySize: CGFloat, dark: Bool?,
-    translation: ShownTranslation?, diagrams: [String: NSImage], cite: ((URL) -> Int?)?
+    translation: ShownTranslation?, diagrams: [String: NSImage], cite: ((URL) -> Int?)?,
+    startsAtTop: Bool = true
   ) {
     self.byline = byline
     self.images = images
@@ -65,6 +80,7 @@ struct MarkdownRenderer {
     self.translation = translation
     self.diagrams = diagrams
     self.cite = cite
+    self.startsAtTop = startsAtTop
     body = serif ? NSFont.serif(ofSize: bodySize) : NSFont.systemFont(ofSize: bodySize)
   }
 
@@ -79,6 +95,10 @@ struct MarkdownRenderer {
 
   mutating func render(_ document: Document) {
     for child in document.children { block(child, in: Setting()) }
+  }
+
+  mutating func renderSingleBlock(_ markup: any Markup) {
+    block(markup, in: Setting())
   }
 
   func finished() -> NSAttributedString {
@@ -105,7 +125,7 @@ struct MarkdownRenderer {
           : ReadingStyle.heading(heading.level, serif: serif)
       )
       let spacing = ReadingStyle.headingSpacing(heading.level)
-      let first = output.length == 0
+      let first = startsAtTop && output.length == 0
       let underTitle = first && heading.level == 1 ? byline : nil
       passage(
         title, of: heading, in: setting, before: first ? 0 : spacing.before,

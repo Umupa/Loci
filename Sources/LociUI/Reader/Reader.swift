@@ -115,21 +115,33 @@ final class ReaderCoordinator: NSObject, NSTextViewDelegate {
 
   func show(_ text: ReadingText, from start: TextQuote?) {
     guard let textView, current?.string !== text.string else { return }
-    let incremental = current != nil
+    let previous = current
+    let incremental = previous != nil
     if !incremental || !passageBar.isEditing { passageBar.close() }
     pictureTools.hide()
     codeTools.hide()
-    let keep = current == nil ? start : held ?? topQuote()
+    let keep = previous == nil ? start : held ?? topQuote()
+    let topVisibleOffset: Int? =
+      if incremental, let scrollView {
+        textView.offset(at: CGPoint(x: 0, y: scrollView.documentVisibleRect.minY + ReadingStyle.inset.height + 1))
+      } else {
+        nil
+      }
     aligning = true
     current = text
     textView.codeBlocks = text.codeBlocks
-    textView.setText(text.string)
+    let editedOldRange = textView.applyText(text, replacing: previous)
     textView.layOutViewport()
     textView.placeMarginMarks(marks)
     textView.refreshSearchBands()
     aligning = false
-    held = keep
-    showHeld()
+    if let editedOldRange, held == nil, let topVisibleOffset, editedOldRange.location > topVisibleOffset {
+      checkEnd()
+      selectWanted()
+    } else {
+      held = keep
+      showHeld()
+    }
   }
 
   func highlightSearch(_ matches: [NSRange], active: Int?) {

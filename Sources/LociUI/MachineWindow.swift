@@ -18,6 +18,7 @@ struct MachineWindow: View {
   @State private var health: Feed<Health>?
   @State private var dialogs = Dialogs()
   @State private var covers = Covers()
+  @State private var itemPages = ItemPageCache()
   @State private var deletions = Deletions()
   @State private var webPictures = WebPictures()
   @State private var flights = Flights()
@@ -52,7 +53,7 @@ struct MachineWindow: View {
     windowed
       .background {
         WindowItemsSync(
-          frontID: frontItemID, listeningID: standIns?.listening, itemIDs: $knownItemIDs,
+          frontID: frontItemID, listeningID: standIns?.listening, itemPages: itemPages, itemIDs: $knownItemIDs,
           frontCategory: $frontCategory, listeningItems: $standInListeningItems)
       }
       .subscribing(HealthReport(), into: $health)
@@ -75,7 +76,7 @@ struct MachineWindow: View {
     content
       .modifier(
         WindowShared(
-          covers: covers, deletions: deletions, pictures: webPictures, flights: flights,
+          covers: covers, itemPages: itemPages, deletions: deletions, pictures: webPictures, flights: flights,
           followCardLink: dialogs.following)
       )
       .environment(\.browser, browser)
@@ -351,6 +352,7 @@ extension MachineWindow {
 private struct WindowItemsSync: View {
   let frontID: EntityID?
   let listeningID: EntityID?
+  let itemPages: ItemPageCache
   @Binding var itemIDs: Set<EntityID>?
   @Binding var frontCategory: LibraryCategory?
   @Binding var listeningItems: [Item]
@@ -369,6 +371,7 @@ private struct WindowItemsSync: View {
 
   private func sync() {
     guard let all = items?.value else { return }
+    itemPages.syncItems(all)
     let ids = Set(all.map(\.id))
     if itemIDs != ids { itemIDs = ids }
     let category = frontID.flatMap { id in all.first { $0.id == id }.flatMap { LibraryCategory($0.kind) } }

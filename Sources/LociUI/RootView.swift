@@ -17,6 +17,7 @@ public struct RootView: View {
   @State private var current: MachineID?
   @State private var menuOpen: Bool
   @State private var sheet: RemoteSheetState?
+  @State private var relayRevision = 0
   @State private var requests: [PairingRequest] = []
   @State private var browser: BrowserSession
   @State private var feedback: FeedbackSession
@@ -126,7 +127,15 @@ public struct RootView: View {
       remove: { machine in Task { await machines.remove(machine) } },
       removePhone: { phone in Task { await machines.remove(phone) } },
       acceptInvite: accept,
-      setReach: { reach, machine in Task { await machines.setReach(reach, for: machine) } })
+      setReach: { reach, machine in Task { await machines.setReach(reach, for: machine) } },
+      configureRelay: { sheet = .relay(returnToAdd: false) },
+      relayRevision: relayRevision,
+      relaySettings: { await machines.relaySettings() },
+      setRelaySettings: { (command) async throws(HostError) -> RelaySettings in
+        let updated = try await machines.setRelaySettings(command)
+        relayRevision += 1
+        return updated
+      })
   }
 
   private func choose(_ entry: MachineMenu.Entry) {
@@ -152,7 +161,10 @@ public struct RootView: View {
     if let request = requests.first {
       ApproveSheet(request: request) { allow in Task { await machines.answer(request.id, allow: allow) } }
     } else if let sheet {
-      RemoteSheets(sheet: sheet, machines: machines) { self.sheet = $0 }
+      RemoteSheets(sheet: sheet, machines: machines) {
+        self.sheet = $0
+        relayRevision += 1
+      }
     }
   }
 }

@@ -7,13 +7,19 @@ import SwiftUI
 /// motion is reduced.
 struct RouteMark: View {
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.controlActiveState) private var activeState
+  @Environment(\.pageCovered) private var pageCovered
   /// `nil` when the other end cannot be reached.
   let route: Route?
 
   static let size = CGSize(width: 34, height: 18)
 
   var body: some View {
-    TimelineView(.animation(paused: reduceMotion || route == nil)) { timeline in
+    TimelineView(
+      .animation(
+        minimumInterval: 1.0 / 30.0,
+        paused: reduceMotion || route == nil || activeState == .inactive || pageCovered)
+    ) { timeline in
       Canvas { context, _ in
         draw(in: &context, progress: route.map { RoutePulse.progress($0, at: timeline.date, reduced: reduceMotion) })
       }

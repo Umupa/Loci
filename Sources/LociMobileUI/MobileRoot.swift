@@ -27,7 +27,11 @@ public struct MobileRoot: View {
     self.macs = macs.map { MacState(machine: $0.machine, link: $0.link, reach: $0.reach) }
     control = MacControl(
       setReach: { reach, id in Task { await machines.setReach(reach, for: id) } },
-      remove: { id in Task { await machines.remove(id) } }, choose: choose, pairAnother: pairAnother)
+      remove: { id in Task { await machines.remove(id) } }, choose: choose, pairAnother: pairAnother,
+      relayURL: { id in await machines.relayURL(for: id) },
+      setRelayURL: { (url, id) async throws(HostError) -> URL? in
+        try await machines.setRelayURL(url, for: id)
+      })
     _shell = State(initialValue: MobileShell())
     _listening = State(initialValue: Listening(host: host))
     _downloads = State(initialValue: Downloads(host: host, shelf: offline))

@@ -28,47 +28,17 @@ struct EpisodeTranscript: View {
   @State private var focusedSpeaker: Int?
   @State private var query = ""
   @State private var matchCursor = 0
-  @State private var cachedParagraphs = Remembered<ParagraphInput, [PreparedParagraph]> { input in
-    TranscriptParagraph.of(input.transcript.segments, chapters: input.chapters).map { paragraph in
-      let sentences = paragraph.sentences.map { index in
-        let text =
-          input.mode == .translation
-          ? input.transcript.translated(index) ?? input.transcript.segments[index].text
-          : input.transcript.segments[index].text
-        return (index: index, text: text)
-      }
-      let translation = input.mode == .both ? paragraph.translation(in: input.transcript) : nil
-      return PreparedParagraph(paragraph: paragraph, sentences: sentences, translation: translation)
-    }
-  }
-  @State private var cachedNoted = Remembered<NotedInput, Set<Int>> { input in
-    var found: Set<Int> = []
-    guard !input.notes.isEmpty else { return found }
-    for (index, segment) in input.segments.enumerated() where input.notes.contains(where: { $0.covers(segment) }) {
-      found.insert(index)
-    }
-    return found
-  }
+  @State private var paragraphPlan = EpisodeParagraphPlan()
   @State private var dragStart: Int?
   @State private var position = ScrollPosition(idType: String.self)
   @State private var track = ScrollTrack()
 
-  private struct ParagraphInput: Equatable {
-    let transcript: ReadableTranscript
-    let chapters: [Outline.Chapter]
-    let mode: SubtitleMode
-  }
-
-  private struct PreparedParagraph: Identifiable {
+  fileprivate struct PreparedParagraph: Identifiable {
     let paragraph: TranscriptParagraph
     let sentences: [(index: Int, text: String)]
     let translation: String?
+    let noted: Set<Int>
     var id: Int { paragraph.id }
-  }
-
-  private struct NotedInput: Equatable {
-    let segments: [Transcript.Segment]
-    let notes: [Note]
   }
 
   private static var space: String { "episode" }
@@ -76,7 +46,8 @@ struct EpisodeTranscript: View {
   var body: some View {
     let prepared =
       model.transcript.map {
-        cachedParagraphs(ParagraphInput(transcript: $0, chapters: model.chapters, mode: model.mode.wrappedValue))
+        paragraphPlan.prepare(
+          transcript: $0, chapters: model.chapters, mode: model.mode.wrappedValue, notes: model.notes)
       } ?? []
     let matches =
       searching
@@ -220,7 +191,6 @@ struct EpisodeTranscript: View {
   }
 
   private func transcriptView(_ transcript: ReadableTranscript, prepared: [PreparedParagraph]) -> some View {
-    let allNoted = cachedNoted(NotedInput(segments: transcript.segments, notes: model.notes))
     let activeQuery = searching ? query : ""
     return LazyVStack(alignment: .leading, spacing: Spacing.l) {
       ForEach(prepared) { entry in
@@ -235,7 +205,7 @@ struct EpisodeTranscript: View {
               toggleFocus: { focusedSpeaker = focusedSpeaker == num ? nil : num })
           },
           playing: playingSentence.flatMap { paragraph.sentences.contains($0) ? $0 : nil },
-          chosen: chosen, noted: noted(paragraph, in: allNoted), lines: lines,
+          chosen: chosen, noted: entry.noted, lines: lines,
           dimmed: focusedSpeaker != nil && speakerNumber != focusedSpeaker,
           flashed: flashedParagraph == paragraph.id, query: activeQuery
         )
@@ -281,11 +251,6 @@ struct EpisodeTranscript: View {
     guard let entry = prepared.first(where: { $0.paragraph.sentences.contains(index) }) else { return }
     follow.scrolledByHand()
     position.scrollTo(id: Self.id(of: entry.paragraph), anchor: UnitPoint(x: 0, y: 0.25))
-  }
-
-  private func noted(_ paragraph: TranscriptParagraph, in allNoted: Set<Int>) -> Set<Int> {
-    guard !allNoted.isEmpty else { return [] }
-    return Set(paragraph.sentences.filter { allNoted.contains($0) })
   }
 
   private static func id(of paragraph: TranscriptParagraph) -> String { "p\(paragraph.id)" }
@@ -372,5 +337,70 @@ struct EpisodeTranscript: View {
 
   private func sentence(at point: CGPoint) -> Int? {
     lines.sentence(at: point)
+  }
+}
+
+/// Incremental per-paragraph preparation cache so streaming sentence translations and playback ticks avoid
+/// re-grouping all segments or rebuilding untouched paragraphs.
+@MainActor
+private final class EpisodeParagraphPlan {
+  private struct ParagraphKey: Equatable {
+    let mode: SubtitleMode
+    let lineTranslations: [String?]
+    let noted: Set<Int>
+  }
+
+  private var cachedSegments: [Transcript.Segment] = []
+  private var cachedChapters: [Outline.Chapter] = []
+  private var paragraphs: [TranscriptParagraph] = []
+  private var cachedNotes: [Note] = []
+  private var allNoted: Set<Int> = []
+  private var built: [Int: (key: ParagraphKey, entry: EpisodeTranscript.PreparedParagraph)] = [:]
+
+  func prepare(
+    transcript: ReadableTranscript, chapters: [Outline.Chapter], mode: SubtitleMode, notes: [Note]
+  ) -> [EpisodeTranscript.PreparedParagraph] {
+    let segmentsChanged = cachedSegments != transcript.segments
+    if segmentsChanged || cachedChapters != chapters {
+      cachedSegments = transcript.segments
+      cachedChapters = chapters
+      paragraphs = TranscriptParagraph.of(transcript.segments, chapters: chapters)
+      built.removeAll(keepingCapacity: true)
+    }
+    if segmentsChanged || cachedNotes != notes {
+      cachedNotes = notes
+      var found: Set<Int> = []
+      if !notes.isEmpty {
+        for (index, segment) in transcript.segments.enumerated() where notes.contains(where: { $0.covers(segment) }) {
+          found.insert(index)
+        }
+      }
+      allNoted = found
+    }
+
+    var results: [EpisodeTranscript.PreparedParagraph] = []
+    results.reserveCapacity(paragraphs.count)
+    for paragraph in paragraphs {
+      let lineTranslations = mode == .original ? [] : paragraph.sentences.map { transcript.translated($0) }
+      let paragraphNoted = allNoted.isEmpty ? [] : Set(paragraph.sentences.filter { allNoted.contains($0) })
+      let key = ParagraphKey(mode: mode, lineTranslations: lineTranslations, noted: paragraphNoted)
+      if let hit = built[paragraph.id], hit.key == key {
+        results.append(hit.entry)
+      } else {
+        let sentences = paragraph.sentences.map { index in
+          let text =
+            mode == .translation
+            ? transcript.translated(index) ?? transcript.segments[index].text
+            : transcript.segments[index].text
+          return (index: index, text: text)
+        }
+        let translation = mode == .both ? paragraph.translation(in: transcript) : nil
+        let entry = EpisodeTranscript.PreparedParagraph(
+          paragraph: paragraph, sentences: sentences, translation: translation, noted: paragraphNoted)
+        built[paragraph.id] = (key, entry)
+        results.append(entry)
+      }
+    }
+    return results
   }
 }

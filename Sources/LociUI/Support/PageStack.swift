@@ -22,6 +22,7 @@ struct PageStack<Place: View, Destination: View>: View {
     NavigationStack(path: $pages) {
       place
         .environment(\.openPage, opener)
+        .environment(\.pageCovered, !pages.isEmpty)
         .navigationDestination(for: Page.self) {
           destination($0).environment(\.openPage, opener).navigationBarBackButtonHidden()
         }
@@ -32,4 +33,9 @@ struct PageStack<Place: View, Destination: View>: View {
     let pages = $pages
     return OpenPage { pages.wrappedValue.append($0) }
   }
+}
+
+extension EnvironmentValues {
+  /// Whether a pushed destination covers this root page so continuous animations underneath can rest.
+  @Entry var pageCovered = false
 }

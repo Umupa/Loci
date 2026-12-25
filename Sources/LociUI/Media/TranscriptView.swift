@@ -73,6 +73,15 @@ struct TranscriptView: View {
     }
     return found
   }
+  @State private var cachedPicked = Remembered<PickedInput, Set<Int>> { input in
+    var found: Set<Int> = []
+    guard !input.keyPoints.isEmpty else { return found }
+    for (index, segment) in input.segments.enumerated()
+    where input.keyPoints.contains(where: { $0.contains(segment.start) }) {
+      found.insert(index)
+    }
+    return found
+  }
 
   private struct LinesInput: Equatable {
     let segments: [Transcript.Segment]
@@ -84,16 +93,23 @@ struct TranscriptView: View {
     let notes: [Note]
   }
 
+  private struct PickedInput: Equatable {
+    let segments: [Transcript.Segment]
+    let keyPoints: [Range<Duration>]
+  }
+
   var body: some View {
     let lines = cachedLines(LinesInput(segments: transcript.segments, chapters: chapters))
     let notedSet = cachedNoted(NotedInput(segments: transcript.segments, notes: notes))
+    let pickedSet = cachedPicked(PickedInput(segments: transcript.segments, keyPoints: keyPoints))
     let matches = searching ? TranscriptSearch.matches(in: transcript, query: query) : []
     let activeMatch = matches.isEmpty ? nil : matches[min(matchCursor, matches.count - 1)]
     let activeQuery = searching ? query : ""
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         ForEach(lines) { line in
-          view(of: line, notedSet: notedSet, query: activeQuery, activeMatch: activeMatch).id(line.id)
+          view(of: line, notedSet: notedSet, pickedSet: pickedSet, query: activeQuery, activeMatch: activeMatch)
+            .id(line.id)
         }
         if growing { GhostLines() }
       }
@@ -143,7 +159,7 @@ struct TranscriptView: View {
         matchCursor = 0
       }
     }
-    .onScrollGeometryChange(for: CGRect.self, of: \.visibleRect) { _, rect in
+    .onScrollGeometryChange(for: CGRect.self, of: { Self.coarse($0.visibleRect) }) { _, rect in
       visibleBox.rect = rect
       placePlaying()
     }
@@ -266,8 +282,12 @@ struct TranscriptView: View {
     }
   }
 
+  nonisolated private static func coarse(_ rect: CGRect) -> CGRect {
+    CGRect(x: rect.minX, y: (rect.minY / 16).rounded() * 16, width: rect.width, height: rect.height)
+  }
+
   @ViewBuilder private func view(
-    of line: TranscriptLayout.Line, notedSet: Set<Int>, query: String, activeMatch: Int?
+    of line: TranscriptLayout.Line, notedSet: Set<Int>, pickedSet: Set<Int>, query: String, activeMatch: Int?
   ) -> some View {
     switch line {
     case .chapter(let chapter):
@@ -285,7 +305,7 @@ struct TranscriptView: View {
       SentenceRow(
         index: index, timeText: MediaTime.text(segment.start),
         lines: transcript.lines(index, mode: mode, order: order), now: index == playing,
-        picked: keyPoints.contains { $0.contains(segment.start) }, isChosen: chosen?.contains(index) == true,
+        picked: pickedSet.contains(index), isChosen: chosen?.contains(index) == true,
         noted: notedSet.contains(index), partial: growing && index == transcript.segments.count - 1,
         query: query, isActiveMatch: activeMatch == index, space: Self.space
       ) {

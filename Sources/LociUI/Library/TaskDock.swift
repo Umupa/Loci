@@ -237,7 +237,7 @@ struct TaskDock: View {
       Circle().trim(from: 0, to: share)
         .stroke(Palette.Active.fill, style: StrokeStyle(lineWidth: 3, lineCap: .round))
         .rotationEffect(.degrees(-90))
-      GalleryArt(item: item).frame(width: 24, height: 24).clipShape(Circle())
+      GalleryArt(item: item, edge: 24).frame(width: 24, height: 24).clipShape(Circle())
     }
     .frame(width: 36, height: 36)
     .animation(Motion.standard, value: share)
@@ -248,7 +248,7 @@ struct TaskDock: View {
     if !shown.isEmpty {
       HStack(spacing: -8) {
         ForEach(Array(shown.enumerated()), id: \.offset) { _, item in
-          GalleryArt(item: item).blur(radius: 2).drawingGroup()
+          GalleryArt(item: item, edge: 30).blur(radius: 2).drawingGroup()
             .frame(width: 30, height: 20)
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Palette.surface, lineWidth: 2))

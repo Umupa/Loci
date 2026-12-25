@@ -21,6 +21,7 @@ struct Cover: View {
 
   private struct Request: Equatable {
     let itemID: EntityID
+    let contentHash: ContentHash?
     let pixels: Int
     let revision: Int
     let watch: Bool
@@ -41,26 +42,30 @@ struct Cover: View {
   }
 
   nonisolated private static func pixels(_ edge: CGFloat, scale: CGFloat) -> Int {
-    let scaled = min(2048, edge * scale)
-    let step: CGFloat = scaled <= 128 ? 16 : 32
-    return Int((scaled / step).rounded(.up) * step)
+    guard edge > 0 else { return 0 }
+    return Covers.bucket(for: Int(ceil(min(2048, edge * scale))))
   }
 
   private func content(pixels: Int) -> some View {
     let revision = covers?.revision ?? 0
-    let request = Request(itemID: item.id, pixels: pixels, revision: revision, watch: watch)
-    let shown = picture ?? covers?.cachedPicture(for: item.id, pixels: pixels)
+    let request = Request(
+      itemID: item.id, contentHash: item.contentHash, pixels: pixels, revision: revision, watch: watch)
+    let exact = covers?.cachedPicture(for: item.id, contentHash: item.contentHash, pixels: pixels)
+    let shown = exact ?? picture ?? covers?.bestPicture(for: item.id, contentHash: item.contentHash)
     return Rectangle()
       .fill(backdrop)
       .overlay { art(shown) }
       .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
       .task(id: request) {
         guard request.pixels > 0 else { return }
-        if let cached = covers?.cachedPicture(for: request.itemID, pixels: request.pixels) {
+        if let cached = covers?.cachedPicture(
+          for: request.itemID, contentHash: request.contentHash, pixels: request.pixels)
+        {
           picture = cached
           return
         }
-        let decoded = await covers?.load(request.itemID, pixels: request.pixels, watch: request.watch, from: host)
+        let decoded = await covers?.load(
+          request.itemID, contentHash: request.contentHash, pixels: request.pixels, watch: request.watch, from: host)
         if !Task.isCancelled { picture = decoded }
       }
   }
@@ -116,8 +121,9 @@ struct Cover: View {
 struct SquareCover: View {
   let item: Item
   let corner: CGFloat
+  var edge: CGFloat?
 
   var body: some View {
-    Cover(item: item, corner: corner, squareInset: nil)
+    Cover(item: item, corner: corner, squareInset: nil, edge: edge)
   }
 }

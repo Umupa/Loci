@@ -47,7 +47,7 @@ struct TranslationMap: Equatable {
 
   static let identity = TranslationMap(original: "", replacements: [])
 
-  private init(original: String, replacements: [Replacement]) {
+  init(original: String, replacements: [Replacement]) {
     self.original = original
     self.replacements = replacements
     var deltas = [Int]()
@@ -177,6 +177,7 @@ struct TranslationMap: Equatable {
     private(set) var original = ""
     private(set) var originalLength = 0
     private var replacements: [Replacement] = []
+    var rawReplacements: [Replacement] { replacements }
 
     func appendOriginal(_ text: NSAttributedString) {
       original.append(text.string)

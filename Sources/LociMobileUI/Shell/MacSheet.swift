@@ -8,6 +8,8 @@ struct MacSheet: View {
   @Environment(\.dismiss) private var dismiss
   let mac: MacState
   @State private var reach: Reach
+  @State private var relayText = ""
+  @State private var relayInvalid = false
 
   init(mac: MacState) {
     self.mac = mac
@@ -34,6 +36,10 @@ struct MacSheet: View {
       .controlSize(.large)
       .disabled(control == nil)
       .onChange(of: reach) { _, chosen in control?.setReach(chosen, mac.machine.id) }
+      if reach == .automatic {
+        relayField
+          .padding(.top, 12)
+      }
       Button {
         control?.remove(mac.machine.id)
         dismiss()
@@ -53,6 +59,73 @@ struct MacSheet: View {
     .padding(.horizontal, 24)
     .padding(.top, 14)
     .padding(.bottom, 12)
+    .task(id: mac.machine.id) {
+      if let url = await control?.relayURL(mac.machine.id) {
+        relayText = url.absoluteString
+      }
+    }
+  }
+
+  private var relayField: some View {
+    HStack(spacing: 10) {
+      Text(.mobile("mac.relay"))
+        .font(Typeface.small.weight(.medium))
+        .foregroundStyle(Ink.inkMuted)
+      TextField(text: $relayText, prompt: Text(.mobile("mac.relayDefault"))) {
+        Text(.mobile("mac.relay"))
+      }
+      .font(Typeface.monoSmall)
+      .foregroundStyle(Ink.ink)
+      .multilineTextAlignment(.trailing)
+      .autocorrectionDisabled()
+      #if canImport(UIKit)
+        .textInputAutocapitalization(.never)
+        .keyboardType(.URL)
+      #endif
+      .submitLabel(.done)
+      .disabled(control == nil)
+      .onChange(of: relayText) { _, _ in relayInvalid = false }
+      .onSubmit { commitRelay() }
+      if !relayText.isEmpty {
+        Button {
+          relayText = ""
+          relayInvalid = false
+          commitRelay()
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+            .font(.system(size: 15))
+            .foregroundStyle(Ink.inkFaint)
+        }
+        .buttonStyle(.plain)
+        .disabled(control == nil)
+        .accessibilityLabel(Text(.mobile("library.clear")))
+      }
+    }
+    .padding(.horizontal, 14)
+    .frame(height: 46)
+    .background(Ink.fill, in: .rect(cornerRadius: Metrics.nestCorner, style: .continuous))
+    .overlay(
+      RoundedRectangle(cornerRadius: Metrics.nestCorner, style: .continuous)
+        .strokeBorder(relayInvalid ? Ink.rise : Ink.line, lineWidth: relayInvalid ? 1 : Metrics.hairline)
+    )
+  }
+
+  private func commitRelay() {
+    guard let control else { return }
+    let trimmed = relayText.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !trimmed.isEmpty, (try? RelaySettings.parseURL(trimmed)) == nil {
+      relayInvalid = true
+      return
+    }
+    relayInvalid = false
+    let id = mac.machine.id
+    Task {
+      if let normalized = try? await control.setRelayURL(trimmed.isEmpty ? nil : trimmed, id) {
+        relayText = normalized.absoluteString
+      } else if trimmed.isEmpty {
+        relayText = ""
+      }
+    }
   }
 }
 
@@ -62,6 +135,7 @@ struct MacSheet: View {
 /// network.
 struct RouteScene: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scenePhase) private var scenePhase
   let route: Route?
   let model: MachineModel
 
@@ -81,7 +155,7 @@ struct RouteScene: View {
       Self.direct.path
         .trim(from: 0, to: isStraight ? 1 : 0)
         .stroke(Ink.accent, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-      Capsule()
+      Capsule(style: .circular)
         .stroke(Ink.inkMuted, lineWidth: 1.4)
         .frame(width: 66, height: 22)
         .scaleEffect(route == .tunnel ? 1 : 0.6)
@@ -130,7 +204,11 @@ struct RouteScene: View {
   }
 
   private var pulse: some View {
-    TimelineView(.animation(paused: reduceMotion || route == nil)) { timeline in
+    TimelineView(
+      .animation(
+        minimumInterval: 1.0 / 30.0,
+        paused: reduceMotion || route == nil || scenePhase != .active)
+    ) { timeline in
       Canvas { context, _ in
         guard let route else { return }
         let wire = route == .relay ? Self.relay : Self.direct

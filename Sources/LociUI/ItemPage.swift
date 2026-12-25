@@ -6,25 +6,39 @@ import SwiftUI
 /// An item, read the way its kind is read: an article as text, a paper as its PDF, a video or podcast with
 /// its player.
 struct ItemScreen: View {
+  @Environment(\.itemPages) private var itemPages
   let destination: Page
   @State private var feed: Feed<ItemPage>?
 
   var body: some View {
     if let item = destination.itemID {
-      screen.subscribing(OneItem(item: item), into: $feed)
+      screen(for: item)
+        .subscribing(OneItem(item: item), into: $feed)
+        .onChange(of: feed?.value) { _, latest in
+          if let latest { itemPages?.rememberPage(latest) }
+        }
     } else {
       Palette.canvas
     }
   }
 
-  @ViewBuilder private var screen: some View {
-    if let page = feed?.value {
+  @ViewBuilder private func screen(for itemID: EntityID) -> some View {
+    if let page = feed?.value ?? itemPages?.page(for: itemID) {
       switch page.item.kind {
       case .video, .audio:
         MediaScreen(item: page.item, initialTime: destination.locator?.time?.start).id(page.item.id)
       case .paper: PaperScreen(page: page)
       case .book: BookScreen(item: page.item).id(page.item.id)
       case .article, .repository: ItemView(page: page, openingQuote: destination.locator?.quote)
+      }
+    } else if let known = itemPages?.item(for: itemID) {
+      switch known.kind {
+      case .video, .audio:
+        MediaScreen(item: known, initialTime: destination.locator?.time?.start).id(known.id)
+      case .book:
+        BookScreen(item: known).id(known.id)
+      case .paper, .article, .repository:
+        Palette.canvas
       }
     } else {
       Palette.canvas
@@ -35,19 +49,27 @@ struct ItemScreen: View {
 /// An item's text, with its byline under the title and its pictures, and its side panel beside it.
 struct ItemView: View {
   @Environment(\.host) private var host
+  @Environment(\.itemPages) private var itemPages
   let page: ItemPage
   let openingQuote: TextQuote?
   @State private var images: [String: NSImage] = [:]
   @State private var job: Feed<Job?>?
   @State private var openedWhileFetching = false
 
+  private var resolvedImages: [String: NSImage] {
+    guard let cached = itemPages?.images(for: page.item.id), !cached.isEmpty else { return images }
+    if images.isEmpty { return cached }
+    return cached.merging(images) { _, fresh in fresh }
+  }
+
   var body: some View {
+    let activeImages = resolvedImages
     Group {
       if let text = page.text {
         ContentReader(
           content: .item(page.item.id), item: page.item, title: page.item.title, markdown: text,
           byline: Byline.of(page.item),
-          images: images,
+          images: activeImages,
           serif: true, pane: .itemPanel,
           language: page.translatable
             ? ArticleLanguage(translation: page.translation, progress: page.translating) : nil,
@@ -72,11 +94,12 @@ struct ItemView: View {
   /// reading column width before replacing the document.
   private func loadImages() async {
     guard let text = page.text else { return }
+    let currentImages = resolvedImages
     var names: [String] = []
     var seen: Set<String> = []
     for match in text.matches(of: /!\[[^\]]*\]\((images\/[^)\s]+)\)/) {
       let name = String(match.1)
-      if images[name] == nil, seen.insert(name).inserted { names.append(name) }
+      if currentImages[name] == nil, seen.insert(name).inserted { names.append(name) }
     }
     guard !names.isEmpty else { return }
     let itemID = page.item.id
@@ -102,6 +125,7 @@ struct ItemView: View {
     }
     guard !Task.isCancelled, !loaded.isEmpty else { return }
     images.merge(loaded) { _, new in new }
+    itemPages?.rememberImages(loaded, for: itemID)
   }
 
   @concurrent

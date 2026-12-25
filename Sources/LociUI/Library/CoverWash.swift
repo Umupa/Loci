@@ -8,8 +8,12 @@ enum CoverWash {
   static let byteBudget = side * side * 4
 
   static func of(_ image: NSImage) -> NSImage? {
-    guard let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-      let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+    guard let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+    return cgImage(of: picture).map { NSImage(cgImage: $0, size: NSSize(width: side, height: side)) }
+  }
+
+  nonisolated static func cgImage(of picture: CGImage) -> CGImage? {
+    guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
       let tiny = CGContext(
         data: nil, width: few, height: few, bitsPerComponent: 8, bytesPerRow: few * 4, space: colorSpace,
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
@@ -25,7 +29,7 @@ enum CoverWash {
     wash.draw(small, in: rect)
     wash.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: darkening))
     wash.fill(rect)
-    return wash.makeImage().map { NSImage(cgImage: $0, size: NSSize(width: side, height: side)) }
+    return wash.makeImage()
   }
 
   private static let darkening: CGFloat = 0.12

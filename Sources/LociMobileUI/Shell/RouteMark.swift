@@ -7,11 +7,16 @@ import SwiftUI
 /// the middle while motion is reduced.
 struct RouteMark: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scenePhase) private var scenePhase
   /// `nil` when the Mac cannot be reached.
   let route: Route?
 
   var body: some View {
-    TimelineView(.animation(paused: reduceMotion || route == nil)) { timeline in
+    TimelineView(
+      .animation(
+        minimumInterval: 1.0 / 30.0,
+        paused: reduceMotion || route == nil || scenePhase != .active)
+    ) { timeline in
       Canvas { context, _ in
         let progress = route.map { RoutePulse.progress($0, at: timeline.date, reduced: reduceMotion) }
         switch route {

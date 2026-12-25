@@ -5,6 +5,8 @@ import SwiftUI
 /// the oval and its wire changes with it; the device under the pointer, here or in the list, is lit in both.
 struct NetworkMap: View {
   @Environment(\.reducesMotion) private var reduceMotion
+  @Environment(\.controlActiveState) private var activeState
+  @Environment(\.pageCovered) private var pageCovered
   let layout: NetworkLayout
   let this: Machine
   @Binding var hovered: Peer?
@@ -83,7 +85,7 @@ struct NetworkMap: View {
   private func tube(to place: CGPoint) -> some View {
     let this = NetworkLayout.this
     let angle = Angle(radians: atan2(place.y - this.y, place.x - this.x))
-    return Capsule()
+    return Capsule(style: .circular)
       .stroke(Palette.inkMuted, lineWidth: 1.2)
       .frame(width: 34, height: 12)
       .rotationEffect(angle)
@@ -91,7 +93,12 @@ struct NetworkMap: View {
   }
 
   private var pulses: some View {
-    TimelineView(.animation(paused: reduceMotion)) { timeline in
+    let idle = !layout.nodes.contains(where: { $0.route != nil })
+    return TimelineView(
+      .animation(
+        minimumInterval: 1.0 / 30.0,
+        paused: reduceMotion || idle || activeState == .inactive || pageCovered)
+    ) { timeline in
       Canvas { context, _ in
         for (index, node) in layout.nodes.enumerated() {
           guard let route = node.route else { continue }
