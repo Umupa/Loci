@@ -143,7 +143,7 @@ struct WindowState: Codable, Equatable {
   }
 
   /// One step back: off the page on top, else to the place left for this one; `nil` where there is nowhere
-  /// to go back to.
+  /// to go back to. Settings always lead out, to the library when nothing was left for them.
   var back: WindowState? {
     if !pages.isEmpty {
       return WindowState(place: place, pages: Array(pages.dropLast()), trail: trail)
@@ -151,7 +151,19 @@ struct WindowState: Codable, Equatable {
     if let last = trail.last {
       return WindowState(place: last.place, pages: last.pages, trail: Array(trail.dropLast()))
     }
+    if case .settings = place { return WindowState() }
     return nil
+  }
+
+  /// Settings opened over where the window is, so leaving them returns there; already in settings, as it is.
+  var openingSettings: WindowState {
+    if case .settings = place { return self }
+    return going(to: .settings(.general))
+  }
+
+  /// Settings turned to `section` in place: the way out of them stays what it was.
+  func showing(_ section: SettingsSection) -> WindowState {
+    WindowState(place: .settings(section), trail: trail)
   }
 
   /// How many places back the window remembers.

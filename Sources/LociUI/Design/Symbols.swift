@@ -89,6 +89,7 @@ enum Symbols {
   static let copy = "doc.on.doc"
   static let latest = "arrow.down"
   static let remote = "display.2"
+  static let network = "network"
   static let disk = "internaldrive"
   static let online = "dot.radiowaves.left.and.right"
   static let why = "quote.opening"

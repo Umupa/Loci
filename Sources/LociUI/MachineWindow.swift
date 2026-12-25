@@ -125,7 +125,7 @@ struct MachineWindow: View {
     .overlayPreferenceValue(WindowCornerItems.self, alignment: .topLeading) { placeButtons in
       HStack(spacing: Spacing.xxs) {
         if !sidebarShown { SidebarToggle(shown: false, toggle: toggleSidebar) }
-        ForEach(WindowCornerItem.row(back: goBack, place: placeButtons, pagesOver: !window.pages.isEmpty)) {
+        ForEach(WindowCornerItem.row(back: cornerBack, place: placeButtons, pagesOver: !window.pages.isEmpty)) {
           WindowCornerButton(button: $0)
         }
       }
@@ -146,7 +146,8 @@ struct MachineWindow: View {
         libraryShown: libraryShown
       )
       .environment(\.openPlace, openPlace)
-      .environment(\.showSettings, ShowSettings { window = WindowState(place: .settings($0)) })
+      .environment(\.showSettings, ShowSettings { window = window.showing($0) })
+      .environment(\.settingsInSidebar, sidebarShown)
     } destination: { page in
       PageScreen(page: page).environment(\.openPlace, openPlace)
     }
@@ -156,7 +157,7 @@ struct MachineWindow: View {
 
   /// Where a page's top bar starts: past the window's own buttons while the sidebar is away, and past back.
   private var topBarLeading: CGFloat {
-    let back = goBack == nil ? 0 : Size.iconButton + Spacing.xxs
+    let back = cornerBack == nil ? 0 : Size.iconButton + Spacing.xxs
     return (sidebarShown ? 0 : Size.sidebarHiddenLeading - Size.cardInset) + back
   }
 
@@ -166,13 +167,26 @@ struct MachineWindow: View {
     return { window = back }
   }
 
+  /// Back in the window's corner: in settings with the sidebar showing, the sidebar's head is the way out instead.
+  private var cornerBack: (@MainActor () -> Void)? {
+    inSettings && sidebarShown && window.pages.isEmpty ? nil : goBack
+  }
+
+  private var inSettings: Bool {
+    if case .settings = window.place { true } else { false }
+  }
+
+  private func toggleSettings() {
+    if inSettings, let back = window.back { window = back } else { window = window.openingSettings }
+  }
+
   private var sidebar: some View {
     VStack(spacing: 0) {
       SidebarToggle(shown: true, toggle: toggleSidebar)
         .frame(maxWidth: .infinity, minHeight: Size.trafficLights, alignment: .trailing)
         .padding(.trailing, Spacing.xs)
-      Sidebar(place: placeBinding)
-      SidebarFoot(place: placeBinding, health: health?.value)
+      Sidebar(place: placeBinding, leave: toggleSettings) { window = window.showing($0) }
+      SidebarFoot(inSettings: inSettings, toggleSettings: toggleSettings, health: health?.value)
     }
     .frame(width: sidebarWidth)
     .overlay(alignment: .trailing) {
@@ -233,7 +247,7 @@ struct MachineWindow: View {
   private var navigator: Navigator {
     Navigator(
       showLibrary: { window = WindowState(place: .library(nil)) },
-      showSettings: { window = WindowState(place: .settings(.general)) },
+      showSettings: { window = window.openingSettings },
       toggleSidebar: toggleSidebar,
       goBack: goBack,
       addFile: changesAllowed ? { dialogs.importing = true } : nil,
@@ -241,6 +255,12 @@ struct MachineWindow: View {
   }
 
   private func key(_ event: NSEvent) -> Bool {
+    if inSettings, window.pages.isEmpty, event.keyCode == Self.escape,
+      !KeyMonitor.isTyping(into: event.window?.firstResponder), let back = window.back
+    {
+      window = back
+      return true
+    }
     if window.place == .browser, window.pages.isEmpty,
       browser.handle(event, closeWindow: { event.window?.performClose(nil) })
     {
@@ -317,6 +337,10 @@ struct MachineWindow: View {
     window = knownItemIDs.map(recalled.keeping(items:)) ?? recalled
     dialogs.following = standIns?.followCard
   }
+}
+
+extension MachineWindow {
+  fileprivate static let escape: UInt16 = 53
 }
 
 /// Watches `AllItems` outside `MachineWindow`'s body so single-item updates never rebuild the window or `PageStack`.

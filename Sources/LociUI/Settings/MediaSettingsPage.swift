@@ -25,9 +25,9 @@ struct MediaSettingsPage: View {
               Button {
                 run(DetectComponents(again: true))
               } label: {
-                Text(.loci("media.detectAgain")).font(Typography.button).foregroundStyle(Palette.ink)
+                Text(.loci("media.detectAgain"))
               }
-              .buttonStyle(.plain)
+              .buttonStyle(PushStyle())
             }
             .padding(.horizontal, 6)
             .padding(.top, 2)
