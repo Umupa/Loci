@@ -2,6 +2,8 @@ import CryptoKit
 import Foundation
 
 public struct TranslationCacheKey: Hashable, Sendable {
+  private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
+
   public let digest: String
 
   public init(_ components: [String]) {
@@ -9,9 +11,21 @@ public struct TranslationCacheKey: Hashable, Sendable {
     for component in components {
       var size = UInt64(component.utf8.count).bigEndian
       withUnsafeBytes(of: &size) { hash.update(bufferPointer: $0) }
-      hash.update(data: Data(component.utf8))
+      var utf8 = component
+      utf8.withUTF8 { buffer in
+        hash.update(bufferPointer: UnsafeRawBufferPointer(buffer))
+      }
     }
-    digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
+    let bytes = hash.finalize()
+    digest = String(unsafeUninitializedCapacity: 64) { buffer in
+      var offset = 0
+      for byte in bytes {
+        buffer[offset] = Self.hexDigits[Int(byte >> 4)]
+        buffer[offset + 1] = Self.hexDigits[Int(byte & 0x0F)]
+        offset += 2
+      }
+      return 64
+    }
   }
 
   init(digest: String) {
@@ -29,12 +43,18 @@ extension Store {
     root.appending(path: ".translation-cache.sqlite")
   }
 
-  /// Opens a dedicated handle to the translation cache database with configurable byte limits.
+  /// Opens a handle to the translation cache database, sharing the pooled handle when using default byte limits.
   public func openTranslationCache(
     byteLimit: Int64 = TranslationCacheDatabase.defaultByteLimit,
     targetBytes: Int64 = TranslationCacheDatabase.defaultTargetBytes
   ) throws -> TranslationCacheDatabase {
-    try TranslationCacheDatabase.open(at: translationCacheDatabaseURL, byteLimit: byteLimit, targetBytes: targetBytes)
+    if byteLimit == TranslationCacheDatabase.defaultByteLimit,
+      targetBytes == TranslationCacheDatabase.defaultTargetBytes
+    {
+      return try TranslationCachePoolStore.shared.open(at: translationCacheDatabaseURL)
+    }
+    return try TranslationCacheDatabase.open(
+      at: translationCacheDatabaseURL, byteLimit: byteLimit, targetBytes: targetBytes)
   }
 
   public func cachedTranslation(for key: TranslationCacheKey) -> String? {

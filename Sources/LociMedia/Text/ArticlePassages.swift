@@ -24,7 +24,7 @@ public enum ArticlePassages {
     func visit(_ markup: any Markup) {
       switch markup {
       case let heading as Heading:
-        add(heading)
+        if isTranslatable(heading) { add(heading) }
       case let paragraph as Paragraph:
         if isTranslatable(paragraph) { add(paragraph) }
       case let code as CodeBlock:
@@ -55,35 +55,247 @@ public enum ArticlePassages {
     markup.detachedFromParent.format().trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  /// A picture on its own, a display formula, or a bare URL or file path has nothing to translate.
+  /// Whether a heading carries natural-language prose words rather than only code, math, URLs, or numbers.
+  public static func isTranslatable(_ heading: Heading) -> Bool {
+    var prose = ProseExtractor()
+    prose.visit(heading)
+    return hasLetters(in: stripMathAndURLs(from: prose.text))
+  }
+
+  /// A picture on its own, a display or inline-only formula, pure inline code, or a bare URL/path has nothing to translate.
   public static func isTranslatable(_ paragraph: Paragraph) -> Bool {
     if paragraph.childCount == 1, paragraph.child(at: 0) is Markdown.Image { return false }
     let plain = paragraph.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
-    if plain.count > 4, plain.hasPrefix("$$"), plain.hasSuffix("$$") { return false }
-    if isBareURLOrPath(plain) { return false }
-    return plain.contains { $0.isLetter }
+    if isDisplayMath(plain) || isBareURLOrPath(plain) { return false }
+    var prose = ProseExtractor()
+    prose.visit(paragraph)
+    return hasLetters(in: stripMathAndURLs(from: prose.text))
   }
 
-  /// Whether `passage` needs translation into BCP 47 `targetLanguage`, returning `false` for passages
-  /// that are already unmistakably written in `targetLanguage` or are bare URLs/paths.
-  public static func needsTranslation(_ passage: String, into targetLanguage: String) -> Bool {
-    let stripped = plainText(of: passage)
-    guard !stripped.isEmpty, !isBareURLOrPath(stripped) else { return false }
+  /// Fast 0ms local check returning `false` for fenced code blocks, pure math blocks, thematic breaks,
+  /// pure URLs/paths, inline-only code, or numeric/symbol-only text that needs no LLM translation.
+  public static func hasTranslatableWords(in text: String) -> Bool {
+    !translatableProse(of: text).isEmpty
+  }
+
+  private static let nonLatinPrimaries: Set<String> = [
+    "zh", "ja", "ko", "ru", "uk", "bg", "ar", "he", "el", "th", "hi", "bn", "ta", "fa", "ka", "hy",
+  ]
+
+  /// Filters `passages` to those needing translation into `targetLanguage`, reusing a single `NLLanguageRecognizer`
+  /// across the whole document instead of allocating one recognizer per paragraph.
+  public static func filterTranslatable(_ passages: [String], into targetLanguage: String) -> [String] {
+    guard !passages.isEmpty else { return [] }
     let targetPrimary = primaryTag(targetLanguage)
+    var recognizer: NLLanguageRecognizer?
+    return passages.filter { passage in
+      needsTranslation(passage, targetPrimary: targetPrimary, recognizer: &recognizer)
+    }
+  }
+
+  /// Whether `passage` needs translation into BCP 47 `targetLanguage`, returning `false` in 0ms for non-translatable
+  /// code/math/URL/number blocks or passages already unmistakably written in `targetLanguage`.
+  public static func needsTranslation(_ passage: String, into targetLanguage: String) -> Bool {
+    var recognizer: NLLanguageRecognizer?
+    return needsTranslation(passage, targetPrimary: primaryTag(targetLanguage), recognizer: &recognizer)
+  }
+
+  private static func needsTranslation(
+    _ passage: String, targetPrimary: String, recognizer: inout NLLanguageRecognizer?
+  ) -> Bool {
+    let stripped = translatableProse(of: passage)
+    guard !stripped.isEmpty else { return false }
     guard !targetPrimary.isEmpty else { return true }
     if isAlreadyInTargetScript(stripped, primary: targetPrimary) { return false }
+    if nonLatinPrimaries.contains(targetPrimary), stripped.utf8.allSatisfy({ $0 < 0x80 }) {
+      return true
+    }
     guard stripped.count >= 24 else { return true }
-    let recognizer = NLLanguageRecognizer()
-    recognizer.processString(stripped)
-    let hypotheses = recognizer.languageHypotheses(withMaximum: 2)
-    guard let dominant = recognizer.dominantLanguage,
+    let active = recognizer ?? NLLanguageRecognizer()
+    active.reset()
+    active.processString(stripped)
+    recognizer = active
+    let hypotheses = active.languageHypotheses(withMaximum: 2)
+    guard let dominant = active.dominantLanguage,
       let confidence = hypotheses[dominant], confidence >= 0.85
     else { return true }
     return primaryTag(dominant.rawValue) != targetPrimary
   }
 
+  private static func translatableProse(of raw: String) -> String {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, !isThematicBreak(trimmed), !isFencedCodeBlock(trimmed),
+      !isDisplayMath(trimmed), !isBareURLOrPath(trimmed)
+    else { return "" }
+    let withoutCode = stripCodeAndMarkdownLinks(from: trimmed)
+    let withoutMath = stripMathAndURLs(from: withoutCode).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard hasLetters(in: withoutMath) else { return "" }
+    return withoutMath
+  }
+
+  private static func isThematicBreak(_ trimmed: String) -> Bool {
+    guard trimmed.count >= 3 else { return false }
+    var mark: Character?
+    var count = 0
+    for ch in trimmed where !ch.isWhitespace {
+      guard ch == "-" || ch == "*" || ch == "_" else { return false }
+      if let existing = mark, existing != ch { return false }
+      mark = ch
+      count += 1
+    }
+    return count >= 3
+  }
+
+  private static func isFencedCodeBlock(_ trimmed: String) -> Bool {
+    for fenceChar: Character in ["`", "~"] {
+      let fenceCount = trimmed.prefix { $0 == fenceChar }.count
+      guard fenceCount >= 3 else { continue }
+      let openFence = String(repeating: fenceChar, count: fenceCount)
+      guard let newline = trimmed.firstIndex(of: "\n") else { return false }
+      let lastLine =
+        trimmed[trimmed.index(after: newline)...]
+        .split(separator: "\n", omittingEmptySubsequences: false)
+        .last?
+        .trimmingCharacters(in: .whitespaces) ?? ""
+      if lastLine.hasPrefix(openFence), lastLine.allSatisfy({ $0 == fenceChar }) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private static func isDisplayMath(_ trimmed: String) -> Bool {
+    if trimmed.count >= 4, trimmed.hasPrefix("$$"), trimmed.hasSuffix("$$") {
+      let inner = trimmed.dropFirst(2).dropLast(2)
+      return !inner.contains("$$")
+    }
+    if trimmed.count >= 4, trimmed.hasPrefix("\\["), trimmed.hasSuffix("\\]") {
+      return true
+    }
+    return false
+  }
+
+  private static func stripCodeAndMarkdownLinks(from text: String) -> String {
+    var source = text
+    while source.first == "#" { source.removeFirst() }
+    var out = ""
+    out.reserveCapacity(source.count)
+    var index = source.startIndex
+    while index < source.endIndex {
+      let ch = source[index]
+      if ch == "`" {
+        var tickEnd = index
+        while tickEnd < source.endIndex, source[tickEnd] == "`" { tickEnd = source.index(after: tickEnd) }
+        let ticks = source[index..<tickEnd]
+        if let close = source.range(of: ticks, range: tickEnd..<source.endIndex) {
+          out.append(" ")
+          index = close.upperBound
+          continue
+        }
+      }
+      if ch == "!", source.index(after: index) < source.endIndex, source[source.index(after: index)] == "[",
+        let closeBracket = source[source.index(index, offsetBy: 2)...].firstIndex(of: "]"),
+        source.index(after: closeBracket) < source.endIndex,
+        source[source.index(after: closeBracket)] == "(",
+        let closeParen = source[source.index(after: closeBracket)...].firstIndex(of: ")")
+      {
+        index = source.index(after: closeParen)
+        continue
+      }
+      if ch == "[",
+        let closeBracket = source[source.index(after: index)...].firstIndex(of: "]"),
+        source.index(after: closeBracket) < source.endIndex,
+        source[source.index(after: closeBracket)] == "(",
+        let closeParen = source[source.index(after: closeBracket)...].firstIndex(of: ")")
+      {
+        let label = String(source[source.index(after: index)..<closeBracket])
+        if !isBareURLOrPath(label) {
+          out.append(label)
+        }
+        index = source.index(after: closeParen)
+        continue
+      }
+      if "*_~>".contains(ch) {
+        index = source.index(after: index)
+        continue
+      }
+      out.append(ch)
+      index = source.index(after: index)
+    }
+    return out
+  }
+
+  private static func stripMathAndURLs(from text: String) -> String {
+    var noMath = ""
+    noMath.reserveCapacity(text.count)
+    var index = text.startIndex
+    while index < text.endIndex {
+      if text[index...].hasPrefix("$$"),
+        let close = text.range(of: "$$", range: text.index(index, offsetBy: 2)..<text.endIndex)
+      {
+        noMath.append(" ")
+        index = close.upperBound
+        continue
+      }
+      if text[index...].hasPrefix("\\["),
+        let close = text.range(of: "\\]", range: text.index(index, offsetBy: 2)..<text.endIndex)
+      {
+        noMath.append(" ")
+        index = close.upperBound
+        continue
+      }
+      if text[index...].hasPrefix("\\("),
+        let close = text.range(of: "\\)", range: text.index(index, offsetBy: 2)..<text.endIndex)
+      {
+        noMath.append(" ")
+        index = close.upperBound
+        continue
+      }
+      if text[index] == "$", let closeEnd = closingInlineMath(in: text, from: index) {
+        noMath.append(" ")
+        index = closeEnd
+        continue
+      }
+      noMath.append(text[index])
+      index = text.index(after: index)
+    }
+    let tokens = noMath.split(whereSeparator: \.isWhitespace).filter { token in
+      !isBareURLOrPath(String(token))
+    }
+    return tokens.joined(separator: " ")
+  }
+
+  private static func closingInlineMath(in text: String, from open: String.Index) -> String.Index? {
+    let afterOpen = text.index(after: open)
+    guard afterOpen < text.endIndex, !text[afterOpen].isWhitespace, text[afterOpen] != "$" else { return nil }
+    var cursor = afterOpen
+    while cursor < text.endIndex {
+      let ch = text[cursor]
+      if ch == "\n" { return nil }
+      if ch == "\\", text.index(after: cursor) < text.endIndex {
+        cursor = text.index(cursor, offsetBy: 2)
+        continue
+      }
+      if ch == "$" {
+        let before = text[text.index(before: cursor)]
+        let after = text.index(after: cursor)
+        let followedByDigit = after < text.endIndex && text[after].isNumber
+        if !before.isWhitespace, !followedByDigit {
+          return after
+        }
+        return nil
+      }
+      cursor = text.index(after: cursor)
+    }
+    return nil
+  }
+
+  private static func hasLetters(in text: String) -> Bool {
+    text.contains { $0.isLetter }
+  }
+
   private static func isAlreadyInTargetScript(_ text: String, primary: String) -> Bool {
-    let letters = text.unicodeScalars.filter { CharacterSet.letters.contains($0) }
+    let letters = text.unicodeScalars.filter { $0.properties.isAlphabetic }
     guard letters.count >= 6 else { return false }
     switch primary {
     case "zh":
@@ -111,13 +323,19 @@ public enum ArticlePassages {
   }
 
   private static func isBareURLOrPath(_ text: String) -> Bool {
-    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace) else { return false }
-    if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") || trimmed.hasPrefix("www.") { return true }
-    if trimmed.hasPrefix("/") || trimmed.hasPrefix("./") || trimmed.hasPrefix("~/"), trimmed.contains("/") {
+    var slice = Substring(text)
+    while let first = slice.first, first.isWhitespace || first == "<" || first == "(" {
+      slice.removeFirst()
+    }
+    while let last = slice.last, last.isWhitespace || last == ">" || last == ")" {
+      slice.removeLast()
+    }
+    guard !slice.isEmpty, !slice.contains(where: \.isWhitespace) else { return false }
+    if slice.hasPrefix("/") || slice.hasPrefix("./") || slice.hasPrefix("~/"), slice.contains("/") {
       return true
     }
-    return false
+    let lower = slice.lowercased()
+    return lower.hasPrefix("http:") || lower.hasPrefix("https:") || lower.hasPrefix("www.")
   }
 
   private static func plainText(of markdown: String) -> String {
@@ -135,5 +353,30 @@ public enum ArticlePassages {
 
   private static func primaryTag(_ tag: String) -> String {
     String(tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? "").lowercased()
+  }
+}
+
+private struct ProseExtractor: MarkupWalker {
+  var text = ""
+
+  mutating func visitText(_ piece: Markdown.Text) {
+    text += piece.string + " "
+  }
+
+  mutating func visitInlineCode(_ inlineCode: InlineCode) {
+    text += " "
+  }
+
+  mutating func visitImage(_ image: Markdown.Image) {}
+
+  mutating func visitLink(_ link: Markdown.Link) {
+    let label = link.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
+    let lower = label.lowercased()
+    if !label.contains(where: \.isWhitespace),
+      lower.hasPrefix("http:") || lower.hasPrefix("https:") || lower.hasPrefix("www.")
+    {
+      return
+    }
+    descendInto(link)
   }
 }

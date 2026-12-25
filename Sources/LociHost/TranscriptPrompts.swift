@@ -1,7 +1,7 @@
 import Foundation
 import LociModel
 
-/// What the transcript agent is asked. Each prompt ends with the exact JSON shape wanted.
+/// What the transcript agent is asked.
 enum TranscriptPrompts {
   static func outline(of segments: [Transcript.Segment], title: String, piece: Int, of pieces: Int) -> String {
     let from = seconds(segments.first?.start ?? .zero)
@@ -41,8 +41,14 @@ struct TranscriptAnswerError: Error {
   }
 }
 
-/// Reads and checks the transcript agent's answers.
+/// Reads and checks the transcript agent's answers across compact `<<<k>>>` markers, NDJSON, and JSON envelopes.
 enum TranscriptAnswers {
+  struct MarkerSpan {
+    let index: Int
+    let markerStart: String.Index
+    let contentStart: String.Index
+  }
+
   private struct IndexedItem: Decodable {
     let i: Int
     let t: String
@@ -54,6 +60,57 @@ enum TranscriptAnswers {
 
   private struct LinesReply: Decodable {
     let lines: [String]
+  }
+
+  static func findMarkers(in text: String, count: Int) -> [MarkerSpan] {
+    guard text.contains("<<<") else { return [] }
+    var spans: [MarkerSpan] = []
+    var search = text.startIndex
+    while let open = text.range(of: "<<<", range: search..<text.endIndex) {
+      var lineStart = open.lowerBound
+      var validLinePrefix = true
+      while lineStart > text.startIndex {
+        let prev = text.index(before: lineStart)
+        if text[prev] == "\n" || text[prev] == "\r" { break }
+        if text[prev] != " " && text[prev] != "\t" {
+          validLinePrefix = false
+          break
+        }
+        lineStart = prev
+      }
+      let digitsStart = open.upperBound
+      var digitsEnd = digitsStart
+      while digitsEnd < text.endIndex, text[digitsEnd].isNumber {
+        digitsEnd = text.index(after: digitsEnd)
+      }
+      if validLinePrefix, digitsEnd > digitsStart, text[digitsEnd...].hasPrefix(">>>"),
+        let number = Int(text[digitsStart..<digitsEnd]), (1...count).contains(number)
+      {
+        var content = text.index(digitsEnd, offsetBy: 3)
+        while content < text.endIndex, text[content] == " " || text[content] == "\t" {
+          content = text.index(after: content)
+        }
+        if content < text.endIndex, text[content] == "\r" { content = text.index(after: content) }
+        if content < text.endIndex, text[content] == "\n" { content = text.index(after: content) }
+        spans.append(MarkerSpan(index: number - 1, markerStart: lineStart, contentStart: content))
+        search = content
+      } else {
+        search = open.upperBound
+      }
+    }
+    return spans
+  }
+
+  static func cleanMarkerText(_ raw: String, stripTrailingFence: Bool = false) -> String? {
+    var trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if stripTrailingFence, trimmed.hasSuffix("```") {
+      let withoutFence = trimmed.dropLast(3).trimmingCharacters(in: .whitespacesAndNewlines)
+      let fenceCount = withoutFence.components(separatedBy: "```").count - 1
+      if fenceCount.isMultiple(of: 2) {
+        trimmed = withoutFence
+      }
+    }
+    return trimmed.isEmpty ? nil : trimmed
   }
 
   /// Parses one NDJSON line of the form `{"i": 1, "t": "..."}`, returning 0-based index and trimmed text.
@@ -68,9 +125,24 @@ enum TranscriptAnswers {
     return (zeroBased, text)
   }
 
-  /// Extracts whatever valid indexed items are present in `reply` (either `{"items":[...]}` or NDJSON lines)
+  /// Extracts whatever valid indexed items are present in `reply` (`<<<k>>>`, `{"items":[...]}`, or NDJSON lines)
   /// so callers can selectively retry only missing indices rather than discarding the entire batch.
   static func partialIndexedLines(in reply: String, count: Int) -> [Int: String]? {
+    let markers = findMarkers(in: reply, count: count)
+    if !markers.isEmpty {
+      var mapped: [Int: String] = [:]
+      for pos in markers.indices {
+        let current = markers[pos]
+        let end = pos + 1 < markers.count ? markers[pos + 1].markerStart : reply.endIndex
+        let slice = String(reply[current.contentStart..<end])
+        if let cleaned = cleanMarkerText(slice, stripTrailingFence: pos + 1 == markers.count),
+          mapped[current.index] == nil
+        {
+          mapped[current.index] = cleaned
+        }
+      }
+      if !mapped.isEmpty { return mapped }
+    }
     if let parsed = try? decode(IndexedReply.self, from: reply) {
       var mapped: [Int: String] = [:]
       for item in parsed.items {
@@ -91,8 +163,8 @@ enum TranscriptAnswers {
     return ndjson.isEmpty ? nil : ndjson
   }
 
-  /// The translated lines, exactly `count` of them, none empty. Accepts `{"lines":[...]}`,
-  /// `{"items":[{"i":1,"t":"..."}]}`, or NDJSON `{"i":1,"t":"..."}` lines.
+  /// The translated lines, exactly `count` of them, none empty. Accepts `<<<1>>>` markers,
+  /// `{"lines":[...]}`, `{"items":[{"i":1,"t":"..."}]}`, or NDJSON `{"i":1,"t":"..."}` lines.
   static func lines(in reply: String, count: Int) throws(TranscriptAnswerError) -> [String] {
     if let mapped = partialIndexedLines(in: reply, count: count) {
       if mapped.count == count {
@@ -110,13 +182,17 @@ enum TranscriptAnswers {
     return lines
   }
 
-  /// Which of `lines` are the source sent back instead of its translation, whatever became of its punctuation, as a
-  /// model now and then does with a whole batch. Short ones are left alone: a name may well read the same in both.
-  static func untranslated(_ lines: [Int: String], of source: [String]) -> Set<Int> {
+  static func isUntranslated(_ line: String, source: String) -> Bool {
+    guard source.count >= shortestTelling else { return false }
     func words(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
-    return Set(
+    return words(line) == words(source)
+  }
+
+  /// Which of `lines` are the source sent back instead of its translation, whatever became of its punctuation.
+  static func untranslated(_ lines: [Int: String], of source: [String]) -> Set<Int> {
+    Set(
       lines.filter { index, line in
-        source.indices.contains(index) && source[index].count >= shortestTelling && words(line) == words(source[index])
+        source.indices.contains(index) && isUntranslated(line, source: source[index])
       }.keys)
   }
 
@@ -127,8 +203,7 @@ enum TranscriptAnswers {
 
   private static let shortestTelling = 40
 
-  /// Chapters in order within the piece, from `start` to `end`, allowing 1s slack on both boundaries and
-  /// sorting/deduplicating mildly out-of-order chapters instead of discarding the entire reply.
+  /// Chapters in order within the piece, from `start` to `end`, allowing 1s slack on both boundaries.
   static func outline(in reply: String, from start: Duration, to end: Duration) throws(TranscriptAnswerError)
     -> Outline
   {

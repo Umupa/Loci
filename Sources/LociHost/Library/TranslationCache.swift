@@ -27,6 +27,14 @@ actor TranslationCache {
     }
   }
 
+  private actor EmittedTracker {
+    private var indices: Set<Int> = []
+
+    func claim(_ index: Int) -> Bool {
+      indices.insert(index).inserted
+    }
+  }
+
   private let store: Store
   private let byteLimit: Int64
   private let targetBytes: Int64
@@ -65,14 +73,81 @@ actor TranslationCache {
     pending.removeAll()
   }
 
+  /// Resolves every cached translation for `source` in a single bulk SQLite `WHERE key IN (...)` read.
+  func cached(_ source: [String], keyedBy identity: [String]) async -> [String: String] {
+    guard !source.isEmpty else { return [:] }
+    let normalized = Self.normalizedIdentity(identity)
+    var uniquePairs: [(TranslationCacheKey, String)] = []
+    var seenTexts: Set<String> = Set(minimumCapacity: source.count)
+    uniquePairs.reserveCapacity(source.count)
+    for text in source where seenTexts.insert(text).inserted {
+      uniquePairs.append((TranslationCacheKey(normalized + [text]), text))
+    }
+    let hits: Answers
+    if let db = try? openDatabase() {
+      hits = await Self.readBatch(uniquePairs.map(\.0), from: db)
+    } else {
+      hits = store.cachedTranslations(for: uniquePairs.map(\.0))
+    }
+    guard !hits.isEmpty else { return [:] }
+    var mapped: [String: String] = Dictionary(minimumCapacity: hits.count)
+    for (key, text) in uniquePairs {
+      if let translated = hits[key] {
+        mapped[text] = translated
+      }
+    }
+    return mapped
+  }
+
+  /// Persists partially streamed translations in one batched transaction so completed items survive batch splits.
+  func storePartial(_ pairs: [(String, String)], keyedBy identity: [String]) async {
+    guard !pairs.isEmpty else { return }
+    let normalized = Self.normalizedIdentity(identity)
+    var answers: Answers = Dictionary(minimumCapacity: pairs.count)
+    for (source, translated) in pairs where !translated.isEmpty {
+      answers[TranslationCacheKey(normalized + [source])] = translated
+    }
+    guard !answers.isEmpty else { return }
+    if let db = try? openDatabase() {
+      try? await Self.writeBatch(answers, to: db)
+    } else {
+      try? store.cacheTranslations(answers)
+    }
+    writeGeneration += 1
+  }
+
   func translate(
     _ source: [String], keyedBy identity: [String],
     ask: @Sendable ([String]) async throws(HostError) -> [String]
   ) async throws(HostError) -> [String] {
+    try await translate(source, keyedBy: identity, onItem: nil) { missing, _ async throws(HostError) in
+      try await ask(missing)
+    }
+  }
+
+  func translate(
+    _ source: [String], keyedBy identity: [String],
+    onItem: (@Sendable (Int, String) async -> Void)?,
+    ask: @Sendable ([String], (@Sendable (Int, String) async -> Void)?) async throws(HostError) -> [String]
+  ) async throws(HostError) -> [String] {
+    guard !source.isEmpty else { return [] }
     let normalized = Self.normalizedIdentity(identity)
     let keys = source.map { TranslationCacheKey(normalized + [$0]) }
     let pairs = Array(zip(keys, source))
-    let count = Set(keys).count
+    var builtPositions: [TranslationCacheKey: [Int]] = Dictionary(minimumCapacity: keys.count)
+    for (index, key) in keys.enumerated() {
+      builtPositions[key, default: []].append(index)
+    }
+    let positionsByKey = builtPositions
+    let tracker = EmittedTracker()
+    let emitForKey: @Sendable (TranslationCacheKey, String) async -> Void = { key, text in
+      guard let onItem, let positions = positionsByKey[key] else { return }
+      for position in positions where await tracker.claim(position) {
+        await onItem(position, text)
+      }
+    }
+
+    let count = positionsByKey.count
     var answers: Answers = [:]
     while answers.count < count {
       guard !Task.isCancelled else { throw .invalidRequest("Translation was cancelled.") }
@@ -85,11 +160,13 @@ actor TranslationCache {
         let beforeRead = writeGeneration
         let hits = await Self.readBatch(missingKeys, from: db)
         answers.merge(hits) { _, new in new }
+        for (key, text) in hits { await emitForKey(key, text) }
         if writeGeneration != beforeRead {
           let stillMissing = missingKeys.filter { answers[$0] == nil && pending[$0] == nil }
           if !stillMissing.isEmpty {
             let extra = await Self.readBatch(stillMissing, from: db)
             answers.merge(extra) { _, new in new }
+            for (key, text) in extra { await emitForKey(key, text) }
           }
         }
       }
@@ -108,20 +185,36 @@ actor TranslationCache {
       if !needed.isEmpty {
         let generation = generation
         let db = try? openDatabase()
-        let outcome = await fetch(needed, generation: generation, database: db, ask: ask)
+        let neededKeys = needed.map(\.0)
+        let onNeededItem: (@Sendable (Int, String) async -> Void)?
+        if onItem == nil {
+          onNeededItem = nil
+        } else {
+          onNeededItem = { neededOffset, text in
+            guard neededKeys.indices.contains(neededOffset) else { return }
+            await emitForKey(neededKeys[neededOffset], text)
+          }
+        }
+        let outcome = await fetch(needed, generation: generation, database: db, onItem: onNeededItem, ask: ask)
         if generation == self.generation {
           for (key, _) in needed { pending[key] = nil }
         }
         await flight.finish(outcome)
         switch outcome {
-        case .translated(let found): answers.merge(found) { _, new in new }
+        case .translated(let found):
+          answers.merge(found) { _, new in new }
+          for (key, text) in found { await emitForKey(key, text) }
         case .failed(let error): throw error
         case .cancelled: throw .invalidRequest("Translation was cancelled.")
         }
       }
       for (key, existing) in waiting {
         switch await existing.result() {
-        case .translated(let found): answers[key] = found[key]
+        case .translated(let found):
+          if let text = found[key] {
+            answers[key] = text
+            await emitForKey(key, text)
+          }
         case .failed(let error): throw error
         case .cancelled: continue
         }
@@ -138,7 +231,7 @@ actor TranslationCache {
   private static func normalizeComponent(_ value: String) -> String {
     let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
     let lower = trimmed.lowercased()
-    guard lower.hasPrefix("http://") || lower.hasPrefix("https://"),
+    guard lower.hasPrefix("http:") || lower.hasPrefix("https:"),
       var components = URLComponents(string: trimmed)
     else { return value }
     components.scheme = components.scheme?.lowercased()
@@ -161,15 +254,16 @@ actor TranslationCache {
 
   private func fetch(
     _ needed: [(TranslationCacheKey, String)], generation: Int, database: TranslationCacheDatabase?,
-    ask: @Sendable ([String]) async throws(HostError) -> [String]
+    onItem: (@Sendable (Int, String) async -> Void)?,
+    ask: @Sendable ([String], (@Sendable (Int, String) async -> Void)?) async throws(HostError) -> [String]
   ) async -> Outcome {
     do throws(HostError) {
-      let lines = try await ask(needed.map { $0.1 })
+      let lines = try await ask(needed.map(\.1), onItem)
       guard !Task.isCancelled else { return .cancelled }
       guard lines.count == needed.count else {
         throw .invalidRequest("The translation has \(lines.count) lines for \(needed.count) inputs.")
       }
-      let answers = Dictionary(uniqueKeysWithValues: zip(needed.map { $0.0 }, lines))
+      let answers = Dictionary(uniqueKeysWithValues: zip(needed.map(\.0), lines))
       if generation == self.generation {
         if let database {
           try await Self.writeBatch(answers, to: database)

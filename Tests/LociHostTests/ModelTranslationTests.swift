@@ -2,6 +2,7 @@ import Foundation
 import LociMedia
 import LociModel
 import LociStore
+import Synchronization
 import Testing
 
 @testable import LociHost
@@ -150,6 +151,164 @@ struct ModelTranslationTests {
     }
   }
 
+  @Test func streamingSSEEmitsIncrementalPassagesBeforeTheBatchCompletes() async throws {
+    let world = MediaWorld()
+    defer { world.place.remove() }
+    try world.install()
+    let media = world.environment(transcriber: FakeTranscriber([]), agent: false).media
+    let sseNetwork = StreamingSSENetwork()
+    await sseNetwork.holdTail.close()
+    let keys = MemoryModelKeys()
+    let environment = HostEnvironment(
+      newID: { world.world.nextID() }, now: { TestWorld.instant }, discard: .permanently, media: media,
+      modelKeys: keys, modelClient: ModelClient(network: sseNetwork), modelParallelism: 4)
+    let host = try await LocalHost.start(
+      root: world.place.root, database: world.place.database, environment: environment)
+    defer { Task { await host.close() } }
+
+    _ = try await configureModels(host)
+    let markdown = "# Live Title\n\nFirst paragraph with `code`.\n\nSecond paragraph with $$x + y$$."
+    let item = try await host.run(AddTextItem(fileName: "live.md", text: markdown))
+    _ = try await host.run(TranslateArticle(item: item.id))
+
+    let partial = await value(host.subscribe(OneItem(item: item.id))) {
+      ($0.translation?.passages.count ?? 0) >= 2 && $0.translating != nil
+    }
+    #expect(
+      partial?.translation?.passages.map(\.text) == ["# stream:# Live Title", "stream:First paragraph with `code`."])
+
+    await sseNetwork.holdTail.open()
+    let finished = await value(host.subscribe(OneItem(item: item.id))) {
+      $0.translating == nil && $0.translation?.passages.count == 3
+    }
+    #expect(finished?.translation?.passages.last?.text == "stream:Second paragraph with $$x + y$$.")
+    await host.close()
+  }
+
+  @Test func bulkSQLiteCacheHitResolvesTwoHundredPassagesInMillisecondsWithZeroLLMCalls() async throws {
+    try await withModelHost { host, world, network, _ in
+      _ = try await configureModels(host)
+      let paragraphs = (1...180).map { "Cached distinct technical paragraph number \($0) on throughput." }
+      _ = try await article(host, title: "Warm", paragraphs: paragraphs)
+      let warmCount = await network.translationInputs.count
+      #expect(warmCount > 1)
+
+      let cache = TranslationCache(store: world.place.store)
+      let lookupStart = ContinuousClock.now
+      let directHits = await cache.cached(
+        paragraphs,
+        keyedBy: [
+          "model", "openAI", "https://api.openai.com/v1/chat/completions", "fixture",
+          "3", "article", "fr",
+          TranslationSettings.defaultArticlePrompt.replacing("{{language}}", with: "fr"), "",
+        ])
+      let lookupElapsed = lookupStart.duration(to: .now)
+      #expect(directHits.count == 180)
+      #expect(lookupElapsed < .milliseconds(50))
+
+      let start = ContinuousClock.now
+      let hit = try await article(host, title: "Warm", paragraphs: paragraphs)
+      let elapsed = start.duration(to: .now)
+
+      #expect(hit.passages.count == 181)
+      #expect(await network.translationInputs.count == warmCount)
+      #expect(elapsed < .seconds(2))
+    }
+  }
+
+  @Test func midStreamDropPreservesStreamedItemsAndSplitsOnlyMissingTailInParallel() async throws {
+    let place = Place()
+    defer { place.remove() }
+    let cache = TranslationCache(store: place.store)
+    let splitCalls = Mutex<[[String]]>([])
+    let peak = Mutex(0)
+    let active = Mutex(0)
+
+    let writing = TranscriptWriting(
+      parallelism: 4, author: "model",
+      askCall: { call in
+        guard let range = call.prompt.range(of: "The input:\n", options: .backwards),
+          let decoded = try? JSONDecoder().decode(
+            [String: [String]].self, from: Data(call.prompt[range.upperBound...].utf8)),
+          let lines = decoded["lines"]
+        else { return "" }
+        splitCalls.withLock { $0.append(lines) }
+        return lines.enumerated().map { "<<<\($0.offset + 1)>>> fixed:\($0.element)" }.joined(separator: "\n")
+      },
+      streamCall: { call in
+        AsyncThrowingStream { continuation in
+          Task {
+            guard let range = call.prompt.range(of: "The input:\n", options: .backwards),
+              let decoded = try? JSONDecoder().decode(
+                [String: [String]].self, from: Data(call.prompt[range.upperBound...].utf8)),
+              let lines = decoded["lines"]
+            else {
+              continuation.finish()
+              return
+            }
+            let nowActive = active.withLock { value -> Int in
+              value += 1
+              return value
+            }
+            peak.withLock { $0 = max($0, nowActive) }
+            if lines.count == 6 {
+              continuation.yield("<<<1>>> ok:\(lines[0])\n<<<2>>> ok:\(lines[1])\n<<<3>>> ")
+              active.withLock { $0 -= 1 }
+              continuation.finish(throwing: FetchError(reason: "HTTP 502: stream interrupted"))
+              return
+            }
+            splitCalls.withLock { $0.append(lines) }
+            try? await Task.sleep(for: .milliseconds(30))
+            let body = lines.enumerated().map { "<<<\($0.offset + 1)>>> split:\($0.element)" }.joined(separator: "\n")
+            continuation.yield(body)
+            active.withLock { $0 -= 1 }
+            continuation.finish()
+          }
+        }
+      })
+
+    let work = TranscriptWork(
+      agent: writing, parallelism: 4, identity: ["model", "openAI", "m"],
+      settings: TranslationSettings(language: "fr"), cache: cache)
+    let inputs = (1...6).map { "Item \($0) to translate." }
+    let streamedLive = Mutex<[Int: String]>([:])
+    let prompt = work.prompt(.transcript, language: "fr")
+    let answer = await work.translateInParts(inputs, using: prompt, foreground: true) { idx, text in
+      streamedLive.withLock { $0[idx] = text }
+    }
+
+    #expect(answer.reason == nil)
+    #expect(answer.lines.count == 6)
+    #expect(answer.lines[0] == "ok:Item 1 to translate.")
+    #expect(answer.lines[1] == "ok:Item 2 to translate.")
+    #expect(streamedLive.withLock { $0.count } == 6)
+    let retriedInputs = splitCalls.withLock { $0.flatMap { $0 } }
+    #expect(!retriedInputs.contains("Item 1 to translate."))
+    #expect(!retriedInputs.contains("Item 2 to translate."))
+  }
+
+  @Test func adaptiveWindowScalesUpToTwentyFourAndBacksOffOnRateLimitWithoutFailing() async throws {
+    let window = AdaptiveWindow(initial: 6, ceiling: 24)
+    for _ in 0..<80 {
+      await window.recordSuccess()
+    }
+    #expect(await window.limit == 24)
+
+    await window.recordRateLimit(retryAfter: .milliseconds(40))
+    #expect(await window.limit == 12)
+
+    let completed = Mutex(0)
+    await Batches.runAdaptive(Array(0..<16), window: window) { _, value in
+      try? await Task.sleep(for: .milliseconds(5))
+      await window.recordSuccess()
+      return value * 2
+    } keep: { _, _ in
+      completed.withLock { $0 += 1 }
+    }
+    #expect(completed.withLock { $0 } == 16)
+    #expect(await window.limit > 12)
+  }
+
   private func article(_ host: LocalHost, title: String = "Article", paragraphs: [String]) async throws
     -> (item: EntityID, language: String, passages: [ArticleTranslation.Passage], bySource: [String: String])
   {
@@ -165,5 +324,58 @@ struct ModelTranslationTests {
 
   private static func vtt(_ seconds: Int) -> String {
     String(format: "00:%02d:%02d.000", seconds / 60, seconds % 60)
+  }
+}
+
+private actor StreamingSSENetwork: Network {
+  let holdTail = Latch(open: true)
+
+  func data(for request: URLRequest) async throws(FetchError) -> (Data, HTTPURLResponse) {
+    guard let url = request.url,
+      let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+    else { throw FetchError(reason: "missing url") }
+    return (Data("{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}".utf8), response)
+  }
+
+  func streamLines(for request: URLRequest) async throws(FetchError)
+    -> (AsyncThrowingStream<String, any Error>, HTTPURLResponse)
+  {
+    guard let url = request.url,
+      let response = HTTPURLResponse(
+        url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "text/event-stream"]),
+      let body = request.httpBody,
+      let payload = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+      let messages = payload["messages"] as? [[String: String]],
+      let userPrompt = messages.last?["content"],
+      let start = userPrompt.range(of: "The input:\n", options: .backwards),
+      let inputs = try? JSONDecoder().decode([String: [String]].self, from: Data(userPrompt[start.upperBound...].utf8)),
+      let lines = inputs["lines"]
+    else { throw FetchError(reason: "invalid stream request") }
+
+    let latch = holdTail
+    let stream = AsyncThrowingStream<String, any Error> { continuation in
+      Task {
+        for (offset, line) in lines.enumerated() {
+          let marker = "<<<\(offset + 1)>>> "
+          let markerChunk = try? JSONEncoder().encode(["choices": [["delta": ["content": marker]]]])
+          continuation.yield("data: \(String(decoding: markerChunk ?? Data(), as: UTF8.self))")
+          if offset == lines.count - 1 && lines.count >= 3 {
+            await latch.wait()
+          }
+          let translated = (line.hasPrefix("# ") ? "# stream:\(line)" : "stream:\(line)") + "\n"
+          let chunk = try? JSONEncoder().encode(["choices": [["delta": ["content": translated]]]])
+          continuation.yield("data: \(String(decoding: chunk ?? Data(), as: UTF8.self))")
+        }
+        continuation.yield("data: [DONE]")
+        continuation.finish()
+      }
+    }
+    return (stream, response)
+  }
+
+  func download(_ request: URLRequest, progress: @escaping @Sendable (Fraction?) -> Void) async throws(FetchError)
+    -> URL
+  {
+    throw FetchError(reason: "no downloads")
   }
 }

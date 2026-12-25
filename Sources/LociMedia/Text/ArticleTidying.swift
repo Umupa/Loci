@@ -77,16 +77,21 @@ public enum ArticleTidying {
 
   /// The words of `markdown` as a reader sees them.
   static func plain(_ markdown: String) -> String {
-    VisibleWords(markdown).text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    plain(Document(parsing: markdown))
+  }
+
+  /// The visible words of an already-parsed `Markup` subtree without re-formatting or re-parsing Markdown.
+  static func plain(_ markup: any Markup) -> String {
+    var walker = VisibleWords()
+    walker.visit(markup)
+    return walker.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
   }
 }
 
 private struct VisibleWords: MarkupWalker {
   var text = ""
 
-  init(_ markdown: String) {
-    visit(Document(parsing: markdown))
-  }
+  init() {}
 
   mutating func visitText(_ piece: Markdown.Text) {
     text += piece.string + " "

@@ -22,18 +22,24 @@ struct TranscriptWork: Sendable {
     return try? await agent.extractGlossary(from: source, kind: kind, into: language)
   }
 
+  /// Resolves every cached translation for `input` in one bulk SQLite query without calling the LLM.
+  func cached(_ input: [String], using prompt: TranslationPrompt) async -> [String: String] {
+    await cache.cached(input, keyedBy: identity + prompt.cacheIdentity)
+  }
+
+  /// Persists partially streamed items before retrying/splitting remaining untranslated items.
+  func cachePartial(_ pairs: [(String, String)], using prompt: TranslationPrompt) async {
+    await cache.storePartial(pairs, keyedBy: identity + prompt.cacheIdentity)
+  }
+
   func translate(
     _ input: [String], using prompt: TranslationPrompt, foreground: Bool = false,
     onItem: (@Sendable (Int, String) async -> Void)? = nil
   ) async throws(HostError) -> [String] {
-    if let onItem, foreground {
-      let key = identity + prompt.cacheIdentity
-      return try await cache.translate(input, keyedBy: key) { missing async throws(HostError) in
-        try await agent.translate(missing, using: prompt, foreground: true, onItem: onItem)
-      }
-    }
-    return try await cache.translate(input, keyedBy: identity + prompt.cacheIdentity) { batch async throws(HostError) in
-      try await agent.translate(batch, using: prompt, foreground: foreground, onItem: nil)
+    let key = identity + prompt.cacheIdentity
+    return try await cache.translate(input, keyedBy: key, onItem: onItem) {
+      missing, onMissingItem async throws(HostError) in
+      try await agent.translate(missing, using: prompt, foreground: foreground, onItem: onMissingItem)
     }
   }
 }

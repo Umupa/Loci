@@ -7,6 +7,8 @@ public struct TranslationPrompt: Sendable {
     case transcript, article
   }
 
+  private static let contextSnippetLimit = 240
+
   public let kind: Kind
   public let language: String
   let instructions: String
@@ -24,9 +26,9 @@ public struct TranslationPrompt: Sendable {
     self.instructions = instructions.replacing("{{language}}", with: language)
     let cleanedGlossary = glossary?.trimmingCharacters(in: .whitespacesAndNewlines)
     self.glossary = cleanedGlossary.flatMap { $0.isEmpty ? nil : $0 }
-    self.previous = Array(previous.suffix(2))
+    self.previous = previous.suffix(2).compactMap { Self.compactContext($0) }
     let glossaryKey = self.glossary.map { TranslationCacheKey([$0]).digest } ?? ""
-    cacheIdentity = ["3", kind.rawValue, language, instructions, glossaryKey]
+    cacheIdentity = ["3", kind.rawValue, language, self.instructions, glossaryKey]
   }
 
   func with(glossary: String? = nil, previous: [String] = []) -> TranslationPrompt {
@@ -41,13 +43,16 @@ public struct TranslationPrompt: Sendable {
     if !instructions.contains(language) {
       parts.append("Translate into the language with BCP 47 tag `\(language)`.")
     }
+    parts.append(
+      "Preserve Markdown formatting, links, inline code, and math formulas verbatim. Never echo the original text or add commentary."
+    )
     if let glossary {
       parts.append("Terminology and style guide (follow consistently):\n\(glossary)")
     }
     return parts.joined(separator: "\n\n")
   }
 
-  func request(for input: [String], streaming: Bool = false) -> String {
+  func request(for input: [String], streaming: Bool = true) -> String {
     let languageLine =
       instructions.contains(language) ? "" : "Translate into the language with BCP 47 tag `\(language)`.\n"
     let window: String
@@ -89,17 +94,24 @@ public struct TranslationPrompt: Sendable {
 
     """
 
-  /// Builds a lightweight one-shot prompt to extract a concise glossary and tone note (~200-300 tokens).
+  /// Builds a lightweight one-shot prompt to extract a concise glossary and tone note (~150 tokens).
   static func glossaryRequest(for source: [String], kind: Kind, language: String) -> String {
-    let sample = sampledText(from: source, budget: 3600)
+    let sample = sampledText(from: source, budget: 2800)
     return """
       From this \(kind.rawValue) excerpt, list at most 20 key domain terms, names, or recurring phrases with their \
       preferred translations into BCP 47 language `\(language)`, plus one sentence describing the domain and tone.
-      Keep the total response under 250 words. Plain bullet list only, no extra commentary.
+      Keep the total response under 160 words. Plain bullet list only, no extra commentary.
 
       Excerpt:
       \(sample)
       """
+  }
+
+  private static func compactContext(_ text: String) -> String? {
+    let flat = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    guard !flat.isEmpty else { return nil }
+    if flat.count <= contextSnippetLimit { return flat }
+    return String(flat.suffix(contextSnippetLimit))
   }
 
   private static func sampledText(from source: [String], budget: Int) -> String {
@@ -109,13 +121,13 @@ public struct TranslationPrompt: Sendable {
     func appendIfFits(_ text: String) -> Bool {
       let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
       guard !trimmed.isEmpty else { return true }
-      let piece = String(trimmed.prefix(400))
+      let piece = String(trimmed.prefix(320))
       guard used + piece.count + 1 <= budget else { return false }
       picked.append(piece)
       used += piece.count + 1
       return true
     }
-    let headCount = min(6, source.count)
+    let headCount = min(5, source.count)
     for index in 0..<headCount where !appendIfFits(source[index]) { break }
     if source.count > headCount {
       let strideStep = max(1, (source.count - headCount) / 8)
@@ -131,5 +143,150 @@ public struct TranslationPrompt: Sendable {
   private struct IndexedLine: Encodable {
     let i: Int
     let t: String
+  }
+}
+
+/// Incremental token-stream parser that emits each translated item as soon as its `<<<k>>>` marker, NDJSON line,
+/// or JSON array element finishes arriving.
+struct IncrementalTranslationParser: Sendable {
+  private let count: Int
+  private var full = ""
+  private var buffer = ""
+  private var emitted: Set<Int> = []
+  private var sawMarkers = false
+  private var jsonLinesCursor: String.Index?
+  private var jsonArrayIndex = 0
+
+  init(count: Int) {
+    self.count = count
+  }
+
+  mutating func feed(_ delta: String) -> [(index: Int, text: String)] {
+    guard !delta.isEmpty, count > 0 else { return [] }
+    full += delta
+    buffer += delta
+    var ready: [(index: Int, text: String)] = []
+
+    let markers = TranscriptAnswers.findMarkers(in: buffer, count: count)
+    if !markers.isEmpty {
+      sawMarkers = true
+      if markers.count >= 2 {
+        for pos in 0..<(markers.count - 1) {
+          let current = markers[pos]
+          let next = markers[pos + 1]
+          let slice = String(buffer[current.contentStart..<next.markerStart])
+          if let cleaned = TranscriptAnswers.cleanMarkerText(slice), !emitted.contains(current.index) {
+            emitted.insert(current.index)
+            ready.append((current.index, cleaned))
+          }
+        }
+        buffer = String(buffer[markers[markers.count - 1].markerStart...])
+      }
+      return ready
+    }
+    if sawMarkers { return ready }
+
+    while let newline = buffer.firstIndex(of: "\n") {
+      let line = String(buffer[..<newline])
+      buffer.removeSubrange(...newline)
+      if let entry = TranscriptAnswers.indexedLine(from: line, count: count), !emitted.contains(entry.index) {
+        emitted.insert(entry.index)
+        ready.append(entry)
+      }
+    }
+
+    ready.append(contentsOf: drainStreamingJSONLines())
+    return ready
+  }
+
+  mutating func finish() -> [(index: Int, text: String)] {
+    var ready: [(index: Int, text: String)] = []
+    if sawMarkers {
+      let markers = TranscriptAnswers.findMarkers(in: buffer, count: count)
+      for pos in markers.indices {
+        let current = markers[pos]
+        let end = pos + 1 < markers.count ? markers[pos + 1].markerStart : buffer.endIndex
+        let slice = String(buffer[current.contentStart..<end])
+        if let cleaned = TranscriptAnswers.cleanMarkerText(slice, stripTrailingFence: pos + 1 == markers.count),
+          !emitted.contains(current.index)
+        {
+          emitted.insert(current.index)
+          ready.append((current.index, cleaned))
+        }
+      }
+    } else if !buffer.isEmpty,
+      let entry = TranscriptAnswers.indexedLine(from: buffer, count: count),
+      !emitted.contains(entry.index)
+    {
+      emitted.insert(entry.index)
+      ready.append(entry)
+    }
+    buffer.removeAll(keepingCapacity: false)
+
+    if emitted.count < count {
+      if let all = try? TranscriptAnswers.lines(in: full, count: count) {
+        for (index, text) in all.enumerated() where !emitted.contains(index) {
+          emitted.insert(index)
+          ready.append((index, text))
+        }
+      } else if let partial = TranscriptAnswers.partialIndexedLines(in: full, count: count) {
+        for index in partial.keys.sorted() where !emitted.contains(index) {
+          if let text = partial[index] {
+            emitted.insert(index)
+            ready.append((index, text))
+          }
+        }
+      }
+    }
+    return ready
+  }
+
+  private mutating func drainStreamingJSONLines() -> [(index: Int, text: String)] {
+    guard jsonArrayIndex < count else { return [] }
+    if jsonLinesCursor == nil {
+      guard let keyRange = full.range(of: "\"lines\""),
+        let bracket = full[keyRange.upperBound...].firstIndex(of: "[")
+      else { return [] }
+      jsonLinesCursor = full.index(after: bracket)
+    }
+    var ready: [(index: Int, text: String)] = []
+    while var cursor = jsonLinesCursor, jsonArrayIndex < count {
+      while cursor < full.endIndex, full[cursor].isWhitespace || full[cursor] == "," {
+        cursor = full.index(after: cursor)
+      }
+      guard cursor < full.endIndex, full[cursor] == "\"" else {
+        jsonLinesCursor = cursor
+        break
+      }
+      var scan = full.index(after: cursor)
+      var closed: String.Index?
+      while scan < full.endIndex {
+        let ch = full[scan]
+        if ch == "\\" {
+          let escaped = full.index(after: scan)
+          guard escaped < full.endIndex else { break }
+          scan = full.index(after: escaped)
+          continue
+        }
+        if ch == "\"" {
+          closed = full.index(after: scan)
+          break
+        }
+        scan = full.index(after: scan)
+      }
+      guard let endQuote = closed else { break }
+      let literal = String(full[cursor..<endQuote])
+      jsonLinesCursor = endQuote
+      let index = jsonArrayIndex
+      jsonArrayIndex += 1
+      if let decoded = try? JSONDecoder().decode(String.self, from: Data(literal.utf8)) {
+        let trimmed = decoded.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty, !emitted.contains(index) {
+          emitted.insert(index)
+          ready.append((index, trimmed))
+        }
+      }
+    }
+    return ready
   }
 }

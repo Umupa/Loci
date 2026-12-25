@@ -5,7 +5,11 @@ import LociModel
 public struct ModelClient: Sendable {
   private static var sessionConfiguration: URLSessionConfiguration {
     let configuration = URLSessionConfiguration.ephemeral
-    configuration.httpMaximumConnectionsPerHost = 16
+    configuration.httpMaximumConnectionsPerHost = 24
+    configuration.httpCookieStorage = nil
+    configuration.httpShouldSetCookies = false
+    configuration.urlCredentialStorage = nil
+    configuration.urlCache = nil
     return configuration
   }
 
@@ -21,6 +25,7 @@ public struct ModelClient: Sendable {
 
   /// How often a request that got no answer at all, such as over a connection that dropped, is sent again.
   static let dropsAllowed = 2
+  private static let nonStreamFallbackLimit = 4 * 1024 * 1024
 
   let network: any Network
   private let clock: @Sendable () -> Duration
@@ -55,20 +60,27 @@ public struct ModelClient: Sendable {
   public func answer(
     _ prompt: String, system: String? = nil, using service: ModelService, key: String,
     temperature: Double? = nil, cacheSystem: Bool = true, timeout: TimeInterval = 120,
-    onSignal: (@Sendable (Signal) -> Void)? = nil
+    onSignal: (@Sendable (Signal) -> Void)? = nil,
+    onEvent: (@Sendable (AttemptEvent) -> Void)? = nil
+  ) async throws(FetchError) -> String {
+    try await answer(
+      [ModelTurn(.user, prompt)], system: system, using: service, key: key, temperature: temperature,
+      cacheSystem: cacheSystem, timeout: timeout, onSignal: onSignal, onEvent: onEvent)
+  }
+
+  private func answer(
+    _ turns: [ModelTurn], system: String? = nil, using service: ModelService, key: String,
+    temperature: Double? = nil, cacheSystem: Bool = true, timeout: TimeInterval = 120,
+    onSignal: (@Sendable (Signal) -> Void)? = nil,
+    onEvent: (@Sendable (AttemptEvent) -> Void)? = nil
   ) async throws(FetchError) -> String {
     let request = try Self.completionRequest(
-      [ModelTurn(.user, prompt)], system: system, using: service, key: key, temperature: temperature,
+      turns, system: system, using: service, key: key, temperature: temperature,
       cacheSystem: cacheSystem, stream: false, timeout: timeout)
-    let data = try await send(request, key: key, onSignal: onSignal)
+    let data = try await send(request, key: key, onSignal: onSignal, onEvent: onEvent)
     let text: String?
     do {
-      if service.api == .anthropic {
-        text = try JSONDecoder().decode(MessagesReply.self, from: data).content
-          .filter { $0.type == "text" }.compactMap(\.text).joined()
-      } else {
-        text = try JSONDecoder().decode(ChatReply.self, from: data).choices.first?.message.content
-      }
+      text = try Self.replyText(from: data, api: service.api)
     } catch {
       throw FetchError(reason: "The model service returned an unreadable response.")
     }
@@ -78,23 +90,25 @@ public struct ModelClient: Sendable {
     return text
   }
 
-  /// Streams text deltas as the provider generates them over Server-Sent Events, with full retry support
-  /// before the stream begins.
+  /// Streams text deltas as the provider generates them over Server-Sent Events, seamlessly falling back when an
+  /// endpoint returns a non-streamed JSON body or rejects `stream: true`.
   public func streamAnswer(
     _ prompt: String, system: String? = nil, using service: ModelService, key: String,
-    temperature: Double? = nil, cacheSystem: Bool = true, timeout: TimeInterval = 120,
-    onSignal: (@Sendable (Signal) -> Void)? = nil
+    temperature: Double? = nil, cacheSystem: Bool = true, timeout: TimeInterval = 45,
+    onSignal: (@Sendable (Signal) -> Void)? = nil,
+    onEvent: (@Sendable (AttemptEvent) -> Void)? = nil
   ) -> AsyncThrowingStream<String, any Error> {
     streamAnswer(
       [ModelTurn(.user, prompt)], system: system, using: service, key: key, temperature: temperature,
-      cacheSystem: cacheSystem, timeout: timeout, onSignal: onSignal)
+      cacheSystem: cacheSystem, timeout: timeout, onSignal: onSignal, onEvent: onEvent)
   }
 
   /// Streams the next turn of a conversation: `turns` in order, the last one the user's.
   public func streamAnswer(
     _ turns: [ModelTurn], system: String? = nil, using service: ModelService, key: String,
     temperature: Double? = nil, cacheSystem: Bool = true, timeout: TimeInterval = 120,
-    onSignal: (@Sendable (Signal) -> Void)? = nil
+    onSignal: (@Sendable (Signal) -> Void)? = nil,
+    onEvent: (@Sendable (AttemptEvent) -> Void)? = nil
   ) -> AsyncThrowingStream<String, any Error> {
     AsyncThrowingStream { continuation in
       let task = Task {
@@ -102,13 +116,47 @@ public struct ModelClient: Sendable {
           let request = try Self.completionRequest(
             turns, system: system, using: service, key: key, temperature: temperature, cacheSystem: cacheSystem,
             stream: true, timeout: timeout)
-          let lines = try await openStream(request, key: key, onSignal: onSignal)
+          let lines: AsyncThrowingStream<String, any Error>
+          do throws(FetchError) {
+            lines = try await openStream(request, key: key, onSignal: onSignal, onEvent: onEvent)
+          } catch {
+            if Self.indicatesStreamUnsupported(error) {
+              let fallback = try await answer(
+                turns, system: system, using: service, key: key, temperature: temperature,
+                cacheSystem: cacheSystem, timeout: timeout, onSignal: onSignal, onEvent: onEvent)
+              continuation.yield(fallback)
+              continuation.finish()
+              return
+            }
+            throw error
+          }
           var yielded = false
+          var sawSSEEvent = false
+          var rawLines: [String] = []
+          var rawBytes = 0
           for try await line in lines {
             try Task.checkCancellation()
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix("data:") || trimmed.hasPrefix("event:") {
+              sawSSEEvent = true
+            }
             if let delta = Self.sseDelta(from: line, api: service.api) {
               yielded = true
+              rawLines.removeAll(keepingCapacity: false)
               continuation.yield(delta)
+            } else if !yielded && !sawSSEEvent && rawBytes < Self.nonStreamFallbackLimit {
+              rawLines.append(line)
+              rawBytes += line.utf8.count + 1
+            }
+          }
+          if !yielded && !rawLines.isEmpty {
+            let body = Data(rawLines.joined(separator: "\n").utf8)
+            if let fallback = (try? Self.replyText(from: body, api: service.api))?.trimmingCharacters(
+              in: .whitespacesAndNewlines),
+              !fallback.isEmpty
+            {
+              yielded = true
+              continuation.yield(fallback)
             }
           }
           if !yielded {
@@ -175,7 +223,8 @@ public struct ModelClient: Sendable {
   /// The body of a successful response, asking again after a pause while the service says it is limiting requests
   /// or busy; a failure says the status and the provider's own message, if any, with the key taken out.
   func send(
-    _ request: URLRequest, key: String, onSignal: (@Sendable (Signal) -> Void)? = nil
+    _ request: URLRequest, key: String, onSignal: (@Sendable (Signal) -> Void)? = nil,
+    onEvent: (@Sendable (AttemptEvent) -> Void)? = nil
   ) async throws(FetchError) -> Data {
     var waits = Self.backoff[...]
     var drops = 0
@@ -191,13 +240,16 @@ public struct ModelClient: Sendable {
       }
       if (200..<300).contains(response.statusCode) {
         onSignal?(.succeeded)
+        onEvent?(.succeeded)
         return data
       }
+      let hinted = Self.retryDelay(from: response)
       if response.statusCode == 429 || response.statusCode == 529 {
         onSignal?(.rateLimited)
+        onEvent?(.rateLimited(hinted))
       }
       if Self.busy.contains(response.statusCode), !Task.isCancelled, let base = waits.popFirst() {
-        await pause(waitDuration(for: response, base: base))
+        await pause(waitDuration(hinted: hinted, base: base))
         continue
       }
       throw Self.failure(statusCode: response.statusCode, data: data, key: key)
@@ -205,20 +257,33 @@ public struct ModelClient: Sendable {
   }
 
   private func openStream(
-    _ request: URLRequest, key: String, onSignal: (@Sendable (Signal) -> Void)?
+    _ request: URLRequest, key: String, onSignal: (@Sendable (Signal) -> Void)?,
+    onEvent: (@Sendable (AttemptEvent) -> Void)?
   ) async throws(FetchError) -> AsyncThrowingStream<String, any Error> {
     var waits = Self.backoff[...]
+    var drops = 0
     while true {
-      let (lines, response) = try await network.streamLines(for: request)
+      let (lines, response): (AsyncThrowingStream<String, any Error>, HTTPURLResponse)
+      do throws(FetchError) {
+        (lines, response) = try await network.streamLines(for: request)
+      } catch {
+        guard error.cause == .network, drops < Self.dropsAllowed, !Task.isCancelled else { throw error }
+        await pause(Self.backoff[drops])
+        drops += 1
+        continue
+      }
       if (200..<300).contains(response.statusCode) {
         onSignal?(.succeeded)
+        onEvent?(.succeeded)
         return lines
       }
+      let hinted = Self.retryDelay(from: response)
       if response.statusCode == 429 || response.statusCode == 529 {
         onSignal?(.rateLimited)
+        onEvent?(.rateLimited(hinted))
       }
       if Self.busy.contains(response.statusCode), !Task.isCancelled, let base = waits.popFirst() {
-        await pause(waitDuration(for: response, base: base))
+        await pause(waitDuration(hinted: hinted, base: base))
         continue
       }
       var collected: [String] = []
@@ -229,8 +294,8 @@ public struct ModelClient: Sendable {
     }
   }
 
-  private func waitDuration(for response: HTTPURLResponse, base: Duration) -> Duration {
-    if let hinted = Self.retryDelay(from: response) { return hinted }
+  private func waitDuration(hinted: Duration?, base: Duration) -> Duration {
+    if let hinted { return hinted }
     let factor = min(max(jitter(), 0.05), 1.0)
     let components = base.components
     let seconds = Double(components.seconds) + Double(components.attoseconds) / 1e18

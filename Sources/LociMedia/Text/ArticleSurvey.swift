@@ -74,7 +74,7 @@ public struct ArticleSurvey: Sendable {
     if let picture = markup.children.first(where: { $0 is Markdown.Image }) as? Markdown.Image, markup.childCount == 1 {
       return picture.plainText
     }
-    return ArticleTidying.plain(markup.format())
+    return ArticleTidying.plain(markup)
   }
 }
 

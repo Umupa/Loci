@@ -8,8 +8,14 @@ extension ModelClient {
     case succeeded
   }
 
+  /// Detailed outcome of a provider attempt, carrying any server-suggested cooldown for AIMD pacing.
+  public enum AttemptEvent: Sendable, Equatable {
+    case succeeded
+    case rateLimited(Duration?)
+  }
+
   /// Parses `Retry-After` or `x-ratelimit-reset-requests` headers into a bounded wait duration.
-  static func retryDelay(from response: HTTPURLResponse, now: Date = Date()) -> Duration? {
+  public static func retryDelay(from response: HTTPURLResponse, now: Date = Date()) -> Duration? {
     if let raw = response.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespacesAndNewlines),
       !raw.isEmpty
     {
@@ -76,6 +82,24 @@ extension ModelClient {
       if !trimmed.isEmpty { reason += ": " + trimmed.prefix(200) }
     }
     return FetchError(reason: reason, needsLogin: [401, 403].contains(statusCode))
+  }
+
+  static func replyText(from data: Data, api: ModelAPI) throws -> String? {
+    if api == .anthropic {
+      return try JSONDecoder().decode(MessagesReply.self, from: data).content
+        .filter { $0.type == "text" }.compactMap(\.text).joined()
+    }
+    return try JSONDecoder().decode(ChatReply.self, from: data).choices.first?.message.content
+  }
+
+  static func indicatesStreamUnsupported(_ error: FetchError) -> Bool {
+    guard !error.needsLogin, error.cause == nil else { return false }
+    let lower = error.reason.lowercased()
+    let rejectedStatus = ["http 400", "http 404", "http 405", "http 415", "http 422", "http 501"]
+      .contains { lower.hasPrefix($0) }
+    guard rejectedStatus else { return false }
+    return lower.contains("stream") || lower.contains("sse") || lower.contains("event-stream")
+      || lower.hasPrefix("http 501") || lower.hasPrefix("http 415")
   }
 
   static func sseDelta(from line: String, api: ModelAPI) -> String? {

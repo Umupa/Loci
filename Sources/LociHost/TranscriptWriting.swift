@@ -1,3 +1,4 @@
+import Foundation
 import LociMedia
 import LociModel
 
@@ -7,18 +8,24 @@ struct TranscriptWriting: TranscriptAgent {
     let system: String?
     let temperature: Double?
     let priority: Gate.Priority?
+    let timeout: TimeInterval?
 
-    init(_ prompt: String, system: String? = nil, temperature: Double? = nil, priority: Gate.Priority? = nil) {
+    init(
+      _ prompt: String, system: String? = nil, temperature: Double? = nil, priority: Gate.Priority? = nil,
+      timeout: TimeInterval? = nil
+    ) {
       self.prompt = prompt
       self.system = system
       self.temperature = temperature
       self.priority = priority
+      self.timeout = timeout
     }
   }
 
   var outlinePiece = 200
   var passagePiece = 150
   var tokenBudgetChars = 72_000
+  var translationTimeout: TimeInterval = 35
   let parallelism: Int
   var author = "agent"
   let askCall: @Sendable (Call) async throws(HostError) -> String
@@ -38,6 +45,7 @@ struct TranscriptWriting: TranscriptAgent {
 
   init(
     outlinePiece: Int = 200, passagePiece: Int = 150, parallelism: Int, author: String = "agent",
+    translationTimeout: TimeInterval = 35,
     askCall: @escaping @Sendable (Call) async throws(HostError) -> String,
     streamCall: (@Sendable (Call) -> AsyncThrowingStream<String, any Error>)? = nil
   ) {
@@ -45,6 +53,7 @@ struct TranscriptWriting: TranscriptAgent {
     self.passagePiece = passagePiece
     self.parallelism = parallelism
     self.author = author
+    self.translationTimeout = translationTimeout
     self.askCall = askCall
     self.streamCall = streamCall
   }
@@ -77,14 +86,20 @@ struct TranscriptWriting: TranscriptAgent {
   ) async throws(HostError) -> [String] {
     guard !input.isEmpty else { return [] }
     let priority: Gate.Priority = foreground ? .foreground : .background
-    if foreground, let streamCall, let onItem {
+    if let streamCall {
       if let streamed = try await tryStreamTranslate(
         input, using: prompt, priority: priority, streamCall: streamCall, onItem: onItem)
       {
         return streamed
       }
     }
-    return try await translateBatch(input, using: prompt, priority: priority)
+    let lines = try await translateBatch(input, using: prompt, priority: priority)
+    if let onItem {
+      for (index, line) in lines.enumerated() {
+        await onItem(index, line)
+      }
+    }
+    return lines
   }
 
   func extractGlossary(from source: [String], kind: TranslationPrompt.Kind, into language: String)
@@ -92,7 +107,8 @@ struct TranscriptWriting: TranscriptAgent {
   {
     let request = TranslationPrompt.glossaryRequest(for: source, kind: kind, language: language)
     let call = Call(
-      request, system: "Extract a concise glossary and tone note.", temperature: 0.15, priority: .foreground)
+      request, system: "Extract a concise glossary and tone note.", temperature: 0.15, priority: .foreground,
+      timeout: 20)
     guard let reply = try? await askCall(call) else { return nil }
     let trimmed = reply.trimmingCharacters(in: .whitespacesAndNewlines)
     return trimmed.isEmpty ? nil : String(trimmed.prefix(1600))
@@ -104,7 +120,7 @@ struct TranscriptWriting: TranscriptAgent {
     guard !survey.isEmpty else { return ArticleReading() }
     let call = Call(
       TidyPrompt.request(for: survey, title: title, into: language), system: TidyPrompt.systemMessage,
-      temperature: 0.1, priority: .foreground)
+      temperature: 0.1, priority: .foreground, timeout: 25)
     return try await answerCall(call, piece: 1, of: 1) { reply throws(TranscriptAnswerError) in
       try TidyPrompt.reading(in: reply)
     }
@@ -162,58 +178,52 @@ struct TranscriptWriting: TranscriptAgent {
   private func tryStreamTranslate(
     _ input: [String], using prompt: TranslationPrompt, priority: Gate.Priority,
     streamCall: @Sendable (Call) -> AsyncThrowingStream<String, any Error>,
-    onItem: @escaping @Sendable (Int, String) async -> Void
+    onItem: (@Sendable (Int, String) async -> Void)?
   ) async throws(HostError) -> [String]? {
     let call = Call(
       prompt.request(for: input, streaming: true), system: prompt.systemMessage, temperature: 0.15,
-      priority: priority)
-    var buffer = ""
-    var full = ""
+      priority: priority, timeout: translationTimeout)
+    var parser = IncrementalTranslationParser(count: input.count)
     var collected: [Int: String] = [:]
+    var streamFailure: (any Error)?
     do {
       for try await delta in streamCall(call) {
         if Task.isCancelled { throw HostError.invalidRequest("The request was cancelled.") }
-        full += delta
-        buffer += delta
-        while let newline = buffer.firstIndex(of: "\n") {
-          let line = String(buffer[..<newline])
-          buffer.removeSubrange(...newline)
-          if let parsed = TranscriptAnswers.indexedLine(from: line, count: input.count),
-            collected[parsed.index] == nil
-          {
-            collected[parsed.index] = parsed.text
-            await onItem(parsed.index, parsed.text)
-          }
+        for item in parser.feed(delta) where collected[item.index] == nil {
+          guard !TranscriptAnswers.isUntranslated(item.text, source: input[item.index]) else { continue }
+          collected[item.index] = item.text
+          await onItem?(item.index, item.text)
         }
       }
-      if !buffer.isEmpty, let parsed = TranscriptAnswers.indexedLine(from: buffer, count: input.count),
-        collected[parsed.index] == nil
-      {
-        collected[parsed.index] = parsed.text
-        await onItem(parsed.index, parsed.text)
+      for item in parser.finish() where collected[item.index] == nil {
+        guard !TranscriptAnswers.isUntranslated(item.text, source: input[item.index]) else { continue }
+        collected[item.index] = item.text
+        await onItem?(item.index, item.text)
       }
     } catch let error as HostError {
-      throw error
+      if collected.isEmpty { throw error }
+      streamFailure = error
+    } catch is CancellationError {
+      throw .invalidRequest("The request was cancelled.")
     } catch {
-      return nil
+      for item in parser.finish() where collected[item.index] == nil {
+        guard !TranscriptAnswers.isUntranslated(item.text, source: input[item.index]) else { continue }
+        collected[item.index] = item.text
+        await onItem?(item.index, item.text)
+      }
+      streamFailure = error
     }
     if collected.count == input.count {
       return (0..<input.count).compactMap { collected[$0] }
     }
-    if let parsed = try? TranscriptAnswers.lines(in: full, count: input.count) {
-      for (index, text) in parsed.enumerated() where collected[index] == nil {
-        await onItem(index, text)
-      }
-      return parsed
-    }
-    if let partial = TranscriptAnswers.partialIndexedLines(in: full, count: input.count) {
-      for (index, text) in partial where collected[index] == nil {
-        collected[index] = text
-        await onItem(index, text)
-      }
-    }
     if !collected.isEmpty, collected.count < input.count {
-      return try await patchMissing(input, collected: collected, using: prompt, priority: priority, onItem: onItem)
+      return try await patchMissing(
+        input, collected: collected, using: prompt, priority: priority, allowStreaming: true, onItem: onItem)
+    }
+    if let fetchError = streamFailure as? FetchError {
+      if fetchError.needsLogin || fetchError.reason.hasPrefix("HTTP 4") {
+        throw .invalidRequest(fetchError.reason)
+      }
     }
     return nil
   }
@@ -221,7 +231,9 @@ struct TranscriptWriting: TranscriptAgent {
   private func translateBatch(
     _ input: [String], using prompt: TranslationPrompt, priority: Gate.Priority
   ) async throws(HostError) -> [String] {
-    let call = Call(prompt.request(for: input), system: prompt.systemMessage, temperature: 0.15, priority: priority)
+    let call = Call(
+      prompt.request(for: input, streaming: false), system: prompt.systemMessage, temperature: 0.15,
+      priority: priority, timeout: translationTimeout)
     var problem = ""
     for attemptIndex in 0..<2 {
       if Task.isCancelled { throw .invalidRequest("The request was cancelled.") }
@@ -236,10 +248,16 @@ struct TranscriptWriting: TranscriptAgent {
       }
       let untranslated = TranscriptAnswers.untranslated(collected, of: input)
       if !untranslated.isEmpty { problem = "\(untranslated.count) of \(input.count) came back untranslated" }
+      if attemptIndex > 0, !untranslated.isEmpty, TranscriptAnswers.meansIt(untranslated, of: input.count),
+        collected.count == input.count
+      {
+        return (0..<input.count).compactMap { collected[$0] }
+      }
       for index in untranslated { collected[index] = nil }
       if collected.count == input.count { return (0..<input.count).compactMap { collected[$0] } }
       if attemptIndex == 0, !collected.isEmpty {
-        return try await patchMissing(input, collected: collected, using: prompt, priority: priority, onItem: nil)
+        return try await patchMissing(
+          input, collected: collected, using: prompt, priority: priority, allowStreaming: false, onItem: nil)
       }
     }
     throw .invalidRequest("The \(author)'s answer could not be used: \(problem)")
@@ -247,30 +265,78 @@ struct TranscriptWriting: TranscriptAgent {
 
   private func patchMissing(
     _ input: [String], collected: [Int: String], using prompt: TranslationPrompt, priority: Gate.Priority,
+    allowStreaming: Bool,
     onItem: (@Sendable (Int, String) async -> Void)?
   ) async throws(HostError) -> [String] {
     var merged = collected
     let missingIndices = (0..<input.count).filter { merged[$0] == nil }
     let missingInputs = missingIndices.map { input[$0] }
+    if allowStreaming, let streamCall {
+      let call = Call(
+        prompt.request(for: missingInputs, streaming: true), system: prompt.systemMessage, temperature: 0.15,
+        priority: priority, timeout: translationTimeout)
+      var parser = IncrementalTranslationParser(count: missingInputs.count)
+      var streamedPatch: [Int: String] = [:]
+      if (try? await consumePatchStream(
+        streamCall(call), parser: &parser, missingInputs: missingInputs, missingIndices: missingIndices,
+        into: &streamedPatch, onItem: onItem)) != nil,
+        streamedPatch.count == missingInputs.count
+      {
+        for (offset, originalIndex) in missingIndices.enumerated() {
+          merged[originalIndex] = streamedPatch[offset]
+        }
+        return (0..<input.count).compactMap { merged[$0] }
+      }
+      for (offset, text) in streamedPatch {
+        merged[missingIndices[offset]] = text
+      }
+    }
+    let remainingIndices = (0..<input.count).filter { merged[$0] == nil }
+    guard !remainingIndices.isEmpty else { return (0..<input.count).compactMap { merged[$0] } }
+    let remainingInputs = remainingIndices.map { input[$0] }
     let patchCall = Call(
-      prompt.request(for: missingInputs), system: prompt.systemMessage, temperature: 0.15, priority: priority)
+      prompt.request(for: remainingInputs, streaming: false), system: prompt.systemMessage, temperature: 0.15,
+      priority: priority, timeout: translationTimeout)
     var asked = 0
     let patched = try await answerCall(patchCall, piece: 1, of: 1) { reply throws(TranscriptAnswerError) in
-      let lines = try TranscriptAnswers.lines(in: reply, count: missingInputs.count)
+      let lines = try TranscriptAnswers.lines(in: reply, count: remainingInputs.count)
       let numbered = Dictionary(uniqueKeysWithValues: lines.enumerated().map { ($0.offset, $0.element) })
-      let untranslated = TranscriptAnswers.untranslated(numbered, of: missingInputs)
+      let untranslated = TranscriptAnswers.untranslated(numbered, of: remainingInputs)
       asked += 1
-      guard untranslated.isEmpty || (asked > 1 && TranscriptAnswers.meansIt(untranslated, of: missingInputs.count))
+      guard untranslated.isEmpty || (asked > 1 && TranscriptAnswers.meansIt(untranslated, of: remainingInputs.count))
       else {
-        throw TranscriptAnswerError("\(untranslated.count) of \(missingInputs.count) came back untranslated")
+        throw TranscriptAnswerError("\(untranslated.count) of \(remainingInputs.count) came back untranslated")
       }
       return lines
     }
-    for (offset, originalIndex) in missingIndices.enumerated() {
+    for (offset, originalIndex) in remainingIndices.enumerated() {
       merged[originalIndex] = patched[offset]
       await onItem?(originalIndex, patched[offset])
     }
     return (0..<input.count).compactMap { merged[$0] }
+  }
+
+  private func consumePatchStream(
+    _ stream: AsyncThrowingStream<String, any Error>,
+    parser: inout IncrementalTranslationParser,
+    missingInputs: [String],
+    missingIndices: [Int],
+    into collected: inout [Int: String],
+    onItem: (@Sendable (Int, String) async -> Void)?
+  ) async throws {
+    for try await delta in stream {
+      try Task.checkCancellation()
+      for item in parser.feed(delta) where collected[item.index] == nil {
+        guard !TranscriptAnswers.isUntranslated(item.text, source: missingInputs[item.index]) else { continue }
+        collected[item.index] = item.text
+        await onItem?(missingIndices[item.index], item.text)
+      }
+    }
+    for item in parser.finish() where collected[item.index] == nil {
+      guard !TranscriptAnswers.isUntranslated(item.text, source: missingInputs[item.index]) else { continue }
+      collected[item.index] = item.text
+      await onItem?(missingIndices[item.index], item.text)
+    }
   }
 
   func answer<Value>(

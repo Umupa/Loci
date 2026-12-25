@@ -5,14 +5,15 @@ import LociStore
 
 /// The stages a model service does: translating the transcript and finding chapters.
 extension JobRun {
-  /// How many sentences go to the agent at once; each batch is kept as it comes back. The first batch is
-  /// smaller so the first sentences show soon.
+  /// How many sentences go to the agent at once; sentences stream out live within each batch while the first
+  /// micro-batch of 8 fires immediately at `t=0` for sub-second first-screen display.
   static let translationBatch = 60
   static let firstTranslationBatch = 8
+  private static let glossaryPatience = Duration.milliseconds(1200)
 
   /// Translates into the language chosen when the item was taken in, or the reader's, with the model chosen
-  /// for it; unless the transcript is in that language already or a translation fits. Batches are kept in the
-  /// work folder as they come back and reported with exact step counts, so a paused or quit translation carries
+  /// for it; unless the transcript is in that language already or a translation fits. Streamed sentences are
+  /// coalesced into the work folder and reported with exact step counts, so a paused or quit translation carries
   /// on seamlessly from the untranslated sentences.
   func translate(_ item: Item) async throws(StageStop) {
     guard let transcript = try stored({ try context.store.transcript(of: item.id) }), !transcript.segments.isEmpty
@@ -42,7 +43,7 @@ extension JobRun {
     "translating-\(language).json"
   }
 
-  private struct PartialTranslation: Codable {
+  fileprivate struct PartialTranslation: Codable {
     let identity: String
     /// Which sentences these are the translation of, so they are shown only against them.
     let source: String?
@@ -69,79 +70,203 @@ extension JobRun {
   private func translate(
     _ sentences: [String], using basePrompt: TranslationPrompt, work: TranscriptWork, partial: String, identity: String
   ) async throws(StageStop) -> [String] {
-    var byIndex = translatedMapSoFar(partial, of: sentences.count, identity: identity)
+    let initial = translatedMapSoFar(partial, of: sentences.count, identity: identity)
     let total = sentences.count
     await queue.progress(
-      item, stage: .translate, Fraction(Double(byIndex.count) / Double(total)),
-      step: .init(done: byIndex.count, total: total))
-    let missingIndices = (0..<total).filter { byIndex[$0] == nil }
-    guard !missingIndices.isEmpty else { return (0..<total).compactMap { byIndex[$0] } }
+      item, stage: .translate, Fraction(Double(initial.count) / Double(total)),
+      step: .init(done: initial.count, total: total))
 
+    let state = TranscriptTranslationState(byIndex: initial)
     let sourceDigest = Self.source(of: sentences)
-    let persist: ([(Int, String)]) async throws(StageStop) -> Void = { pairs in
-      if Task.isCancelled { return }
-      if pairs.isEmpty { return }
-      for (idx, line) in pairs { byIndex[idx] = line }
-      var contiguous: [String] = []
-      while let line = byIndex[contiguous.count] { contiguous.append(line) }
-      try stored {
-        let kept = try JSONEncoder().encode(
-          PartialTranslation(identity: identity, source: sourceDigest, lines: contiguous, byIndex: byIndex))
-        _ = try context.store.saveWork(kept, named: partial, of: item)
+    let flusher = makeTranscriptFlusher(
+      state: state, total: total, partial: partial, identity: identity, sourceDigest: sourceDigest)
+
+    let uncached = (0..<total).filter { initial[$0] == nil }
+    let neededSet = Set(
+      ArticlePassages.filterTranslatable(uncached.map { sentences[$0] }, into: basePrompt.language))
+    var instantPairs: [(Int, String)] = []
+    var missingIndices: [Int] = []
+    for idx in uncached {
+      let text = sentences[idx]
+      let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !trimmed.isEmpty, !neededSet.contains(text) {
+        instantPairs.append((idx, text))
+      } else {
+        missingIndices.append(idx)
       }
-      let done = byIndex.count
-      await queue.progress(
-        item, stage: .translate, Fraction(Double(done) / Double(total)), step: .init(done: done, total: total))
-      await context.notify([.translation(item)])
+    }
+
+    if !missingIndices.isEmpty, !work.settings.smart {
+      let cachedHits = await work.cached(missingIndices.map { sentences[$0] }, using: basePrompt)
+      if !cachedHits.isEmpty {
+        var stillMissing: [Int] = []
+        for idx in missingIndices {
+          if let hit = cachedHits[sentences[idx]] {
+            instantPairs.append((idx, hit))
+          } else {
+            stillMissing.append(idx)
+          }
+        }
+        missingIndices = stillMissing
+      }
+    } else if !missingIndices.isEmpty {
+      let firstSlice = Array(missingIndices.prefix(Self.firstTranslationBatch))
+      let cachedFirst = await work.cached(firstSlice.map { sentences[$0] }, using: basePrompt)
+      if !cachedFirst.isEmpty {
+        var resolvedFirst: Set<Int> = []
+        for idx in firstSlice {
+          if let hit = cachedFirst[sentences[idx]] {
+            instantPairs.append((idx, hit))
+            resolvedFirst.insert(idx)
+          }
+        }
+        if !resolvedFirst.isEmpty {
+          missingIndices.removeAll { resolvedFirst.contains($0) }
+        }
+      }
+    }
+
+    if !instantPairs.isEmpty {
+      await flusher.emit(instantPairs)
+      try await flusher.drain()
+    }
+    guard !missingIndices.isEmpty else {
+      let done = await state.snapshot()
+      return (0..<total).compactMap { done[$0] }
     }
 
     let indexBatches = Batches.pieces(
       of: missingIndices, first: Self.firstTranslationBatch, size: Self.translationBatch)
-    guard let firstIndices = indexBatches.first else { return (0..<total).compactMap { byIndex[$0] } }
+    guard let firstIndices = indexBatches.first else {
+      let done = await state.snapshot()
+      return (0..<total).compactMap { done[$0] }
+    }
     let restIndices = Array(indexBatches.dropFirst())
 
     if !restIndices.isEmpty && work.settings.smart {
       let firstBatch = firstIndices.map { sentences[$0] }
       let firstPrompt = basePrompt.with(previous: Self.windowBefore(firstIndices.first ?? 0, in: sentences))
-      async let extracted = work.extractGlossary(from: sentences, kind: .transcript, language: basePrompt.language)
+      let glossaryLanguage = basePrompt.language
+      let glossaryTask = Task { () -> String? in
+        await work.extractGlossary(from: sentences, kind: .transcript, language: glossaryLanguage)
+      }
+      defer { glossaryTask.cancel() }
+
       let firstLines: [String]
       do throws(HostError) {
-        firstLines = try await work.translate(firstBatch, using: firstPrompt, foreground: true)
+        firstLines = try await work.translate(firstBatch, using: firstPrompt, foreground: true) { offset, text in
+          guard firstIndices.indices.contains(offset) else { return }
+          await flusher.emit(firstIndices[offset], text)
+        }
       } catch {
+        try? await flusher.drain()
         throw .failed(Self.describe(error))
       }
-      try await persist(Array(zip(firstIndices, firstLines)))
-      guard !Task.isCancelled else { return (0..<total).compactMap { byIndex[$0] } }
-      let sharedPrompt = basePrompt.with(glossary: await extracted)
-      try await translate(restIndices, of: sentences, using: sharedPrompt, work: work, persist: persist)
-      return (0..<total).compactMap { byIndex[$0] }
+      await flusher.emit(Array(zip(firstIndices, firstLines)))
+      try await flusher.drain()
+      if Task.isCancelled {
+        let done = await state.snapshot()
+        return (0..<total).compactMap { done[$0] }
+      }
+
+      let extracted = await glossaryTask.value(within: Self.glossaryPatience) ?? nil
+      let sharedPrompt = basePrompt.with(glossary: extracted)
+      let flatRest = restIndices.flatMap { $0 }
+      let cachedRest = await work.cached(flatRest.map { sentences[$0] }, using: sharedPrompt)
+      var remainingRestIndices = flatRest
+      if !cachedRest.isEmpty {
+        var restHits: [(Int, String)] = []
+        remainingRestIndices = []
+        for idx in flatRest {
+          if let hit = cachedRest[sentences[idx]] {
+            restHits.append((idx, hit))
+          } else {
+            remainingRestIndices.append(idx)
+          }
+        }
+        await flusher.emit(restHits)
+        try await flusher.drain()
+      }
+      if !remainingRestIndices.isEmpty {
+        let remainingBatches = Batches.pieces(of: remainingRestIndices, size: Self.translationBatch)
+        try await translate(remainingBatches, of: sentences, using: sharedPrompt, work: work, flusher: flusher)
+      }
+      let done = await state.snapshot()
+      return (0..<total).compactMap { done[$0] }
     }
+
     try await translate(
-      indexBatches, of: sentences, using: basePrompt, work: work, firstIsForeground: true, persist: persist)
-    return (0..<total).compactMap { byIndex[$0] }
+      indexBatches, of: sentences, using: basePrompt, work: work, firstIsForeground: true, flusher: flusher)
+    let done = await state.snapshot()
+    return (0..<total).compactMap { done[$0] }
   }
 
   private func translate(
     _ batches: [[Int]], of sentences: [String], using prompt: TranslationPrompt, work: TranscriptWork,
-    firstIsForeground: Bool = false, persist: ([(Int, String)]) async throws(StageStop) -> Void
+    firstIsForeground: Bool = false, flusher: ProgressiveFlusher<Int>
   ) async throws(StageStop) {
-    let entries: [(batch: [String], previous: [String], foreground: Bool)] = batches.enumerated().map { offset, batch in
-      (
-        batch.map { sentences[$0] }, Self.windowBefore(batch.first ?? 0, in: sentences),
-        firstIsForeground && offset == 0
-      )
-    }
+    let entries: [(indices: [Int], batch: [String], previous: [String], foreground: Bool)] =
+      batches.enumerated().map { offset, batch in
+        (
+          batch,
+          batch.map { sentences[$0] },
+          Self.windowBefore(batch.first ?? 0, in: sentences),
+          firstIsForeground && offset == 0
+        )
+      }
     var patience = Patience()
-    try await Batches.runUnordered(entries, parallelism: work.parallelism) {
-      @Sendable (_: Int, entry: (batch: [String], previous: [String], foreground: Bool))
-        async throws(StageStop) -> PartialAnswer in
-      await work.translateInParts(
-        entry.batch, using: prompt.with(previous: entry.previous), foreground: entry.foreground)
-    } keep: { index, answer async throws(StageStop) in
-      try await persist(answer.lines.map { (batches[index][$0.key], $0.value) })
-      try patience.note(answer)
+    do throws(StageStop) {
+      try await Batches.runUnordered(entries, parallelism: work.parallelism) {
+        @Sendable
+        (
+          _: Int,
+          entry: (indices: [Int], batch: [String], previous: [String], foreground: Bool)
+        ) async throws(StageStop) -> PartialAnswer in
+        let indices = entry.indices
+        return await work.translateInParts(
+          entry.batch, using: prompt.with(previous: entry.previous), foreground: entry.foreground
+        ) { offset, text in
+          guard indices.indices.contains(offset) else { return }
+          await flusher.emit(indices[offset], text)
+        }
+      } keep: { index, answer async throws(StageStop) in
+        let pairs = answer.lines.compactMap { offset, value -> (Int, String)? in
+          guard batches[index].indices.contains(offset) else { return nil }
+          return (batches[index][offset], value)
+        }
+        await flusher.emit(pairs)
+        try patience.note(answer)
+      }
+    } catch {
+      try? await flusher.drain()
+      throw error
     }
+    try await flusher.drain()
     if let reason = patience.reason, !Task.isCancelled { throw .failed(reason) }
+  }
+
+  private func makeTranscriptFlusher(
+    state: TranscriptTranslationState, total: Int, partial: String, identity: String, sourceDigest: String
+  ) -> ProgressiveFlusher<Int> {
+    let targetItem = item
+    let context = context
+    let queue = queue
+    return ProgressiveFlusher<Int> { pairs async throws(StageStop) in
+      if Task.isCancelled || pairs.isEmpty { return }
+      let (byIndex, contiguous) = await state.merge(pairs)
+      do {
+        let kept = try JSONEncoder().encode(
+          PartialTranslation(identity: identity, source: sourceDigest, lines: contiguous, byIndex: byIndex))
+        _ = try context.store.saveWork(kept, named: partial, of: targetItem)
+      } catch {
+        throw .failed(Self.describe(HostError(error)))
+      }
+      let done = byIndex.count
+      await queue.progress(
+        targetItem, stage: .translate, Fraction(Double(done) / Double(total)),
+        step: .init(done: done, total: total))
+      await context.notify([.translation(targetItem)])
+    }
   }
 
   private static func windowBefore(_ index: Int, in sentences: [String]) -> [String] {
@@ -204,5 +329,28 @@ extension JobRun {
     case .olderMac: "the other Mac runs an older Loci"
     case .unsupportedBook(let problem): "not a book Loci can read: \(problem.rawValue)"
     }
+  }
+}
+
+private actor TranscriptTranslationState {
+  private var byIndex: [Int: String]
+
+  init(byIndex: [Int: String]) {
+    self.byIndex = byIndex
+  }
+
+  func merge(_ pairs: [(Int, String)]) -> (byIndex: [Int: String], contiguous: [String]) {
+    for (index, line) in pairs {
+      byIndex[index] = line
+    }
+    var contiguous: [String] = []
+    while let line = byIndex[contiguous.count] {
+      contiguous.append(line)
+    }
+    return (byIndex, contiguous)
+  }
+
+  func snapshot() -> [Int: String] {
+    byIndex
   }
 }

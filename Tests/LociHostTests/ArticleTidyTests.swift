@@ -5,7 +5,7 @@ import Testing
 
 @testable import LociHost
 
-/// Tidying an article on request (TD-S2 to TD-S5).
+/// Tidying an article on request (TD-S2 to TD-S6) and `t=0` first-screen translation behavior.
 struct ArticleTidyTests {
   static let notes =
     (["# Notes on tail latency", "Paragraph 1 about **queueing**."] + (2...8).map { "Paragraph \($0) about queueing." }
@@ -141,6 +141,68 @@ struct ArticleTidyTests {
     }
   }
 
+  @Test func firstScreenMicroBatchDeliversImmediatelyWhileSurveyIsBlocked() async throws {
+    try await withModelHost { host, _, network, _ in
+      _ = try await configureModels(host)
+      let text = (["# Fast Lead"] + (1...24).map { "Visible paragraph \($0)." } + ["Continue reading: Footer"])
+        .joined(separator: "\n\n")
+      let choice = ImportChoice(
+        keeping: .online, quality: .audio, siteSubtitles: false, recognition: nil,
+        translation: .init(language: "fr", model: nil))
+      await network.looks.close()
+      let start = ContinuousClock.now
+      let item = try await host.run(AddLink(url: Links.url(Links.article), articleHTML: text, choice: choice))
+      let firstPaint = await value(host.subscribe(OneItem(item: item.id))) {
+        ($0.translation?.passages.count ?? 0) >= 3
+      }
+      let firstElapsed = start.duration(to: .now)
+      #expect(
+        firstPaint?.translation?.passages.prefix(3).map(\.source) == [
+          "# Fast Lead", "Visible paragraph 1.", "Visible paragraph 2.",
+        ])
+      #expect(firstElapsed < .milliseconds(1100))
+
+      await network.looks.open()
+      _ = try #require(await job(host, item.id, where: isDone))
+      #expect(try await host.itemPage(item.id).text?.contains("Continue reading") == false)
+    }
+  }
+
+  @Test func nonTranslatableCodeMathAndURLsSkipTheModelLocallyInZeroMs() async throws {
+    try await withModelHost { host, _, network, _ in
+      _ = try await configureModels(host)
+      let markdown = """
+        # Benchmarks
+
+        ```swift
+        let throughput = 100
+        ```
+
+        $$\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}$$
+
+        $x_1 + x_2 = y$
+
+        `swift test --parallel`
+
+        https://example.com/spec
+
+        ---
+
+        42.5%
+
+        Plans cost $10 or $20 depending on seats.
+        """
+      let item = try await host.run(AddTextItem(fileName: "tech.md", text: markdown))
+      _ = try await host.run(TranslateArticle(item: item.id))
+      _ = try #require(await job(host, item.id, where: isDone))
+
+      let sent = await network.translationInputs.flatMap { $0 }
+      #expect(sent == ["# Benchmarks", "Plans cost $10 or $20 depending on seats."])
+      let page = try await host.itemPage(item.id)
+      #expect(page.translation?.passages.count == 2)
+    }
+  }
+
   @Test func passagesSentBackUntranslatedAreAskedForAgain() async throws {
     try await withModelHost { host, _, network, _ in
       _ = try await configureModels(host)
@@ -198,7 +260,67 @@ struct ArticleTidyTests {
     }
   }
 
+  @Test func nonStreamingEndpointFallbackAndZeroMsTranscriptSkipWorkEndToEnd() async throws {
+    let fallbackNet = StreamRejectingNetwork()
+    let client = ModelClient(network: fallbackNet, pause: { _ in })
+    var provider = ModelProvider(.openAI)
+    provider.models = [ProviderModel(id: "m", checked: true)]
+    let service = ModelService(on: provider, at: try #require(provider.address), model: "m")
+    var deltas = ""
+    for try await chunk in client.streamAnswer("Prompt", using: service, key: "k") { deltas += chunk }
+    #expect(deltas == "<<<1>>> Bonjour")
+
+    try await withModelHost { host, world, network, _ in
+      _ = try await configureModels(host)
+      let cues = [
+        "00:00:00.000 --> 00:00:01.000\nOpening remark.\n\n",
+        "00:00:02.000 --> 00:00:03.000\n$$E = mc^2$$\n\n",
+        "00:00:04.000 --> 00:00:05.000\n2026\n\n",
+        "00:00:06.000 --> 00:00:07.000\nhttps://example.com/live\n\n",
+        "00:00:08.000 --> 00:00:09.000\nClosing remark.\n\n",
+      ].joined()
+      world.programs.site(Links.youtube, FakeSite(title: "Talk", subtitles: "WEBVTT\n\n" + cues))
+      let item = try await host.run(AddLink(url: Links.url(Links.youtube)))
+      _ = try #require(await job(host, item.id, where: isDone))
+      let media = try await host.run(ReadMediaPage(item: item.id))
+      #expect(
+        media.translations.first?.lines == [
+          "translated Opening remark.", "$$E = mc^2$$", "2026", "https://example.com/live",
+          "translated Closing remark.",
+        ])
+      #expect(await network.translationInputs.flatMap { $0 } == ["Opening remark.", "Closing remark."])
+    }
+  }
+
   private static func running(_ page: ItemPage) -> Bool {
     if case .running = page.tidying { true } else { false }
+  }
+}
+
+private actor StreamRejectingNetwork: Network {
+  func data(for request: URLRequest) async throws(FetchError) -> (Data, HTTPURLResponse) {
+    guard let url = request.url,
+      let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+    else { throw FetchError(reason: "missing url") }
+    return (Data("{\"choices\":[{\"message\":{\"content\":\"<<<1>>> Bonjour\"}}]}".utf8), response)
+  }
+
+  func streamLines(for request: URLRequest) async throws(FetchError)
+    -> (AsyncThrowingStream<String, any Error>, HTTPURLResponse)
+  {
+    guard let url = request.url,
+      let response = HTTPURLResponse(url: url, statusCode: 400, httpVersion: nil, headerFields: nil)
+    else { throw FetchError(reason: "missing url") }
+    let stream = AsyncThrowingStream<String, any Error> { continuation in
+      continuation.yield("{\"error\":{\"message\":\"stream is not supported on this endpoint\"}}")
+      continuation.finish()
+    }
+    return (stream, response)
+  }
+
+  func download(_ request: URLRequest, progress: @escaping @Sendable (Fraction?) -> Void) async throws(FetchError)
+    -> URL
+  {
+    throw FetchError(reason: "no downloads")
   }
 }

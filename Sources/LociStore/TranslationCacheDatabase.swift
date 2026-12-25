@@ -3,22 +3,36 @@ import Foundation
 import GRDB
 import Synchronization
 
-/// Single-file SQLite WAL translation cache with batched reads/writes and byte-budget LRU eviction.
+/// Single-file SQLite WAL translation cache with in-memory hot lookups, bulk `WHERE IN` reads, single-transaction
+/// writes, O(1) trigger-maintained byte accounting, and byte-budget LRU eviction.
 public final class TranslationCacheDatabase: Sendable {
   public static let defaultByteLimit: Int64 = 50 * 1024 * 1024
   public static let defaultTargetBytes: Int64 = 40 * 1024 * 1024
+  private static let sqlChunkSize = 900
+  private static let hotEntryLimit = 4096
+  private static let hotByteCeiling: Int64 = 2 * 1024 * 1024
+  private static let pendingTouchFlushThreshold = 2048
+
+  private struct HotState: Sendable {
+    var entries: [String: String] = [:]
+    var hotBytes: Int64 = 0
+    var pendingTouches: [String: Int64] = [:]
+  }
 
   public let url: URL
   public let byteLimit: Int64
   public let targetBytes: Int64
+  private let hotBudget: Int64
   private let pool: DatabasePool
   private let clock: Mutex<Int64>
+  private let hot = Mutex(HotState())
 
   private init(url: URL, pool: DatabasePool, byteLimit: Int64, targetBytes: Int64) {
     self.url = url
     self.pool = pool
     self.byteLimit = byteLimit
     self.targetBytes = min(targetBytes, byteLimit)
+    hotBudget = min(Self.hotByteCeiling, max(0, self.targetBytes))
     clock = Mutex(Int64(Date().timeIntervalSince1970 * 1_000_000))
   }
 
@@ -49,7 +63,8 @@ public final class TranslationCacheDatabase: Sendable {
         try db.execute(sql: "PRAGMA synchronous = NORMAL")
       }
       try db.execute(sql: "PRAGMA temp_store = MEMORY")
-      try db.execute(sql: "PRAGMA cache_size = -8000")
+      try db.execute(sql: "PRAGMA cache_size = -16000")
+      try db.execute(sql: "PRAGMA mmap_size = 67108864")
     }
     let pool = try DatabasePool(path: path, configuration: configuration)
     try pool.write { db in
@@ -62,55 +77,82 @@ public final class TranslationCacheDatabase: Sendable {
             used_at INTEGER NOT NULL
           );
           CREATE INDEX IF NOT EXISTS translation_cache_used_at ON translation_cache(used_at);
+          CREATE TABLE IF NOT EXISTS translation_cache_stats (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            total_bytes INTEGER NOT NULL
+          );
+          INSERT OR IGNORE INTO translation_cache_stats (id, total_bytes)
+            VALUES (1, COALESCE((SELECT SUM(bytes) FROM translation_cache), 0));
+          CREATE TRIGGER IF NOT EXISTS translation_cache_ai AFTER INSERT ON translation_cache BEGIN
+            UPDATE translation_cache_stats SET total_bytes = total_bytes + NEW.bytes WHERE id = 1;
+          END;
+          CREATE TRIGGER IF NOT EXISTS translation_cache_ad AFTER DELETE ON translation_cache BEGIN
+            UPDATE translation_cache_stats SET total_bytes = MAX(0, total_bytes - OLD.bytes) WHERE id = 1;
+          END;
+          CREATE TRIGGER IF NOT EXISTS translation_cache_au AFTER UPDATE OF bytes ON translation_cache BEGIN
+            UPDATE translation_cache_stats SET total_bytes = MAX(0, total_bytes - OLD.bytes + NEW.bytes) WHERE id = 1;
+          END;
           """)
     }
     return TranslationCacheDatabase(url: url, pool: pool, byteLimit: byteLimit, targetBytes: targetBytes)
   }
 
-  /// Reads all cached translations for `keys` in one batched SQLite transaction and refreshes `used_at` on hits.
+  /// Reads all cached translations for `keys` using hot in-memory hits plus a single bulk `WHERE key IN (...)` read,
+  /// coalescing `used_at` refreshes in memory so cache reads never take an exclusive SQLite write lock.
   public func read(keys: [TranslationCacheKey]) -> [TranslationCacheKey: String] {
-    var unique: [String] = []
-    var seen: Set<String> = []
-    unique.reserveCapacity(keys.count)
-    for key in keys where seen.insert(key.digest).inserted {
-      unique.append(key.digest)
+    guard !keys.isEmpty else { return [:] }
+    let usedAt = nextUsedAt()
+    var uniqueMisses: [String] = []
+    var seen: Set<String> = Set(minimumCapacity: keys.count)
+    var found: [String: String] = Dictionary(minimumCapacity: keys.count)
+
+    let shouldFlushTouches = hot.withLock { state in
+      for key in keys where seen.insert(key.digest).inserted {
+        if let hit = state.entries[key.digest] {
+          found[key.digest] = hit
+          state.pendingTouches[key.digest] = usedAt
+        } else {
+          uniqueMisses.append(key.digest)
+        }
+      }
+      return state.pendingTouches.count >= Self.pendingTouchFlushThreshold
     }
-    guard !unique.isEmpty else { return [:] }
-    let found: [String: String]
-    do {
-      found = try pool.read { db in
-        var values: [String: String] = Dictionary(minimumCapacity: unique.count)
-        for start in stride(from: 0, to: unique.count, by: 500) {
-          let slice = Array(unique[start..<min(start + 500, unique.count)])
-          let marks = slice.map { _ in "?" }.joined(separator: ",")
-          let rows = try Row.fetchAll(
-            db, sql: "SELECT key, value FROM translation_cache WHERE key IN (\(marks))",
-            arguments: StatementArguments(slice))
-          for row in rows {
-            let digest: String = row["key"]
-            let text: String = row["value"]
-            values[digest] = text
+
+    if !uniqueMisses.isEmpty {
+      let loaded: [String: String] =
+        (try? pool.read { db in
+          var values: [String: String] = Dictionary(minimumCapacity: uniqueMisses.count)
+          for start in stride(from: 0, to: uniqueMisses.count, by: Self.sqlChunkSize) {
+            let slice = Array(uniqueMisses[start..<min(start + Self.sqlChunkSize, uniqueMisses.count)])
+            let marks = Array(repeating: "?", count: slice.count).joined(separator: ",")
+            let rows = try Row.fetchAll(
+              db, sql: "SELECT key, value FROM translation_cache WHERE key IN (\(marks))",
+              arguments: StatementArguments(slice))
+            for row in rows {
+              let digest: String = row["key"]
+              let text: String = row["value"]
+              values[digest] = text
+            }
+          }
+          return values
+        }) ?? [:]
+
+      if !loaded.isEmpty {
+        found.merge(loaded) { _, new in new }
+        hot.withLock { state in
+          for (digest, text) in loaded {
+            state.pendingTouches[digest] = usedAt
+            storeInHot(&state, digest: digest, text: text)
           }
         }
-        return values
       }
-    } catch {
-      return [:]
     }
+
+    if shouldFlushTouches {
+      flushPendingTouches()
+    }
+
     guard !found.isEmpty else { return [:] }
-    let hitDigests = Array(found.keys)
-    let usedAt = nextUsedAt()
-    try? pool.write { db in
-      for start in stride(from: 0, to: hitDigests.count, by: 500) {
-        let slice = Array(hitDigests[start..<min(start + 500, hitDigests.count)])
-        let marks = slice.map { _ in "?" }.joined(separator: ",")
-        var arguments: [any DatabaseValueConvertible] = [usedAt]
-        arguments.append(contentsOf: slice)
-        try db.execute(
-          sql: "UPDATE translation_cache SET used_at = ? WHERE key IN (\(marks))",
-          arguments: StatementArguments(arguments))
-      }
-    }
     var result: [TranslationCacheKey: String] = Dictionary(minimumCapacity: found.count)
     for (digest, text) in found {
       result[TranslationCacheKey(digest: digest)] = text
@@ -118,34 +160,65 @@ public final class TranslationCacheDatabase: Sendable {
     return result
   }
 
-  /// Writes all entries in a single transaction and evicts the least-recently-used rows when over `byteLimit`.
+  /// Writes all entries in a single transaction, drains coalesced LRU touches, and evicts oldest rows if over budget.
   public func write(_ translations: [TranslationCacheKey: String]) throws {
     guard !translations.isEmpty else { return }
     let usedAt = nextUsedAt()
+    let writtenDigests = Set(translations.keys.map(\.digest))
+    let touches = hot.withLock { state -> [String: Int64] in
+      let drained = state.pendingTouches
+      state.pendingTouches.removeAll(keepingCapacity: true)
+      return drained
+    }
+    var evictedDigests: [String] = []
     try pool.write { db in
+      try applyTouches(touches, skipping: writtenDigests, in: db)
       let insert = try db.cachedStatement(
         sql: "INSERT OR REPLACE INTO translation_cache (key, value, bytes, used_at) VALUES (?, ?, ?, ?)")
       for (key, text) in translations {
         try insert.execute(arguments: [key.digest, text, Int64(text.utf8.count), usedAt])
       }
-      let total = try Int64.fetchOne(db, sql: "SELECT COALESCE(SUM(bytes), 0) FROM translation_cache") ?? 0
+      let total =
+        try Int64.fetchOne(db, sql: "SELECT total_bytes FROM translation_cache_stats WHERE id = 1")
+        ?? (try Int64.fetchOne(db, sql: "SELECT COALESCE(SUM(bytes), 0) FROM translation_cache") ?? 0)
       if total > byteLimit {
-        try evict(in: db, currentTotal: total)
+        evictedDigests = try evict(in: db, currentTotal: total)
+      }
+    }
+    hot.withLock { state in
+      for doomed in evictedDigests {
+        if let removed = state.entries.removeValue(forKey: doomed) {
+          state.hotBytes = max(0, state.hotBytes - Int64(removed.utf8.count))
+        }
+        state.pendingTouches.removeValue(forKey: doomed)
+      }
+      let evictedSet = Set(evictedDigests)
+      for (key, text) in translations where !evictedSet.contains(key.digest) {
+        storeInHot(&state, digest: key.digest, text: text)
       }
     }
   }
 
-  /// Total cached text bytes in O(1) SQLite query.
+  /// Total cached text bytes in O(1) from the trigger-maintained statistics row.
   public func bytes() -> Int64 {
     (try? pool.read { db in
-      try Int64.fetchOne(db, sql: "SELECT COALESCE(SUM(bytes), 0) FROM translation_cache") ?? 0
+      if let tracked = try Int64.fetchOne(db, sql: "SELECT total_bytes FROM translation_cache_stats WHERE id = 1") {
+        return tracked
+      }
+      return try Int64.fetchOne(db, sql: "SELECT COALESCE(SUM(bytes), 0) FROM translation_cache") ?? 0
     }) ?? 0
   }
 
-  /// Clears every cached entry, compacts the database file, and truncates its WAL.
+  /// Clears every cached entry, empties hot memory, compacts the database file, and truncates its WAL.
   public func clear() throws {
+    hot.withLock { state in
+      state.entries.removeAll()
+      state.hotBytes = 0
+      state.pendingTouches.removeAll()
+    }
     try pool.write { db in
       try db.execute(sql: "DELETE FROM translation_cache")
+      try db.execute(sql: "UPDATE translation_cache_stats SET total_bytes = 0 WHERE id = 1")
     }
     try pool.writeWithoutTransaction { db in
       try db.execute(sql: "VACUUM")
@@ -153,7 +226,42 @@ public final class TranslationCacheDatabase: Sendable {
     }
   }
 
-  private func evict(in db: Database, currentTotal: Int64) throws {
+  private func flushPendingTouches() {
+    let touches = hot.withLock { state -> [String: Int64] in
+      let drained = state.pendingTouches
+      state.pendingTouches.removeAll(keepingCapacity: true)
+      return drained
+    }
+    guard !touches.isEmpty else { return }
+    try? pool.write { db in
+      try applyTouches(touches, skipping: [], in: db)
+    }
+  }
+
+  private func applyTouches(_ touches: [String: Int64], skipping: Set<String>, in db: Database) throws {
+    guard !touches.isEmpty else { return }
+    let update = try db.cachedStatement(
+      sql: "UPDATE translation_cache SET used_at = ? WHERE key = ? AND used_at < ?")
+    for (digest, stamp) in touches where !skipping.contains(digest) {
+      try update.execute(arguments: [stamp, digest, stamp])
+    }
+  }
+
+  private func storeInHot(_ state: inout HotState, digest: String, text: String) {
+    let cost = Int64(text.utf8.count)
+    guard hotBudget > 0, cost <= hotBudget else { return }
+    if let previous = state.entries[digest] {
+      state.hotBytes = max(0, state.hotBytes - Int64(previous.utf8.count))
+    }
+    if state.entries.count >= Self.hotEntryLimit || state.hotBytes + cost > hotBudget {
+      state.entries.removeAll(keepingCapacity: true)
+      state.hotBytes = 0
+    }
+    state.entries[digest] = text
+    state.hotBytes += cost
+  }
+
+  private func evict(in db: Database, currentTotal: Int64) throws -> [String] {
     var remaining = currentTotal
     var doomed: [String] = []
     let cursor = try Row.fetchCursor(
@@ -164,14 +272,15 @@ public final class TranslationCacheDatabase: Sendable {
       doomed.append(digest)
       remaining -= size
     }
-    guard !doomed.isEmpty else { return }
-    for start in stride(from: 0, to: doomed.count, by: 500) {
-      let slice = Array(doomed[start..<min(start + 500, doomed.count)])
-      let marks = slice.map { _ in "?" }.joined(separator: ",")
+    guard !doomed.isEmpty else { return [] }
+    for start in stride(from: 0, to: doomed.count, by: Self.sqlChunkSize) {
+      let slice = Array(doomed[start..<min(start + Self.sqlChunkSize, doomed.count)])
+      let marks = Array(repeating: "?", count: slice.count).joined(separator: ",")
       try db.execute(
         sql: "DELETE FROM translation_cache WHERE key IN (\(marks))",
         arguments: StatementArguments(slice))
     }
+    return doomed
   }
 
   private func nextUsedAt() -> Int64 {

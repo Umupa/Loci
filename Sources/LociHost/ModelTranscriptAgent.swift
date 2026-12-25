@@ -7,41 +7,62 @@ struct ModelTranscriptAgent: TranscriptAgent {
 
   init(
     service: ModelService, key: String, client: ModelClient, gate: Gate,
-    limiter: ProviderLimiter? = nil, parallelism: Int, defaultPriority: Gate.Priority = .background
+    limiter: ProviderLimiter? = nil, window: AdaptiveWindow? = nil,
+    parallelism: Int, defaultPriority: Gate.Priority = .background
   ) {
     self.service = service
+    let adaptive =
+      window ?? AdaptiveWindow(initial: parallelism, ceiling: max(parallelism, AdaptiveWindow.defaultCeiling))
     let onSignal: (@Sendable (ModelClient.Signal) -> Void)?
     if let limiter {
       onSignal = { signal in Task { await limiter.record(signal) } }
     } else {
       onSignal = nil
     }
+    let onEvent: @Sendable (ModelClient.AttemptEvent) -> Void = { event in
+      Task {
+        switch event {
+        case .succeeded:
+          await adaptive.recordSuccess()
+        case .rateLimited(let retryAfter):
+          await adaptive.recordRateLimit(retryAfter: retryAfter)
+        }
+      }
+    }
     let ask: @Sendable (TranscriptWriting.Call) async throws(HostError) -> String = { call in
       try await Self.perform(
         call, service: service, key: key, client: client, gate: gate, limiter: limiter,
-        defaultPriority: defaultPriority, onSignal: onSignal)
+        window: adaptive, defaultPriority: defaultPriority, onSignal: onSignal, onEvent: onEvent)
     }
     let streamAsk: @Sendable (TranscriptWriting.Call) -> AsyncThrowingStream<String, any Error> = { call in
       Self.stream(
         call, service: service, key: key, client: client, gate: gate, limiter: limiter,
-        defaultPriority: defaultPriority, onSignal: onSignal)
+        window: adaptive, defaultPriority: defaultPriority, onSignal: onSignal, onEvent: onEvent)
     }
     writing = TranscriptWriting(parallelism: parallelism, author: "model", askCall: ask, streamCall: streamAsk)
   }
 
   private static func perform(
     _ call: TranscriptWriting.Call, service: ModelService, key: String, client: ModelClient, gate: Gate,
-    limiter: ProviderLimiter?, defaultPriority: Gate.Priority,
-    onSignal: (@Sendable (ModelClient.Signal) -> Void)?
+    limiter: ProviderLimiter?, window: AdaptiveWindow, defaultPriority: Gate.Priority,
+    onSignal: (@Sendable (ModelClient.Signal) -> Void)?,
+    onEvent: @escaping @Sendable (ModelClient.AttemptEvent) -> Void
   ) async throws(HostError) -> String {
     let priority = call.priority ?? defaultPriority
+    let timeout = call.timeout ?? 120
     do {
+      if priority < .foreground {
+        try await window.waitCooldown()
+      }
       return try await gate.through(priority: priority) {
         let run: @Sendable () async throws -> String = {
           try Task.checkCancellation()
+          if priority < .foreground {
+            try await window.waitCooldown()
+          }
           return try await client.answer(
             call.prompt, system: call.system, using: service, key: key,
-            temperature: call.temperature, onSignal: onSignal)
+            temperature: call.temperature, timeout: timeout, onSignal: onSignal, onEvent: onEvent)
         }
         if let limiter {
           return try await limiter.through(priority: priority, run)
@@ -61,19 +82,27 @@ struct ModelTranscriptAgent: TranscriptAgent {
 
   private static func stream(
     _ call: TranscriptWriting.Call, service: ModelService, key: String, client: ModelClient, gate: Gate,
-    limiter: ProviderLimiter?, defaultPriority: Gate.Priority,
-    onSignal: (@Sendable (ModelClient.Signal) -> Void)?
+    limiter: ProviderLimiter?, window: AdaptiveWindow, defaultPriority: Gate.Priority,
+    onSignal: (@Sendable (ModelClient.Signal) -> Void)?,
+    onEvent: @escaping @Sendable (ModelClient.AttemptEvent) -> Void
   ) -> AsyncThrowingStream<String, any Error> {
     let priority = call.priority ?? defaultPriority
+    let timeout = call.timeout ?? 45
     return AsyncThrowingStream { continuation in
       let task = Task {
         do {
+          if priority < .foreground {
+            try await window.waitCooldown()
+          }
           try await gate.through(priority: priority) {
             let run: @Sendable () async throws -> Void = {
               try Task.checkCancellation()
+              if priority < .foreground {
+                try await window.waitCooldown()
+              }
               let deltas = client.streamAnswer(
                 call.prompt, system: call.system, using: service, key: key,
-                temperature: call.temperature, onSignal: onSignal)
+                temperature: call.temperature, timeout: timeout, onSignal: onSignal, onEvent: onEvent)
               for try await delta in deltas {
                 try Task.checkCancellation()
                 continuation.yield(delta)
