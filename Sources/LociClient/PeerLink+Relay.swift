@@ -29,10 +29,14 @@ extension PeerLink {
   }
 
   /// Updates the underlying default relay access and hot-reconnects if this peer uses the default relay.
-  func updateDefaultRelay(_ relay: Relay) async {
+  func updateDefaultRelay(_ relay: Relay?) async {
     let previousEffective = access.effectiveRelay(override: activeRelayURL)
-    access.relay = relay
-    access.hasDefaultRelay = true
+    if let relay {
+      access.relay = relay
+      access.hasDefaultRelay = true
+    } else {
+      access.hasDefaultRelay = false
+    }
     let nextEffective = access.effectiveRelay(override: activeRelayURL)
     guard previousEffective != nextEffective else { return }
     await reconnectRelayIfNeeded()

@@ -6,12 +6,19 @@ import LociStore
 
 extension MachinesService {
   /// The relay this Mac currently registers with: the configured self-hosted relay (using only its own optional key,
-  /// never the default relay's key), or `defaultRelay` when `customRelayURL` is `nil`.
-  var effectiveRelay: Relay {
+  /// never the default relay's key), `defaultRelay` when `customRelayURL` is `nil`, or `nil` when neither exists.
+  var effectiveRelay: Relay? {
     if let customRelayURL {
       return Relay(address: customRelayURL, registrationKey: customRelayKey)
     }
     return defaultRelay
+  }
+
+  func syncAvailability() {
+    let next: RemoteAvailability = effectiveRelay != nil ? .available : .missingRelay
+    if availabilityBox.set(next) {
+      publishRoster()
+    }
   }
 
   func makeAgent(for relay: Relay) -> RelayAgent {
@@ -22,7 +29,8 @@ extension MachinesService {
 
   func startAgentLoop() {
     agentTask?.cancel()
-    let currentAgent = agent
+    agentTask = nil
+    guard let currentAgent = agent else { return }
     agentTask = Task { [weak self] in
       for await event in currentAgent.run() {
         guard !Task.isCancelled else { return }
@@ -44,11 +52,15 @@ extension MachinesService {
       let saved = try await local.run(settings)
       let current = await relayCoordinator.currentConfig()
       if current.url != saved.url {
-        _ = try await relayCoordinator.apply(settings)
+        let updated = try await relayCoordinator.apply(settings)
+        await applyRelayConfig(updated)
+      } else {
+        await applyRelayConfig(current)
       }
       return saved
     } catch .olderMac, .offline {
       let updated = try await relayCoordinator.apply(settings, fallbackURL: customRelayURL)
+      await applyRelayConfig(updated)
       return updated.settings
     }
   }
@@ -71,25 +83,33 @@ extension MachinesService {
     try await paired.setClientRelayURL(url)
   }
 
-  /// Hot-switches `RelayAgent` and `PairedMacs` to the updated self-hosted relay configuration and notifies
-  /// connected peers over `RelaySettings.feed`.
+  /// Hot-switches `RelayAgent` and `PairedMacs` to the updated self-hosted relay configuration, stopping relay
+  /// registration cleanly when cleared on a build without a built-in relay.
   func applyRelayConfig(_ config: StoredRelayConfig) async {
     let nextURL = config.url
     let nextKey = nextURL == nil ? nil : config.registrationKey
-    guard nextURL != customRelayURL || nextKey != customRelayKey else { return }
+    guard nextURL != customRelayURL || nextKey != customRelayKey else {
+      syncAvailability()
+      return
+    }
     customRelayURL = nextURL
     customRelayKey = nextKey
+    syncAvailability()
     publishRelayAddresses()
     invites = IssuedInvites()
     onRelay = false
-    let target = effectiveRelay
     agentTask?.cancel()
     agentTask = nil
-    agent = makeAgent(for: target)
-    if isRunning {
-      startAgentLoop()
+    if let target = effectiveRelay {
+      agent = makeAgent(for: target)
+      if isRunning {
+        startAgentLoop()
+      }
+      await paired.setDefaultRelay(Relay(address: target.address, registrationKey: nil))
+    } else {
+      agent = nil
+      await paired.setDefaultRelay(nil)
     }
-    await paired.setDefaultRelay(Relay(address: target.address, registrationKey: nil))
   }
 
   nonisolated func activeRelayAddresses() -> AsyncStream<[String]> {

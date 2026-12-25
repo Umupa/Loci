@@ -1,5 +1,6 @@
 import Foundation
 import LociModel
+import Synchronization
 
 /// Self-hosted relay address and optional registration key persisted in an owner-only (`0o600`) file.
 public struct StoredRelayConfig: Hashable, Codable, Sendable {
@@ -58,5 +59,27 @@ public struct RelayConfigStore: Sendable {
     let data = try encoder.encode(normalized)
     try data.write(to: file, options: .atomic)
     try? manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path(percentEncoded: false))
+  }
+}
+
+/// Thread-safe box exposing `MachinesService.availability` synchronously while the actor updates it on hot-switch.
+public final class RelayAvailabilityBox: Sendable {
+  private let state: Mutex<RemoteAvailability>
+
+  public init(_ initial: RemoteAvailability) {
+    state = Mutex(initial)
+  }
+
+  public var current: RemoteAvailability {
+    state.withLock { $0 }
+  }
+
+  @discardableResult
+  public func set(_ availability: RemoteAvailability) -> Bool {
+    state.withLock { current in
+      guard current != availability else { return false }
+      current = availability
+      return true
+    }
   }
 }

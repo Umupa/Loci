@@ -40,10 +40,15 @@ extension PairedMacs {
     return parsed
   }
 
-  /// Updates the default relay used for Macs without a per-peer override, reconnecting active default-relay links.
-  package func setDefaultRelay(_ relay: Relay) async {
-    access.relay = relay
-    access.hasDefaultRelay = true
+  /// Updates or clears (`nil`) the default relay used for Macs without a per-peer override, reconnecting active
+  /// default-relay links.
+  package func setDefaultRelay(_ relay: Relay?) async {
+    if let relay {
+      access.relay = relay
+      access.hasDefaultRelay = true
+    } else {
+      access.hasDefaultRelay = false
+    }
     for link in links.values {
       await link.updateDefaultRelay(relay)
     }

@@ -11,18 +11,19 @@ import os
 /// requests and invites. Phones are only served: this Mac never dials one.
 public actor MachinesService: Machines {
   public nonisolated let this: Machine
-  public nonisolated var availability: RemoteAvailability { .available }
+  nonisolated let availabilityBox: RelayAvailabilityBox
+  public nonisolated var availability: RemoteAvailability { availabilityBox.current }
   nonisolated let local: any LociModel.Host
   nonisolated let paired: PairedMacs
   nonisolated let uploads: UploadFolder
   nonisolated let phoneList: PairedPhones
-  let defaultRelay: Relay
+  let defaultRelay: Relay?
   let relayCoordinator: RelayCoordinator
   var relayWatchToken: Int?
   var customRelayURL: URL?
   var customRelayKey: String?
-  /// This Mac's active registration with the relay.
-  var agent: RelayAgent
+  /// This Mac's active registration with the relay, when a built-in or self-hosted relay is configured.
+  var agent: RelayAgent?
   var agentTask: Task<Void, Never>?
   var isRunning = false
   let key: DeviceKey
@@ -82,23 +83,44 @@ public actor MachinesService: Machines {
   ) {
     self.capabilities = capabilities
     self.this = this
-    self.defaultRelay = access.relay
+    let builtIn = access.hasDefaultRelay ? access.relay : nil
+    self.defaultRelay = builtIn
+    let coordinator: RelayCoordinator
     if let relayCoordinator {
-      self.relayCoordinator = relayCoordinator
+      coordinator = relayCoordinator
     } else if let localHost = local as? LocalHost {
-      self.relayCoordinator = localHost.relayCoordinator
+      coordinator = localHost.relayCoordinator
     } else {
-      self.relayCoordinator = RelayCoordinator(store: RelayConfigStore(root: folder.root))
+      coordinator = RelayCoordinator(store: RelayConfigStore(root: folder.root))
     }
-    let agent = RelayAgent(
-      relay: access.relay, token: key.routeToken, dialer: access.dialer, heartbeat: access.heartbeat,
-      backoff: access.backoff, clock: access.clock, random: access.random)
-    self.agent = agent
+    self.relayCoordinator = coordinator
+    let initialCustom = coordinator.initialConfig
+    self.customRelayURL = initialCustom.url
+    self.customRelayKey = initialCustom.url == nil ? nil : initialCustom.registrationKey
+    let startupRelay: Relay?
+    if let url = initialCustom.url {
+      startupRelay = Relay(address: url, registrationKey: initialCustom.registrationKey)
+    } else {
+      startupRelay = builtIn
+    }
+    self.availabilityBox = RelayAvailabilityBox(startupRelay != nil ? .available : .missingRelay)
+    self.agent = startupRelay.map {
+      RelayAgent(
+        relay: $0, token: key.routeToken, dialer: access.dialer, heartbeat: access.heartbeat,
+        backoff: access.backoff, clock: access.clock, random: access.random)
+    }
     self.key = key
     self.local = local
     self.access = access
+    var clientAccess = access
+    if let startupRelay {
+      clientAccess.relay = Relay(address: startupRelay.address, registrationKey: nil)
+      clientAccess.hasDefaultRelay = true
+    } else {
+      clientAccess.hasDefaultRelay = false
+    }
     paired = PairedMacs(
-      as: .mac(this), key: key, access: access, direct: DirectAccess(discovery: discovery, changes: changes),
+      as: .mac(this), key: key, access: clientAccess, direct: DirectAccess(discovery: discovery, changes: changes),
       folder: folder, now: now)
     uploads = UploadFolder(root: folder.root)
     phoneList = phones
@@ -120,12 +142,10 @@ public actor MachinesService: Machines {
       await self?.applyRelayConfig(config)
     }
     relayWatchToken = watchID
-    if initialRelay.url != nil {
-      customRelayURL = initialRelay.url
-      customRelayKey = initialRelay.registrationKey
-      let target = effectiveRelay
-      agent = makeAgent(for: target)
-      await paired.setDefaultRelay(Relay(address: target.address, registrationKey: nil))
+    if initialRelay.url != customRelayURL || initialRelay.registrationKey != customRelayKey {
+      await applyRelayConfig(initialRelay)
+    } else {
+      syncAvailability()
     }
     let paired = paired
     let addresses: @Sendable () -> AsyncStream<[DirectAddress]> = { [weak self] in

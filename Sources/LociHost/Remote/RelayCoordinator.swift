@@ -9,6 +9,8 @@ public actor RelayCoordinator {
   private var current: StoredRelayConfig
   private var listeners: [Int: @Sendable (StoredRelayConfig) async -> Void] = [:]
   private var nextListener = 0
+  /// Initial self-hosted relay config loaded synchronously at startup.
+  public nonisolated let initialConfig: StoredRelayConfig
 
   /// Shared process-wide coordinator used by the Mac app's system environment and `MachinesService.onThisMac`.
   public static let system = RelayCoordinator(
@@ -16,7 +18,9 @@ public actor RelayCoordinator {
 
   public init(store: RelayConfigStore) {
     self.store = store
-    self.current = store.load()
+    let loaded = store.load()
+    self.current = loaded
+    self.initialConfig = loaded
   }
 
   public func currentConfig() -> StoredRelayConfig {

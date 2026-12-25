@@ -91,14 +91,17 @@ final class Launch {
     }
   }
 
-  /// The relay's address and key are written into the app's Info.plist when it is built.
+  /// Starts `MachinesService` with the built-in relay from `Info.plist` when present, or without one so local-network
+  /// pairing and user-configured self-hosted relays in Settings work immediately.
   private static func service(serving host: DeferredHost, secrets: Secrets) -> RelaySetup {
-    guard let address = (Bundle.main.object(forInfoDictionaryKey: "LociRelayURL") as? String).flatMap(URL.init),
-      let key = Bundle.main.object(forInfoDictionaryKey: "LociRelayKey") as? String, !key.isEmpty
-    else { return .unavailable(.missingRelay) }
+    let address = (Bundle.main.object(forInfoDictionaryKey: "LociRelayURL") as? String)
+      .flatMap(URL.init)
+      .flatMap { $0.scheme != nil ? $0 : nil }
+    let key = (Bundle.main.object(forInfoDictionaryKey: "LociRelayKey") as? String)
+      .flatMap { $0.isEmpty ? nil : $0 }
     guard
       let service = MachinesService.onThisMac(
-        relay: address, registrationKey: key, local: host,
+        optionalRelay: address, registrationKey: key, local: host,
         support: URL.applicationSupportDirectory.appending(path: DataFolder.name), secrets: secrets)
     else { return .unavailable(.unavailable) }
     return .ready(service)
