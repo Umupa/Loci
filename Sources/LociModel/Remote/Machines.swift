@@ -1,3 +1,5 @@
+import Foundation
+
 /// The Macs a device is paired with, and the host behind each. All an iPhone knows about the network.
 public protocol PairedMachines: Sendable {
   /// The paired Macs now, in the order they were paired, then again whenever one is paired or removed or its
@@ -17,6 +19,32 @@ public protocol PairedMachines: Sendable {
   func pair(with mac: NearbyMac) -> AsyncStream<PairingStep>
   /// Keeps the ways a paired Mac may be reached, and chooses the way its connection goes again.
   func setReach(_ reach: Reach, for machine: MachineID) async
+  /// Custom self-hosted relay URL learned or configured for reaching `machine`; `nil` when using the default relay.
+  func relayURL(for machine: MachineID) async -> URL?
+  /// Sets or clears (`nil` / empty) the custom relay URL for reaching `machine`, reconnecting its link.
+  @discardableResult
+  func setRelayURL(_ url: String?, for machine: MachineID) async throws(HostError) -> URL?
+  /// Client-wide custom fallback relay URL; `nil` when using the built-in relay.
+  func clientRelayURL() async -> URL?
+  /// Sets or clears (`nil` / empty) the client-wide custom fallback relay URL, reconnecting links that use it.
+  @discardableResult
+  func setClientRelayURL(_ url: String?) async throws(HostError) -> URL?
+}
+
+extension PairedMachines {
+  public func relayURL(for machine: MachineID) async -> URL? { nil }
+
+  @discardableResult
+  public func setRelayURL(_ url: String?, for machine: MachineID) async throws(HostError) -> URL? {
+    try RelaySettings.parseURL(url)
+  }
+
+  public func clientRelayURL() async -> URL? { nil }
+
+  @discardableResult
+  public func setClientRelayURL(_ url: String?) async throws(HostError) -> URL? {
+    try RelaySettings.parseURL(url)
+  }
 }
 
 /// The Macs the window can show, and pairing new ones. The interface knows nothing else about the network.
@@ -32,9 +60,26 @@ public protocol Machines: PairedMachines {
   func invite() async throws(PairingFailure) -> Invite
   /// Forgets the phone at once, closes its connections, and tells it if it is connected.
   func remove(_ phone: PhoneID) async
+  /// This Mac's self-hosted relay settings.
+  func relaySettings() async -> RelaySettings
+  /// Updates this Mac's self-hosted relay settings and hot-reconnects its relay registration and paired Macs.
+  @discardableResult
+  func setRelaySettings(_ settings: SetRelaySettings) async throws(HostError) -> RelaySettings
 }
 
 extension Machines {
+  public func relaySettings() async -> RelaySettings { RelaySettings() }
+
+  @discardableResult
+  public func setRelaySettings(_ settings: SetRelaySettings) async throws(HostError) -> RelaySettings {
+    let url = try RelaySettings.parseURL(settings.url)
+    let hasKey: Bool
+    switch settings.registrationKey {
+    case .keep: hasKey = false
+    case .set(let key): hasKey = !(key?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+    return RelaySettings(url: url, hasRegistrationKey: url != nil && hasKey)
+  }
   public func macs() -> AsyncStream<[PairedMachine]> {
     let rosters = roster()
     let (macs, continuation) = AsyncStream.makeStream(

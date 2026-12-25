@@ -11,7 +11,7 @@ public enum Wire {
     .writes(SaveReadingPosition.self), .writes(MarkRead.self),
     .writes(AddNote.self), .writes(SetNoteThought.self), .writes(SetWholeThought.self),
     .writes(DeleteNote.self),
-    .reads(DataLocation.self),
+    .reads(DataLocation.self), .reads(ReadRelaySettings.self), .writes(SetRelaySettings.self),
     .writes(RetryJob.self), .writes(PauseJob.self), .writes(CancelJob.self), .reads(ListJobs.self),
     .writes(TranslateArticle.self), .writes(TidyArticle.self),
     .writes(RecognizeTranscript.self), .writes(TranslateTranscript.self),
