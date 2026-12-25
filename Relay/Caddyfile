@@ -1,0 +1,17 @@
+{$LOCI_RELAY_DOMAIN} {
+	encode {
+		# Never compress WebSocket or raw loci-stream/1 encrypted Noise frames.
+		match {
+			not header Connection *Upgrade*
+		}
+	}
+
+	reverse_proxy loci-relay:8787 {
+		flush_interval -1
+		transport http {
+			versions 1.1
+			read_buffer 65536
+			write_buffer 65536
+		}
+	}
+}

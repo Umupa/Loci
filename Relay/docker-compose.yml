@@ -1,0 +1,41 @@
+services:
+  loci-relay:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: loci-relay:latest
+    container_name: loci-relay
+    restart: unless-stopped
+    environment:
+      LOCI_RELAY_LISTEN: ":8787"
+      LOCI_RELAY_KEY: "${LOCI_RELAY_KEY:?Set LOCI_RELAY_KEY in .env (run ./deploy.sh keygen)}"
+      LOCI_RELAY_WINDOW: "${LOCI_RELAY_WINDOW:-16777216}"
+      LOCI_RELAY_MAX_CONNS: "${LOCI_RELAY_MAX_CONNS:-8192}"
+      LOCI_RELAY_TRUST_PROXY: "true"
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    expose:
+      - "8787"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: loci-relay-caddy
+    restart: unless-stopped
+    depends_on:
+      - loci-relay
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      LOCI_RELAY_DOMAIN: "${LOCI_RELAY_DOMAIN:?Set LOCI_RELAY_DOMAIN in .env (e.g. relay.example.com)}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
