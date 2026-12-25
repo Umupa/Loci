@@ -4,22 +4,24 @@ import SwiftUI
 
 /// The pages of the side column beside text.
 enum SideTab: Hashable {
-  case keyPoints, highlights
+  case highlights, chat
 }
 
-/// Beside an item: its key points, or every highlight left on it.
+/// Beside an item: its key points and every highlight left on it in one list, or the chat about it.
 struct ReaderPanel: View {
   let content: ContentRef
-  /// The item being read, for the card of the thought on the whole of it.
+  /// The item being read, for the card of the thought on the whole of it and for the chat.
   var item: Item?
   /// The thought on the whole item, if there is one.
   var whole: Note?
   let notes: [PlacedNote]
   /// The item's pictures by their address, for highlights over pictures.
   var images: [String: NSImage] = [:]
+  /// `nil` for what has no key points, such as a paper.
   let keyPoints: KeyPointsPage?
-  /// `nil` for what has no key points, such as a paper; the panel then has no page for them.
-  let openKeyPoint: ((KeyPoint) -> Void)?
+  /// Where a key point is in the text, as a character offset, so it falls among the highlights.
+  var keyPointPlace: (KeyPoint) -> Int? = { _ in nil }
+  let openKeyPoint: (KeyPoint) -> Void
   @Binding var tab: SideTab
   /// The highlight chosen last, and a serial that changes each time it is chosen again.
   let chosen: ChosenNote?
@@ -35,19 +37,20 @@ struct ReaderPanel: View {
   }
 
   private enum TabKey: Equatable {
-    case keyPoints(item: EntityID, page: KeyPointsPage?, hasOpen: Bool)
     case highlights(
-      content: ContentRef, item: Item?, whole: Note?, notes: [PlacedNoteKey], imageKeys: [String], chosen: ChosenNote?)
+      content: ContentRef, item: Item?, whole: Note?, notes: [PlacedNoteKey], imageKeys: [String], chosen: ChosenNote?,
+      keyPoints: KeyPointsPage?)
+    case chat(Item?)
   }
 
   private var shownTabs: [SideTab] {
     let active = visited.union([tab])
-    return Self.tabOrder.filter { active.contains($0) && ($0 != .keyPoints || openKeyPoint != nil) }
+    return Self.tabOrder.filter { active.contains($0) && ($0 != .chat || item != nil) }
   }
 
   var body: some View {
     VStack(spacing: 0) {
-      ReaderPanelHeader(tab: $tab, showKeyPoints: openKeyPoint != nil, collapse: collapse)
+      ReaderPanelHeader(tab: $tab, chat: item != nil, collapse: collapse)
       TabDeckStage(active: tab, tabs: shownTabs, contentKey: tabKey) { target in
         tabView(for: target)
       }
@@ -63,43 +66,48 @@ struct ReaderPanel: View {
 
   private func tabKey(_ target: SideTab) -> TabKey {
     switch target {
-    case .keyPoints:
-      .keyPoints(item: content.item, page: keyPoints, hasOpen: openKeyPoint != nil)
     case .highlights:
       .highlights(
         content: content, item: item, whole: whole,
         notes: notes.map {
           PlacedNoteKey(note: $0.note, range: $0.range, original: $0.original, pictures: $0.pictures)
         },
-        imageKeys: images.keys.sorted(), chosen: chosen)
+        imageKeys: images.keys.sorted(), chosen: chosen, keyPoints: keyPoints)
+    case .chat:
+      .chat(item)
     }
   }
 
   @ViewBuilder
   private func tabView(for target: SideTab) -> some View {
     switch target {
-    case .keyPoints:
-      KeyPointsPanel(item: content.item, media: nil, page: keyPoints, current: nil, frames: nil) { openKeyPoint?($0) }
     case .highlights:
-      ReaderHighlightsTab(
-        content: content, item: item, whole: whole, notes: notes, images: images, chosen: chosen, reveal: reveal)
+      MarksPage(
+        content: content, item: item, whole: whole, keyPoints: keyPoints,
+        marks: MarkList.ordered(
+          keyPoints: keyPoints?.keyPoints?.points ?? [], at: keyPointPlace, notes: notes,
+          at: { $0.original?.location ?? $0.range?.location }),
+        images: images, chosen: chosen, openKeyPoint: openKeyPoint,
+        openNote: { if $0.range != nil { reveal($0) } })
+    case .chat:
+      if let item { ChatPanel(item: item) }
     }
   }
 
-  private static let tabOrder: [SideTab] = [.keyPoints, .highlights]
+  private static let tabOrder: [SideTab] = [.highlights, .chat]
 }
 
 /// Header for `ReaderPanel` with cached localized labels so switching side tabs skips bundle plist lookups.
 private struct ReaderPanelHeader: View {
   @Binding var tab: SideTab
-  let showKeyPoints: Bool
+  let chat: Bool
   let collapse: () -> Void
   @Environment(\.locale) private var locale
   @Environment(\.reducesMotion) private var reduceMotion
   @Namespace private var thumb
 
   private var options: [(value: SideTab, key: String)] {
-    (showKeyPoints ? [(.keyPoints, "panel.keyPoints")] : []) + Self.baseTabs
+    [(.highlights, "panel.highlights")] + (chat ? [(.chat, "panel.chat")] : [])
   }
 
   var body: some View {
@@ -151,72 +159,6 @@ private struct ReaderPanelHeader: View {
     .padding(.horizontal, Spacing.s)
     .padding(.top, Size.topBarTop)
     .frame(height: Size.pageBar, alignment: .top)
-  }
-
-  private static let baseTabs: [(value: SideTab, key: String)] = [
-    (.highlights, "panel.highlights")
-  ]
-}
-
-private struct ReaderHighlightsTab: View {
-  let content: ContentRef
-  let item: Item?
-  let whole: Note?
-  let notes: [PlacedNote]
-  let images: [String: NSImage]
-  let chosen: ChosenNote?
-  let reveal: (PlacedNote) -> Void
-  @State private var selected: EntityID?
-
-  init(
-    content: ContentRef, item: Item?, whole: Note?, notes: [PlacedNote], images: [String: NSImage],
-    chosen: ChosenNote?, reveal: @escaping (PlacedNote) -> Void
-  ) {
-    self.content = content
-    self.item = item
-    self.whole = whole
-    self.notes = notes
-    self.images = images
-    self.chosen = chosen
-    self.reveal = reveal
-    _selected = State(initialValue: chosen?.note)
-  }
-
-  var body: some View {
-    ScrollViewReader { proxy in
-      ScrollView {
-        Group {
-          if notes.count < 200 {
-            VStack(alignment: .leading, spacing: Spacing.xs) { cards }
-          } else {
-            LazyVStack(alignment: .leading, spacing: Spacing.xs) { cards }
-          }
-        }
-        .padding(.horizontal, Spacing.s)
-        .padding(.bottom, Spacing.l)
-      }
-      .scrollIndicators(.never)
-      .onChange(of: chosen) { _, chosen in
-        guard let chosen else { return }
-        selected = chosen.note
-        withAnimation(Motion.standard) { proxy.scrollTo(chosen.note, anchor: .center) }
-      }
-    }
-  }
-
-  @ViewBuilder private var cards: some View {
-    if let item { WholeCard(item: item, thought: whole?.thought) }
-    ForEach(notes) { placed in
-      NoteCard(
-        content: content, placed: placed, images: images, selected: selected == placed.id,
-        writing: chosen?.writing == true && chosen?.note == placed.id,
-        flash: chosen?.note == placed.id ? chosen?.serial : nil
-      ) {
-        selected = placed.id
-        if placed.range != nil { reveal(placed) }
-      }
-      .id(placed.id)
-    }
   }
 }
 

@@ -85,7 +85,7 @@ extension StoreDatabase {
         let notes = store.notes(on: content)
         problems += notes.problems
         updates.append(.notes(content, notes.value, stamp: Self.notesStamp(on: content, in: store)))
-      case .everything, .reading, .job, .media, .follows, .itemMedia, .translation:
+      case .everything, .reading, .job, .media, .follows, .itemMedia, .translation, .chat:
         continue
       }
     }

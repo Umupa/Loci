@@ -28,7 +28,7 @@ struct PaperScreen: View {
           notes: (notes?.value ?? []).filter { !$0.isWhole }.map {
             PlacedNote(note: $0, range: NSRange(location: 0, length: 0))
           },
-          keyPoints: nil, openKeyPoint: nil, tab: $tab, chosen: nil, reveal: { _ in },
+          keyPoints: nil, openKeyPoint: { _ in }, tab: $tab, chosen: nil, reveal: { _ in },
           collapse: { withAnimation(Motion.fold) { panelShown = false } }
         )
         .frame(width: Size.mediaPanel)

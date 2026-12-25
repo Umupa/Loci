@@ -38,11 +38,12 @@ extension LibraryContext {
   }
 }
 
-/// The library's half of the host: the job queue, what its stages share, and the agent work done on request.
+/// The library's half of the host: the job queue, what its stages share, key points and the chat about items.
 struct LibraryRuntime: Sendable {
   let context: LibraryContext
   let queue: JobQueue
   let picker: KeyPointPicker
+  let chat: ChatDesk
 
   init(store: Store, database: StoreDatabase, environment: HostEnvironment, follower: Follower) {
     let equipment = Equipment(environment: environment) { await follower.follow($0) }
@@ -51,7 +52,9 @@ struct LibraryRuntime: Sendable {
       probes: Probes(), covers: LibraryCovers(store: store, network: environment.media.network),
       models: ModelServices(store: store, environment: environment),
       notify: { await follower.follow($0) })
-    queue = JobQueue(context: context)
-    picker = KeyPointPicker(context: context)
+    let picker = KeyPointPicker(context: context)
+    self.picker = picker
+    queue = JobQueue(context: context) { await picker.offer($0) }
+    chat = ChatDesk(context: context)
   }
 }

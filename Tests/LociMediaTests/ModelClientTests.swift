@@ -24,6 +24,20 @@ struct ModelClientTests {
     #expect(json["max_tokens"] as? Int == (api == .anthropic ? 8192 : nil))
   }
 
+  @Test(arguments: ModelAPI.allCases)
+  func aConversationGoesAsItsTurnsInOrderAfterTheSystemPrompt(api: ModelAPI) throws {
+    let turns = [ModelTurn(.user, "What is it?"), ModelTurn(.assistant, "A zoo."), ModelTurn(.user, "Which one?")]
+    let request = try ModelClient.completionRequest(
+      turns, system: "About a video.", using: try service(api), key: "k", temperature: nil, cacheSystem: true,
+      stream: true, timeout: 30)
+    let body = try #require(request.httpBody)
+    let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+    let messages = try #require(json["messages"] as? [[String: String]])
+    let said = messages.map { [$0["role"] ?? "", $0["content"] ?? ""] }
+    let expected = [["user", "What is it?"], ["assistant", "A zoo."], ["user", "Which one?"]]
+    #expect(said == (api == .anthropic ? expected : [["system", "About a video."]] + expected))
+  }
+
   @Test func aTestSaysHowLongTheAnswerTook() async throws {
     let clock = ModelTestClock()
     let network = ModelNetwork(answering: { clock.advance(by: .milliseconds(312)) })

@@ -25,7 +25,10 @@ struct ArticleTranslationTests {
       #expect(translation.bySource["# Notes on tail latency"] == "[zh-Hans] # Notes on tail latency")
       #expect(translation.bySource["Paragraph 25 about queueing."] == "[zh-Hans] Paragraph 25 about queueing.")
       #expect(!translation.passages.contains { $0.source.contains("let x") })
-      #expect(world.agent.requests == ["passages zh-Hans 3", "passages zh-Hans 20", "passages zh-Hans 3"])
+      #expect(
+        world.agent.requests.filter { $0.hasPrefix("passages") } == [
+          "passages zh-Hans 3", "passages zh-Hans 20", "passages zh-Hans 3",
+        ])
     }
   }
 

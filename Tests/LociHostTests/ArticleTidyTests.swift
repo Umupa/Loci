@@ -28,7 +28,7 @@ struct ArticleTidyTests {
       let text = try #require(page?.text)
       #expect(text.contains("Paragraph 8 about queueing."))
       #expect(text.contains("![A chart](https://example.com/chart.png)"))
-      #expect(world.agent.requests == ["look"])
+      #expect(world.agent.requests.filter { !$0.hasPrefix("keyPoints") } == ["look"])
     }
   }
 

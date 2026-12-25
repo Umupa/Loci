@@ -19,7 +19,7 @@ struct LibraryWorkTests {
       let page = try await host.run(ReadMediaPage(item: item.id))
       #expect(page.translations.map(\.language) == ["ja"])
       #expect(page.translations.first?.lines.first == "[ja] The scheduler filters nodes.")
-      #expect(world.agent.requests == ["translate ja 3", "outline Scheduling"])
+      #expect(world.agent.requests.filter { !$0.hasPrefix("keyPoints") } == ["translate ja 3", "outline Scheduling"])
     }
   }
 
@@ -101,7 +101,8 @@ struct LibraryWorkTests {
 
       #expect(await job(host, item.id, where: isDone) != nil)
       #expect(try await host.run(ReadMediaPage(item: item.id)).translations.isEmpty)
-      #expect(world.agent.requests == ["outline Scheduling"])
+      #expect(!world.agent.requests.contains { $0.hasPrefix("translate") })
+      #expect(world.agent.requests.contains("outline Scheduling"))
     }
   }
 

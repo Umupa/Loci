@@ -52,8 +52,13 @@ extension Store {
     if case .saved(let note) = entry, note.locator.content != content {
       throw StoreError.misplacedNote(note.id)
     }
-    var line = try Formats.line(entry)
-    let url = notesFile(on: content)
+    try appendLine(try Formats.line(entry), to: notesFile(on: content))
+  }
+
+  /// Appends `line` to the file at `url` in a single write, starting it on a line of its own when the file ends in
+  /// a line cut short.
+  func appendLine(_ line: Data, to url: URL) throws {
+    var line = line
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     if try !endsWithNewline(url) { line.insert(UInt8(ascii: "\n"), at: 0) }
     let descriptor = open(url.path(percentEncoded: false), O_WRONLY | O_APPEND | O_CREAT, 0o644)

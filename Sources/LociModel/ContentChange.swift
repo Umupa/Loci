@@ -9,6 +9,8 @@ public enum ContentChange: Hashable, Codable, Sendable {
   /// An article or transcript translation file changed.
   case translation(EntityID)
   case notes(ContentRef)
+  /// The chat about an item moved on: a question was kept, an answer grew, finished or failed, or it was cleared.
+  case chat(EntityID)
   /// What the reader has read or seen of this content changed. It lives in the database only.
   case reading(ContentRef)
   /// An item's job moved on: a stage started, progressed, waited, failed or finished. Nothing on disk to

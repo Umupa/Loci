@@ -259,6 +259,35 @@ actor ModelServices {
     return (settings.translation, service, agent)
   }
 
+  /// Streams the tool model's next turn in a conversation; `nil` when the model services are not configured for it.
+  func converse(_ turns: [ModelTurn], system: String) throws(HostError) -> AsyncThrowingStream<String, any Error>? {
+    let settings = try configuration()
+    guard let chosen = options(for: settings).model(preferring: nil, for: .tool),
+      let service = settings.service(for: chosen), let key = try storedKey(account: service.keyAccount)
+    else { return nil }
+    let client = client
+    let gate = gate
+    let limiter = limiter(for: chosen.provider)
+    return AsyncThrowingStream { continuation in
+      let task = Task {
+        do {
+          try await gate.through(priority: .interactive) {
+            try await limiter.through(priority: .interactive) {
+              let deltas = client.streamAnswer(
+                turns, system: system, using: service, key: key,
+                onSignal: { signal in Task { await limiter.record(signal) } })
+              for try await delta in deltas { continuation.yield(delta) }
+            }
+          }
+          continuation.finish()
+        } catch {
+          continuation.finish(throwing: error)
+        }
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
+  }
+
   private func options(for settings: ModelSettings) -> ModelOptions {
     let saved = state(settings, bytes: 0).keys
     return ModelOptions(

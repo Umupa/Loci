@@ -57,6 +57,21 @@ public struct CancelKeyPoints: RemoteCommand {
   }
 }
 
+/// Picks an item's key points with the remembered choice, once it has text to pick from and a model service, unless
+/// they were picked already or tried since Loci opened. Asking again does nothing more.
+public struct OfferKeyPoints: RemoteCommand {
+  public static let name = "library.offerKeyPoints"
+  public let item: EntityID
+
+  public init(item: EntityID) {
+    self.item = item
+  }
+
+  public func run(on handler: any CommandHandler) async throws(HostError) -> Done {
+    try await handler.offerKeyPoints(item)
+  }
+}
+
 /// An item's key points, whether they are being picked, and the choice picking starts with.
 public struct ItemKeyPoints: Subscription {
   public static let name = "itemKeyPoints"
@@ -75,7 +90,7 @@ public struct ItemKeyPoints: Subscription {
       switch change {
       case .item(let id), .itemMedia(let id): id == item
       case .everything: true
-      case .translation, .job, .notes, .reading, .media, .follows: false
+      case .translation, .job, .notes, .reading, .media, .follows, .chat: false
       }
     }
   }
@@ -95,7 +110,7 @@ public struct AllKeyPointPicking: Subscription {
     changes.contains { change in
       switch change {
       case .item, .itemMedia, .everything: true
-      case .translation, .job, .notes, .reading, .media, .follows: false
+      case .translation, .job, .notes, .reading, .media, .follows, .chat: false
       }
     }
   }

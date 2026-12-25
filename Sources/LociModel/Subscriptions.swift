@@ -14,7 +14,7 @@ public struct AllItems: Subscription {
     changes.contains { change in
       switch change {
       case .item, .everything: true
-      case .itemMedia, .translation, .notes, .reading, .job, .media, .follows: false
+      case .itemMedia, .translation, .notes, .reading, .job, .media, .follows, .chat: false
       }
     }
   }
@@ -38,7 +38,7 @@ public struct OneItem: Subscription {
       switch change {
       case .item(let id), .itemMedia(let id), .translation(let id), .job(let id): id == item
       case .everything: true
-      case .notes, .reading, .media, .follows: false
+      case .notes, .reading, .media, .follows, .chat: false
       }
     }
   }
@@ -57,7 +57,7 @@ public struct HealthReport: Subscription {
   public func isAffected(by changes: Set<ContentChange>) -> Bool {
     changes.contains { change in
       switch change {
-      case .reading, .follows, .itemMedia, .translation: false
+      case .reading, .follows, .itemMedia, .translation, .chat: false
       case .everything, .item, .notes, .job, .media: true
       }
     }

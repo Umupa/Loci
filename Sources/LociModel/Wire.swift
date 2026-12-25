@@ -26,7 +26,8 @@ public enum Wire {
     .reads(ReadWebPicture.self, lane: .data),
     .streams(ReadMediaBytes.self, lane: .data),
     .writes(PickKeyPoints.self), .writes(PauseKeyPoints.self), .writes(ResumeKeyPoints.self),
-    .writes(CancelKeyPoints.self),
+    .writes(CancelKeyPoints.self), .writes(OfferKeyPoints.self),
+    .writes(AskAboutItem.self), .writes(AnswerAgain.self), .writes(ClearChat.self),
     .reads(PreviewFollow.self), .writes(StartFollowing.self), .writes(StopFollowing.self),
     .writes(RestoreFollowing.self), .writes(SawFollow.self), .writes(RefreshFollow.self), .reads(FollowOfItem.self),
   ]
@@ -34,7 +35,7 @@ public enum Wire {
   public static let subscriptions: [any Subscription.Type] = [
     AllItems.self, OneItem.self, ItemCover.self, NotesOn.self, AllJobs.self, ItemJob.self,
     ItemMedia.self, MediaSettings.self, HealthReport.self, StorageUse.self, ItemKeyPoints.self,
-    AllKeyPointPicking.self, AllReadingStates.self, AvailableModels.self, AllFollows.self, OneFollow.self,
+    AllKeyPointPicking.self, ItemChat.self, AllReadingStates.self, AvailableModels.self, AllFollows.self, OneFollow.self,
   ]
 
   private static let routesByName: [String: CommandRoute] = Dictionary(

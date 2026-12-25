@@ -6,8 +6,8 @@ import Testing
 
 @testable import LociUI
 
-/// The key points page, playing only them, an article folded to them, and how subtitles look; in light and
-/// dark.
+/// The highlights page with its key points, playing only them, an article folded to them, and how subtitles look;
+/// in light and dark.
 @MainActor
 @Suite(.serialized, .onStage)
 struct KeyPointSnapshots {
@@ -23,58 +23,58 @@ struct KeyPointSnapshots {
     return defaults
   }
 
-  /// K-S2: nothing picked yet; the page offers to pick.
+  /// K-S2: nothing picked and nothing picking; one quiet line offers to pick.
   @Test(arguments: Snapshot.Appearance.allCases)
   func notPicked(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
     try await LibrarySnapshots.shoot(
-      "keypoints-none", library, at: Self.reading(library.video.id), appearance: appearance,
-      standIns: StandIns(moment: MediaMoment(panel: .keyPoints)), keyPoints: .none, defaults: Self.defaults())
+      "marks-none", library, at: Self.reading(library.video.id), appearance: appearance,
+      standIns: StandIns(moment: MediaMoment(panel: .highlights)), keyPoints: .none, defaults: Self.defaults())
   }
 
-  /// M-S12: nothing can pick them; the page offers to configure the model services.
+  /// M-S12: nothing can pick them; one quiet line sets up the model services, the highlights stay.
   @Test(arguments: Snapshot.Appearance.allCases)
   func notConfigured(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
     try await LibrarySnapshots.shoot(
-      "keypoints-unconfigured", library, at: Self.reading(library.video.id), appearance: appearance,
-      standIns: StandIns(moment: MediaMoment(panel: .keyPoints)), keyPoints: .none, defaults: Self.defaults(),
+      "marks-unconfigured", library, at: Self.reading(library.video.id), appearance: appearance,
+      standIns: StandIns(moment: MediaMoment(panel: .highlights)), keyPoints: .none, defaults: Self.defaults(),
       modelOptions: .none)
   }
 
-  /// K-S2: picking, with the rows shimmering where they will be.
+  /// K-S2: picking by itself, with the rows shimmering above the highlights.
   @Test(arguments: Snapshot.Appearance.allCases)
   func picking(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
     try await LibrarySnapshots.shoot(
-      "keypoints-picking", library, at: Self.reading(library.video.id), appearance: appearance,
-      standIns: StandIns(moment: MediaMoment(panel: .keyPoints)), keyPoints: .picking, defaults: Self.defaults())
+      "marks-picking", library, at: Self.reading(library.video.id), appearance: appearance,
+      standIns: StandIns(moment: MediaMoment(panel: .highlights)), keyPoints: .picking, defaults: Self.defaults())
   }
 
-  /// K-S3–K-S6: the key points of the video with the one playing washed in amber, only the key points playing.
+  /// K-S3–K-S6, HL-S8: the video's key points among its highlights, the one playing washed in amber.
   @Test(arguments: Snapshot.Appearance.allCases)
   func picked(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
     try await LibrarySnapshots.shoot(
-      "keypoints-video", library, at: Self.reading(library.video.id), appearance: appearance,
-      standIns: StandIns(moment: MediaMoment(panel: .keyPoints, onlyKeyPoints: true)), defaults: Self.defaults())
+      "marks-video", library, at: Self.reading(library.video.id), appearance: appearance,
+      standIns: StandIns(moment: MediaMoment(panel: .highlights, onlyKeyPoints: true)), defaults: Self.defaults())
   }
 
   @Test(arguments: Snapshot.Appearance.allCases)
   func pickedInEnglish(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
     try await LibrarySnapshots.shoot(
-      "keypoints-video-en", library, at: Self.reading(library.video.id), appearance: appearance,
-      standIns: StandIns(moment: MediaMoment(panel: .keyPoints)), english: true, defaults: Self.defaults())
+      "marks-video-en", library, at: Self.reading(library.video.id), appearance: appearance,
+      standIns: StandIns(moment: MediaMoment(panel: .highlights)), english: true, defaults: Self.defaults())
   }
 
-  /// K-S1, K-S4, K-S6: an article's key points beside it, and the article folded to them.
+  /// K-S1, K-S4, K-S6, HL-S8: an article's key points among its highlights, and the article folded to them.
   @Test(arguments: Snapshot.Appearance.allCases)
   func articleFolded(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
     try await LibrarySnapshots.shoot(
-      "keypoints-article", library, at: Self.reading(library.article.id), appearance: appearance,
-      standIns: StandIns(moment: MediaMoment(panel: .keyPoints, onlyKeyPoints: true)), defaults: Self.defaults())
+      "marks-article", library, at: Self.reading(library.article.id), appearance: appearance,
+      standIns: StandIns(moment: MediaMoment(panel: .highlights, onlyKeyPoints: true)), defaults: Self.defaults())
   }
 
   /// S-S1–S-S3: how subtitles look, open beside the player.
@@ -86,58 +86,56 @@ struct KeyPointSnapshots {
       standIns: StandIns(moment: MediaMoment(styling: true)), defaults: Self.defaults())
   }
 
-  /// Picking in progress with live chunk count, percent, progress bar and pause/cancel controls.
+  /// Picking in progress: how far, with pause and cancel, in the line over the shimmering rows.
   @Test(arguments: Snapshot.Appearance.allCases)
   func pickingProgress(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
     let page = KeyPointsPage(
-      keyPoints: nil,
-      picking: .running(stage: .analyzing, progress: Fraction(0.5), done: 2, total: 4),
-      choice: .standard,
-      model: ModelOptions.sample.toolModel)
-    try await Self.shootPanel(
-      "keypoints-progress", library: library, item: library.video, page: page, appearance: appearance)
+      keyPoints: nil, picking: .running(stage: .analyzing, progress: Fraction(0.5), done: 2, total: 4),
+      choice: .standard, model: ModelOptions.sample.toolModel)
+    try await Self.shootPanel("marks-progress", library: library, item: library.video, page: page, appearance: appearance)
   }
 
-  /// Paused picking keeps previously picked key points visible below the one-click resume card.
+  /// A failed pick says why in one line and offers to pick again; the key points picked before stay.
   @Test(arguments: Snapshot.Appearance.allCases)
-  func pickingPaused(appearance: Snapshot.Appearance) async throws {
+  func pickingFailed(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
     let page = KeyPointsPage(
-      keyPoints: try library.keyPoints(of: library.video.id),
-      picking: .paused(stage: .analyzing, progress: Fraction(0.5), done: 2, total: 4),
-      choice: .standard,
-      model: ModelOptions.sample.toolModel)
-    try await Self.shootPanel(
-      "keypoints-paused", library: library, item: library.video, page: page,
-      current: (index: 1, progress: 0.4), appearance: appearance)
+      keyPoints: try library.keyPoints(of: library.podcast.id), picking: .failed("The model service timed out."),
+      choice: .standard, model: ModelOptions.sample.toolModel)
+    try await Self.shootPanel("marks-failed", library: library, item: library.podcast, page: page, appearance: appearance)
   }
 
-  /// Podcast key points use numbered rows without repeating the same square cover on every row.
+  /// A podcast's key points use numbers, not the same cover on every row, among its highlights.
   @Test(arguments: Snapshot.Appearance.allCases)
   func podcastKeyPoints(appearance: Snapshot.Appearance) async throws {
     let library = try SampleLibrary()
     let page = KeyPointsPage(
-      keyPoints: try library.keyPoints(of: library.podcast.id),
-      picking: nil,
-      choice: .standard,
+      keyPoints: try library.keyPoints(of: library.podcast.id), picking: nil, choice: .standard,
       model: ModelOptions.sample.toolModel)
     try await Self.shootPanel(
-      "keypoints-podcast", library: library, item: library.podcast, page: page,
-      current: (index: 0, progress: 0.55), appearance: appearance)
+      "marks-podcast", library: library, item: library.podcast, page: page, playing: 0, appearance: appearance)
   }
 
   private static func shootPanel(
-    _ name: String, library: SampleLibrary, item: Item, page: KeyPointsPage,
-    current: (index: Int, progress: Double?)? = nil, appearance: Snapshot.Appearance
+    _ name: String, library: SampleLibrary, item: Item, page: KeyPointsPage, playing: Int? = nil,
+    appearance: Snapshot.Appearance
   ) async throws {
-    let view = KeyPointsPanel(item: item.id, media: item, page: page, current: current, frames: nil, open: { _ in })
-      .padding(.top, Spacing.m)
-      .background(Palette.well)
-      .environment(\.covers, Covers())
-      .lociHost(FakeHost(try Sample(problems: false), library: library))
+    let notes = try library.notes(on: item.id)
+    let points = page.keyPoints?.points ?? []
+    let view = MarksPage(
+      content: .item(item.id), item: item, whole: nil, keyPoints: page,
+      marks: MarkList.timed(
+        keyPoints: points, notes: notes.map { PlacedNote(note: $0, range: NSRange(location: 0, length: 1)) }),
+      video: nil, progress: { points.firstIndex(of: $0) == playing ? 0.55 : nil },
+      openKeyPoint: { _ in }, openNote: { _ in }
+    )
+    .padding(.top, Spacing.m)
+    .background(Palette.canvas)
+    .environment(\.covers, Covers())
+    .lociHost(FakeHost(try Sample(problems: false), library: library))
     let file = try await Snapshot.render(
-      view, named: name, size: CGSize(width: Size.mediaPanel, height: 640), appearance: appearance)
+      view, named: name, size: CGSize(width: Size.mediaPanel, height: 720), appearance: appearance)
     #expect(try Data(contentsOf: file).count > 10_000)
   }
 }

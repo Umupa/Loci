@@ -3,7 +3,7 @@ import LociMedia
 import LociModel
 import LociStore
 
-/// Picks an item's key points when the reader asks, supporting live stage/chunk progress, pause, resume,
+/// Picks an item's key points once it is ready or when the reader asks, supporting live stage/chunk progress, pause, resume,
 /// cancel, and per-chunk checkpoint persistence without triggering full-library or FTS5 refreshes.
 actor KeyPointPicker {
   private struct Checkpoint: Codable {
@@ -17,6 +17,8 @@ actor KeyPointPicker {
   private var choices: [EntityID: KeyPointChoice] = [:]
   private var work: [EntityID: (task: Task<Void, Never>, generation: Int)] = [:]
   private var generation = 0
+  /// Items whose key points were offered to pick since Loci opened.
+  private var offered: Set<EntityID> = []
 
   init(context: LibraryContext) {
     self.context = context
@@ -30,8 +32,17 @@ actor KeyPointPicker {
     picking
   }
 
+  /// Picks `item`'s key points with `choice`, stopping a pick under way with another choice.
+  func pick(_ item: EntityID, choice: KeyPointChoice) {
+    if let running = work[item], choices[item] != choice {
+      running.task.cancel()
+      work[item] = nil
+    }
+    start(item, choice: choice)
+  }
+
   /// Starts picking `item`'s key points with `choice`, unless they are being picked already.
-  func start(_ item: EntityID, choice: KeyPointChoice) {
+  private func start(_ item: EntityID, choice: KeyPointChoice) {
     guard work[item] == nil else { return }
     generation += 1
     let currentGeneration = generation
@@ -41,6 +52,20 @@ actor KeyPointPicker {
       Task { await self.pick(item, choice: choice, generation: currentGeneration) },
       currentGeneration
     )
+  }
+
+  /// Starts picking `item`'s key points with the remembered choice once it has text to pick from and a model service,
+  /// unless they were picked already, are being picked, or were offered before since Loci opened.
+  func offer(_ item: EntityID) async {
+    guard work[item] == nil, picking[item] == nil, !offered.contains(item),
+      let found = try? context.store.item(item), (try? context.store.keyPoints(of: item)) == nil,
+      (try? Self.source(of: found, in: context.store)) != nil
+    else { return }
+    let choice = context.settings.keyPointChoice ?? .standard
+    guard (try? await context.models.options().model(preferring: choice.model, for: .tool)) != nil else { return }
+    offered.insert(item)
+    start(item, choice: choice)
+    await context.notify([.itemMedia(item)])
   }
 
   func pause(_ item: EntityID) async {

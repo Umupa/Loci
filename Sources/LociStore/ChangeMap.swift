@@ -51,6 +51,8 @@ struct ChangeMap {
       return itemID.map { [.itemMedia($0), .media] } ?? []
     case .itemMedia:
       return itemID.map { [.itemMedia($0)] } ?? []
+    case .chat:
+      return itemID.map { [.chat($0)] } ?? []
     }
   }
 
@@ -60,6 +62,7 @@ struct ChangeMap {
     case translation
     case mediaFile
     case itemMedia
+    case chat
   }
 
   private static func isIgnored(_ parts: [String]) -> Bool {
@@ -76,6 +79,7 @@ struct ChangeMap {
     case 1:
       let name = rest[0]
       if name == Store.itemFile || name == Store.contentFile { return .itemMeta }
+      if name == Store.chatFile { return .chat }
       if [Store.pdfFile, Store.transcriptFile, Store.outlineFile, Store.keyPointsFile].contains(name) {
         return .itemMedia
       }

@@ -50,7 +50,7 @@ struct ContentReader: View {
   @State private var start: TextQuote?
   @State private var notes: Feed<[Note]>?
   @State private var reveal: Reveal?
-  @State private var tab = SideTab.keyPoints
+  @State private var tab = SideTab.highlights
   @State private var chosen: ChosenNote?
   @AppStorage(SidePanelMemory.key) private var panelShown = SidePanelMemory.shownAtFirst
   /// The panel laid over the text, asked for where there is no room for it beside the text.
@@ -105,7 +105,8 @@ struct ContentReader: View {
     } panel: {
       ReaderPanel(
         content: content, item: item, whole: notes?.value?.first(where: \.isWhole), notes: placedNotes,
-        images: images, keyPoints: keyPoints?.value, openKeyPoint: { open($0) }, tab: $tab,
+        images: images, keyPoints: keyPoints?.value, keyPointPlace: { text?.place(of: $0) }, openKeyPoint: { open($0) },
+        tab: $tab,
         chosen: chosen, reveal: show, collapse: closePanel
       )
       .overlay(alignment: .leading) {
@@ -121,7 +122,7 @@ struct ContentReader: View {
     }
     .task(id: content) {
       if standIns?.moment?.panel == .highlights { tab = .highlights }
-      if standIns?.moment?.panel == .keyPoints { tab = .keyPoints }
+      if standIns?.moment?.panel == .chat { tab = .chat }
       if standIns?.moment?.onlyKeyPoints == true { onlyKeyPoints = true }
       let saved = (try? await host.run(ReadReadingState(content: content)))?.position?.quote
       let loaded = setText()
