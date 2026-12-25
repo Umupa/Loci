@@ -22,9 +22,9 @@ import Testing
     #expect(ReadingWidth.comfortable.margin(in: width) == 300)
   }
 
-  @Test func aFullWidthColumnFillsTheSpaceBetweenThePanes() {
-    let width = Typography.readingWidth + 600
-    #expect(ReadingWidth.full.margin(in: width) == Spacing.xxl)
+  @Test func aWideColumnFillsTheSpaceBetweenThePanesUpToItsWidest() {
+    #expect(ReadingWidth.full.margin(in: ReadingWidth.widest) == Spacing.xxl)
+    #expect(ReadingWidth.full.margin(in: ReadingWidth.widest + 1_000) == 500)
   }
 
   @Test func bothColumnsKeepAMarginInANarrowWindow() {

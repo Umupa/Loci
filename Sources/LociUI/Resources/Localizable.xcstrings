@@ -9059,13 +9059,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Full Width"
+            "value": "Wide"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "全宽"
+            "value": "宽"
           }
         }
       }

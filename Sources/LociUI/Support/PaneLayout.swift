@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// How wide the reading column is: a comfortable measure, or all the room between the sidebar and the panel.
+/// How wide the reading column is: a comfortable measure, or a wide one that still keeps lines short enough to
+/// find the next one.
 /// A choice for this Mac, kept with its preferences.
 enum ReadingWidth: String, CaseIterable {
   case comfortable, full
@@ -18,9 +19,12 @@ enum ReadingWidth: String, CaseIterable {
   func margin(in width: CGFloat) -> CGFloat {
     switch self {
     case .comfortable: max(Spacing.xxl, (width - Typography.readingWidth) / 2)
-    case .full: Spacing.xxl
+    case .full: max(Spacing.xxl, (width - Self.widest) / 2)
     }
   }
+
+  /// The widest a line of text gets, however wide the window.
+  static let widest: CGFloat = 860
 }
 
 /// A pane beside the text whose width the person drags, within bounds that leave the text room.
