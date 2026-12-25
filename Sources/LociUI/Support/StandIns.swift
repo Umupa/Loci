@@ -52,6 +52,8 @@ struct MediaMoment {
   var panelFolded = false
   /// How subtitles look is open in the panel.
   var styling = false
+  /// The video fills the window.
+  var fullScreen = false
 }
 
 extension EnvironmentValues {

@@ -24,6 +24,23 @@ struct Timeline: Equatable {
     }
   }
 
+  /// The stretches of the bar between its cuts, one per chapter, the whole bar when there are none.
+  var pieces: [ClosedRange<Double>] {
+    let edges = [0] + cuts.filter { $0 > 0 && $0 < 1 } + [1]
+    return zip(edges, edges.dropFirst()).filter { $0 < $1 }.map { $0...$1 }
+  }
+
+  /// What the bar says of the moment at `time`: the key point it falls in, or else its chapter.
+  func mark(at time: Duration) -> Mark? {
+    if let point = keyPoint(at: time) { return Mark(title: point.title, keyPoint: true) }
+    return chapter(at: time).map { Mark(title: $0.title, keyPoint: false) }
+  }
+
+  struct Mark: Equatable {
+    let title: String
+    let keyPoint: Bool
+  }
+
   func share(_ time: Duration) -> Double {
     Self.share(time, of: length)
   }

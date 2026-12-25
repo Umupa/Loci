@@ -159,8 +159,8 @@ enum PlayingPlace: Equatable {
   }
 }
 
-/// Brings the sentence playing back into view, once the reader has scrolled away from it: an arrow toward it, at
-/// the edge it is beyond.
+/// Brings the sentence playing back into view, once the reader has scrolled away from it: a small pill with an arrow
+/// toward it, at the edge it is beyond.
 struct BackToPlaying: View {
   let place: PlayingPlace
   let action: () -> Void
@@ -168,12 +168,12 @@ struct BackToPlaying: View {
   var body: some View {
     Button(action: action) {
       Image(systemName: place == .above ? Symbols.backToPlayingAbove : Symbols.backToPlayingBelow)
-        .font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(Palette.Active.fill)
-        .frame(width: 32, height: 32)
-        .background(Circle().fill(Palette.floating).shadow(color: .black.opacity(0.14), radius: 12, y: 6))
-        .overlay(Circle().strokeBorder(Palette.lineStrong, lineWidth: Size.hairline))
-        .contentShape(Circle())
+        .font(.system(size: 11, weight: .bold))
+        .foregroundStyle(Palette.Active.text)
+        .frame(width: 40, height: 24)
+        .solidGlass(in: Capsule())
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+        .contentShape(Capsule())
     }
     .buttonStyle(PressStyle())
     .help(Text(.loci("transcript.backToPlaying")))

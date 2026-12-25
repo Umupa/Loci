@@ -61,6 +61,7 @@ struct TranscriptView: View {
   @State private var chosenRects: [CGRect] = []
   @State private var query = ""
   @State private var matchCursor = 0
+  @State private var track = ScrollTrack()
   @State private var cachedLines = Remembered<LinesInput, [TranscriptLayout.Line]> { input in
     TranscriptLayout.lines(input.segments, chapters: input.chapters)
   }
@@ -113,6 +114,15 @@ struct TranscriptView: View {
     }
     .onScrollPhaseChange { _, phase in
       if phase == .interacting { follow.scrolledByHand() }
+    }
+    .scrollTracked(by: track)
+    .overlay(alignment: .trailing) {
+      ScrollRail(
+        track: track, insets: EdgeInsets(top: searching ? 48 : Spacing.xs, leading: 0, bottom: Spacing.s, trailing: 0)
+      ) {
+        follow.scrolledByHand()
+        position.scrollTo(y: $0)
+      }
     }
     .onChange(of: playing, initial: true) {
       keepInView()

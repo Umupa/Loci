@@ -29,6 +29,8 @@ private struct ChapterList: View, Equatable {
   let playing: Bool
   let choose: (Outline.Chapter) -> Void
   @Environment(\.reducesMotion) private var reduceMotion
+  @State private var track = ScrollTrack()
+  @State private var position = ScrollPosition(idType: Duration.self)
 
   nonisolated static func == (left: Self, right: Self) -> Bool {
     left.chapters == right.chapters && left.current == right.current && left.playing == right.playing
@@ -45,7 +47,15 @@ private struct ChapterList: View, Equatable {
         .padding(.vertical, Spacing.xs)
       }
       .scrollIndicators(.never)
+      .scrollPosition($position)
+      .scrollTracked(by: track)
       .mask(FadedEdges())
+      .overlay(alignment: .trailing) {
+        ScrollRail(track: track, insets: EdgeInsets(top: Spacing.xs, leading: 0, bottom: Spacing.l, trailing: 0)) {
+          position.scrollTo(y: $0)
+        }
+        .offset(x: ScrollRail.width)
+      }
       .onAppear { if let current { proxy.scrollTo(current.start, anchor: .center) } }
       .onChange(of: current) { _, current in
         guard playing, let current else { return }

@@ -394,6 +394,15 @@ extension LibrarySnapshots {
       standIns: StandIns(moment: MediaMoment()), size: CGSize(width: 840, height: 560))
   }
 
+  /// Immersive full screen: the picture fills the window, the controls over its foot.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func videoInFullScreen(appearance: Snapshot.Appearance) async throws {
+    let library = try SampleLibrary()
+    try await Self.shoot(
+      "video-full-screen", library, at: Self.reading(library.video.id), appearance: appearance,
+      standIns: StandIns(moment: MediaMoment(fullScreen: true)))
+  }
+
   /// The smallest window: the controls fold to the ones that matter.
   @Test(arguments: Snapshot.Appearance.allCases)
   func videoInTheSmallestWindow(appearance: Snapshot.Appearance) async throws {

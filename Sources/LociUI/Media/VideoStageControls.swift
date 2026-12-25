@@ -17,38 +17,34 @@ struct SpeedChip: View {
   }
 }
 
-/// Which subtitles show, with a menu of the three ways and none.
-struct SubtitleChip: View {
+/// Which subtitles show: the captions symbol, filled while they do, opening a menu of the three ways and none, how
+/// they look, and the keys the player answers to.
+struct SubtitleMenuButton: View {
   let model: StageModel
-  let symbol: Bool
-  /// Says which subtitles show; a narrow stage leaves only the symbol.
-  var named = true
+  @Binding var shortcutsOpen: Bool
 
   var body: some View {
-    Chip(open: model.menuOpen, action: { withAnimation(Motion.quick) { model.menuOpen.toggle() } }) {
-      if symbol { Image(systemName: Symbols.subtitles).font(.system(size: 13)) }
-      if named || !symbol { Text(model.subtitlesShown || !symbol ? shown.name : .loci("subtitles.off")) }
-      ChipChevron()
-    }
+    RoundIconButton(
+      symbol: model.subtitlesShown ? Symbols.subtitlesShown : Symbols.subtitles, title: .loci("caption.word"),
+      symbolSize: 15
+    ) { withAnimation(Motion.quick) { model.menuOpen.toggle() } }
     .overlay(alignment: .bottomTrailing) {
       if model.menuOpen {
-        SubtitleMenu(model: model)
-          .offset(y: -36)
+        SubtitleMenu(model: model, showShortcuts: { shortcutsOpen = true })
+          .offset(x: Spacing.xs, y: -Size.controlButton - Size.scrubberHeight)
           .alignmentGuide(.bottom) { $0[.bottom] }
-          .transition(.scale(scale: 0.96, anchor: .bottom).combined(with: .opacity))
+          .transition(.scale(scale: 0.96, anchor: .bottomTrailing).combined(with: .opacity))
       }
     }
+    .popover(isPresented: $shortcutsOpen, arrowEdge: .top) { VideoShortcutHelp() }
     .zIndex(1)
-  }
-
-  private var shown: SubtitleMode {
-    model.transcript?.translation == nil ? .original : model.subtitles
   }
 }
 
-/// Original, side by side, translation, or no subtitles over the picture.
+/// Original, side by side, translation, or no subtitles over the picture; then how they look, and the keys.
 private struct SubtitleMenu: View {
   let model: StageModel
+  let showShortcuts: () -> Void
 
   private var hasTranslation: Bool { model.transcript?.translation != nil }
 
@@ -62,15 +58,16 @@ private struct SubtitleMenu: View {
           model.subtitlesShown = true
         }
       }
-      Rectangle().fill(Palette.lineStrong).frame(height: Size.hairline).padding(.horizontal, Spacing.xs)
-        .padding(.vertical, 5)
-      entry(.loci("subtitles.off"), on: !model.subtitlesShown, enabled: true) { model.subtitlesShown = false }
+      entry(.loci("subtitles.off"), on: !model.subtitlesShown, key: "C") { model.subtitlesShown = false }
+      divider
+      entry(.loci("caption.title"), on: model.styling, action: model.openStyle)
+      entry(.loci("player.shortcuts"), on: false, action: showShortcuts)
     }
     .padding(5)
-    .frame(width: 168)
+    .frame(width: 184)
     .background(
       RoundedRectangle(cornerRadius: Radius.group, style: .continuous).fill(Palette.floating)
-        .shadow(color: .black.opacity(0.24), radius: 25, y: 18)
+        .shadow(color: .black.opacity(0.3), radius: 24, y: 14)
     )
     .overlay(
       RoundedRectangle(cornerRadius: Radius.group, style: .continuous).strokeBorder(
@@ -79,11 +76,17 @@ private struct SubtitleMenu: View {
     .fixedSize()
   }
 
+  private var divider: some View {
+    Rectangle().fill(Palette.lineStrong).frame(height: Size.hairline).padding(.horizontal, Spacing.xs)
+      .padding(.vertical, 5)
+  }
+
   private func entry(
-    _ title: LocalizedStringResource, on: Bool, enabled: Bool, choose: @escaping () -> Void
+    _ title: LocalizedStringResource, on: Bool, enabled: Bool = true, key: String? = nil,
+    action: @escaping () -> Void
   ) -> some View {
-    MenuEntry(title: title, on: on, enabled: enabled) {
-      choose()
+    MenuEntry(title: title, on: on, enabled: enabled, key: key) {
+      action()
       withAnimation(Motion.quick) { model.menuOpen = false }
     }
   }
@@ -94,6 +97,8 @@ private struct MenuEntry: View {
   let title: LocalizedStringResource
   let on: Bool
   var enabled = true
+  /// The key that does the same, written faintly at the end.
+  var key: String?
   let choose: () -> Void
   @State private var hovering = false
 
@@ -103,7 +108,10 @@ private struct MenuEntry: View {
         Text(verbatim: on ? "✓" : "").font(.system(size: 12)).foregroundStyle(Palette.ink)
           .frame(width: 12)
         Text(title).font(.system(size: 13)).foregroundStyle(enabled ? Palette.ink : Palette.inkFaint)
-        Spacer(minLength: 0)
+        Spacer(minLength: Spacing.s)
+        if let key {
+          Text(verbatim: key).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Palette.inkFaint)
+        }
       }
       .padding(.horizontal, Spacing.xs)
       .frame(height: 26)
