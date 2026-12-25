@@ -20,24 +20,16 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
   private let purpose: Purpose
   let visitor: Visitor
 
-  private enum Purpose {
-    case article
-    case source
-  }
+  private enum Purpose { case article, source }
 
   /// Who the page is read as.
   enum Visitor {
-    /// No one: a store of its own that keeps nothing.
     case anonymous
-    /// The person, with the built-in browser's sign-ins; the page may send only GET.
     case signedIn
 
     @MainActor
     fileprivate var store: WKWebsiteDataStore {
-      switch self {
-      case .anonymous: .nonPersistent()
-      case .signedIn: WKWebsiteDataStore.default()
-      }
+      self == .anonymous ? .nonPersistent() : WKWebsiteDataStore.default()
     }
   }
 
@@ -46,7 +38,7 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     case pdf(URL)
   }
 
-  private static let world = WKContentWorld.world(name: "loci-reader")
+  static let world = WKContentWorld.world(name: "loci-reader")
   private static let ready = "lociReady"
   private static let cachedDefuddle: Result<String, FetchError> = loadDefuddle()
   private static var cachedRuleList: WKContentRuleList?
@@ -89,7 +81,11 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
   static func read(
     _ source: Source, timeout: Duration, as visitor: Visitor = .signedIn
   ) async throws(FetchError) -> Extraction {
-    try await open(source, timeout: timeout, as: visitor).extract()
+    if case .html(let html, let base) = source {
+      return try await InertHTMLReader.extract(
+        html: html, base: base, preferCompleteText: false, keepsDrawings: true, timeout: timeout)
+    }
+    return try await open(source, timeout: timeout, as: visitor).extract()
   }
 
   static func open(
@@ -114,7 +110,8 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
   static func inert(_ html: String, base: URL, timeout: Duration = .seconds(10)) async throws(FetchError)
     -> Extraction
   {
-    try await open(.html(html, base: base), timeout: timeout, visitor: .anonymous, purpose: .source).extract()
+    try await InertHTMLReader.extract(
+      html: html, base: base, preferCompleteText: true, keepsDrawings: false, timeout: timeout)
   }
 
   private static func open(
@@ -136,13 +133,8 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         reader.webView.stopLoading()
       }
     }
-    do {
-      try loaded.get()
-    } catch {
-      reader.close()
-      throw error
-    }
     do throws(FetchError) {
+      try loaded.get()
       try reader.checkSignIn()
     } catch {
       reader.close()
@@ -240,7 +232,7 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
 
   /// defuddle takes the page's cover image out of the text, expecting it to be shown above the article. Loci
   /// shows no cover there, so the cover is not named and a figure that is also the cover stays where it is.
-  private static let extraction = #"""
+  static let extraction = #"""
     const page = html === null ? document : new DOMParser().parseFromString(html, 'text/html');
     if (html !== null && base !== null && !page.querySelector('base[href]')) {
       const baseTag = page.createElement('base');
@@ -287,7 +279,7 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     """#
 
   /// defuddle's browser build, bundled with the app and cached once in memory; see `Resources/defuddle.LICENSE`.
-  private static func defuddle() throws(FetchError) -> String {
+  static func defuddle() throws(FetchError) -> String {
     try cachedDefuddle.get()
   }
 

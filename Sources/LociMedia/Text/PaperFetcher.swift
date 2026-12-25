@@ -63,7 +63,8 @@ struct PaperFetcher: Sendable {
   }
 
   private func entry(for arxiv: ArxivID) async throws(FetchError) -> ArxivEntry? {
-    let (data, response) = try await network.data(for: URLRequest(url: arxiv.metadata))
+    let request = URLRequest(url: arxiv.metadata, timeoutInterval: 6)
+    let (data, response) = try await network.rawData(for: request)
     guard (200..<300).contains(response.statusCode) else { return nil }
     return ArxivEntry(atom: data)
   }

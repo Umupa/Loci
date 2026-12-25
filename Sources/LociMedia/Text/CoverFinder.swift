@@ -15,7 +15,7 @@ public struct CoverFinder: Sendable {
     if addresses.count == 1 {
       return await picture(at: addresses[0], referer: referer).flatMap { Self.cover($0) }
     }
-    let batchSize = 2
+    let batchSize = 4
     var index = 0
     while index < addresses.count {
       if Task.isCancelled { return nil }
@@ -99,14 +99,15 @@ public struct CoverFinder: Sendable {
     guard url.isWebLink, !Task.isCancelled else { return nil }
     var request = Self.request(url)
     request.setValue(referer?.absoluteString, forHTTPHeaderField: "Referer")
-    guard let (data, response) = try? await network.data(for: request),
+    request.setValue("image/avif,image/webp,image/apng,image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")
+    guard let (data, response) = try? await network.rawData(for: request),
       (200..<300).contains(response.statusCode), response.mimeType?.hasPrefix("image/") == true
     else { return nil }
     return data
   }
 
   private static func request(_ url: URL) -> URLRequest {
-    URLRequest(url: url, timeoutInterval: 15)
+    URLRequest(url: url, timeoutInterval: 6)
   }
 
   private static func cover(_ data: Data, minimum: Int = 1) -> FetchedFile? {

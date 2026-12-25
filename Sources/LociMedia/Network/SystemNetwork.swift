@@ -3,28 +3,65 @@ import LociModel
 
 /// The internet through `URLSession`, which follows the system's proxy settings.
 public struct SystemNetwork: Network {
+  /// Multi-connection HTTP byte-range sizing and concurrency parameters for large downloads.
+  public struct ParallelConfiguration: Sendable, Equatable {
+    public var maxConnections: Int
+    public var minimumParallelBytes: Int64
+    public var minimumSegmentBytes: Int64
+    public var maximumSegmentBytes: Int64
+
+    public static let highThroughput = ParallelConfiguration()
+
+    public init(
+      maxConnections: Int = 16,
+      minimumParallelBytes: Int64 = 2 * 1024 * 1024,
+      minimumSegmentBytes: Int64 = 1 * 1024 * 1024,
+      maximumSegmentBytes: Int64 = 16 * 1024 * 1024
+    ) {
+      self.maxConnections = max(1, maxConnections)
+      self.minimumParallelBytes = max(1, minimumParallelBytes)
+      self.minimumSegmentBytes = max(1, minimumSegmentBytes)
+      self.maximumSegmentBytes = max(self.minimumSegmentBytes, maximumSegmentBytes)
+    }
+  }
+
+  /// High-concurrency session configuration tuned for parallel range downloads, HTTP/2 & HTTP/3 multiplexing,
+  /// and concurrent asset fetching without shared cookie/cache lock contention.
+  public static func bulkConfiguration() -> URLSessionConfiguration {
+    let config = URLSessionConfiguration.ephemeral
+    config.httpMaximumConnectionsPerHost = 32
+    config.httpCookieStorage = nil
+    config.httpShouldSetCookies = false
+    config.urlCredentialStorage = nil
+    config.urlCache = nil
+    config.requestCachePolicy = .reloadIgnoringLocalCacheData
+    config.timeoutIntervalForResource = 7 * 24 * 60 * 60
+    return config
+  }
+
+  public static let defaultSession = URLSession(configuration: bulkConfiguration())
+
   private let session: URLSession
   /// How long a download may go without a byte before it counts as broken.
   private let stall: Duration
   private let maxRetries: Int
+  private let parallel: ParallelConfiguration
   private let sleep: @Sendable (Duration) async throws -> Void
 
   public init(
-    session: URLSession = .shared, stall: Duration = .seconds(30), maxRetries: Int = 3,
+    session: URLSession = Self.defaultSession, stall: Duration = .seconds(30), maxRetries: Int = 3,
+    parallel: ParallelConfiguration = .highThroughput,
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
   ) {
     self.session = session
     self.stall = stall
     self.maxRetries = max(0, maxRetries)
+    self.parallel = parallel
     self.sleep = sleep
   }
 
   public static func anonymous() -> Self {
-    let config = URLSessionConfiguration.ephemeral
-    config.httpCookieStorage = nil
-    config.httpShouldSetCookies = false
-    config.urlCredentialStorage = nil
-    return Self(session: URLSession(configuration: config))
+    Self(session: URLSession(configuration: bulkConfiguration()))
   }
 
   public func data(for request: URLRequest) async throws(FetchError) -> (Data, HTTPURLResponse) {
@@ -116,16 +153,15 @@ public struct SystemNetwork: Network {
     return try await download(request, keepingPartAt: part, progress: progress)
   }
 
-  /// Asks for the bytes after those already in `part` and appends them when the server sends that range; a
-  /// server that sends the whole file or the wrong range has it written from the start. Transient HTTP and
-  /// network failures are retried with exponential backoff, resuming from whatever already reached `part`.
+  /// Downloads `request` into `part`, splitting large range-capable files across concurrent byte-range
+  /// connections and resuming incomplete segments or contiguous `.part` prefixes across transient retries.
   public func download(
     _ request: URLRequest, keepingPartAt part: URL, progress: @escaping @Sendable (Fraction?) -> Void
   ) async throws(FetchError) -> URL {
     var forceFresh = false
     for attempt in 0...maxRetries {
-      let had = forceFresh ? 0 : PartFile.size(of: part)
-      let outcome = await receive(request, into: part, after: had, progress: progress)
+      let hadPriorProgress = !forceFresh && (PartFile.ranges(for: part) != nil || PartFile.size(of: part) > 0)
+      let outcome = await receive(request, into: part, forceFresh: forceFresh, progress: progress)
       switch outcome {
       case .finished(let response):
         guard let http = response as? HTTPURLResponse else {
@@ -139,9 +175,10 @@ public struct SystemNetwork: Network {
         _ = try Self.checked(http)
         return part
       case .wrongRange:
-        if had > 0 {
+        if hadPriorProgress {
+          PartFile.saveRanges(nil, for: part)
           forceFresh = true
-          let fresh = await receive(request, into: part, after: 0, progress: progress)
+          let fresh = await receive(request, into: part, forceFresh: true, progress: progress)
           switch fresh {
           case .finished(let response):
             guard let http = response as? HTTPURLResponse else {
@@ -182,8 +219,18 @@ public struct SystemNetwork: Network {
   }
 
   private func receive(
-    _ request: URLRequest, into part: URL, after had: Int64, progress: @escaping @Sendable (Fraction?) -> Void
+    _ request: URLRequest, into part: URL, forceFresh: Bool, progress: @escaping @Sendable (Fraction?) -> Void
   ) async -> PartOutcome {
+    if !forceFresh, let savedRanges = PartFile.ranges(for: part) {
+      return await ParallelPartDownloader.resume(
+        request, part: part, ranges: savedRanges, stall: stall, config: parallel, session: session,
+        progress: progress)
+    }
+    let had = forceFresh ? 0 : PartFile.size(of: part)
+    if had == 0, parallel.maxConnections > 1 {
+      return await ParallelPartDownloader.startFresh(
+        request, part: part, stall: stall, config: parallel, session: session, progress: progress)
+    }
     var asked = request
     asked.timeoutInterval = stall.timeInterval
     if had > 0 {

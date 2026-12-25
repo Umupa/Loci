@@ -10,6 +10,33 @@ enum PartOutcome: Sendable {
   case failed(any Error)
 }
 
+/// One byte interval `[start, end)` within a parallel part download, and how many bytes of it are on disk.
+struct PartSegment: Codable, Sendable, Equatable {
+  let start: Int64
+  let end: Int64
+  var written: Int64
+
+  var length: Int64 { end - start }
+  var remaining: Int64 { max(0, length - written) }
+  var nextOffset: Int64 { start + written }
+  var isComplete: Bool { written >= length }
+}
+
+/// Resume manifest stored in `<part>.meta` while a multi-segment range download is in flight.
+struct PartRanges: Codable, Sendable, Equatable {
+  let total: Int64
+  var validator: String?
+  var segments: [PartSegment]
+
+  var completedBytes: Int64 {
+    segments.reduce(0) { $0 + min(max(0, $1.written), $1.length) }
+  }
+
+  var isComplete: Bool {
+    !segments.isEmpty && segments.allSatisfy(\.isComplete)
+  }
+}
+
 enum PartFile {
   static func size(of file: URL) -> Int64 {
     guard let handle = try? FileHandle(forReadingFrom: file) else { return 0 }
@@ -21,9 +48,31 @@ enum PartFile {
     part.appendingPathExtension("meta")
   }
 
+  /// Active parallel segment manifest when `part` matches the pre-allocated total size.
+  static func ranges(for part: URL) -> PartRanges? {
+    guard let data = try? Data(contentsOf: metaURL(for: part)),
+      data.first == UInt8(ascii: "{"),
+      let decoded = try? JSONDecoder().decode(PartRanges.self, from: data),
+      decoded.total > 0, !decoded.segments.isEmpty,
+      size(of: part) == decoded.total
+    else { return nil }
+    return decoded
+  }
+
+  static func saveRanges(_ ranges: PartRanges?, for part: URL) {
+    guard let ranges, let data = try? JSONEncoder().encode(ranges) else {
+      try? Data().write(to: metaURL(for: part))
+      return
+    }
+    try? data.write(to: metaURL(for: part))
+  }
+
   /// The ETag or Last-Modified saved when `part` started, for `If-Range` validation on resume.
   static func validator(for part: URL) -> String? {
-    guard size(of: part) > 0, let data = try? Data(contentsOf: metaURL(for: part)) else { return nil }
+    if let active = ranges(for: part) { return active.validator }
+    guard size(of: part) > 0, let data = try? Data(contentsOf: metaURL(for: part)),
+      data.first != UInt8(ascii: "{")
+    else { return nil }
     let value = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     return value.isEmpty ? nil : value
   }
@@ -32,21 +81,80 @@ enum PartFile {
     let text = validator?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     try? Data(text.utf8).write(to: metaURL(for: part))
   }
+
+  static func extractValidator(from response: HTTPURLResponse) -> String? {
+    if let etag = response.value(forHTTPHeaderField: "ETag"), !etag.isEmpty, !etag.hasPrefix("W/") {
+      return etag
+    }
+    if let modified = response.value(forHTTPHeaderField: "Last-Modified"), !modified.isEmpty {
+      return modified
+    }
+    return nil
+  }
+
+  /// Parses `Content-Range: bytes start-end/total` (or `/*`).
+  static func contentRange(of response: HTTPURLResponse) -> (start: Int64, end: Int64, total: Int64?)? {
+    guard let header = response.value(forHTTPHeaderField: "Content-Range"),
+      let match = header.firstMatch(of: /bytes\s+(\d+)-(\d+)\/(\d+|\*)/),
+      let start = Int64(match.1), let end = Int64(match.2), end >= start
+    else { return nil }
+    let total = match.3 == "*" ? nil : Int64(match.3)
+    return (start, end, total)
+  }
+}
+
+/// Coalesces high-frequency byte progress callbacks across one or many concurrent streams so UI subscribers
+/// receive monotonic updates at most every 150ms or 1% step.
+struct ProgressCoalescer: Sendable {
+  static let minimumInterval: Duration = .milliseconds(150)
+  static let minimumStep: Double = 0.01
+
+  var bestShare: Double = 0
+  var lastReportedShare: Double?
+  var lastReportedAt: ContinuousClock.Instant?
+
+  mutating func nextReport(written: Int64, total: Int64?, now: ContinuousClock.Instant) -> Fraction?? {
+    let current = total.flatMap { $0 > 0 ? min(max(Double(written) / Double($0), 0), 1) : nil }
+    if let current {
+      guard current >= bestShare else { return .none }
+      bestShare = current
+    }
+    let shouldReport: Bool
+    if lastReportedAt == nil {
+      shouldReport = true
+    } else if let current, current >= 1.0, (lastReportedShare ?? 0) < 1.0 {
+      shouldReport = true
+    } else if let current, let last = lastReportedShare, current - last >= Self.minimumStep {
+      shouldReport = true
+    } else if let lastAt = lastReportedAt, now - lastAt >= Self.minimumInterval {
+      shouldReport = true
+    } else {
+      shouldReport = false
+    }
+    guard shouldReport else { return .none }
+    lastReportedAt = now
+    lastReportedShare = current
+    return .some(current.map(Fraction.init))
+  }
+
+  mutating func finalReport(written: Int64, total: Int64?) -> Fraction? {
+    guard let total, total > 0, (lastReportedShare ?? 0) < 1.0 else { return nil }
+    let share = min(max(Double(written) / Double(total), 0), 1)
+    lastReportedShare = share
+    return Fraction(share)
+  }
 }
 
 /// Writes one response's body into the part file through a 512 KB memory buffer and throttles progress updates.
 final class PartWriter: NSObject, URLSessionDataDelegate, Sendable {
   static let bufferCapacity = 512 * 1024
-  private static let minimumProgressInterval: Duration = .milliseconds(150)
-  private static let minimumProgressStep: Double = 0.01
 
   private struct Progress {
     var file: FileHandle?
     var buffer = Data()
     var written: Int64
     var total: Int64?
-    var lastReportedShare: Double?
-    var lastReportedAt: ContinuousClock.Instant?
+    var coalescer = ProgressCoalescer()
     var outcome: PartOutcome?
     var finished: CheckedContinuation<PartOutcome, Never>?
   }
@@ -84,13 +192,13 @@ final class PartWriter: NSObject, URLSessionDataDelegate, Sendable {
     guard let http = response as? HTTPURLResponse else { return .allow }
     guard (200..<300).contains(http.statusCode) || http.statusCode == 416 else { return .allow }
     let continues = http.statusCode == 206
-    if had > 0, http.statusCode == 416 || continues && Self.start(of: http) != had {
+    if had > 0, http.statusCode == 416 || continues && PartFile.contentRange(of: http)?.start != had {
       state.withLock { $0.outcome = .wrongRange }
       return .cancel
     }
     let from = continues ? had : 0
     let length = response.expectedContentLength
-    let validator = Self.validator(from: http)
+    let validator = PartFile.extractValidator(from: http)
     do {
       let file = try open(keeping: from)
       if !continues || validator != nil {
@@ -101,8 +209,7 @@ final class PartWriter: NSObject, URLSessionDataDelegate, Sendable {
         $0.buffer.removeAll(keepingCapacity: true)
         $0.written = from
         $0.total = length > 0 ? from + length : nil
-        $0.lastReportedShare = nil
-        $0.lastReportedAt = nil
+        $0.coalescer = ProgressCoalescer()
       }
     } catch {
       state.withLock { $0.outcome = .failed(error) }
@@ -127,23 +234,7 @@ final class PartWriter: NSObject, URLSessionDataDelegate, Sendable {
         }
       }
       progress.written += Int64(data.count)
-      let current = progress.total.map { Double(progress.written) / Double($0) }
-      let shouldReport: Bool
-      if progress.lastReportedAt == nil {
-        shouldReport = true
-      } else if let current, current >= 1.0, (progress.lastReportedShare ?? 0) < 1.0 {
-        shouldReport = true
-      } else if let current, let last = progress.lastReportedShare, current - last >= Self.minimumProgressStep {
-        shouldReport = true
-      } else if let lastAt = progress.lastReportedAt, now - lastAt >= Self.minimumProgressInterval {
-        shouldReport = true
-      } else {
-        shouldReport = false
-      }
-      guard shouldReport else { return .none }
-      progress.lastReportedAt = now
-      progress.lastReportedShare = current
-      return .some(current.map(Fraction.init))
+      return progress.coalescer.nextReport(written: progress.written, total: progress.total, now: now)
     }
     if let share { self.progress(share) }
   }
@@ -165,8 +256,8 @@ final class PartWriter: NSObject, URLSessionDataDelegate, Sendable {
         progress.outcome ?? flushError.map(PartOutcome.failed) ?? error.map(PartOutcome.failed)
         ?? task.response.map(PartOutcome.finished) ?? .failed(URLError(.badServerResponse))
       let finalShare: Fraction? =
-        if case .finished = outcome, let total = progress.total, total > 0, (progress.lastReportedShare ?? 0) < 1.0 {
-          Fraction(Double(progress.written) / Double(total))
+        if case .finished = outcome {
+          progress.coalescer.finalReport(written: progress.written, total: progress.total)
         } else {
           nil
         }
@@ -178,31 +269,12 @@ final class PartWriter: NSObject, URLSessionDataDelegate, Sendable {
     continuation?.resume(returning: outcome)
   }
 
-  /// The file open for writing at `offset`, with everything after it cut off.
   private func open(keeping offset: Int64) throws -> FileHandle {
     if offset == 0 { try Data().write(to: part) }
     let file = try FileHandle(forWritingTo: part)
     try file.truncate(atOffset: UInt64(offset))
     try file.seekToEnd()
     return file
-  }
-
-  /// The first byte of a `Content-Range: bytes 100-199/200` header.
-  private static func start(of response: HTTPURLResponse) -> Int64? {
-    guard let range = response.value(forHTTPHeaderField: "Content-Range"),
-      let match = range.firstMatch(of: /bytes\s+(\d+)-\d+\/(?:\d+|\*)/)
-    else { return nil }
-    return Int64(match.1)
-  }
-
-  private static func validator(from response: HTTPURLResponse) -> String? {
-    if let etag = response.value(forHTTPHeaderField: "ETag"), !etag.isEmpty, !etag.hasPrefix("W/") {
-      return etag
-    }
-    if let modified = response.value(forHTTPHeaderField: "Last-Modified"), !modified.isEmpty {
-      return modified
-    }
-    return nil
   }
 }
 

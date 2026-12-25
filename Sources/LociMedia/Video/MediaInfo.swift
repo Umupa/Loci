@@ -83,7 +83,10 @@ public struct MediaInfo: Hashable, Sendable {
     for (language, tracks) in subtitles {
       guard !["live_chat", "danmaku", "comments"].contains(language) else { continue }
       let pick =
-        tracks.first { $0.ext?.lowercased() == "vtt" && $0.url != nil }
+        tracks.first {
+          let ext = $0.ext?.lowercased()
+          return (ext == "vtt" || ext == "webvtt") && $0.url != nil
+        }
         ?? tracks.first { $0.ext?.lowercased() == "srt" && $0.url != nil }
       guard let pick, let rawURL = pick.url, let url = URL(string: rawURL), let ext = pick.ext?.lowercased()
       else { continue }

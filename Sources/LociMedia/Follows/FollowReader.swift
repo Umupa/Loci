@@ -1,105 +1,44 @@
 import Foundation
 import LociModel
 
-/// Why a follow could not be read, and what the site said.
-public struct FollowFailure: Error, Hashable, Sendable {
-  public let problem: FollowProblem
-  public let reason: String
-
-  public init(_ problem: FollowProblem, _ reason: String) {
-    self.problem = problem
-    self.reason = reason
-  }
-
-  /// What a failed GET means for a follow: who must sign in, what is gone, what refused this Mac.
-  init(_ error: FetchError, at url: URL) {
-    let status = error.reason.firstMatch(of: /HTTP (\d{3})/).flatMap { Int($0.1) }
-    let problem: FollowProblem =
-      switch status {
-      case 401: .signIn
-      case 403, 429: .refused
-      case 404, 410: .gone
-      case .some(let code) where code < 500: .gone
-      default: error.needsLogin ? .signIn : .offline
-      }
-    self.init(problem, "\(url.absoluteString): \(error.reason)")
-  }
-}
-
-/// Validators sent on conditional follow polls (`If-None-Match` / `If-Modified-Since`).
-public struct FollowCache: Hashable, Sendable {
-  public var etag: String?
-  public var lastModified: String?
-
-  public init(etag: String? = nil, lastModified: String? = nil) {
-    self.etag = etag
-    self.lastModified = lastModified
-  }
-}
-
-/// What a conditional read of a follow's latest episodes returned.
-public enum FollowLatest: Hashable, Sendable {
-  case unchanged(FollowCache)
-  case episodes([Episode], FollowCache)
-}
-
-/// Reads who a follow is and its episodes. The newest are read with plain GETs only; a YouTube channel's past
-/// videos are listed by yt-dlp, which runs only when the person asks for them.
-public protocol FollowReading: Sendable {
-  /// Who a followable link leads to and its newest episodes.
-  func preview(_ link: FollowLink) async throws(FollowFailure) -> FollowPreview
-  /// The newest episodes, newest first.
-  func latest(_ source: FollowSource) async throws(FollowFailure) -> [Episode]
-  /// The newest episodes, skipping download and parsing when the server answers `304 Not Modified`.
-  func latest(_ source: FollowSource, ifUnchanged cache: FollowCache) async throws(FollowFailure) -> FollowLatest
-  /// As many past episodes as the source gives, newest first; a channel's are listed by `ytDlp`, and are
-  /// only the newest without it.
-  func past(_ follow: Follow, ytDlp: YtDlp?) async throws(FollowFailure) -> [Episode]
-  /// The channel or show an episode's link belongs to, when it can be followed.
-  func show(ofEpisode link: URL) async throws(FollowFailure) -> FollowLink?
-}
-
-extension FollowReading {
-  public func latest(_ source: FollowSource, ifUnchanged cache: FollowCache) async throws(FollowFailure) -> FollowLatest
-  {
-    .episodes(try await latest(source), cache)
-  }
-}
-
-/// Keeps `itunes.apple.com` lookups under Apple's per-IP rate ceiling.
-actor AppleLookupLimiter {
-  static let shared = AppleLookupLimiter()
-  private var recent: [ContinuousClock.Instant] = []
-  private let window: Duration = .seconds(60)
-  private let maxRequests = 15
-
-  func waitTurn() async {
-    let now = ContinuousClock.now
-    recent.removeAll { now - $0 >= window }
-    if recent.count >= maxRequests, let oldest = recent.first {
-      let wait = window - (now - oldest)
-      if wait > .zero { try? await Task.sleep(for: min(wait, .seconds(4))) }
-    }
-    recent.append(ContinuousClock.now)
-  }
-}
-
 /// Reads follows over `network` as no one: no cookies, a browser's User-Agent, the size and time limits of
 /// data sources.
 public struct FollowReader: FollowReading {
+  public static let defaultRefreshConcurrency = 16
+
   let network: any Network
   private let appleRetryDelay: Duration
+  private let appleLimiter: AppleLookupLimiter
   /// The most videos of a channel listed at once.
   static let mostVideos = 60
 
-  public init(network: any Network, appleRetryDelay: Duration = .seconds(2)) {
+  public init(
+    network: any Network, appleRetryDelay: Duration = .seconds(2), appleLimiter: AppleLookupLimiter = .shared
+  ) {
     self.network = network
     self.appleRetryDelay = appleRetryDelay
+    self.appleLimiter = appleLimiter
   }
 
   public func preview(_ link: FollowLink) async throws(FollowFailure) -> FollowPreview {
     switch link {
     case .youtube(let page):
+      if let directID = Self.knownYouTubeChannelID(from: page) {
+        async let channelHTML = fetchResult { () async throws(FollowFailure) in try await text(page) }
+        async let feedEpisodes = fetchResult { () async throws(FollowFailure) in
+          try await latest(.youtube(channel: directID))
+        }
+        let channel = try YouTubeChannel(html: try await channelHTML.get(), at: page)
+        let episodes =
+          if channel.id == directID {
+            try await feedEpisodes.get()
+          } else {
+            try await latest(.youtube(channel: channel.id))
+          }
+        return FollowPreview(
+          source: .youtube(channel: channel.id), name: channel.name, handle: channel.handle, picture: channel.picture,
+          page: channel.page, episodes: episodes)
+      }
       let channel = try YouTubeChannel(html: try await text(page), at: page)
       let episodes = try await latest(.youtube(channel: channel.id))
       return FollowPreview(
@@ -122,6 +61,25 @@ public struct FollowReader: FollowReading {
       return FollowPreview(
         source: .feed(url), name: feed.title.isEmpty ? PageMeta.domain(of: url) : feed.title, picture: feed.picture,
         page: url, episodes: feed.episodes)
+    }
+  }
+
+  private static func knownYouTubeChannelID(from page: URL) -> String? {
+    let parts = page.pathComponents
+    guard let channelIndex = parts.firstIndex(of: "channel"),
+      parts.indices.contains(channelIndex + 1)
+    else { return nil }
+    let candidate = parts[channelIndex + 1]
+    return candidate.wholeMatch(of: /UC[A-Za-z0-9_-]{22}/) != nil ? candidate : nil
+  }
+
+  private func fetchResult<Value: Sendable>(
+    _ work: @Sendable () async throws(FollowFailure) -> Value
+  ) async -> Result<Value, FollowFailure> {
+    do throws(FollowFailure) {
+      return .success(try await work())
+    } catch {
+      return .failure(error)
     }
   }
 
@@ -264,7 +222,7 @@ public struct FollowReader: FollowReading {
     }
     let maxAttempts = isApple ? 2 : 1
     for attempt in 0..<maxAttempts {
-      if isApple { await AppleLookupLimiter.shared.waitTurn() }
+      if isApple { await appleLimiter.waitTurn() }
       let data: Data
       let response: HTTPURLResponse
       do {

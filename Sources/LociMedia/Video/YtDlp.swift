@@ -4,6 +4,9 @@ import os
 
 /// Runs yt-dlp the way Loci needs it: the components it leans on, the reader's sign-in, the system proxy.
 public struct YtDlp: Sendable {
+  public static let concurrentFragments = 16
+  public static let bufferSize = "16M"
+
   public let executable: URL
   public let ffmpeg: URL?
   public let quickJS: URL?
@@ -71,9 +74,18 @@ public struct YtDlp: Sendable {
     return reason.hasPrefix("no suitable extractor") || reason.hasPrefix("unsupported url")
   }
 
-  /// Saves the site's subtitles in `language` as WebVTT into `folder` and returns the file.
-  public func subtitles(info: URL, language: String, into folder: URL) async throws(MediaError) -> URL {
-    try await subtitles(from: ["--load-info-json", info.path(percentEncoded: false)], language: language, into: folder)
+  /// Saves the site's subtitles in `language` as WebVTT into `folder` and returns the file, falling back to
+  /// `fallback` when an address inside `info` has expired.
+  public func subtitles(info: URL, fallback: URL? = nil, language: String, into folder: URL) async throws(MediaError)
+    -> URL
+  {
+    do {
+      return try await subtitles(
+        from: ["--load-info-json", info.path(percentEncoded: false)], language: language, into: folder)
+    } catch {
+      guard !Task.isCancelled, let fallback else { throw error }
+      return try await subtitles(at: fallback, language: language, into: folder)
+    }
   }
 
   public func subtitles(at url: URL, language: String, into folder: URL) async throws(MediaError) -> URL {
@@ -84,7 +96,8 @@ public struct YtDlp: Sendable {
     _ = try await run(
       [
         "--skip-download", "--write-subs", "--sub-langs", language, "--sub-format", "vtt/srt/best",
-        "--convert-subs", "vtt", "-P", folder.path(percentEncoded: false), "-o", "subs.%(ext)s",
+        "--convert-subs", "vtt", "--concurrent-fragments", "\(Self.concurrentFragments)",
+        "--buffer-size", Self.bufferSize, "-P", folder.path(percentEncoded: false), "-o", "subs.%(ext)s",
       ] + source)
     return folder.appending(path: "subs.\(language).vtt")
   }
@@ -156,7 +169,8 @@ public struct YtDlp: Sendable {
       }
     let resume = (checkFormats ? ["--check-formats"] : []) + [afresh ? "--no-continue" : "--continue"]
     let resilience = [
-      "--concurrent-fragments", "8", "--retries", "10", "--fragment-retries", "10",
+      "--concurrent-fragments", "\(concurrentFragments)", "--buffer-size", bufferSize,
+      "--retries", "10", "--fragment-retries", "10",
       "--retry-sleep", "http:exp=1:30", "--retry-sleep", "fragment:exp=1:15",
     ]
     return format + resume + resilience + [
@@ -169,7 +183,8 @@ public struct YtDlp: Sendable {
   /// Everything every run shares.
   func commonArguments(useBrowser: Bool) -> [String] {
     var arguments = [
-      "--no-colors", "--ignore-config", "--replace-in-metadata", "pre_process:url", MediaInfo.duplicateOP3Scheme, "",
+      "--no-colors", "--ignore-config", "--socket-timeout", "20",
+      "--replace-in-metadata", "pre_process:url", MediaInfo.duplicateOP3Scheme, "",
     ]
     if let ffmpeg { arguments += ["--ffmpeg-location", ffmpeg.path(percentEncoded: false)] }
     if let quickJS { arguments += ["--js-runtimes", "quickjs:\(quickJS.path(percentEncoded: false))"] }

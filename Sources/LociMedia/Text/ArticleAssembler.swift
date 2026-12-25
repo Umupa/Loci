@@ -8,8 +8,8 @@ public struct ArticleAssembler: Sendable {
   private let retryDelay: Duration
 
   public static let imageFolder = "images"
-  static let maxConcurrentImages = 6
-  static let imageTimeout: TimeInterval = 10
+  public static let maxConcurrentImages = 16
+  public static let imageTimeout: TimeInterval = 5
 
   public init(network: any Network, retryDelay: Duration = .milliseconds(500)) {
     self.network = network
@@ -103,6 +103,7 @@ public struct ArticleAssembler: Sendable {
   private func image(at url: URL, referer: URL) async -> FetchedFile? {
     var request = URLRequest(url: url, timeoutInterval: Self.imageTimeout)
     request.setValue(referer.absoluteString, forHTTPHeaderField: "Referer")
+    request.setValue("image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")
     for attempt in 0..<2 {
       if Task.isCancelled { return nil }
       guard let (data, response) = try? await network.rawData(for: request) else { return nil }
