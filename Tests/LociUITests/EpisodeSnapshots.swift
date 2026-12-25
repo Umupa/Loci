@@ -50,6 +50,16 @@ struct EpisodeSnapshots {
     }
   }
 
+  /// E-S18: a transcript longer than the page keeps a thin scroller in sight beside it.
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func aLongTranscriptKeepsItsScrollerInSight(appearance: Snapshot.Appearance) async throws {
+    let library = try SampleLibrary()
+    try await LibrarySnapshots.shoot(
+      "episode-scroller", library, at: LibrarySnapshots.reading(library.podcast.id), appearance: appearance,
+      standIns: StandIns(moment: MediaMoment(panelFolded: true)), size: CGSize(width: 980, height: 440),
+      defaults: Self.defaults(.both))
+  }
+
   /// Scrolled to the end, past the sentence playing: an arrow at the top points back up to it.
   @Test(arguments: Snapshot.Appearance.allCases)
   func scrolledPastThePlayingSentence(appearance: Snapshot.Appearance) async throws {

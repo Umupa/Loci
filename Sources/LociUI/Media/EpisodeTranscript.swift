@@ -51,6 +51,7 @@ struct EpisodeTranscript: View {
   }
   @State private var dragStart: Int?
   @State private var position = ScrollPosition(idType: String.self)
+  @State private var track = ScrollTrack()
 
   private struct ParagraphInput: Equatable {
     let transcript: ReadableTranscript
@@ -104,6 +105,21 @@ struct EpisodeTranscript: View {
     }
     .scrollPosition($position)
     .scrollIndicators(.never)
+    .scrollTracked(by: track)
+    .overlay(alignment: .bottom) {
+      LinearGradient(colors: [Palette.canvas.opacity(0), Palette.canvas], startPoint: .top, endPoint: .bottom)
+        .frame(height: Spacing.xl)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    .overlay(alignment: .trailing) {
+      ScrollRail(
+        track: track, insets: EdgeInsets(top: searching ? 76 : top, leading: 0, bottom: Spacing.l, trailing: 0)
+      ) {
+        follow.scrolledByHand()
+        position.scrollTo(y: $0)
+      }
+    }
     .onScrollPhaseChange { _, phase in
       if phase == .interacting { follow.scrolledByHand() }
     }
@@ -153,8 +169,8 @@ struct EpisodeTranscript: View {
     .overlay(alignment: playingPlace == .above ? .top : .bottom) {
       if !follow.following, playingSentence != nil, playingPlace != .inView {
         BackToPlaying(place: playingPlace) { follow.resume() }
-          .padding(.top, searching ? 76 : top + Spacing.xs)
-          .padding(.bottom, Spacing.m)
+          .padding(.top, searching ? 76 : max(top - 34, Spacing.xxs))
+          .padding(.bottom, Spacing.s)
           .transition(.opacity)
       }
     }

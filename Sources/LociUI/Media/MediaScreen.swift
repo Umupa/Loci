@@ -165,7 +165,7 @@ struct MediaScreen: View {
         if isEpisode {
           episode
         } else {
-          VideoStage(model: model)
+          VideoStage(model: model, trailingRoom: panelButtonRoom)
         }
       }
     }
@@ -297,8 +297,11 @@ struct MediaScreen: View {
         pauseJob: { send(PauseJob(item: item.id)) }, resumeJob: { send(RetryJob(item: item.id)) },
         cancelJob: { send(CancelJob(item: item.id)) }),
       follow: $follow, chosen: $chosen, searching: $searching,
-      trailingRoom: layout.besideStage || layout.overStage ? 0 : Size.barControl + Spacing.xxs)
+      trailingRoom: panelButtonRoom)
   }
+
+  /// Room the stage leaves at the right of its top bar for the button that brings the panel back.
+  private var panelButtonRoom: CGFloat { layout.besideStage || layout.overStage ? 0 : Size.barControl + Spacing.xxs }
 
   private func styleSubtitles() {
     styling.toggle()
@@ -385,6 +388,7 @@ struct MediaScreen: View {
     onlyKeyPoints = moment.onlyKeyPoints
     if moment.panelFolded { panelShown = false }
     styling = moment.styling
+    fullScreen = moment.fullScreen
     if let panel = moment.panel { tab = panel }
     if moment.scrolledAway { follow.scrolledByHand() }
   }

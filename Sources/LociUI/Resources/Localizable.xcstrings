@@ -6264,23 +6264,6 @@
         }
       }
     },
-    "player.back": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back 5 Seconds"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "后退 5 秒"
-          }
-        }
-      }
-    },
     "player.backToVideo": {
       "extractionState": "manual",
       "localizations": {
@@ -6328,23 +6311,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法播放"
-          }
-        }
-      }
-    },
-    "player.forward": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Forward 5 Seconds"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "前进 5 秒"
           }
         }
       }

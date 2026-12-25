@@ -24,109 +24,109 @@ struct StageModel {
   var toggleFullScreen: () -> Void = {}
 }
 
-/// A video's page: the picture, the progress bar, the controls, and the title with where it comes from.
-/// Constrains the 16:9 frame bidirectionally so controls and title stay visible even at the minimum window size,
-/// and isolates 4Hz `player.time` observation inside small leaf views.
+/// A video's page: the picture as large as the page allows, its controls over its foot, and under it the title with
+/// where it comes from, the whole held in the middle of the page. While it plays the controls rest out of sight, back
+/// as soon as the pointer moves over the picture. Only `player.time` leaves follow the clock.
 struct VideoStage: View {
   let model: StageModel
-  @State private var fullControlsVisible = true
-  @State private var hideTask: Task<Void, Never>?
+  /// Room the page leaves at the right of its top bar for the button that brings the panel back.
+  var trailingRoom: CGFloat = 0
+  @State private var awake = true
+  @State private var overControls = false
+  @State private var pointerInside = false
+  @State private var restTask: Task<Void, Never>?
   @State private var shortcutsOpen = false
 
   var body: some View {
-    if model.fullScreen {
-      immersiveStage
-    } else {
-      windowedStage
+    Group {
+      if model.fullScreen {
+        immersiveStage
+      } else {
+        windowedStage
+      }
     }
+    .onChange(of: model.player.playing) { _, playing in
+      if !playing {
+        wake()
+      } else if pointerInside {
+        restSoon()
+      }
+    }
+    .onDisappear { restTask?.cancel() }
+  }
+
+  private var controlsShown: Bool {
+    awake || !model.player.playing || model.menuOpen || shortcutsOpen
   }
 
   private var windowedStage: some View {
     GeometryReader { frame in
-      let tight = frame.size.height < 520
-      let topInset = Size.pageBar
-      let bottomInset: CGFloat = tight ? 16 : 32
-      let chromeReserve: CGFloat = tight ? 136 : 168
-      let maxWidth = max(frame.size.width - 52, 0)
-      let maxHeight = max(frame.size.height - topInset - bottomInset - chromeReserve, 120)
-      let width = min(maxWidth, maxHeight * 16 / 9)
-      let height = width * 9 / 16
+      let tight = frame.size.height < 560
+      let side: CGFloat = tight ? Spacing.l : Spacing.xl
+      let titleRoom: CGFloat = tight ? 58 : 104
+      let room = max(frame.size.height - Size.pageBar - Spacing.l - titleRoom, 120)
+      let width = max(min(frame.size.width - side * 2, room * 16 / 9), 0)
       VStack(alignment: .leading, spacing: 0) {
-        picture.frame(width: width, height: height)
-        VideoScrubberLeaf(
-          player: model.player, timeline: model.timeline,
-          onlyKeyPoints: model.onlyKeyPoints?.wrappedValue == true
-        )
-        .padding(.horizontal, 2)
-        .padding(.top, tight ? Spacing.s : Spacing.m)
-        controls(compact: width < Self.compactWidth).padding(.top, 6)
-        Text(serif: model.item.title, Typography.mediaTitle)
-          .foregroundStyle(Palette.ink)
-          .lineLimit(tight ? 1 : 2)
-          .fixedSize(horizontal: false, vertical: true)
-          .padding(.horizontal, 2)
-          .padding(.top, tight ? 10 : 18)
-          .padding(.bottom, tight ? 4 : 7)
-        ItemMeta(item: model.item).padding(.horizontal, 2)
-        if !tight {
-          WhyLine(item: model.item).padding(.horizontal, 2).padding(.top, 10)
+        screen(compact: width < Self.compactWidth, corner: Radius.cover)
+          .frame(width: width, height: width * 9 / 16)
+        VStack(alignment: .leading, spacing: tight ? 3 : 6) {
+          Text(serif: model.item.title, Typography.mediaTitle)
+            .foregroundStyle(Palette.ink)
+            .lineLimit(tight ? 1 : 2)
+            .fixedSize(horizontal: false, vertical: true)
+          ItemMeta(item: model.item)
+          if !tight { WhyLine(item: model.item).padding(.top, Spacing.xxs) }
         }
+        .padding(.horizontal, 2)
+        .padding(.top, tight ? Spacing.s : 18)
       }
       .frame(width: width)
-      .padding(.top, topInset)
-      .padding(.bottom, bottomInset)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .padding(.top, Size.pageBar)
+      .padding(.bottom, Spacing.l)
+    }
+    .overlay(alignment: .topTrailing) {
+      if let only = model.onlyKeyPoints {
+        OnlyKeyPointsButton(on: only).topCorner().padding(.trailing, trailingRoom)
+      }
     }
   }
 
   private var immersiveStage: some View {
     ZStack(alignment: .bottom) {
       Color.black.ignoresSafeArea()
-      picture
+      picture(corner: 0)
         .aspectRatio(16 / 9, contentMode: .fit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-      if fullControlsVisible {
-        VStack(spacing: Spacing.xxs) {
-          VideoScrubberLeaf(
-            player: model.player, timeline: model.timeline,
-            onlyKeyPoints: model.onlyKeyPoints?.wrappedValue == true)
-          controls(compact: false)
-        }
-        .padding(.horizontal, Spacing.m)
-        .padding(.vertical, Spacing.s)
-        .frame(maxWidth: 780)
-        .solidGlass(in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
-        .padding(.horizontal, Spacing.l)
-        .padding(.bottom, Spacing.l)
-        .transition(.opacity.combined(with: .offset(y: 12)))
+      if controlsShown {
+        transport(compact: false, corner: 0)
+          .padding(.horizontal, Spacing.m)
+          .transition(.opacity)
       }
     }
-    .onContinuousHover { phase in
-      switch phase {
-      case .active: wakeFullControls()
-      case .ended: break
+    .onContinuousHover { phase in pointer(phase) }
+    .onTapGesture { wake() }
+  }
+
+  private func screen(compact: Bool, corner: CGFloat) -> some View {
+    picture(corner: corner)
+      .overlay {
+        RoundedRectangle(cornerRadius: corner, style: .continuous)
+          .strokeBorder(Palette.lineStrong, lineWidth: Size.hairline)
       }
-    }
-    .onTapGesture { wakeFullControls() }
-    .onAppear { wakeFullControls() }
-    .onDisappear { hideTask?.cancel() }
+      .overlay(alignment: .bottom) {
+        if controlsShown { transport(compact: compact, corner: corner).transition(.opacity) }
+      }
+      .onContinuousHover { phase in pointer(phase) }
   }
 
-  private func wakeFullControls() {
-    if !fullControlsVisible {
-      withAnimation(Motion.quick) { fullControlsVisible = true }
-    }
-    hideTask?.cancel()
-    hideTask = Task {
-      try? await Task.sleep(for: .seconds(2))
-      guard !Task.isCancelled, !model.menuOpen, !shortcutsOpen else { return }
-      withAnimation(Motion.quick) { fullControlsVisible = false }
-    }
+  private func transport(compact: Bool, corner: CGFloat) -> some View {
+    VideoTransport(model: model, compact: compact, shortcutsOpen: $shortcutsOpen, corner: corner)
+      .onHover { overControls = $0 }
   }
 
-  private var picture: some View {
-    Cover(item: model.item, corner: model.fullScreen ? 0 : Radius.cover)
+  private func picture(corner: CGFloat) -> some View {
+    Cover(item: model.item, corner: corner)
       .overlay {
         if !model.player.soundOnly { VideoSurface(player: model.player.engine) }
       }
@@ -135,94 +135,50 @@ struct VideoStage: View {
           VideoSubtitleLeaf(
             transcript: transcript, player: model.player, mode: model.subtitles, style: model.style
           ) { model.style.lift = $0 }
+          .padding(.bottom, controlsShown ? VideoTransport.lift : 0)
+          .animation(Motion.standard, value: controlsShown)
         }
       }
-      .clipShape(RoundedRectangle(cornerRadius: model.fullScreen ? 0 : Radius.cover, style: .continuous))
-      .overlay {
-        if !model.fullScreen {
-          RoundedRectangle(cornerRadius: Radius.cover, style: .continuous)
-            .strokeBorder(Palette.lineStrong, lineWidth: Size.hairline)
-        }
-      }
+      .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
   }
 
-  /// Below this the picture is too narrow for every control; skipping, the chapter and the speed fold away
-  /// and the subtitle chip keeps only its symbol.
+  private func pointer(_ phase: HoverPhase) {
+    switch phase {
+    case .active:
+      pointerInside = true
+      wake()
+      restSoon()
+    case .ended:
+      pointerInside = false
+      restTask?.cancel()
+      if model.player.playing { rest() }
+    }
+  }
+
+  private func wake() {
+    guard !awake else { return }
+    withAnimation(Motion.quick) { awake = true }
+  }
+
+  private func rest() {
+    guard awake, !overControls else { return }
+    withAnimation(.easeOut(duration: 0.4)) { awake = false }
+    if model.fullScreen { NSCursor.setHiddenUntilMouseMoves(true) }
+  }
+
+  /// Lets the controls rest once the pointer has kept still a while over a playing picture; they stay while it has not
+  /// come over the picture since they showed.
+  private func restSoon() {
+    restTask?.cancel()
+    restTask = Task {
+      try? await Task.sleep(for: .seconds(2.5))
+      guard !Task.isCancelled, model.player.playing else { return }
+      rest()
+    }
+  }
+
+  /// Below this the picture is too narrow for every control; the chapter and the speed fold away.
   static let compactWidth: CGFloat = 520
-
-  private func controls(compact: Bool) -> some View {
-    HStack(spacing: Spacing.xxs) {
-      RoundIconButton(
-        symbol: model.player.playing ? Symbols.pause : Symbols.play,
-        title: model.player.playing ? .loci("player.pause") : .loci("player.play"), symbolSize: 18
-      ) { model.toggle() }
-      .disabled(!model.player.canPlay)
-      if !compact {
-        RoundIconButton(symbol: Symbols.back5, title: .loci("player.back")) { model.player.skip(by: .seconds(-5)) }
-        RoundIconButton(symbol: Symbols.forward5, title: .loci("player.forward")) {
-          model.player.skip(by: .seconds(5))
-        }
-      }
-      VideoClockLeaf(player: model.player, length: model.timeline.length)
-      if !compact {
-        VideoChapterLeaf(player: model.player, timeline: model.timeline)
-      }
-      Spacer(minLength: Spacing.xs)
-      if let only = model.onlyKeyPoints { OnlyKeyPointsButton(on: only) }
-      if !compact { SpeedChip(player: model.player) }
-      SubtitleChip(model: model, symbol: true, named: !compact)
-      RoundIconButton(
-        symbol: Symbols.subtitleStyle, title: .loci("caption.title"), symbolSize: 14, on: model.styling,
-        action: model.openStyle)
-      if !compact {
-        RoundIconButton(
-          symbol: "keyboard", title: .loci("player.shortcuts"), symbolSize: 13, on: shortcutsOpen
-        ) { shortcutsOpen.toggle() }
-        .popover(isPresented: $shortcutsOpen, arrowEdge: .top) { VideoShortcutHelp() }
-      }
-      RoundIconButton(
-        symbol: model.fullScreen ? Symbols.collapse : Symbols.fullScreen,
-        title: .loci("player.fullScreen"), symbolSize: 15, action: model.toggleFullScreen)
-    }
-  }
-}
-
-private struct VideoScrubberLeaf: View {
-  let player: Player
-  let timeline: Timeline
-  let onlyKeyPoints: Bool
-
-  var body: some View {
-    Scrubber(timeline: timeline, time: player.time, onlyKeyPoints: onlyKeyPoints, seek: player.seek)
-  }
-}
-
-private struct VideoClockLeaf: View {
-  let player: Player
-  let length: Duration
-
-  var body: some View {
-    Text(verbatim: MediaTime.progress(at: player.time, of: length))
-      .font(Typography.clock)
-      .foregroundStyle(Palette.inkMuted)
-      .padding(.leading, Spacing.xs)
-      .fixedSize()
-  }
-}
-
-private struct VideoChapterLeaf: View {
-  let player: Player
-  let timeline: Timeline
-
-  var body: some View {
-    if let chapter = timeline.chapter(at: player.time) {
-      Text(verbatim: chapter.title)
-        .font(.system(size: 12))
-        .foregroundStyle(Palette.inkMuted)
-        .lineLimit(1)
-        .padding(.leading, Spacing.xs)
-    }
-  }
 }
 
 private struct VideoSubtitleLeaf: View {

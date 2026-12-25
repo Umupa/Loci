@@ -176,6 +176,23 @@ import Testing
     #expect(timeline.keyPoints == [0.25...0.3])
   }
 
+  @Test func theBarIsCutIntoOnePiecePerChapter() throws {
+    let chapters = try [0, 25, 75].map { try Outline.Chapter(start: .seconds($0), title: "c\($0)") }
+    let timeline = Timeline(length: .seconds(100), outline: try Outline(chapters: chapters))
+    #expect(timeline.pieces == [0...0.25, 0.25...0.75, 0.75...1])
+    #expect(Timeline(length: .seconds(100), outline: nil).pieces == [0...1])
+  }
+
+  @Test func pointingAtTheBarNamesTheKeyPointThereBeforeItsChapter() throws {
+    let chapters = try [0, 40].map { try Outline.Chapter(start: .seconds($0), title: "c\($0)") }
+    let point = try KeyPoint(
+      place: .time(try TimeSpan(start: .seconds(50), end: .seconds(60))), title: "Why", reason: "Because")
+    let timeline = Timeline(length: .seconds(100), outline: try Outline(chapters: chapters), keyPoints: [point])
+    #expect(timeline.mark(at: .seconds(55)) == Timeline.Mark(title: "Why", keyPoint: true))
+    #expect(timeline.mark(at: .seconds(45)) == Timeline.Mark(title: "c40", keyPoint: false))
+    #expect(timeline.mark(at: .seconds(10)) == Timeline.Mark(title: "c0", keyPoint: false))
+  }
+
   @Test func aShareOfTheBarIsAMomentInTheMedia() {
     let timeline = Timeline(length: .seconds(200), outline: nil)
     #expect(timeline.time(at: 0.5) == .seconds(100))
