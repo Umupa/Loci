@@ -24,9 +24,19 @@ public enum SocketError: Error, Hashable, Sendable {
 /// inside the agent's connection.
 public protocol MessageSocket: Sendable {
   func send(_ message: SocketMessage) async throws(SocketError)
+  /// Sends an ordered sequence of frames in a single pipelined batch where supported.
+  func sendBatch(_ messages: [SocketMessage]) async throws(SocketError)
   /// The next message. Throws once the socket is closed, and from then on.
   func receive() async throws(SocketError) -> SocketMessage
   func close(code: Int) async
+}
+
+extension MessageSocket {
+  public func sendBatch(_ messages: [SocketMessage]) async throws(SocketError) {
+    for message in messages {
+      try await send(message)
+    }
+  }
 }
 
 /// A real WebSocket, which can also be pinged.
@@ -38,4 +48,11 @@ public protocol WebSocket: MessageSocket {
 /// Opens WebSockets. The app dials the network; tests dial an in-process relay.
 public protocol SocketDialer: Sendable {
   func dial(_ url: URL) async throws(SocketError) -> any WebSocket
+  func dial(_ url: URL, headers: [String: String]) async throws(SocketError) -> any WebSocket
+}
+
+extension SocketDialer {
+  public func dial(_ url: URL, headers: [String: String]) async throws(SocketError) -> any WebSocket {
+    try await dial(url)
+  }
 }

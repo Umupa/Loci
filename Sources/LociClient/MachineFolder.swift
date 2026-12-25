@@ -28,6 +28,7 @@ public struct MachineFolder: Sendable {
   }
 
   var rosterFile: URL { root.appending(path: "machines.json") }
+  var clientRelayFile: URL { root.appending(path: "client-relay.json") }
 
   var deviceKeyFile: URL { root.appending(path: "device.key") }
 
@@ -83,19 +84,22 @@ public struct PairedPeer: Hashable, Codable, Sendable {
   public var reach: Reach
   /// Where the Mac last said it can be dialed straight; none in a roster written before it said.
   public var addresses: [DirectAddress]
+  /// Self-hosted relay URL learned from the Mac's invite or control feed, or overridden on this client.
+  public var relayURL: URL?
 
   public init(
     machine: Machine, address: PeerAddress, pairedAt: Timestamp, reach: Reach = .automatic,
-    addresses: [DirectAddress] = []
+    addresses: [DirectAddress] = [], relayURL: URL? = nil
   ) {
     self.machine = machine
     self.address = address
     self.pairedAt = pairedAt
     self.reach = reach
     self.addresses = addresses
+    self.relayURL = relayURL
   }
 
-  private enum CodingKeys: String, CodingKey { case machine, address, pairedAt, reach, addresses }
+  private enum CodingKeys: String, CodingKey { case machine, address, pairedAt, reach, addresses, relayURL }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -104,6 +108,19 @@ public struct PairedPeer: Hashable, Codable, Sendable {
     pairedAt = try container.decode(Timestamp.self, forKey: .pairedAt)
     reach = try container.decodeIfPresent(Reach.self, forKey: .reach) ?? .automatic
     addresses = try container.decodeIfPresent([DirectAddress].self, forKey: .addresses) ?? []
+    relayURL = (try? container.decodeIfPresent(String.self, forKey: .relayURL)).flatMap {
+      try? RelaySettings.parseURL($0)
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(machine, forKey: .machine)
+    try container.encode(address, forKey: .address)
+    try container.encode(pairedAt, forKey: .pairedAt)
+    try container.encode(reach, forKey: .reach)
+    try container.encode(addresses, forKey: .addresses)
+    try container.encodeIfPresent(relayURL?.absoluteString, forKey: .relayURL)
   }
 }
 
@@ -117,6 +134,23 @@ extension MachineFolder {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     try write(encoder.encode(peers), to: rosterFile)
+  }
+
+  /// Client-wide fallback custom relay URL saved on this device, or `nil` when using the built-in relay.
+  public func clientRelayURL() -> URL? {
+    guard let data = read(clientRelayFile),
+      let raw = try? JSONDecoder().decode(String.self, from: data)
+    else { return nil }
+    return try? RelaySettings.parseURL(raw)
+  }
+
+  /// Persists or clears (`nil`) the client-wide fallback custom relay URL.
+  public func saveClientRelayURL(_ url: URL?) throws {
+    guard let url else {
+      try remove(clientRelayFile)
+      return
+    }
+    try write(JSONEncoder().encode(url.absoluteString), to: clientRelayFile)
   }
 
   /// Maximum disk space kept per paired Mac for automatic offline read cache entries.

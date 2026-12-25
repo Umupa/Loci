@@ -83,7 +83,7 @@ extension MachinesService {
     guard
       let invite = Invite(
         id: newID(), name: String(this.name.prefix(60)), model: this.model, address: key.address,
-        secret: makeSecret(), expires: expires)
+        secret: makeSecret(), expires: expires, relayURL: customRelayURL)
     else { throw .unreachable }
     invites.issue(invite)
     return invite

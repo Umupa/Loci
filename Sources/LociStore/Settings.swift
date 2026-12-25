@@ -10,13 +10,15 @@ public struct HostSettings: Hashable, Sendable {
   public var importChoice: ImportChoice?
   /// What key points were picked with last; `nil` until they first are.
   public var keyPointChoice: KeyPointChoice?
+  /// Self-hosted relay address (`wss://` or `ws://`), or `nil` when using the built-in relay.
+  public var customRelayURL: URL?
 
   public init() {}
 }
 
 extension HostSettings: Codable {
   private enum CodingKeys: String, CodingKey {
-    case speechModel, browserLogin, importChoice, keyPointChoice
+    case speechModel, browserLogin, importChoice, keyPointChoice, customRelayURL
   }
 
   /// A setting that cannot be read is left unchosen rather than losing the others.
@@ -26,6 +28,9 @@ extension HostSettings: Codable {
     browserLogin = (try? container.decodeIfPresent(BrowserLogin.self, forKey: .browserLogin)) ?? BrowserLogin.none
     importChoice = try? container.decodeIfPresent(ImportChoice.self, forKey: .importChoice)
     keyPointChoice = try? container.decodeIfPresent(KeyPointChoice.self, forKey: .keyPointChoice)
+    customRelayURL = (try? container.decodeIfPresent(String.self, forKey: .customRelayURL)).flatMap {
+      try? RelaySettings.parseURL($0)
+    }
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -34,6 +39,7 @@ extension HostSettings: Codable {
     if browserLogin != .none { try container.encode(browserLogin, forKey: .browserLogin) }
     try container.encodeIfPresent(importChoice, forKey: .importChoice)
     try container.encodeIfPresent(keyPointChoice, forKey: .keyPointChoice)
+    try container.encodeIfPresent(customRelayURL?.absoluteString, forKey: .customRelayURL)
   }
 }
 

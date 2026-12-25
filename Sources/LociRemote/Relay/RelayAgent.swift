@@ -151,6 +151,33 @@ public actor RelayAgent {
     try await socket.send(AgentFrame.socketMessage(id: id, message).encoded(proto: proto))
   }
 
+  func sendBatch(_ messages: [SocketMessage], on id: String) async throws(SocketError) {
+    var index = 0
+    while index < messages.count {
+      while streams[id] != nil, (unacknowledged[id] ?? 0) >= window {
+        await withCheckedContinuation { waitingForCredit[id, default: []].append($0) }
+      }
+      guard streams[id] != nil, let socket else { throw .closed(code: 1006) }
+      let currentProto = proto
+      var encodedBatch: [SocketMessage] = []
+      encodedBatch.reserveCapacity(messages.count - index)
+      while index < messages.count {
+        let message = messages[index]
+        let used = unacknowledged[id] ?? 0
+        if !encodedBatch.isEmpty, used >= window {
+          break
+        }
+        unacknowledged[id] = used + message.byteCount
+        encodedBatch.append(AgentFrame.socketMessage(id: id, message).encoded(proto: currentProto))
+        index += 1
+        if (unacknowledged[id] ?? 0) >= window {
+          break
+        }
+      }
+      try await socket.sendBatch(encodedBatch)
+    }
+  }
+
   func close(_ id: String, code: Int) async {
     guard streams[id] != nil else { return }
     try? await socket?.send(AgentFrame.socketClose(id: id, code: code).encoded(proto: proto))

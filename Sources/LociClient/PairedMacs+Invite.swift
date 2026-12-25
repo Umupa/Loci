@@ -3,9 +3,8 @@ import LociModel
 import LociRemote
 
 extension PairedMacs {
-  /// Pairs with the Mac that made the invite. The other Mac adds this one only when it confirms, after the
-  /// handshake; a cancelled accept never confirms, so neither side is left half paired, and the other Mac
-  /// opens the invite again.
+  /// Pairs with the Mac that made the invite. When the invite carries the Mac's self-hosted relay URL, this device
+  /// dials that relay immediately and remembers it for future sessions with that Mac.
   public func accept(_ invite: Invite) async throws(PairingFailure) -> Machine {
     guard !Task.isCancelled else { throw .cancelled }
     guard !invite.hasExpired(at: now()) else { throw .expired }
@@ -25,7 +24,7 @@ extension PairedMacs {
       await greeted.channel.close()
       throw .unreachable
     }
-    await add(greeted.peer, at: invite.address)
+    await add(greeted.peer, at: invite.address, relayURL: invite.relayURL)
     await greeted.channel.close()
     return greeted.peer
   }
@@ -33,7 +32,8 @@ extension PairedMacs {
   private func dialInvite(_ invite: Invite) async -> Result<Greeted, GreetingError> {
     let socket: any MessageSocket
     do {
-      socket = try await access.open(invite.address)
+      socket = try await access.open(
+        invite.address, lane: .control, relayURL: invite.relayURL ?? clientCustomRelay)
     } catch {
       return .failure(.channel(.socket(error)))
     }

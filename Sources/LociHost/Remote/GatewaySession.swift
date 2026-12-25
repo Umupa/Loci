@@ -14,6 +14,7 @@ actor GatewaySession {
   private let newID: @Sendable () -> EntityID
   private let unpaired: @Sendable (CallerID) async -> Void
   private let addresses: @Sendable () -> AsyncStream<[DirectAddress]>
+  private let relayAddresses: @Sendable () -> AsyncStream<[String]>
   private var calls: [UInt32: Task<Void, Never>] = [:]
   private var subscriptions: [UInt32: Task<Void, Never>] = [:]
   private var lastSent: [UInt32: JSONValue] = [:]
@@ -24,10 +25,12 @@ actor GatewaySession {
     peer: CallerID, channel: SecureChannel, host: any LociModel.Host, uploads: UploadFolder,
     newID: @escaping @Sendable () -> EntityID,
     addresses: @escaping @Sendable () -> AsyncStream<[DirectAddress]>,
+    relayAddresses: @escaping @Sendable () -> AsyncStream<[String]> = { AsyncStream { $0.yield([]) } },
     unpaired: @escaping @Sendable (CallerID) async -> Void
   ) {
     self.peer = peer
     self.addresses = addresses
+    self.relayAddresses = relayAddresses
     self.unpaired = unpaired
     self.channel = channel
     self.host = host
@@ -72,9 +75,14 @@ actor GatewaySession {
       calls.removeValue(forKey: id)?.cancel()
     case .subscribe(let id, let name, let body):
       do throws(HostError) {
-        let feeds =
-          name == DirectAddress.feed
-          ? WireCodec.feeds(addresses()) : try WireCodec.feeds(name, body: body, on: host)
+        let feeds: AsyncStream<JSONValue>
+        if name == DirectAddress.feed {
+          feeds = WireCodec.feeds(addresses())
+        } else if name == RelaySettings.feed {
+          feeds = WireCodec.feeds(relayAddresses())
+        } else {
+          feeds = try WireCodec.feeds(name, body: body, on: host)
+        }
         subscriptions[id] = Task {
           for await json in feeds { await self.deliver(json, on: id) }
         }

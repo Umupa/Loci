@@ -145,9 +145,11 @@ final class FakeMac: Sendable {
 
   var receivedVerdicts: [PairingVerdict] { record.verdicts.withLock { $0 } }
   var callers: [Caller] { record.callers.withLock { $0 } }
-  /// The names of the commands and subscriptions that reached this Mac, but for its addresses, which every link
-  /// follows by itself.
-  var requests: [String] { record.requests.withLock { $0 }.filter { $0 != DirectAddress.feed } }
+  /// The names of the commands and subscriptions that reached this Mac, but for its addresses and relay feed,
+  /// which every link follows by itself.
+  var requests: [String] {
+    record.requests.withLock { $0 }.filter { $0 != DirectAddress.feed && $0 != RelaySettings.feed }
+  }
   /// Whether a link has asked this Mac for its addresses.
   var wasAskedForAddresses: Bool { record.requests.withLock { $0 }.contains(DirectAddress.feed) }
 

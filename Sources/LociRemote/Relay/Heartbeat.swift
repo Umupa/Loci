@@ -39,6 +39,11 @@ actor KeptAlive: WebSocket {
     try await socket.send(message)
   }
 
+  func sendBatch(_ messages: [SocketMessage]) async throws(SocketError) {
+    guard !isDead else { throw .timedOut }
+    try await socket.sendBatch(messages)
+  }
+
   func receive() async throws(SocketError) -> SocketMessage {
     do {
       let message = try await socket.receive()

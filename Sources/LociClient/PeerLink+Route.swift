@@ -3,9 +3,17 @@ import LociModel
 import LociRemote
 
 extension PeerLink {
+  private enum RaceStep: Sendable {
+    case direct(Straight)
+    case relay(Dialed)
+  }
+
   /// The Mac was seen on the local network, or left it when `nil`. A link on a farther way moves to a direct
   /// connection; one waiting to dial again dials now.
   func seen(_ sighting: Sighting?) {
+    if self.sighting != sighting {
+      waysGeneration &+= 1
+    }
     self.sighting = sighting
     guard !isStopped, let sighting, sighting.acceptsDirect else { return }
     if control != nil {
@@ -34,7 +42,11 @@ extension PeerLink {
   func keepConnected() async {
     var attempt = 0
     while !Task.isCancelled, !isStopped {
-      switch await dialControl() {
+      isDialingControl = true
+      resumeAfterDial = false
+      let outcome = await dialControl()
+      isDialingControl = false
+      switch outcome {
       case .connected(let connection):
         attempt = 0
         retry = .backoff
@@ -62,21 +74,116 @@ extension PeerLink {
     }
   }
 
-  /// Straight to the Mac when it is seen nearby or answers at one of its addresses within the patience; through
-  /// the relay otherwise, unless the reach is local only.
+  /// Connects directly on the local network when reachable, racing Happy-Eyeballs against the relay so stale
+  /// remembered LAN addresses never stall relay startup when off-network.
   private func dialControl() async -> Dialed {
-    switch await straight(.control, closerThan: .relay) {
-    case .connected(let connection): return .connected(connection)
-    case .refused: return .refused
-    case .unanswered: break
+    let candidates = ways(closerThan: .relay)
+    guard reach == .automatic else {
+      if candidates.isEmpty { return sighting?.acceptsDirect == true ? .failed : .away }
+      switch await straight(.control, closerThan: .relay) {
+      case .connected(let connection): return .connected(connection)
+      case .refused: return .refused
+      case .unanswered: return sighting?.acceptsDirect == true ? .failed : .away
+      }
     }
-    guard reach == .automatic else { return sighting?.acceptsDirect == true ? .failed : .away }
+    guard !candidates.isEmpty else {
+      return await dialRelayControl()
+    }
+    if sighting?.acceptsDirect == true {
+      switch await straight(.control, closerThan: .relay) {
+      case .connected(let connection): return .connected(connection)
+      case .refused: return .refused
+      case .unanswered: return await dialRelayControl()
+      }
+    }
+    return await raceDirectAndRelay()
+  }
+
+  private func dialRelayControl() async -> Dialed {
     do throws(GreetingError) {
       return .connected(try await dial(.control, via: nil))
     } catch .refused(.unknown) {
       return .refused
     } catch {
       return .failed
+    }
+  }
+
+  /// Happy-Eyeballs parallel race: dials direct LAN candidates immediately and starts the relay dial after a short
+  /// head-start (or at once if direct fails immediately), keeping whichever connects first.
+  private func raceDirectAndRelay() async -> Dialed {
+    let headStart =
+      sighting?.acceptsDirect == true
+      ? min(direct.patience, .milliseconds(250))
+      : min(direct.patience, .milliseconds(50))
+    let (relayTrigger, triggerContinuation) = AsyncStream.makeStream(
+      of: Void.self, bufferingPolicy: .bufferingNewest(1))
+    let clock = access.clock
+    let timer = Task {
+      guard (try? await clock.sleep(for: headStart)) != nil else { return }
+      triggerContinuation.yield()
+    }
+    defer {
+      timer.cancel()
+      triggerContinuation.finish()
+    }
+
+    return await withTaskGroup(of: RaceStep.self) { group in
+      group.addTask {
+        let outcome = await self.straight(.control, closerThan: .relay)
+        if case .unanswered = outcome {
+          triggerContinuation.yield()
+        }
+        return .direct(outcome)
+      }
+      group.addTask {
+        var iterator = relayTrigger.makeAsyncIterator()
+        guard await iterator.next() != nil, !Task.isCancelled else { return .relay(.failed) }
+        return .relay(await self.dialRelayControl())
+      }
+
+      var winner: Dialed?
+      for await step in group {
+        switch step {
+        case .direct(.connected(let connection)):
+          if winner == nil {
+            winner = .connected(connection)
+            timer.cancel()
+            triggerContinuation.finish()
+            group.cancelAll()
+          } else {
+            await connection.session.close()
+          }
+        case .direct(.refused):
+          if winner == nil {
+            winner = .refused
+            timer.cancel()
+            triggerContinuation.finish()
+            group.cancelAll()
+          }
+        case .direct(.unanswered):
+          continue
+        case .relay(.connected(let connection)):
+          if winner == nil {
+            winner = .connected(connection)
+            timer.cancel()
+            triggerContinuation.finish()
+            group.cancelAll()
+          } else {
+            await connection.session.close()
+          }
+        case .relay(.refused):
+          if winner == nil {
+            winner = .refused
+            timer.cancel()
+            triggerContinuation.finish()
+            group.cancelAll()
+          }
+        case .relay(.failed), .relay(.away):
+          continue
+        }
+      }
+      return winner ?? .failed
     }
   }
 
@@ -90,11 +197,10 @@ extension PeerLink {
     return try? await dial(.data, via: nil, within: access.heartbeat.dialTimeout).session
   }
 
-  /// Waits to be woken: by the Mac turning up nearby, a change of reach or of network, or, when the Mac gave
-  /// addresses to try again, the backoff for `attempt`.
   private func waitWhileAway(attempt: Int) async {
+    let hasUsableAddresses = !routableAddresses.isEmpty
     let timer =
-      addresses.isEmpty
+      !hasUsableAddresses
       ? nil
       : Task { [access] in
         await access.pause(attempt: attempt)
@@ -119,8 +225,6 @@ extension PeerLink {
     awayWaiter = nil
   }
 
-  /// A connection `via` a way straight to the Mac, or through the relay when `nil`, with its handshake done, or an
-  /// error once `limit` has passed.
   func dial(_ lane: Lane, via way: Sighting?, within limit: Duration) async throws(GreetingError) -> Connection {
     let clock = access.clock
     let outcome = await withTaskGroup(of: Result<Connection, GreetingError>?.self) { group in
@@ -151,7 +255,7 @@ extension PeerLink {
       if let way {
         socket = await access.heartbeat.keep(try await direct.discovery.dial(way), on: access.clock)
       } else {
-        socket = try await access.open(peer.address)
+        socket = try await access.open(peer.address, lane: lane, relayURL: activeRelayURL)
       }
     } catch {
       throw .channel(.socket(error))

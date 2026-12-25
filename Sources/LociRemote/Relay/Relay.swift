@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LociModel
 
 /// The relay (alma-relay) that lets two Macs on different networks reach each other: each Mac registers
 /// its route token's hash as an agent, and others open `/c/<token>/__loci__` as clients.
@@ -65,12 +66,13 @@ public enum AgentStop: Error, Hashable, Sendable {
 /// Opens a connection to a Mac through the relay, as a client.
 public enum RelayClient {
   public static func open(
-    _ relay: Relay, token: String, dialer: any SocketDialer, heartbeat: Heartbeat = Heartbeat(),
+    _ relay: Relay, token: String, lane: Lane? = nil, dialer: any SocketDialer, heartbeat: Heartbeat = Heartbeat(),
     clock: any Clock<Duration> = ContinuousClock()
   ) async throws(SocketError) -> any WebSocket {
     let url = relay.clientURL(token: token)
+    let headers: [String: String] = lane.map { ["X-Loci-Lane": $0.rawValue] } ?? [:]
     let socket = try await within(heartbeat.dialTimeout, on: clock) { () async throws(SocketError) in
-      try await dialer.dial(url)
+      headers.isEmpty ? try await dialer.dial(url) : try await dialer.dial(url, headers: headers)
     }
     let kept = KeptAlive(socket, heartbeat: heartbeat, clock: clock)
     await kept.start()

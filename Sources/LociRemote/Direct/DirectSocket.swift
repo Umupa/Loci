@@ -44,10 +44,21 @@ actor DirectSocket: WebSocket {
     return socket
   }
 
+  /// Low-latency TCP configuration with Nagle's algorithm and delayed-ACK stretching disabled.
+  package static var tcp: TCP {
+    TCP().noDelay(true).ackStretchingDisabled(true)
+  }
+
   func send(_ message: SocketMessage) async throws(SocketError) {
     switch message {
     case .text(let text): try await write(Data(text.utf8), as: .text)
     case .binary(let data): try await write(data, as: .binary)
+    }
+  }
+
+  func sendBatch(_ messages: [SocketMessage]) async throws(SocketError) {
+    for message in messages {
+      try await send(message)
     }
   }
 

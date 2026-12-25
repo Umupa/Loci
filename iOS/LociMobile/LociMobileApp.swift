@@ -29,16 +29,16 @@ enum Access {
   case ready(PairedMacs, MachineFolder)
   case missing(RemoteAvailability)
 
-  /// The relay's address is written into the app's Info.plist when it is built. The folder is the one shared with
-  /// the share extension; a build without the App Group keeps it to itself.
+  /// Uses the built-in relay from `Info.plist` when present, while still booting without one so the phone can pair
+  /// over the local network or automatically learn a self-hosted relay URL from a Mac's QR code or invite link.
   @MainActor static func onThisPhone() -> Access {
-    guard let address = (Bundle.main.object(forInfoDictionaryKey: "LociRelayURL") as? String).flatMap(URL.init),
-      address.scheme != nil
-    else { return .missing(.missingRelay) }
+    let address = (Bundle.main.object(forInfoDictionaryKey: "LociRelayURL") as? String)
+      .flatMap(URL.init)
+      .flatMap { $0.scheme != nil ? $0 : nil }
     let folder =
       MachineFolder.shared(in: .main)
       ?? MachineFolder(root: URL.applicationSupportDirectory.appending(path: "Loci"))
-    guard let paired = PairedMacs.onThisPhone(named: UIDevice.current.name, relay: address, folder: folder)
+    guard let paired = PairedMacs.onThisPhone(named: UIDevice.current.name, optionalRelay: address, folder: folder)
     else { return .missing(.unavailable) }
     return .ready(paired, folder)
   }

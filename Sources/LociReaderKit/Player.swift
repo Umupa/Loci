@@ -68,15 +68,18 @@ public final class Player {
       asset = AVURLAsset(url: file.url)
       streamsPicture = source.showsPicture
       canRefresh = false
+      engine.automaticallyWaitsToMinimizeStalling = false
     case .ranges(let media):
       ranged = media
       asset = media.asset()
       streamsPicture = source.showsPicture
       canRefresh = false
+      engine.automaticallyWaitsToMinimizeStalling = false
     case .online(let stream):
       asset = AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.headers])
       streamsPicture = source.showsPicture
       canRefresh = !refreshing
+      engine.automaticallyWaitsToMinimizeStalling = true
     }
     availability = .ready
     let item = AVPlayerItem(asset: asset)

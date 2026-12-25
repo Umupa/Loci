@@ -21,6 +21,7 @@ public enum NoiseError: Error, Hashable, Sendable {
 public struct CipherState: Sendable {
   public static let maximumMessage = 65_535
   static let tagLength = 16
+  private static let nonceLength = 12
 
   private var key: SymmetricKey?
   private var nonce: UInt64 = 0
@@ -31,23 +32,25 @@ public struct CipherState: Sendable {
 
   var hasKey: Bool { key != nil }
 
-  mutating func encrypt(_ plaintext: Data, associatedData: Data = Data()) throws(NoiseError) -> Data {
+  mutating func encrypt(_ plaintext: Data, associatedData: Data? = nil) throws(NoiseError) -> Data {
     guard let key else { return plaintext }
     guard nonce < .max else { throw .nonceExhausted }
     do {
-      let sealed = try ChaChaPoly.seal(
-        plaintext, using: key, nonce: try Self.nonce(nonce), authenticating: associatedData)
+      let currentNonce = try Self.nonce(nonce)
+      let sealed: ChaChaPoly.SealedBox
+      if let associatedData, !associatedData.isEmpty {
+        sealed = try ChaChaPoly.seal(plaintext, using: key, nonce: currentNonce, authenticating: associatedData)
+      } else {
+        sealed = try ChaChaPoly.seal(plaintext, using: key, nonce: currentNonce)
+      }
       nonce += 1
-      var out = Data(capacity: sealed.ciphertext.count + sealed.tag.count)
-      out.append(sealed.ciphertext)
-      out.append(sealed.tag)
-      return out
+      return sealed.combined.dropFirst(Self.nonceLength)
     } catch {
       throw .decryptFailed
     }
   }
 
-  mutating func decrypt(_ ciphertext: Data, associatedData: Data = Data()) throws(NoiseError) -> Data {
+  mutating func decrypt(_ ciphertext: Data, associatedData: Data? = nil) throws(NoiseError) -> Data {
     guard let key else { return ciphertext }
     guard nonce < .max else { throw .nonceExhausted }
     guard ciphertext.count >= Self.tagLength else { throw .decryptFailed }
@@ -55,7 +58,12 @@ public struct CipherState: Sendable {
       let box = try ChaChaPoly.SealedBox(
         nonce: try Self.nonce(nonce), ciphertext: ciphertext.dropLast(Self.tagLength),
         tag: ciphertext.suffix(Self.tagLength))
-      let plaintext = try ChaChaPoly.open(box, using: key, authenticating: associatedData)
+      let plaintext: Data
+      if let associatedData, !associatedData.isEmpty {
+        plaintext = try ChaChaPoly.open(box, using: key, authenticating: associatedData)
+      } else {
+        plaintext = try ChaChaPoly.open(box, using: key)
+      }
       nonce += 1
       return plaintext
     } catch {

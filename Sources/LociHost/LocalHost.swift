@@ -7,7 +7,7 @@ import LociStore
 ///
 /// Commands run concurrently: the store and the database are values, and the database serializes its
 /// own writes. The hub tracks subscriptions and the cover reader remembers where each item lives.
-public final class LocalHost: LociModel.Host, CommandHandler {
+public final class LocalHost: LociModel.Host, CommandHandler, RelaySettingsHandling {
   let store: Store
   let database: StoreDatabase
   let coverReader: CoverReader
@@ -21,12 +21,17 @@ public final class LocalHost: LociModel.Host, CommandHandler {
   let followLine: FollowLine
   /// Pictures fetched from web pages for follow headers and covers.
   let pictures: WebPictureReader
+  let relayCoordinator: RelayCoordinator
 
   private init(store: Store, database: StoreDatabase, environment: HostEnvironment, readingStateLost: Bool) {
     self.store = store
     self.database = database
     coverReader = CoverReader(store)
     self.environment = environment
+    relayCoordinator =
+      environment.relayCoordinator
+      ?? RelayCoordinator(
+        store: RelayConfigStore(root: store.root.appending(path: ".secrets", directoryHint: .isDirectory)))
     let hub = Hub(health: Health(database: .rebuilding, readingStateLost: readingStateLost, fileProblems: []))
     self.hub = hub
     let follower = Follower(store: store, database: database, hub: hub, storageCache: storageCache)
@@ -159,6 +164,21 @@ public final class LocalHost: LociModel.Host, CommandHandler {
 
   public func dataLocation() async -> HostPath {
     HostPath(store.root)
+  }
+
+  public func relaySettings() async throws(HostError) -> RelaySettings {
+    let fallback = (try? store.settings())?.customRelayURL
+    return await relayCoordinator.currentSettings(fallbackURL: fallback)
+  }
+
+  public func setRelaySettings(_ command: SetRelaySettings) async throws(HostError) -> RelaySettings {
+    let fallback = (try? store.settings())?.customRelayURL
+    let updated = try await relayCoordinator.apply(command, fallbackURL: fallback)
+    let store = self.store
+    _ = try attempt {
+      try store.changeSettings { $0.customRelayURL = updated.url }
+    }
+    return updated.settings
   }
 
   private func rebuild(using rebuild: @Sendable (Store, StoreDatabase) async throws -> [FileProblem]) async {

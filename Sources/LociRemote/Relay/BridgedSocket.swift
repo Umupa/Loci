@@ -15,6 +15,11 @@ actor BridgedSocket: MessageSocket {
     try await agent.send(message, on: id)
   }
 
+  func sendBatch(_ messages: [SocketMessage]) async throws(SocketError) {
+    if let closedWith { throw .closed(code: closedWith) }
+    try await agent.sendBatch(messages, on: id)
+  }
+
   func receive() async throws(SocketError) -> SocketMessage {
     if let message = await inbox.take() { return message }
     throw .closed(code: closedWith ?? 1006)

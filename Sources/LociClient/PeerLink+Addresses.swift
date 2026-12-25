@@ -3,7 +3,7 @@ import LociModel
 import LociRemote
 
 extension Route {
-  /// How close the way is: the same network, then a tunnel, then the relay.
+  /// How close the way is: the same network, then a direct non-Tailscale route, then the relay.
   var closeness: Int {
     switch self {
     case .direct: 2
@@ -15,19 +15,24 @@ extension Route {
 
 extension PeerLink {
   /// What dialing straight to the Mac came to.
-  enum Straight {
+  enum Straight: Sendable {
     case connected(Connection)
     /// The Mac answered that this one is not in its roster.
     case refused
     case unanswered
   }
 
+  /// Remembered or advertised addresses excluding Tailscale MagicDNS and `100.64.0.0/10` CGNAT tunnel traps.
+  var routableAddresses: [DirectAddress] {
+    addresses.filter { !InterfaceAddresses.isTailscaleOrCGNAT($0.host) }
+  }
+
   /// The ways straight to the Mac closer than `route`, in the order they are tried: the Mac seen nearby on its
-  /// own, then every address it gave at once.
+  /// own, then every non-CGNAT address it gave at once.
   func ways(closerThan route: Route) -> [[Sighting]] {
     let mac = NearbyMac(name: peer.machine.name, model: peer.machine.model, address: peer.address)
     let nearby = [sighting].compactMap { $0 }.filter(\.acceptsDirect)
-    let given = addresses.map { Sighting(mac, at: $0) }
+    let given = routableAddresses.map { Sighting(mac, at: $0) }
     return [nearby, given].map { $0.filter { $0.route.closeness > route.closeness } }.filter { !$0.isEmpty }
   }
 
@@ -81,8 +86,12 @@ extension PeerLink {
   }
 
   private func move() async {
+    let generation = waysGeneration
     guard let from = control?.route, case .connected(let opened) = await straight(.control, closerThan: from) else {
       upgrading = nil
+      if waysGeneration != generation {
+        considerMoving()
+      }
       return
     }
     guard !isStopped, let old = control, opened.route.closeness > old.route.closeness else {
@@ -96,13 +105,21 @@ extension PeerLink {
     await old.session.retire()
     upgrading = nil
     considerMoving()
+    if access.prewarmData {
+      Task { await self.prewarmData() }
+    }
   }
 
-  /// Follows the addresses the Mac gives on `session`, for as long as it is the control connection. A Mac that
-  /// does not know the feed refuses it, and is not asked again on this connection.
+  /// Follows the addresses and active self-hosted relay URL the Mac gives on `session`, for as long as it is the
+  /// control connection.
   func hear(_ session: CallerSession) {
     hearing?.cancel()
+    hearingRelay?.cancel()
     hearing = Task { await self.follow(addressesOn: session) }
+    hearingRelay = Task {
+      guard await session.knows(subscription: RelaySettings.feed) else { return }
+      await self.follow(relayOn: session)
+    }
   }
 
   private func follow(addressesOn session: CallerSession) async {
@@ -130,10 +147,48 @@ extension PeerLink {
     }
   }
 
+  private func follow(relayOn session: CallerSession) async {
+    let (id, frames) = await session.subscribe(RelaySettings.feed, body: Data("{}".utf8))
+    await withTaskCancellationHandler {
+      var current: JSONValue?
+      for await frame in frames {
+        switch frame {
+        case .whole(let json): current = json
+        case .delta(let delta):
+          guard let base = current, let next = try? delta.apply(to: base) else {
+            current = nil
+            await session.resend(id)
+            continue
+          }
+          current = next
+        case .refused: return
+        }
+        guard let body = try? current?.data() else { continue }
+        let raw: String?
+        if let list = try? JSONDecoder().decode([String].self, from: body) {
+          raw = list.first
+        } else {
+          raw = (try? JSONDecoder().decode(String?.self, from: body)) ?? nil
+        }
+        let parsed = raw.flatMap { try? RelaySettings.parseURL($0) }
+        await heardRelay(parsed)
+      }
+    } onCancel: {
+      Task { await session.unsubscribe(id) }
+    }
+  }
+
   private func heard(_ given: [DirectAddress]) async {
     guard given != addresses, !isStopped else { return }
     addresses = given
+    waysGeneration &+= 1
     await report(.addresses(given))
     considerMoving()
+  }
+
+  private func heardRelay(_ url: URL?) async {
+    guard url != peerRelayURL, !isStopped else { return }
+    peerRelayURL = url
+    await report(.relayURL(url))
   }
 }

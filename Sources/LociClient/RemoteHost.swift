@@ -33,7 +33,15 @@ public struct RemoteHost: LociModel.Host {
       throw .invalidRequest("a file sent to another Mac can only be copied there")
     }
     let request = try WireCodec.encode(command)
-    let answer = await link()?.session(for: route.lane)?.call(C.name, body: request) ?? .failure(.offline)
+    let currentLink = await link()
+    if route.lane == .control,
+      C.name == ReadPlayback.name || C.name == ReadMediaPage.name || C.name == ReadBookContents.name
+    {
+      if let currentLink {
+        Task { await currentLink.prewarmData() }
+      }
+    }
+    let answer = await currentLink?.session(for: route.lane)?.call(C.name, body: request) ?? .failure(.offline)
     switch answer {
     case .success(let body):
       let reply = try WireCodec.reply(C.Reply.self, from: body)

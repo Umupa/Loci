@@ -16,10 +16,11 @@ public actor PairedMacs: PairedMachines {
   public nonisolated let identity: Identity
   nonisolated let folder: MachineFolder
   let key: DeviceKey
-  let access: RelayAccess
+  var access: RelayAccess
   let direct: DirectAccess
   let now: @Sendable () -> Timestamp
   var peers: [PairedPeer]
+  var clientCustomRelay: URL?
   /// The Mac this device shows, as chosen last; see `ShownMacs`.
   var chosen: MachineID?
   var links: [MachineID: PeerLink] = [:]
@@ -50,6 +51,7 @@ public actor PairedMacs: PairedMachines {
     self.now = now
     peers = folder.roster()
     chosen = folder.chosenMac()
+    clientCustomRelay = folder.clientRelayURL()
   }
 
   /// Connects to every paired Mac and watches the local network, once however often it is called. `forgot` runs
@@ -114,12 +116,15 @@ public actor PairedMacs: PairedMachines {
     peers.contains { $0.machine.id == machine && $0.address.publicKey == key }
   }
 
-  /// Adds a Mac that was just paired and shows it, or updates its name and address if it was already there.
-  package func add(_ machine: Machine, at address: PeerAddress) async {
-    var peer = PairedPeer(machine: machine, address: address, pairedAt: now())
+  /// Adds a Mac that was just paired and shows it, or updates its name, address and relay if it was already there.
+  package func add(_ machine: Machine, at address: PeerAddress, relayURL: URL? = nil) async {
+    var peer = PairedPeer(machine: machine, address: address, pairedAt: now(), relayURL: relayURL)
     if let index = peers.firstIndex(where: { $0.machine.id == machine.id }) {
       peer.reach = peers[index].reach
       peer.addresses = peers[index].addresses
+      if peer.relayURL == nil {
+        peer.relayURL = peers[index].relayURL
+      }
       peers[index] = peer
       await links.removeValue(forKey: machine.id)?.stop()
     } else {
@@ -132,9 +137,6 @@ public actor PairedMacs: PairedMachines {
   }
 
   /// Removes a Mac: its connections close at once, and it is told when `telling`.
-  ///
-  /// Everything that says the Mac is gone changes before the first suspension, so nobody who sees the
-  /// roster without it can still read what was kept of it.
   package func forget(_ machine: MachineID, telling: Bool) async {
     guard let index = peers.firstIndex(where: { $0.machine.id == machine }) else { return }
     peers.remove(at: index)
@@ -149,8 +151,7 @@ public actor PairedMacs: PairedMachines {
     await forgot(machine)
   }
 
-  /// Keeps what was seen of a Mac for reading while it is offline, unless it has left the roster: a reply
-  /// that arrives after the Mac was removed must not bring its cache back.
+  /// Keeps what was seen of a Mac for reading while it is offline, unless it has left the roster.
   package func keep(_ body: Data, as name: String, request: Data, on machine: MachineID) {
     guard peers.contains(where: { $0.machine.id == machine }) else { return }
     try? folder.cache(body, as: name, request: request, on: machine)
@@ -179,10 +180,11 @@ public actor PairedMacs: PairedMachines {
     for watcher in watchers.values { watcher.yield(macs) }
   }
 
-  private func connect(_ peer: PairedPeer) async {
+  func connect(_ peer: PairedPeer) async {
     let id = peer.machine.id
     let link = PeerLink(
-      peer: peer, identity: identity, key: key, access: access, direct: direct, sighting: sighting(of: peer.address)
+      peer: peer, identity: identity, key: key, access: access, direct: direct,
+      sighting: sighting(of: peer.address), clientRelayURL: clientCustomRelay
     ) { [weak self] event in
       await self?.handle(event, from: id)
     }
@@ -201,6 +203,10 @@ public actor PairedMacs: PairedMachines {
     case .addresses(let addresses):
       guard let index = peers.firstIndex(where: { $0.machine.id == machine }) else { return }
       peers[index].addresses = addresses
+      save()
+    case .relayURL(let url):
+      guard let index = peers.firstIndex(where: { $0.machine.id == machine }) else { return }
+      peers[index].relayURL = url
       save()
     }
   }

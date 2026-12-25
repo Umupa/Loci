@@ -61,6 +61,11 @@ package actor CallerSession {
   /// A call, an upload or a subscription is still waiting on this connection.
   package var isBusy: Bool { !pending.isEmpty || !feeds.isEmpty }
 
+  /// Whether the remote Mac explicitly advertised support for `subscription` during capability exchange.
+  package func knows(subscription name: String) -> Bool {
+    capabilities?.knows(subscription: name) == true
+  }
+
   package func close() async {
     await channel.close()
   }

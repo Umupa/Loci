@@ -5,14 +5,15 @@ import UniformTypeIdentifiers
 /// Media downloaded on another Mac, played by asking its host for each range of bytes the player wants.
 ///
 /// The player reads through a scheme of its own, so every request comes here instead of to the network. The
-/// host is asked for whole chunks (`MediaChunks`), and each request is answered from them on a dedicated serial
-/// background queue so 512 KB chunk slicing and responses never run on the main thread.
+/// host is asked for whole chunks (`MediaChunks`), prefetched in a sliding parallel window with head+tail
+/// container caching and answered on a dedicated serial background queue off the main thread.
 public final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate, Sendable {
   public static let scheme = "loci-media"
-  /// How much one command asks for, so a long read can be given up part way and the player can start early.
+  /// Default chunk size for podcasts and audio (`IP-S50`: 512 KiB).
   public static let chunk = 512 * 1024
 
   private let info: MediaFileInfo
+  private let chunkSize: Int
   private let url: URL
   private let chunks: MediaChunks
   private let loader: Loader
@@ -20,23 +21,39 @@ public final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate, Sendabl
   /// The extension of the file on the other Mac, which says what is in it.
   public var fileExtension: String { info.fileExtension }
 
+  /// Adaptive chunk size: 512 KiB for audio/podcasts and small files, scaling to 1–2 MiB for high-bitrate video
+  /// so large video files sustain high throughput over high-RTT relays with fewer round-trips.
+  public static func chunkSize(for info: MediaFileInfo) -> Int {
+    if PlayerSource.isSound(info.fileExtension) || info.byteCount <= 16 * 1024 * 1024 {
+      return chunk
+    }
+    if info.byteCount < 64 * 1024 * 1024 {
+      return 1024 * 1024
+    }
+    return 2 * 1024 * 1024
+  }
+
   public init?(item: EntityID, info: MediaFileInfo, host: any LociModel.Host) {
     var parts = URLComponents()
     parts.scheme = Self.scheme
     parts.host = "item"
     parts.path = "/\(item).\(info.fileExtension)"
     guard let url = parts.url else { return nil }
+    let chosenChunkSize = Self.chunkSize(for: info)
     self.info = info
+    self.chunkSize = chosenChunkSize
     self.url = url
-    let chunks = MediaChunks(size: Self.chunk, byteCount: info.byteCount) { offset, length throws(HostError) in
+    let chunks = MediaChunks(
+      size: chosenChunkSize, byteCount: info.byteCount, fileExtension: info.fileExtension
+    ) { offset, length throws(HostError) in
       try await host.run(ReadMediaBytes(item: item, offset: offset, length: length))
     }
     self.chunks = chunks
-    self.loader = Loader(info: info, chunks: chunks)
+    self.loader = Loader(info: info, chunkSize: chosenChunkSize, chunks: chunks)
+    Task { await chunks.prefetchInitial() }
   }
 
-  /// An asset whose bytes all come through this object, which the asset keeps for as long as it plays. The
-  /// first chunks start reading at once, before the player asks for its first bytes and then for the rest.
+  /// An asset whose bytes all come through this object, which the asset keeps for as long as it plays.
   public func asset() -> AVURLAsset {
     let chunks = self.chunks
     Task { await chunks.prefetchInitial() }
@@ -69,6 +86,7 @@ public final class RangedMedia: NSObject, AVAssetResourceLoaderDelegate, Sendabl
 private actor Loader {
   nonisolated let queue: DispatchSerialQueue
   private let info: MediaFileInfo
+  private let chunkSize: Int
   private let chunks: MediaChunks
   private var reading: [ObjectIdentifier: Task<Void, Never>] = [:]
 
@@ -76,9 +94,10 @@ private actor Loader {
     queue.asUnownedSerialExecutor()
   }
 
-  init(info: MediaFileInfo, chunks: MediaChunks) {
+  init(info: MediaFileInfo, chunkSize: Int, chunks: MediaChunks) {
     self.queue = DispatchSerialQueue(label: "loci.ranged-media", qos: .userInitiated)
     self.info = info
+    self.chunkSize = chunkSize
     self.chunks = chunks
   }
 
@@ -92,21 +111,25 @@ private actor Loader {
       request.finishLoading()
       return
     }
+    let startOffset = data.currentOffset
     let end =
       data.requestsAllDataToEndOfResource
       ? info.byteCount : min(info.byteCount, data.requestedOffset + Int64(data.requestedLength))
+    let isTinyContentProbe = request.contentInformationRequest != nil && (end - startOffset) <= 16
     let key = ObjectIdentifier(request)
-    let size = Int64(RangedMedia.chunk)
+    let size = Int64(chunkSize)
+    let stepSize = chunkSize
     reading[key] = Task { [chunks] in
       defer { reading[key] = nil }
-      var offset = data.currentOffset
-      guard let needed = MediaChunks.covering(from: offset, to: end, size: RangedMedia.chunk) else {
+      var offset = startOffset
+      guard let needed = MediaChunks.covering(from: offset, to: end, size: stepSize) else {
         return request.finishLoading()
       }
       for index in needed {
         let bytes: Data
         do throws(HostError) {
-          bytes = try await chunks.chunk(index, readingAheadTo: needed.upperBound)
+          bytes = try await chunks.streamChunk(
+            index, requestedEnd: needed.upperBound, isProbe: isTinyContentProbe)
         } catch {
           await chunks.forget(index)
           if !Task.isCancelled { request.finishLoading(with: error) }
@@ -116,10 +139,14 @@ private actor Loader {
         let base = Int64(index) * size
         let upper = min(end, base + Int64(bytes.count))
         guard offset < upper else { break }
-        data.respond(with: bytes.subdata(in: Int(offset - base)..<Int(upper - base)))
+        let lowerIndex = bytes.startIndex + Int(offset - base)
+        let upperIndex = bytes.startIndex + Int(upper - base)
+        data.respond(with: Data(bytes[lowerIndex..<upperIndex]))
         offset = upper
       }
-      request.finishLoading()
+      if !Task.isCancelled {
+        request.finishLoading()
+      }
     }
   }
 

@@ -39,9 +39,9 @@ final class ShareViewController: UIViewController {
     let link = SharedLink(id: EntityID(), machine: mac, url: input.url, why: why, at: Timestamp(.now))
     try? folder.queue(link)
     extensionContext?.completeRequest(returningItems: nil)
-    guard let relay = (Bundle.main.object(forInfoDictionaryKey: "LociRelayURL") as? String).flatMap(URL.init),
-      relay.scheme != nil
-    else { return }
+    let relay = (Bundle.main.object(forInfoDictionaryKey: "LociRelayURL") as? String)
+      .flatMap(URL.init)
+      .flatMap { $0.scheme != nil ? $0 : nil }
     ExpiringDelivery.deliver(link.id, from: folder, relay: relay, phone: UIDevice.current.name)
   }
 

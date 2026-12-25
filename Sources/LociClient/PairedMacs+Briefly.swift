@@ -8,7 +8,15 @@ extension PairedMacs {
     _ machine: MachineID, as name: String, relay: URL, folder: MachineFolder, patience: Duration = .seconds(8),
     _ body: @escaping @Sendable (any LociModel.Host) async -> Void
   ) async {
-    guard let paired = onThisPhone(named: name, relay: relay, folder: folder) else { return }
+    await briefly(machine, as: name, optionalRelay: relay, folder: folder, patience: patience, body)
+  }
+
+  /// Opens one Mac for a moment using its remembered self-hosted relay, LAN discovery, or `optionalRelay`.
+  public static func briefly(
+    _ machine: MachineID, as name: String, optionalRelay: URL?, folder: MachineFolder, patience: Duration = .seconds(8),
+    _ body: @escaping @Sendable (any LociModel.Host) async -> Void
+  ) async {
+    guard let paired = onThisPhone(named: name, optionalRelay: optionalRelay, folder: folder) else { return }
     await paired.start()
     let connected = await withTaskGroup(of: Bool.self) { group in
       group.addTask {

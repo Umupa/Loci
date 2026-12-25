@@ -4,77 +4,55 @@ import LociRemote
 import Synchronization
 import Testing
 
-/// LD-S10, LD-S12 on the Mac's side: which of its addresses a Mac gives, and when it gives them again.
+/// Only genuine local-network interfaces are advertised; Tailscale `utun` and `100.64.0.0/10` CGNAT tunnel
+/// addresses are excluded so remote sessions use local Wi-Fi/Ethernet or the high-speed relay.
 @Suite(.timeLimit(.minutes(1)))
 struct InterfaceAddressesTests {
   static let home: [InterfaceAddresses.Interface] = [
-    ("lo0", "127.0.0.1"), ("utun4", "100.101.102.103"), ("en0", "192.168.1.20"), ("en0", "169.254.3.4"),
-    ("en1", "17.5.7.9"), ("bridge100", "10.0.0.1"),
+    ("lo0", "127.0.0.1"), ("utun4", "100.101.102.103"), ("tailscale0", "100.88.1.2"), ("wg0", "10.8.0.2"),
+    ("en0", "192.168.1.20"), ("en0", "169.254.3.4"), ("en1", "17.5.7.9"), ("bridge100", "10.0.0.1"),
   ]
 
-  @Test func localNetworksComeBeforeTunnelsAndUnreachableAddressesAreLeftOut() {
+  @Test func localNetworksAreKeptWhileTailscaleTunnelsAndUnreachableAddressesAreExcluded() {
     #expect(
       InterfaceAddresses.addresses(in: Self.home) == [
-        LocalAddress(host: "192.168.1.20", kind: .lan), LocalAddress(host: "10.0.0.1", kind: .lan),
-        LocalAddress(host: "100.101.102.103", kind: .tunnel),
+        LocalAddress(host: "192.168.1.20", kind: .lan),
+        LocalAddress(host: "10.0.0.1", kind: .lan),
       ])
   }
 
-  @Test func aTailscaleAddressIsATunnelOnWhicheverInterfaceItIs() {
-    #expect(InterfaceAddresses.kind(of: ("en5", "100.64.0.7")) == .tunnel)
-    #expect(InterfaceAddresses.kind(of: ("utun2", "10.8.0.2")) == .tunnel)
+  @Test func tailscaleAndTunnelInterfacesAreExcludedEverywhere() {
+    #expect(InterfaceAddresses.kind(of: ("en5", "100.64.0.7")) == nil)
+    #expect(InterfaceAddresses.kind(of: ("en0", "100.127.255.254")) == nil)
+    #expect(InterfaceAddresses.kind(of: ("utun2", "10.8.0.2")) == nil)
+    #expect(InterfaceAddresses.kind(of: ("utun4", "192.168.1.50")) == nil)
+    #expect(InterfaceAddresses.kind(of: ("tailscale0", "100.90.1.1")) == nil)
     #expect(InterfaceAddresses.kind(of: ("en0", "172.20.1.1")) == .lan)
     #expect(InterfaceAddresses.kind(of: ("en0", "100.128.0.1")) == nil)
   }
 
-  @Test func theAddressesGoOutAtOnceAndAgainWithTheTunnelsNameWhenItIsFound() async throws {
-    let found = AsyncStream.makeStream(of: String?.self)
-    let addresses = InterfaceAddresses(
-      interfaces: { [("en0", "192.168.1.20"), ("utun4", "100.101.102.103")] }, changes: UnchangingNetwork(),
-      lookup: { _ in await found.stream.first { _ in true } ?? nil }, patience: .seconds(30),
-      clock: ContinuousClock())
-    var lists = addresses.watch().makeAsyncIterator()
-
-    #expect(
-      await lists.next() == [
-        LocalAddress(host: "192.168.1.20", kind: .lan), LocalAddress(host: "100.101.102.103", kind: .tunnel),
-      ])
-    found.continuation.yield("studio.tail1234.ts.net")
-    #expect(await lists.next()?.last == LocalAddress(host: "studio.tail1234.ts.net", kind: .tunnel))
-  }
-
-  @Test func aNameThatIsNotFoundHoldsUpNoChange() async throws {
-    let current = Mutex<[InterfaceAddresses.Interface]>([("utun4", "100.101.102.103")])
-    let network = NetworkSwitch()
-    let addresses = InterfaceAddresses(
-      interfaces: { current.withLock { $0 } }, changes: network,
-      lookup: { _ in
-        try? await Task.sleep(for: .seconds(3600))
-        return "late.ts.net"
-      }, patience: .seconds(3600), clock: ContinuousClock())
-    var lists = addresses.watch().makeAsyncIterator()
-    #expect(await lists.next() == [LocalAddress(host: "100.101.102.103", kind: .tunnel)])
-
-    current.withLock { $0 = [("en0", "192.168.1.20"), ("utun4", "100.101.102.103")] }
-    await network.change()
-
-    #expect(
-      await lists.next() == [
-        LocalAddress(host: "192.168.1.20", kind: .lan), LocalAddress(host: "100.101.102.103", kind: .tunnel),
-      ])
+  @Test func recognizesTailscaleMagicDNSAndCGNATHosts() {
+    #expect(InterfaceAddresses.isTailscaleOrCGNAT("100.64.0.1"))
+    #expect(InterfaceAddresses.isTailscaleOrCGNAT("100.101.102.103"))
+    #expect(InterfaceAddresses.isTailscaleOrCGNAT("100.127.255.254"))
+    #expect(InterfaceAddresses.isTailscaleOrCGNAT("studio.tail1234.ts.net"))
+    #expect(InterfaceAddresses.isTailscaleOrCGNAT("STUDIO.TAIL1234.TS.NET."))
+    #expect(InterfaceAddresses.isTailscaleOrCGNAT("mac.tailscale.net"))
+    #expect(!InterfaceAddresses.isTailscaleOrCGNAT("192.168.1.20"))
+    #expect(!InterfaceAddresses.isTailscaleOrCGNAT("10.0.0.5"))
+    #expect(!InterfaceAddresses.isTailscaleOrCGNAT("100.63.255.255"))
+    #expect(!InterfaceAddresses.isTailscaleOrCGNAT("100.128.0.1"))
   }
 
   @Test func theAddressesGoOutAgainOnlyWhenTheyChange() async throws {
-    let current = Mutex<[InterfaceAddresses.Interface]>([("en0", "192.168.1.20")])
+    let current = Mutex<[InterfaceAddresses.Interface]>([("en0", "192.168.1.20"), ("utun4", "100.101.102.103")])
     let network = NetworkSwitch()
-    let addresses = InterfaceAddresses(
-      interfaces: { current.withLock { $0 } }, changes: network, lookup: { _ in nil }, patience: .seconds(1),
-      clock: ContinuousClock())
+    let addresses = InterfaceAddresses(interfaces: { current.withLock { $0 } }, changes: network)
     var lists = addresses.watch().makeAsyncIterator()
     #expect(await lists.next() == [LocalAddress(host: "192.168.1.20", kind: .lan)])
 
     await network.change()
-    current.withLock { $0 = [("en0", "192.168.7.4")] }
+    current.withLock { $0 = [("en0", "192.168.7.4"), ("utun4", "100.99.88.77")] }
     await network.change()
 
     #expect(await lists.next() == [LocalAddress(host: "192.168.7.4", kind: .lan)])

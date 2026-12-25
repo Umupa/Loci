@@ -5,12 +5,37 @@ import Foundation
 public struct NetworkDialer: SocketDialer {
   private let session: URLSession
 
-  public init(session: URLSession = URLSession(configuration: .ephemeral)) {
+  public init(session: URLSession = NetworkDialer.makeDefaultSession()) {
     self.session = session
   }
 
+  /// Ephemeral low-latency session tuned for parallel control and bulk media streaming WebSockets.
+  public static func makeDefaultSession() -> URLSession {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.networkServiceType = .responsiveData
+    configuration.httpMaximumConnectionsPerHost = 16
+    configuration.urlCache = nil
+    configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+    configuration.waitsForConnectivity = false
+    return URLSession(configuration: configuration)
+  }
+
   public func dial(_ url: URL) async throws(SocketError) -> any WebSocket {
-    let task = session.webSocketTask(with: url)
+    try await dial(url, headers: [:])
+  }
+
+  public func dial(_ url: URL, headers: [String: String]) async throws(SocketError) -> any WebSocket {
+    let task: URLSessionWebSocketTask
+    if headers.isEmpty {
+      task = session.webSocketTask(with: url)
+    } else {
+      var request = URLRequest(url: url)
+      request.networkServiceType = headers["X-Loci-Lane"] == "data" ? .avStreaming : .responsiveData
+      for (field, value) in headers {
+        request.setValue(value, forHTTPHeaderField: field)
+      }
+      task = session.webSocketTask(with: request)
+    }
     task.maximumMessageSize = 32 << 20
     task.resume()
     let socket = NetworkSocket(task)
@@ -53,6 +78,12 @@ final class NetworkSocket: WebSocket {
       }
     } catch {
       throw failure(error)
+    }
+  }
+
+  func sendBatch(_ messages: [SocketMessage]) async throws(SocketError) {
+    for message in messages {
+      try await send(message)
     }
   }
 

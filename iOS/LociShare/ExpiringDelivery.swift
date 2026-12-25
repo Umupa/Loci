@@ -9,7 +9,7 @@ import LociModel
 enum ExpiringDelivery {
   static let patience = 8.0
 
-  static func deliver(_ id: EntityID, from folder: MachineFolder, relay: URL, phone name: String) {
+  static func deliver(_ id: EntityID, from folder: MachineFolder, relay: URL?, phone name: String) {
     ProcessInfo.processInfo.performExpiringActivity(withReason: "Keeping a shared link in Loci") { expired in
       guard !expired else { return }
       let finished = DispatchSemaphore(value: 0)
@@ -22,9 +22,9 @@ enum ExpiringDelivery {
   }
 
   /// Opens the Mac the link is for, as the app would, waits for it to connect, and sends the link.
-  private static func attempt(_ id: EntityID, from folder: MachineFolder, relay: URL, phone name: String) async {
+  private static func attempt(_ id: EntityID, from folder: MachineFolder, relay: URL?, phone name: String) async {
     guard let link = folder.shares().first(where: { $0.id == id }) else { return }
-    await PairedMacs.briefly(link.machine, as: name, relay: relay, folder: folder) { host in
+    await PairedMacs.briefly(link.machine, as: name, optionalRelay: relay, folder: folder) { host in
       await ShareSender.deliver(id, from: folder, to: host)
     }
   }

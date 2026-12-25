@@ -20,10 +20,12 @@ extension MachinesService {
     }
     return MachinesService(
       this: Machine(id: key.machineID, name: ThisMac.name, model: ThisMac.model), key: key, local: local,
-      access: RelayAccess(relay: Relay(address: address, registrationKey: registrationKey), dialer: NetworkDialer()),
+      access: RelayAccess(
+        relay: Relay(address: address, registrationKey: registrationKey), dialer: NetworkDialer(),
+        dataIdle: .seconds(300)),
       folder: MachineFolder(root: support), phones: PairedPhones(root: support), discovery: BonjourDiscovery(),
       changes: PathChanges(), addresses: InterfaceAddresses(), sleepGuard: PowerAssertion(),
-      now: { Timestamp(.now) }, newID: { EntityID() })
+      now: { Timestamp(.now) }, newID: { EntityID() }, relayCoordinator: .system)
   }
 
   static func deviceKey(in vault: any KeyVault) throws -> DeviceKey {

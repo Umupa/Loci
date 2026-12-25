@@ -50,7 +50,7 @@ public struct BonjourDiscovery: NearbyDiscovery {
   private static func listener(announcing mac: NearbyMac, on port: UInt16?) throws -> NetworkListener<TLV> {
     let service = BonjourListenerProvider.bonjour(
       name: mac.name, type: NearbyRecord.serviceType, txtRecord: NWTXTRecord(NearbyRecord.entries(of: mac)))
-    let parameters = NWParametersBuilder.parameters { TLV { TCP() } }
+    let parameters = NWParametersBuilder.parameters { TLV { DirectSocket.tcp } }
     guard let port = port.flatMap(NWEndpoint.Port.init(rawValue:)) else {
       return try NetworkListener(for: service, using: parameters)
     }
@@ -84,11 +84,11 @@ public struct BonjourDiscovery: NearbyDiscovery {
     guard sighting.acceptsDirect else { throw .failed("not announced for direct connections") }
     switch sighting.endpoint {
     case .bonjour(let endpoint):
-      return try await DirectSocket.open(NetworkConnection(to: endpoint) { TLV { TCP() } })
+      return try await DirectSocket.open(NetworkConnection(to: endpoint) { TLV { DirectSocket.tcp } })
     case .address(let address):
       guard let port = NWEndpoint.Port(rawValue: address.port) else { throw .failed("no port") }
       let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(address.host), port: port)
-      return try await DirectSocket.open(NetworkConnection(to: endpoint) { TLV { TCP() } })
+      return try await DirectSocket.open(NetworkConnection(to: endpoint) { TLV { DirectSocket.tcp } })
     case .loopback:
       throw .failed("not on this network")
     }

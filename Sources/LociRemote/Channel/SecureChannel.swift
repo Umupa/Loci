@@ -13,7 +13,9 @@ public enum ChannelError: Error, Hashable, Sendable {
 public actor SecureChannel {
   private let socket: any MessageSocket
   private var keys: TransportKeys
-  private var lastSend: Task<Void, Never>?
+  private var isSending = false
+  private var sendWaiters: [CheckedContinuation<Void, Never>] = []
+  private var scratch = Data(capacity: SecureChannel.chunk + 1)
 
   static let chunk = CipherState.maximumMessage - CipherState.tagLength - 1
 
@@ -23,38 +25,55 @@ public actor SecureChannel {
   }
 
   public func send(_ message: Data) async throws(ChannelError) {
-    let previous = lastSend
-    let writing = Task { () -> ChannelError? in
-      await previous?.value
-      return await self.write(message)
+    if isSending {
+      await withCheckedContinuation { sendWaiters.append($0) }
+    } else {
+      isSending = true
     }
-    lastSend = Task { _ = await writing.value }
-    if let failure = await writing.value { throw failure }
+    defer {
+      if sendWaiters.isEmpty {
+        isSending = false
+      } else {
+        sendWaiters.removeFirst().resume()
+      }
+    }
+    if let failure = await write(message) {
+      throw failure
+    }
   }
 
   private func write(_ message: Data) async -> ChannelError? {
+    let frameCount = max(1, (message.count + Self.chunk - 1) / Self.chunk)
+    var frames: [SocketMessage] = []
+    frames.reserveCapacity(frameCount)
     var offset = message.startIndex
-    var plain = Data()
     repeat {
       let end = min(offset + Self.chunk, message.endIndex)
       let more: UInt8 = end < message.endIndex ? 1 : 0
-      plain.removeAll(keepingCapacity: true)
-      plain.reserveCapacity(1 + (end - offset))
-      plain.append(more)
-      plain.append(message[offset..<end])
-      do {
-        let sealed = try keys.send.encrypt(plain)
-        try await socket.send(.binary(sealed))
-      } catch let error as NoiseError {
-        return .noise(error)
-      } catch let error as SocketError {
-        return .socket(error)
+      scratch.removeAll(keepingCapacity: true)
+      scratch.append(more)
+      if offset < end {
+        scratch.append(message[offset..<end])
+      }
+      do throws(NoiseError) {
+        let sealed = try keys.send.encrypt(scratch)
+        frames.append(.binary(sealed))
       } catch {
-        return .malformed
+        return .noise(error)
       }
       offset = end
     } while offset < message.endIndex
-    return nil
+
+    do throws(SocketError) {
+      if frames.count == 1 {
+        try await socket.send(frames[0])
+      } else {
+        try await socket.sendBatch(frames)
+      }
+      return nil
+    } catch {
+      return .socket(error)
+    }
   }
 
   /// The next whole message. Throws once the socket is closed.
@@ -71,7 +90,7 @@ public actor SecureChannel {
         throw .malformed
       }
       let opened: Data
-      do {
+      do throws(NoiseError) {
         opened = try keys.receive.decrypt(sealed)
       } catch {
         throw .noise(error)
@@ -80,7 +99,7 @@ public actor SecureChannel {
       let piece = opened.dropFirst()
       if message == nil {
         if more == 0 { return piece }
-        var combined = Data(capacity: piece.count * 2)
+        var combined = Data(capacity: max(piece.count * 4, Self.chunk * 2))
         combined.append(piece)
         message = combined
       } else {

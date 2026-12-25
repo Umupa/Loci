@@ -16,8 +16,15 @@ public actor MachinesService: Machines {
   nonisolated let paired: PairedMacs
   nonisolated let uploads: UploadFolder
   nonisolated let phoneList: PairedPhones
-  /// This Mac's registration with the relay.
-  let agent: RelayAgent
+  let defaultRelay: Relay
+  let relayCoordinator: RelayCoordinator
+  var relayWatchToken: Int?
+  var customRelayURL: URL?
+  var customRelayKey: String?
+  /// This Mac's active registration with the relay.
+  var agent: RelayAgent
+  var agentTask: Task<Void, Never>?
+  var isRunning = false
   let key: DeviceKey
   let access: RelayAccess
   let discovery: any NearbyDiscovery
@@ -27,6 +34,7 @@ public actor MachinesService: Machines {
   /// The addresses this Mac answers on, as `localAddresses` last told them.
   var answersOn: [LocalAddress] = []
   var addressWatchers: [Int: AsyncStream<[DirectAddress]>.Continuation] = [:]
+  var relayAddressWatchers: [Int: AsyncStream<[String]>.Continuation] = [:]
   let sleepGuard: any SleepGuard
   let now: @Sendable () -> Timestamp
   let newID: @Sendable () -> EntityID
@@ -49,7 +57,7 @@ public actor MachinesService: Machines {
   /// The keys of the Macs whose pairing requests are being shown now.
   var asking: Set<Data> = []
   /// Whether the relay has taken this Mac's registration and not lost it since.
-  private var onRelay = false
+  var onRelay = false
   private var relayWaiters: [Int: CheckedContinuation<Bool, Never>] = [:]
   private var nextRelayWaiter = 0
   /// When each Mac's last pairing request was declined.
@@ -69,10 +77,19 @@ public actor MachinesService: Machines {
     now: @escaping @Sendable () -> Timestamp,
     newID: @escaping @Sendable () -> EntityID,
     makeSecret: @escaping @Sendable () -> Data = { Data((0..<32).map { _ in UInt8.random(in: 0...255) }) },
-    capabilities: WireCapabilities? = Wire.capabilities
+    capabilities: WireCapabilities? = Wire.capabilities,
+    relayCoordinator: RelayCoordinator? = nil
   ) {
     self.capabilities = capabilities
     self.this = this
+    self.defaultRelay = access.relay
+    if let relayCoordinator {
+      self.relayCoordinator = relayCoordinator
+    } else if let localHost = local as? LocalHost {
+      self.relayCoordinator = localHost.relayCoordinator
+    } else {
+      self.relayCoordinator = RelayCoordinator(store: RelayConfigStore(root: folder.root))
+    }
     let agent = RelayAgent(
       relay: access.relay, token: key.routeToken, dialer: access.dialer, heartbeat: access.heartbeat,
       backoff: access.backoff, clock: access.clock, random: access.random)
@@ -97,13 +114,29 @@ public actor MachinesService: Machines {
 
   /// Registers with the relay, connects to every paired Mac, and listens on the local network.
   public func start() async {
+    isRunning = true
     try? uploads.clearUploads()
+    let (watchID, initialRelay) = await relayCoordinator.watch { [weak self] config in
+      await self?.applyRelayConfig(config)
+    }
+    relayWatchToken = watchID
+    if initialRelay.url != nil {
+      customRelayURL = initialRelay.url
+      customRelayKey = initialRelay.registrationKey
+      let target = effectiveRelay
+      agent = makeAgent(for: target)
+      await paired.setDefaultRelay(Relay(address: target.address, registrationKey: nil))
+    }
     let paired = paired
     let addresses: @Sendable () -> AsyncStream<[DirectAddress]> = { [weak self] in
       self?.directAddresses() ?? AsyncStream { $0.finish() }
     }
-    let gateway = Gateway(host: local, uploads: uploads, newID: newID, addresses: addresses) {
-      [weak self] caller in
+    let relayAddresses: @Sendable () -> AsyncStream<[String]> = { [weak self] in
+      self?.activeRelayAddresses() ?? AsyncStream { $0.finish() }
+    }
+    let gateway = Gateway(
+      host: local, uploads: uploads, newID: newID, addresses: addresses, relayAddresses: relayAddresses
+    ) { [weak self] caller in
       switch caller {
       case .mac(let machine): await paired.forget(machine, telling: false)
       case .phone(let phone): await self?.forget(phone)
@@ -122,11 +155,7 @@ public actor MachinesService: Machines {
       })
     await paired.start { [weak self] machine in await self?.forgot(machine) }
     await sleepGuard.keepAwake(await isServing)
-    let agent = agent
-    running.append(
-      Task { [weak self] in
-        for await event in agent.run() { await self?.handle(event) }
-      })
+    startAgentLoop()
     let nearby = NearbyMac(name: this.name, model: this.model, address: key.address)
     let discovery = discovery
     let heartbeat = access.heartbeat
@@ -148,10 +177,19 @@ public actor MachinesService: Machines {
 
   /// Stops serving and closes every connection.
   public func stop() async {
+    isRunning = false
+    if let token = relayWatchToken {
+      await relayCoordinator.unwatch(token)
+      relayWatchToken = nil
+    }
+    agentTask?.cancel()
+    agentTask = nil
     for task in running { task.cancel() }
     running = []
     for watcher in addressWatchers.values { watcher.finish() }
     addressWatchers = [:]
+    for watcher in relayAddressWatchers.values { watcher.finish() }
+    relayAddressWatchers = [:]
     relayChanged(on: false)
     await paired.stop()
   }
@@ -194,8 +232,8 @@ public actor MachinesService: Machines {
   }
 
   /// Adds a Mac that was just paired, or updates its name and address if it was already there.
-  func add(_ machine: Machine, at address: PeerAddress) async {
-    await paired.add(machine, at: address)
+  func add(_ machine: Machine, at address: PeerAddress, relayURL: URL? = nil) async {
+    await paired.add(machine, at: address, relayURL: relayURL)
     await sleepGuard.keepAwake(true)
   }
 
@@ -236,7 +274,7 @@ public actor MachinesService: Machines {
     await sleepGuard.keepAwake(await isServing)
   }
 
-  private func handle(_ event: AgentEvent) async {
+  func handle(_ event: AgentEvent) async {
     switch event {
     case .registered(let proto):
       Self.log.notice("registered with the relay, protocol \(proto, privacy: .public)")
@@ -270,7 +308,7 @@ public actor MachinesService: Machines {
     relayWaiters.removeValue(forKey: id)?.resume(returning: onRelay)
   }
 
-  private func relayChanged(on: Bool) {
+  func relayChanged(on: Bool) {
     onRelay = on
     guard on else { return }
     for waiter in relayWaiters.values { waiter.resume(returning: true) }

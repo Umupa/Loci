@@ -121,12 +121,17 @@ enum AgentFrame: Hashable, Sendable {
   }
 
   static func binary(_ kind: BinaryKind, id: String, payload: Data) -> Data {
-    let idCount = min(id.utf8.count, 255)
-    var out = Data(capacity: 2 + idCount + payload.count)
-    out.append(kind.rawValue)
-    out.append(UInt8(idCount))
-    out.append(contentsOf: id.utf8.prefix(idCount))
-    if !payload.isEmpty { out.append(payload) }
-    return out
+    var idCopy = id
+    return idCopy.withUTF8 { utf8 in
+      let idCount = min(utf8.count, 255)
+      var out = Data(capacity: 2 + idCount + payload.count)
+      out.append(kind.rawValue)
+      out.append(UInt8(idCount))
+      if let base = utf8.baseAddress, idCount > 0 {
+        out.append(base, count: idCount)
+      }
+      if !payload.isEmpty { out.append(payload) }
+      return out
+    }
   }
 }

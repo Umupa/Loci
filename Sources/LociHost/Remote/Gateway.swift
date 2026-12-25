@@ -20,6 +20,7 @@ actor Gateway {
   private let newID: @Sendable () -> EntityID
   private let unpaired: @Sendable (CallerID) async -> Void
   private let addresses: @Sendable () -> AsyncStream<[DirectAddress]>
+  private let relayAddresses: @Sendable () -> AsyncStream<[String]>
   private var sessions: [CallerID: [ObjectIdentifier: Served]] = [:]
   private var routeWatchers: [Int: AsyncStream<[PhoneID: Route]>.Continuation] = [:]
   private var nextWatcher = 0
@@ -30,9 +31,11 @@ actor Gateway {
   init(
     host: any LociModel.Host, uploads: UploadFolder, newID: @escaping @Sendable () -> EntityID,
     addresses: @escaping @Sendable () -> AsyncStream<[DirectAddress]> = { AsyncStream { $0.yield([]) } },
+    relayAddresses: @escaping @Sendable () -> AsyncStream<[String]> = { AsyncStream { $0.yield([]) } },
     unpaired: @escaping @Sendable (CallerID) async -> Void
   ) {
     self.addresses = addresses
+    self.relayAddresses = relayAddresses
     self.host = host
     self.uploads = uploads
     self.newID = newID
@@ -47,7 +50,7 @@ actor Gateway {
       "serving \(String(describing: peer), privacy: .public), protocol \(version, privacy: .public)")
     let session = GatewaySession(
       peer: peer, channel: answered.channel, host: host, uploads: uploads, newID: newID,
-      addresses: addresses, unpaired: unpaired)
+      addresses: addresses, relayAddresses: relayAddresses, unpaired: unpaired)
     let key = ObjectIdentifier(session)
     served += 1
     sessions[peer, default: [:]][key] = Served(session: session, route: route, order: served)
