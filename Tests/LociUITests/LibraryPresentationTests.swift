@@ -66,4 +66,18 @@ struct LibraryPresentationTests {
     #expect(text(.page(try PageRegion(page: 6))) == Text(.loci("library.page \(6)")))
     #expect(text(.lines(code)) == Text(verbatim: "Layout.swift:24"))
   }
+
+  @Test func cardBylinesNameTheKindOnlyWhereKindsAreMixed() throws {
+    var entropy = Sample.Seeded()
+    func item(_ kind: Item.Kind) throws -> Item {
+      try Item(id: EntityID(at: Date(), entropy: &entropy), kind: kind, title: "A", language: "en")
+    }
+    let short = try item(.video(duration: .seconds(60)))
+    let long = try item(.video(duration: .seconds(3600)))
+    let article = try item(.article)
+
+    #expect(LibraryEntries.mixesKinds([short, long]) == false)
+    #expect(LibraryEntries.mixesKinds([short, article]))
+    #expect(LibraryEntries.mixesKinds([]) == false)
+  }
 }

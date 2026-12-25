@@ -96,10 +96,13 @@ struct FeedbackSheet: View {
           .accessibilityLabel(Text(.loci("feedback.startOver")))
           .transition(.opacity)
       }
-      Button(action: cancel) { round(Symbols.cancel) }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(Text(.loci("dialog.cancel")))
+      if marking {
+        Button(action: cancel) { round(Symbols.cancel) }
+          .buttonStyle(PressStyle())
+          .accessibilityLabel(Text(.loci("dialog.cancel")))
+      }
     }
+    .frame(minHeight: Size.feedbackClose)
     .animation(Motion.standard, value: started)
   }
 

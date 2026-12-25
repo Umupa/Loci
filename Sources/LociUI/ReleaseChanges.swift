@@ -3,7 +3,8 @@ import LociModel
 import SwiftUI
 
 /// The changes in each version between the one running and the new one, newest first, scrolling once they are
-/// taller than `tallest`. Each version is headed by its number when there is more than one.
+/// taller than `tallest`. The newest version's changes sit straight under the window's title, which names it; each
+/// older one is headed by its number.
 struct ReleaseChanges: View {
   let notes: [ReleaseNotes]
   static let tallest: CGFloat = 340
@@ -29,7 +30,7 @@ struct ReleaseChanges: View {
       VStack(alignment: .leading, spacing: Spacing.l) {
         ForEach(notes, id: \.version) { note in
           VStack(alignment: .leading, spacing: Spacing.xs) {
-            if notes.count > 1 {
+            if note.version != notes.first?.version {
               Text(verbatim: note.version.description)
                 .font(Typography.mono)
                 .foregroundStyle(Palette.inkFaint)

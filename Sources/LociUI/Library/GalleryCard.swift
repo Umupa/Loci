@@ -58,7 +58,8 @@ extension CardActions {
   }
 }
 
-/// One item in the gallery: its cover, then its title over two lines and where it comes from.
+/// One item in the gallery: its cover, then its title over two lines and where it comes from, after its kind
+/// when the page holds more than one kind.
 /// Every cover has the same shape, so the cards line up in rows. While work goes on the cover blurs and its
 /// foot carries the stage, its share and the stage ruler; pointing at it offers to pause or carry on and to
 /// cancel.
@@ -75,6 +76,8 @@ struct GalleryCard: View {
   var renamed: ((String?) -> Void)?
   /// A search hit excerpt, shown in place of the byline while searching.
   var snippet: String?
+  /// Whether the byline starts with the item's kind, which a page of one kind leaves out.
+  var showsKind = true
   @State private var pointing = false
 
   private var state: CardState { CardState(job) }
@@ -103,7 +106,9 @@ struct GalleryCard: View {
       .foregroundStyle(Palette.inkMuted)
     } else {
       HStack(spacing: 6) {
-        Image(systemName: Symbols.kind(ItemKind(item.kind))).font(.system(size: 11))
+        if showsKind {
+          Image(systemName: Symbols.kind(ItemKind(item.kind))).font(.system(size: 11))
+        }
         Text(verbatim: byline).lineLimit(1)
       }
       .font(Typography.figures)
