@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 @MainActor
 @Observable
 final class Covers {
-  nonisolated static let buckets = [80, 128, 256, 512, 1024, 2048]
+  nonisolated static let buckets = [80, 112, 128, 256, 512, 1024, 2048]
 
   nonisolated static func bucket(for pixels: Int) -> Int {
     guard pixels > 0 else { return 0 }

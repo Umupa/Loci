@@ -231,69 +231,6 @@ struct MarkdownRenderer {
     output.addAttribute(.paragraphStyle, value: widened, range: paragraph)
   }
 
-  /// A picture on a line of its own, adapting to the column width, with rounded corners. The character it
-  /// stands on carries its address, so highlights over it can name it.
-  private func figure(_ image: NSImage, source: String, in setting: Setting) {
-    let attachment = ReaderFigureAttachment(image: image, source: source)
-    let line = NSMutableAttributedString(attachment: attachment)
-    line.addAttribute(.readerPicture, value: source, range: line.fullRange)
-    line.append(NSAttributedString(string: "\n", attributes: attributes(font: body)))
-    let paragraphStyle = style(in: setting)
-    paragraphStyle.paragraphSpacingBefore = 4
-    paragraphStyle.paragraphSpacing = 24
-    line.addAttribute(.paragraphStyle, value: paragraphStyle, range: line.fullRange)
-    put(line)
-  }
-
-  /// A formula on a line of its own, centered. Returns `false` when it cannot be set, so it shows as code.
-  private func formulaBlock(_ latex: String, in setting: Setting) -> Bool {
-    guard let formula = Formula.attachment(latex, display: true, size: bodySize, dark: dark) else { return false }
-    let line = NSMutableAttributedString(attributedString: formula)
-    line.append(NSAttributedString(string: "\n", attributes: attributes(font: body)))
-    let paragraphStyle = style(in: setting)
-    paragraphStyle.alignment = .center
-    paragraphStyle.paragraphSpacingBefore = ReadingStyle.paragraphSpacing / 2
-    line.addAttribute(.paragraphStyle, value: paragraphStyle, range: line.fullRange)
-    put(line)
-    return true
-  }
-
-  private func diagram(_ image: NSImage, source: String, in setting: Setting) {
-    let line = source.hasSuffix("\n") ? source : source + "\n"
-    let original = tracker.add(NSAttributedString(string: line), as: .hidden, to: output)
-    let attachment = MermaidAttachment(image: image, source: String(line.dropLast()))
-    var setting = setting
-    setting.marker = nil
-    let start = output.length
-    paragraph(NSAttributedString(attachment: attachment), in: setting, as: .instead(original))
-    centre(NSRange(location: start, length: output.length - start))
-  }
-
-  /// A diagram narrower than the column stands in its middle.
-  private func centre(_ shown: NSRange) {
-    guard shown.length > 0,
-      let style = output.attribute(.paragraphStyle, at: shown.location, effectiveRange: nil) as? NSParagraphStyle,
-      let centred = style.mutableCopy() as? NSMutableParagraphStyle
-    else { return }
-    centred.alignment = .center
-    output.addAttribute(.paragraphStyle, value: centred, range: shown)
-  }
-
-  private func table(_ table: Markdown.Table, in setting: Setting) {
-    let cell = NSFont(descriptor: body.fontDescriptor, size: ReadingStyle.tableSize) ?? body
-    let header = Array(
-      table.head.cells.map { inline($0.children, font: NSFont.systemFont(ofSize: cell.pointSize, weight: .semibold)) })
-    guard !header.isEmpty else { return }
-    let rows = [header] + table.body.rows.map { row in row.cells.map { inline($0.children, font: cell) } }
-    let source = rows.map { $0.map(\.string).joined(separator: "\t") }.joined(separator: "\n") + "\n"
-    let original = tracker.add(NSAttributedString(string: source), as: .hidden, to: output)
-    let attachment = ReaderTableAttachment(
-      rows: rows, source: String(source.dropLast()), original: original, font: cell)
-    var setting = setting
-    setting.marker = nil
-    paragraph(NSAttributedString(attachment: attachment), in: setting, as: .instead(original))
-  }
-
   func inline(_ children: MarkupChildren, font: NSFont) -> NSAttributedString {
     let text = NSMutableAttributedString()
     for child in children { text.append(inline(child, font: font)) }
