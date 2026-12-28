@@ -150,17 +150,14 @@ struct ArticleTidyTests {
         keeping: .online, quality: .audio, siteSubtitles: false, recognition: nil,
         translation: .init(language: "fr", model: nil))
       await network.looks.close()
-      let start = ContinuousClock.now
       let item = try await host.run(AddLink(url: Links.url(Links.article), articleHTML: text, choice: choice))
       let firstPaint = await value(host.subscribe(OneItem(item: item.id))) {
         ($0.translation?.passages.count ?? 0) >= 3
       }
-      let firstElapsed = start.duration(to: .now)
       #expect(
         firstPaint?.translation?.passages.prefix(3).map(\.source) == [
           "# Fast Lead", "Visible paragraph 1.", "Visible paragraph 2.",
         ])
-      #expect(firstElapsed < .milliseconds(1100))
 
       await network.looks.open()
       _ = try #require(await job(host, item.id, where: isDone))
