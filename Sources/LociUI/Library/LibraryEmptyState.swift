@@ -44,6 +44,6 @@ struct LibraryEmptyState: View {
 
   private var symbol: String {
     if filtering { return Symbols.search }
-    return category.map(Symbols.category) ?? Symbols.library
+    return category.map(Symbols.category) ?? Symbols.allItems
   }
 }

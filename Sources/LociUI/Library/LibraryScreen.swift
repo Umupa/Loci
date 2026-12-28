@@ -38,7 +38,7 @@ struct LibraryScreen: View {
   @State private var selection = LibrarySelection()
   @State private var renaming: EntityID?
   @State private var didShow = false
-  @AppStorage(LibraryPresentation.key) private var presentation = LibraryPresentation.gallery
+  @AppStorage(LibraryPresentation.key) private var presentation = LibraryPresentation.list
 
   /// The words searched for: what is in the link field, unless it holds a link.
   private var searchText: String {
@@ -148,7 +148,7 @@ struct LibraryScreen: View {
             actions: cardActions, menu: { menu(for: $0, space: nil) },
             menuWithSpace: { menu(for: $0, space: $1) }, renamed: rename,
             presentation: presentation, snippets: index.snippets,
-            sort: sort, ascending: ascending, onSort: toggleSort)
+            sort: sort, ascending: ascending, onSort: toggleSort, shelf: isFiltering ? [] : index.shelf)
         } else if feed != nil {
           LibraryEmptyState(category: category, filtering: isFiltering, reset: resetFilters)
         }

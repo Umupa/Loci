@@ -38,6 +38,7 @@ struct LibraryEntries: View {
   var sort: LibrarySort?
   var ascending = false
   var onSort: ((LibrarySort) -> Void)?
+  var shelf: [Item] = []
 
   var body: some View {
     switch presentation {
@@ -65,6 +66,21 @@ struct LibraryEntries: View {
         }
       }
     case .list:
+      LibraryShelfRow(picks: shelf, total: items.count) { item, width in
+        let job = jobs[item.id]
+        let selected = chosen.contains(item.id)
+        EntryHost(
+          item: item, selected: selected, quiet: !CardState(job).isBusy,
+          click: { click(item.id) }, menu: menu, menuWithSpace: menuWithSpace
+        ) {
+          GalleryCardSlot(
+            item: item, job: job, share: progress.share(of: item), chosen: selected,
+            isRenaming: false, coverWidth: width, snippet: nil, showsKind: Self.mixesKinds(shelf),
+            actions: actions, renamed: nil
+          )
+          .equatable()
+        }
+      }
       LibraryList(sort: sort, ascending: ascending, onSort: onSort) {
         ForEach(items, id: \.id) { item in
           let job = jobs[item.id]

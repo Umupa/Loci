@@ -9,6 +9,7 @@ struct MachineWindow: View {
   @Environment(\.changesAllowed) private var changesAllowed
   @Environment(\.openedFiles) private var openedFiles
   @Environment(\.standIns) private var standIns
+  @Environment(\.reducesMotion) private var reducesMotion
   @State private var window = WindowState()
   @State private var restored = false
   @State private var knownItemIDs: Set<EntityID>?
@@ -185,9 +186,12 @@ struct MachineWindow: View {
       SidebarToggle(shown: true, toggle: toggleSidebar)
         .frame(maxWidth: .infinity, minHeight: Size.trafficLights, alignment: .trailing)
         .padding(.trailing, Spacing.xs)
-      Sidebar(place: placeBinding, leave: toggleSettings) { window = window.showing($0) }
-      SidebarFoot(inSettings: inSettings, toggleSettings: toggleSettings, health: health?.value)
+      Sidebar(place: placeBinding)
+      SidebarFoot(
+        place: window.place, toggleSettings: toggleSettings, show: { window = window.showing($0) },
+        health: health?.value)
     }
+    .animation(reducesMotion ? nil : Motion.standard, value: inSettings)
     .frame(width: sidebarWidth)
     .overlay(alignment: .trailing) {
       PaneResizer(pane: .sidebar, width: sidebarWidthBinding) { committed in

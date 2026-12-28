@@ -5,6 +5,8 @@ import LociModel
 enum Symbols {
   static let library = "books.vertical"
   static let libraryKept = "books.vertical.fill"
+  static let allItems = "square.stack"
+  static let general = "switch.2"
   static let problem = "exclamationmark.triangle.fill"
   static let send = "arrow.up"
   static let feedback = "ladybug"
@@ -120,11 +122,11 @@ enum Symbols {
   static func kind(_ kind: ItemKind) -> String {
     switch kind {
     case .article: "doc.text"
-    case .paper: "book.closed"
+    case .paper: "doc.richtext"
     case .video: "play.rectangle"
     case .audio: "headphones"
     case .repository: "chevron.left.forwardslash.chevron.right"
-    case .book: "book"
+    case .book: "book.closed"
     }
   }
 }

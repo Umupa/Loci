@@ -132,6 +132,7 @@ struct LibraryIndex {
   var jobsByItem: [EntityID: Job] = [:]
   var progress = Progress()
   var snippets: [EntityID: String] = [:]
+  var shelf: [Item] = []
 
   mutating func rebuild(
     allItems: [Item], jobs: [Job], states: [EntityID: ReadingState],
@@ -150,6 +151,7 @@ struct LibraryIndex {
     itemIDs = resolved.items.map(\.id)
     itemsByID = Dictionary(resolved.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     snippets = resolved.snippets
+    shelf = LibraryShelf.picks(from: allItems, category: category, progress: progress)
   }
 
   mutating func updateJobs(_ jobs: [Job]) {

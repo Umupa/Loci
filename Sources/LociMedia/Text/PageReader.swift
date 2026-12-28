@@ -194,37 +194,10 @@ final class PageReader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     finishLoading(Self.failure(status: status ?? 200).map { .failure($0) } ?? .success(()))
   }
 
-  /// Pages that build their text with JavaScript may still be mutating the DOM right after parse. Uses a
-  /// MutationObserver debounce (120ms quiet window, capped at 2s) instead of polling with fixed sleeps.
+  /// Pages that build their text with JavaScript may still be mutating the DOM right after parse.
   private func waitForTextToSettle() async {
     guard !Task.isCancelled else { return }
-    let script = #"""
-      return await new Promise(resolve => {
-        const textLength = () => (document.body ? document.body.innerText.trim().length : 0);
-        let settled = null;
-        let done = false;
-        const finish = () => {
-          if (done) return;
-          done = true;
-          clearTimeout(settled);
-          clearTimeout(cap);
-          observer?.disconnect();
-          resolve(true);
-        };
-        const schedule = () => {
-          clearTimeout(settled);
-          const delay = textLength() > 200 ? 100 : 250;
-          settled = setTimeout(finish, delay);
-        };
-        const cap = setTimeout(finish, 2000);
-        const observer = document.body ? new MutationObserver(() => schedule()) : null;
-        if (observer && document.body) {
-          observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-        }
-        schedule();
-      });
-      """#
-    _ = try? await webView.callAsyncJavaScript(script, arguments: [:], contentWorld: Self.world)
+    _ = try? await webView.callAsyncJavaScript(PageSettling.script, arguments: [:], contentWorld: Self.world)
   }
 
   /// The page's text; the page is closed once it is read, so nothing on it runs any more.

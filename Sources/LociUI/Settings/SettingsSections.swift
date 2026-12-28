@@ -12,10 +12,10 @@ extension SettingsSection {
 
   var symbol: String {
     switch self {
-    case .general: Symbols.settings
+    case .general: Symbols.general
     case .models: Symbols.models
     case .media: Symbols.media
-    case .remote: Symbols.network
+    case .remote: Symbols.online
     }
   }
 
