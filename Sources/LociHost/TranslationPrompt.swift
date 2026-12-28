@@ -52,7 +52,7 @@ public struct TranslationPrompt: Sendable {
     return parts.joined(separator: "\n\n")
   }
 
-  func request(for input: [String], streaming: Bool = true) -> String {
+  func request(for input: [String], streaming: Bool = false) -> String {
     let languageLine =
       instructions.contains(language) ? "" : "Translate into the language with BCP 47 tag `\(language)`.\n"
     let window: String
@@ -63,7 +63,6 @@ public struct TranslationPrompt: Sendable {
         "Preceding context (read-only, do NOT translate):\n"
         + previous.joined(separator: "\n") + "\n\n"
     }
-    let items = input.enumerated().map { IndexedLine(i: $0.offset + 1, t: $0.element) }
     let blocks = kind == .article && input.contains { $0.hasPrefix("```") } ? Self.blockRule : ""
     if streaming {
       return """
@@ -71,7 +70,7 @@ public struct TranslationPrompt: Sendable {
         none empty, no prose or code fences: {"i":1,"t":"…"}
 
         The input:
-        \(TranscriptPrompts.json(items))
+        \(TranscriptPrompts.json(["lines": input]))
         """
     }
     return """
@@ -140,10 +139,6 @@ public struct TranslationPrompt: Sendable {
     return picked.joined(separator: "\n")
   }
 
-  private struct IndexedLine: Encodable {
-    let i: Int
-    let t: String
-  }
 }
 
 /// Incremental token-stream parser that emits each translated item as soon as its `<<<k>>>` marker, NDJSON line,

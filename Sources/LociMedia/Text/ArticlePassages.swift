@@ -72,7 +72,7 @@ public enum ArticlePassages {
     return hasLetters(in: stripMathAndURLs(from: prose.text))
   }
 
-  /// Fast 0ms local check returning `false` for fenced code blocks, pure math blocks, thematic breaks,
+  /// Fast 0ms local check returning `false` for non-prose fenced code blocks, pure math blocks, thematic breaks,
   /// pure URLs/paths, inline-only code, or numeric/symbol-only text that needs no LLM translation.
   public static func hasTranslatableWords(in text: String) -> Bool {
     !translatableProse(of: text).isEmpty
@@ -124,10 +124,20 @@ public enum ArticlePassages {
 
   private static func translatableProse(of raw: String) -> String {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty, !isThematicBreak(trimmed), !isFencedCodeBlock(trimmed),
-      !isDisplayMath(trimmed), !isBareURLOrPath(trimmed)
-    else { return "" }
-    let withoutCode = stripCodeAndMarkdownLinks(from: trimmed)
+    guard !trimmed.isEmpty else { return "" }
+    if isFencedCodeBlock(trimmed) {
+      let document = Document(parsing: trimmed)
+      guard document.childCount == 1, let block = document.child(at: 0) as? CodeBlock,
+        ProseBlock.isProse(block.code, language: block.language)
+      else { return "" }
+      return proseText(in: block.code)
+    }
+    guard !isThematicBreak(trimmed), !isDisplayMath(trimmed), !isBareURLOrPath(trimmed) else { return "" }
+    return proseText(in: trimmed)
+  }
+
+  private static func proseText(in text: String) -> String {
+    let withoutCode = stripCodeAndMarkdownLinks(from: text)
     let withoutMath = stripMathAndURLs(from: withoutCode).trimmingCharacters(in: .whitespacesAndNewlines)
     guard hasLetters(in: withoutMath) else { return "" }
     return withoutMath
