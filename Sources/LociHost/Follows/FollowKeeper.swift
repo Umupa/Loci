@@ -86,7 +86,7 @@ actor FollowKeeper {
       again || state.tried.map { time.millisecondsSince1970 - $0.millisecondsSince1970 >= Self.every } ?? true
     var changed = false
     switch follow.source {
-    case .apple, .feed:
+    case .apple, .feed, .articleFeed:
       if needsPast {
         let found = await readPast(follow)
         changed = await keep(found, of: follow, fresh: false, listed: true)
@@ -254,9 +254,101 @@ actor FollowKeeper {
     await notify([.follows])
   }
 
+  /// Follows every web feed listed in `text` that is not already followed, skipping duplicates and unreadable
+  /// feeds while keeping every valid one.
+  func importOPML(_ text: String) async throws(HostError) -> OPMLImportReport {
+    let entries = OPMLFeed.entries(in: text)
+    guard !entries.isEmpty else {
+      throw .invalidRequest("The OPML file contains no feed links.")
+    }
+    let current = store.follows()
+    var knownIdentities = Set(current.map(\.source.identity))
+    var existing = 0
+    var pending: [OPMLFeed.Entry] = []
+    for entry in entries {
+      let candidate = FollowLink.feed(entry.feedURL)
+      if current.contains(where: { candidate.leads(to: $0.source) }) {
+        existing += 1
+      } else {
+        pending.append(entry)
+      }
+    }
+    guard !pending.isEmpty else {
+      return OPMLImportReport(added: [], existing: existing, failed: 0)
+    }
+    let previews = await previewBatch(pending)
+    let time = now()
+    var added: [(follow: Follow, episodes: [Episode])] = []
+    var failed = 0
+    for outcome in previews {
+      switch outcome {
+      case .failure:
+        failed += 1
+      case .success(let preview):
+        guard knownIdentities.insert(preview.source.identity).inserted else {
+          existing += 1
+          continue
+        }
+        let follow = Follow(
+          id: newID(), source: preview.source, name: preview.name, handle: preview.handle, picture: preview.picture,
+          page: preview.page, followed: time)
+        added.append((follow, preview.episodes))
+      }
+    }
+    if !added.isEmpty {
+      let newFollows = added.map(\.follow)
+      _ = try attempt {
+        try store.changeFollows { follows in
+          for follow in newFollows where !follows.contains(where: { $0.source.identity == follow.source.identity }) {
+            follows.append(follow)
+          }
+        }
+      }
+      for entry in added {
+        _ = try? database.keepEpisodes(entry.episodes, of: entry.follow, at: time, fresh: false)
+        _ = try? database.changeFollowState(entry.follow.id) { $0.tried = time }
+      }
+      await notify([.follows])
+    }
+    return OPMLImportReport(added: added.map(\.follow), existing: existing, failed: failed)
+  }
+
+  private func previewBatch(_ entries: [OPMLFeed.Entry]) async -> [Result<FollowPreview, FollowFailure>] {
+    let width = min(FollowReader.defaultRefreshConcurrency, entries.count)
+    let reader = reader
+    return await withTaskGroup(of: (Int, Result<FollowPreview, FollowFailure>).self) { group in
+      var nextIndex = 0
+      func startNext() {
+        guard nextIndex < entries.count else { return }
+        let index = nextIndex
+        let url = entries[index].feedURL
+        nextIndex += 1
+        group.addTask {
+          do throws(FollowFailure) {
+            return (index, .success(try await reader.preview(.feed(url))))
+          } catch {
+            return (index, .failure(error))
+          }
+        }
+      }
+      for _ in 0..<width { startNext() }
+      var results = [Result<FollowPreview, FollowFailure>?](repeating: nil, count: entries.count)
+      for await (index, outcome) in group {
+        results[index] = outcome
+        startNext()
+      }
+      return results.map { $0 ?? .failure(FollowFailure(.offline, "cancelled")) }
+    }
+  }
+
   private func read(_ link: URL) async throws(HostError) -> FollowPreview {
-    guard let followable = FollowLink(link) else {
-      throw .invalidRequest("\(link.absoluteString) is not a YouTube channel, a podcast show or a podcast feed")
+    let followable: FollowLink
+    if let known = FollowLink(link) {
+      followable = known
+    } else if link.isWebLink {
+      followable = .feed(link)
+    } else {
+      throw .invalidRequest("\(link.absoluteString) is not a YouTube channel, a podcast show or a feed")
     }
     do throws(FollowFailure) {
       return try await reader.preview(followable)

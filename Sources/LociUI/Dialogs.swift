@@ -50,17 +50,21 @@ private struct DialogsModifier: ViewModifier {
   }
 
   private func importing(_ content: some View) -> some View {
-    content.fileImporter(
-      isPresented: $dialogs.importing, allowedContentTypes: [.text, .epub, .audiovisualContent],
+    let opmlType = UTType(filenameExtension: "opml") ?? .xml
+    return content.fileImporter(
+      isPresented: $dialogs.importing, allowedContentTypes: [.text, .epub, .audiovisualContent, opmlType],
       allowsMultipleSelection: true
     ) { result in
       guard changesAllowed else { return }
       let chosen = (try? result.get()) ?? []
       let media = chosen.filter(Dropped.isMedia)
       let books = chosen.filter(Dropped.isBook)
-      let files = chosen.filter { !media.contains($0) && !books.contains($0) }.compactMap { try? TextFile(reading: $0) }
+      let opmlFiles = chosen.filter(Dropped.isOPML)
+      let opml = opmlFiles.compactMap { try? String(contentsOf: $0, encoding: .utf8) }
+      let files = chosen.filter { !media.contains($0) && !books.contains($0) && !opmlFiles.contains($0) }
+        .compactMap { try? TextFile(reading: $0) }
       TakeIn(host: host, ask: { dialogs.intake = $0 }, failed: { dialogs.failure = $0 })
-        .files(media: media, text: files, books: books)
+        .files(media: media, text: files, books: books, opml: opml)
     }
   }
 

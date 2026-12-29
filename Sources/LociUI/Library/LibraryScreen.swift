@@ -213,12 +213,14 @@ struct LibraryScreen: View {
     searchHits = []
   }
 
-  /// The follows of this page's kind: channels over videos, shows over podcasts.
+  /// The follows of this page's kind: channels over videos, shows over podcasts, and RSS feeds over articles.
   private var followed: [FollowSummary] {
-    switch index.category {
-    case .video: (follows?.value ?? []).filter(\.follow.source.isChannel)
-    case .audio: (follows?.value ?? []).filter { !$0.follow.source.isChannel }
-    case .article, .book, nil: []
+    let all = follows?.value ?? []
+    return switch index.category {
+    case .video: all.filter { $0.follow.source.kind == .video }
+    case .audio: all.filter { $0.follow.source.kind == .audio }
+    case .article: all.filter { $0.follow.source.kind == .article }
+    case .book, nil: []
     }
   }
 

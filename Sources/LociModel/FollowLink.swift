@@ -1,7 +1,7 @@
 import Foundation
 
 /// A link to something that can be followed, told from the address alone: a YouTube channel, a show on 小宇宙
-/// or Apple Podcasts, or a podcast feed. A link to one video or episode is not one.
+/// or Apple Podcasts, or an RSS, Atom, RDF, or JSON feed. A link to one video, episode, or article is not one.
 public enum FollowLink: Hashable, Codable, Sendable {
   /// A YouTube channel's page, without the tab it was opened at.
   case youtube(URL)
@@ -9,7 +9,7 @@ public enum FollowLink: Hashable, Codable, Sendable {
   case xiaoyuzhou(String)
   /// An Apple Podcasts show, by its id.
   case apple(Int)
-  /// An RSS or Atom feed.
+  /// An RSS, Atom, RDF, or JSON feed (podcast or articles, decided once read).
   case feed(URL)
 
   public init?(_ url: URL) {
@@ -25,7 +25,7 @@ public enum FollowLink: Hashable, Codable, Sendable {
       guard Self.query(url, "i") == nil, let last = parts.last, last.hasPrefix("id"), let id = Int(last.dropFirst(2))
       else { return nil }
       self = .apple(id)
-    } else if Self.isFeed(host: host, parts: parts, extension: url.pathExtension.lowercased()) {
+    } else if Self.isFeed(url: url, host: host, parts: parts, extension: url.pathExtension.lowercased()) {
       self = .feed(url)
     } else {
       return nil
@@ -55,7 +55,7 @@ public enum FollowLink: Hashable, Codable, Sendable {
       page.pathComponents.suffix(2) == ["channel", channel]
     case (.xiaoyuzhou(let podcast), .xiaoyuzhou(let followed, _)): podcast == followed
     case (.apple(let id), .apple(let followed)), (.apple(let id), .xiaoyuzhou(_, let followed?)): id == followed
-    case (.feed(let url), .feed(let followed)): url == followed
+    case (.feed(let url), .feed(let followed)), (.feed(let url), .articleFeed(let followed)): url == followed
     default: false
     }
   }
@@ -82,10 +82,17 @@ public enum FollowLink: Hashable, Codable, Sendable {
     return components.url
   }
 
-  private static func isFeed(host: String, parts: [String], extension: String) -> Bool {
-    if ["xml", "rss", "atom"].contains(`extension`) { return true }
-    if host.hasPrefix("feed.") || host.hasPrefix("feeds.") { return true }
-    return parts.contains { ["feed", "rss", "feeds"].contains($0.lowercased()) }
+  private static func isFeed(url: URL, host: String, parts: [String], extension: String) -> Bool {
+    if ["xml", "rss", "atom", "rdf"].contains(`extension`) { return true }
+    if `extension` == "json" {
+      let stem = url.deletingPathExtension().lastPathComponent.lowercased()
+      if ["feed", "rss", "atom", "feeds"].contains(stem) { return true }
+    }
+    if host.hasPrefix("feed.") || host.hasPrefix("feeds.") || host.hasPrefix("rss.") { return true }
+    if parts.contains(where: { ["feed", "rss", "feeds", "atom", "rss2"].contains($0.lowercased()) }) { return true }
+    if query(url, "feed") != nil { return true }
+    if let format = query(url, "format")?.lowercased(), ["rss", "atom", "xml"].contains(format) { return true }
+    return query(url, "alt")?.lowercased() == "rss"
   }
 
   static func query(_ url: URL, _ name: String) -> String? {
@@ -123,10 +130,24 @@ public struct EpisodeKey: Hashable, Codable, Sendable, CustomStringConvertible {
     } else if FollowLink.matches(host, "podcasts.apple.com"), let episode = FollowLink.query(link, "i") {
       description = "apple/\(episode)"
     } else {
+      let components = URLComponents(url: link, resolvingAgainstBaseURL: false)
       let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-      let path = link.path().hasSuffix("/") ? String(link.path().dropLast()) : link.path()
-      description = "link/\(site)\(path)" + (link.query().map { "?\($0)" } ?? "")
+      let rawPath = components?.path ?? link.path()
+      let path = rawPath.hasSuffix("/") ? String(rawPath.dropLast()) : rawPath
+      let keptQuery = (components?.queryItems ?? [])
+        .filter { !Self.isTracking($0.name) }
+        .map { item in item.value.map { "\(item.name)=\($0)" } ?? item.name }
+        .sorted()
+      let query = keptQuery.isEmpty ? "" : "?" + keptQuery.joined(separator: "&")
+      description = "link/\(site)\(path)\(query)"
     }
+  }
+
+  private static func isTracking(_ name: String) -> Bool {
+    let lower = name.lowercased()
+    return lower.hasPrefix("utm_")
+      || ["si", "feature", "fbclid", "gclid", "ref", "spm_id_from", "vd_source", "mc_cid", "mc_eid", "source"]
+        .contains(lower)
   }
 
   public init(_ text: String) {

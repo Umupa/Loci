@@ -33,7 +33,8 @@ enum PageScript {
       else { return nil }
       return FoundPaper(url: url, title: title)
     }
-    return PageFacts(videos: videos, papers: papers, hasArticle: report["article"] as? Bool ?? false)
+    let feed = (report["feed"] as? String).flatMap(URL.init(string:)).flatMap { $0.isWebLink ? $0 : nil }
+    return PageFacts(videos: videos, papers: papers, hasArticle: report["article"] as? Bool ?? false, feed: feed)
   }
 
   /// Rings the link reported as `target` and scrolls it into view, after taking the ring off the one before.
@@ -152,6 +153,20 @@ enum PageScript {
         const blocks = framed.length ? framed : [document.body];
         const longest = Math.max(0, ...blocks.map((b) => [...b.querySelectorAll('p')].map(textOf).join('').length));
         const cjk = /[぀-ヿ㐀-鿿]/.test(document.title + textOf(document.querySelector('p')));
+        const feedTypes = /^(application\/(rss\+xml|atom\+xml|feed\+json|rdf\+xml)|text\/rss\+xml)$/i;
+        let feed = null, fallbackFeed = null;
+        for (const link of document.querySelectorAll('link[rel~="alternate"][href]')) {
+          const type = (link.getAttribute('type') || '').split(';')[0].trim();
+          const title = link.getAttribute('title') || '';
+          const href = link.getAttribute('href') || '';
+          const xmlFeed = /^(application|text)\/xml$/i.test(type) && /(rss|atom|feed)/i.test(href + ' ' + title);
+          if (!feedTypes.test(type) && !xmlFeed) continue;
+          let u; try { u = new URL(href, location.href); } catch { continue; }
+          if (!/^https?:$/.test(u.protocol)) continue;
+          const isComment = /comment|评论/i.test(title + ' ' + u.pathname);
+          if (!isComment) { feed = u.href; break; }
+          if (!fallbackFeed) fallbackFeed = u.href;
+        }
         window.webkit.messageHandlers.loci.postMessage({
           videos: [...found.values()].filter((v) => v.title && v.card).map((v) => {
             const id = v.url.match(/youtube\.com\/watch\?v=([\w-]+)/);
@@ -159,6 +174,7 @@ enum PageScript {
           }),
           papers: [...papers.values()],
           article: longest >= (cjk ? 500 : 1500),
+          feed: feed || fallbackFeed,
         });
       };
       let pending = null;

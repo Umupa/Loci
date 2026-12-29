@@ -90,13 +90,20 @@ struct FollowScreen: View {
       return
     }
     kept = keptNow
-    let category: LibraryCategory = page.follow.source.isChannel ? .video : .audio
+    let category: LibraryCategory =
+      switch page.follow.source.kind {
+      case .video: .video
+      case .audio: .audio
+      case .article: .article
+      }
     let rounding: (CGFloat, CGFloat) = page.follow.source.isChannel ? (0.06, 0.2) : (0.2, 0.2)
     for entry in page.entries where keys.contains(entry.episode.key) {
-      let picture =
-        page.follow.source.isChannel
-        ? EpisodeThumbnail.image(of: entry.episode, fallback: page.follow.picture, in: pictures)
-        : page.follow.picture.flatMap { pictures?.image(of: $0) }
+      let picture: NSImage? =
+        switch page.follow.source.kind {
+        case .video: EpisodeThumbnail.image(of: entry.episode, fallback: page.follow.picture, in: pictures)
+        case .audio: page.follow.picture.flatMap { pictures?.image(of: $0) }
+        case .article: (entry.episode.picture ?? page.follow.picture).flatMap { pictures?.image(of: $0) }
+        }
       flights?.launch(
         picture, from: .episode(entry.episode.key), to: .category(category), rounding: rounding, arc: 120)
     }
@@ -140,15 +147,17 @@ private struct FollowHead: View {
 
   var body: some View {
     HStack(alignment: .center, spacing: Spacing.l) {
-      FollowFace(picture: follow.picture, isChannel: follow.source.isChannel, side: 112, lifted: true)
-        .flightMark(.followHead(follow.id))
-        .opacity(flights?.isLanding(on: .followHead(follow.id)) == true ? 0 : 1)
+      FollowFace(
+        picture: follow.picture, name: follow.name, isChannel: follow.source.isChannel, side: 112, lifted: true
+      )
+      .flightMark(.followHead(follow.id))
+      .opacity(flights?.isLanding(on: .followHead(follow.id)) == true ? 0 : 1)
       VStack(alignment: .leading, spacing: Spacing.xs) {
         Text(serif: follow.name, Typography.preparingTitle)
           .foregroundStyle(Palette.ink)
           .lineLimit(2)
         HStack(spacing: 6) {
-          Image(systemName: follow.source.isChannel ? "play.rectangle.fill" : "antenna.radiowaves.left.and.right")
+          Image(systemName: Self.platformSymbol(follow.source.kind))
             .font(.system(size: 11))
           handle.font(Typography.mono)
         }
@@ -178,6 +187,15 @@ private struct FollowHead: View {
     case .xiaoyuzhou: return Text(.loci("follow.platformXiaoyuzhou"))
     case .apple: return Text(.loci("follow.platformApple"))
     case .feed: return Text(.loci("follow.platformFeed"))
+    case .articleFeed: return Text(.loci("follow.platformArticleFeed"))
+    }
+  }
+
+  private static func platformSymbol(_ kind: FollowKind) -> String {
+    switch kind {
+    case .video: "play.rectangle.fill"
+    case .audio: "antenna.radiowaves.left.and.right"
+    case .article: Symbols.rss
     }
   }
 }

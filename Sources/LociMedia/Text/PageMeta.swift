@@ -12,9 +12,12 @@ public struct PagePreview: Hashable, Sendable {
   public let image: URL?
   /// Whether `<head>` advertises an embedded video or player (`og:video` / `twitter:player`).
   public let hasEmbeddedMedia: Bool
+  /// The site's primary RSS, Atom, RDF, or JSON Feed linked from `<head>`, when present.
+  public let feedURL: URL?
 
   public init(
-    url: URL, title: String?, site: String, summary: String?, image: URL?, hasEmbeddedMedia: Bool = false
+    url: URL, title: String?, site: String, summary: String?, image: URL?, hasEmbeddedMedia: Bool = false,
+    feedURL: URL? = nil
   ) {
     self.url = url
     self.title = title
@@ -22,6 +25,7 @@ public struct PagePreview: Hashable, Sendable {
     self.summary = summary
     self.image = image
     self.hasEmbeddedMedia = hasEmbeddedMedia
+    self.feedURL = feedURL
   }
 }
 
@@ -42,7 +46,8 @@ public enum PageMeta {
       site: site,
       summary: first("og:description", "twitter:description", "description"),
       image: coverImages(in: tags, at: url).first,
-      hasEmbeddedMedia: hasMedia)
+      hasEmbeddedMedia: hasMedia,
+      feedURL: FeedDiscovery.feedURL(in: head, at: url))
   }
 
   public static func coverImages(html: String, at url: URL) -> [URL] {
@@ -60,7 +65,7 @@ public enum PageMeta {
     return found
   }
 
-  private static func head(in html: String) -> String {
+  static func head(in html: String) -> String {
     html.range(of: "</head>", options: .caseInsensitive).map { String(html[..<$0.lowerBound]) } ?? html
   }
 
@@ -104,7 +109,7 @@ public enum PageMeta {
     return tags
   }
 
-  private static func attributes(of tag: String) -> [String: String] {
+  static func attributes(of tag: String) -> [String: String] {
     var attributes: [String: String] = [:]
     for match in tag.matches(of: /([A-Za-z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/) {
       let value = match.output.2 ?? match.output.3 ?? match.output.4 ?? ""

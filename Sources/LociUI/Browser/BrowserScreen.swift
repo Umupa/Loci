@@ -17,6 +17,7 @@ struct BrowserScreen: View {
   @Environment(\.topBarLeading) private var topBarLeading
   @State private var items: Feed<[Item]>?
   @State private var jobs: Feed<[Job]>?
+  @State private var follows: Feed<[FollowSummary]>?
   @State private var choosing = false
   @State private var keeping = PageKeeping()
 
@@ -32,6 +33,7 @@ struct BrowserScreen: View {
         leadingInset: (session.tabs.count <= 1 ? topBarLeading : 0) + Spacing.s
       ) {
         if !tab.atStart, let address = tab.address { pin(address) }
+        if let feed = followableFeed { followButton(for: feed) }
         if let finds {
           KeepButton(finds: finds, choosing: choosing, keeping: keepingState, badgeRing: Palette.canvas) {
             click(finds)
@@ -68,6 +70,7 @@ struct BrowserScreen: View {
     .background(Palette.canvas)
     .subscribing(AllItems(), into: $items)
     .subscribing(AllJobs(), into: $jobs)
+    .subscribing(AllFollows(), into: $follows)
     .onChange(of: items?.value) { _, library in keeping.noting(library ?? []) }
     .onChange(of: tab.address) {
       choosing = false
@@ -115,6 +118,30 @@ struct BrowserScreen: View {
         sites.remove(address)
       } else {
         sites.add(address, named: tab.title.isEmpty ? nil : tab.title)
+      }
+    }
+  }
+
+  private var followableFeed: URL? {
+    guard !tab.atStart, let address = tab.address else { return nil }
+    if let discovered = tab.facts.feed { return discovered }
+    if let link = FollowLink(address) { return link.url }
+    return nil
+  }
+
+  @ViewBuilder private func followButton(for feed: URL) -> some View {
+    let followed = follows?.value?.first { FollowLink(feed)?.leads(to: $0.follow.source) == true }?.follow.id
+    if followed != nil || changesAllowed {
+      IconButton(
+        symbol: Symbols.rss,
+        title: followed != nil ? .loci("follow.openPage") : .loci("follow.follow"),
+        tint: followed != nil ? Palette.ink : Palette.inkMuted
+      ) {
+        if let followed {
+          openPage(.follow(followed))
+        } else {
+          takeIn?.follow(feed)
+        }
       }
     }
   }

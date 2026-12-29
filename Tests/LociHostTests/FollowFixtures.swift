@@ -77,6 +77,16 @@ private struct NoNetwork: Network {
 enum FollowSamples {
   static let channel = URL(string: "https://www.youtube.com/channel/UCdwarkesh")!
   static let show = URL(string: "https://podcasts.apple.com/podcast/id1634356920")!
+  static let blogFeed = URL(string: "https://simonwillison.net/atom/everything/")!
+  static let blogHome = URL(string: "https://simonwillison.net/")!
+
+  static func article(_ slug: String, day: Int64, title: String? = nil, summary: String? = nil) -> Episode {
+    Episode(
+      title: title ?? "Post \(slug)",
+      link: URL(string: "https://simonwillison.net/2026/Nov/\(slug)/?utm_source=rss")!,
+      published: Timestamp(millisecondsSince1970: TestWorld.instant.millisecondsSince1970 + day * 86_400_000),
+      summary: summary)
+  }
 
   static func video(_ id: String, day: Int64, title: String? = nil) -> Episode {
     Episode(
@@ -102,4 +112,16 @@ enum FollowSamples {
       source: .apple(1_634_356_920), name: "张小珺Jùn｜商业访谈录", page: show,
       episodes: [episode(158, day: -3), episode(157, day: -10)]),
     latest: [episode(158, day: -3), episode(157, day: -10)])
+
+  static let simon = ScriptedFollows.Show(
+    preview: FollowPreview(
+      source: .articleFeed(blogFeed), name: "Simon Willison's Weblog", handle: "simonwillison.net", page: blogHome,
+      episodes: [
+        article("local-first", day: -1, title: "Designing Local-First Apps", summary: "Files plus SQLite."),
+        article("rss-notes", day: -5, title: "Notes on RSS", summary: "Plain XML still wins."),
+      ]),
+    latest: [
+      article("local-first", day: -1, title: "Designing Local-First Apps", summary: "Files plus SQLite."),
+      article("rss-notes", day: -5, title: "Notes on RSS", summary: "Plain XML still wins."),
+    ])
 }

@@ -2251,13 +2251,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follow a channel or show"
+            "value": "Follow a channel, show or feed"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关注博主或节目"
+            "value": "关注博主、节目或 RSS"
           }
         }
       }
@@ -2292,6 +2292,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有符合条件的节目"
+          }
+        }
+      }
+    },
+    "follow.filterEmptyArticles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching articles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有符合条件的文章"
           }
         }
       }
@@ -2428,6 +2445,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple 播客"
+          }
+        }
+      }
+    },
+    "follow.platformArticleFeed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RSS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RSS"
           }
         }
       }
@@ -4842,13 +4876,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paste an article link or search"
+            "value": "Paste an article or RSS link, or search"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "粘贴文章链接，或搜索"
+            "value": "粘贴文章或 RSS 链接，或搜索"
           }
         }
       }
@@ -7497,23 +7531,6 @@
         }
       }
     },
-    "remote.useDefaultRelay": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use Default"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用默认"
-          }
-        }
-      }
-    },
     "remote.remove": {
       "extractionState": "manual",
       "localizations": {
@@ -7578,6 +7595,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "连不上对方 Mac"
+          }
+        }
+      }
+    },
+    "remote.useDefaultRelay": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用默认"
           }
         }
       }

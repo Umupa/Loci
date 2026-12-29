@@ -80,7 +80,8 @@ public struct FollowPage: Hashable, Codable, Sendable {
   }
 }
 
-/// Where an item came from, when it can be followed: the channel's or show's link, and the follow it already is.
+/// Where an item came from, when it can be followed: the channel's, show's or feed's link, and the follow it
+/// already is.
 public struct ItemFollow: Hashable, Codable, Sendable {
   public let link: URL
   public let following: EntityID?
@@ -88,5 +89,18 @@ public struct ItemFollow: Hashable, Codable, Sendable {
   public init(link: URL, following: EntityID?) {
     self.link = link
     self.following = following
+  }
+}
+
+/// What importing an OPML file added, skipped as already followed, or could not read.
+public struct OPMLImportReport: Hashable, Codable, Sendable {
+  public let added: [Follow]
+  public let existing: Int
+  public let failed: Int
+
+  public init(added: [Follow], existing: Int, failed: Int) {
+    self.added = added
+    self.existing = existing
+    self.failed = failed
   }
 }

@@ -11,6 +11,8 @@ enum Dropped: Equatable, Sendable {
   case mediaFile(URL)
   /// An EPUB or plain-text file on this Mac, taken in as a book.
   case bookFile(URL)
+  /// An OPML file of syndication feeds to follow.
+  case opmlFile(String)
 
   /// The kinds of drag a page accepts: a file, a link, or text that is a link.
   static let types: [UTType] = [.fileURL, .url, .plainText]
@@ -44,6 +46,7 @@ enum Dropped: Equatable, Sendable {
         guard file.isFileURL else { return nil }
         if isMedia(file) { return .mediaFile(file) }
         if isBook(file) { return .bookFile(file) }
+        if isOPML(file) { return (try? String(contentsOf: file, encoding: .utf8)).map(Dropped.opmlFile) }
         return (try? TextFile(reading: file)).map(Dropped.textFile)
       }
     } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
@@ -63,6 +66,11 @@ enum Dropped: Equatable, Sendable {
   /// EPUBs and plain `.txt` files are books; Markdown and other text files are articles.
   static func isBook(_ file: URL) -> Bool {
     ["epub", "txt"].contains(file.pathExtension.lowercased())
+  }
+
+  /// OPML subscription lists are imported as follows.
+  static func isOPML(_ file: URL) -> Bool {
+    file.pathExtension.lowercased() == "opml"
   }
 
   /// Text that is a link, or holds exactly one among other words.

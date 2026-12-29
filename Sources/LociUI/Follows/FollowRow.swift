@@ -46,7 +46,7 @@ private struct FollowBadge: View {
   var body: some View {
     Button(action: open) {
       VStack(spacing: 7) {
-        FollowFace(picture: follow.picture, isChannel: follow.source.isChannel, side: FollowRow.side)
+        FollowFace(picture: follow.picture, name: follow.name, isChannel: follow.source.isChannel, side: FollowRow.side)
           .flightMark(.follow(follow.id))
           .opacity(flights?.isLanding(on: .follow(follow.id)) == true ? 0 : 1)
           .scaleEffect(hovering ? 1.04 : 1)
@@ -136,6 +136,13 @@ struct FollowPeek: View {
           .foregroundStyle(Palette.ink)
           .lineLimit(3)
           .fixedSize(horizontal: false, vertical: true)
+        if summary.follow.source.kind == .article, let excerpt = newest.summary, !excerpt.isEmpty {
+          Text(verbatim: excerpt)
+            .font(Typography.caption)
+            .foregroundStyle(Palette.inkMuted)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+        }
         EpisodeMeta(episode: newest)
         if summary.fresh.count > 1 {
           if summary.follow.source.isChannel {

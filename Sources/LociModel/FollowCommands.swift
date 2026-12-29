@@ -103,6 +103,20 @@ public struct FollowOfItem: RemoteCommand {
   }
 }
 
+/// Follows every feed listed in an OPML document that is not already followed.
+public struct ImportOPML: RemoteCommand {
+  public static let name = "follows.importOPML"
+  public let text: String
+
+  public init(_ text: String) {
+    self.text = text
+  }
+
+  public func run(on handler: any CommandHandler) async throws(HostError) -> OPMLImportReport {
+    try await handler.importOPML(self)
+  }
+}
+
 /// Every follow, the most recently updated first.
 public struct AllFollows: Subscription {
   public static let name = "follows.all"

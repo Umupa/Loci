@@ -43,7 +43,7 @@ struct TakeIn {
   }
 
   @MainActor
-  func files(media: [URL], text: [TextFile], books: [URL]) {
+  func files(media: [URL], text: [TextFile], books: [URL], opml: [String] = []) {
     if !text.isEmpty {
       run { () async throws(HostError) in
         for file in text { _ = try await host.run(AddTextItem(fileName: file.fileName, text: file.text)) }
@@ -51,6 +51,9 @@ struct TakeIn {
     }
     for book in books {
       run { () async throws(HostError) in _ = try await self.book(book) }
+    }
+    for subscriptions in opml {
+      run { () async throws(HostError) in _ = try await host.run(ImportOPML(subscriptions)) }
     }
     if !media.isEmpty { ask(.files(media)) }
   }
@@ -66,15 +69,17 @@ struct TakeIn {
     var media: [URL] = []
     var text: [TextFile] = []
     var books: [URL] = []
+    var opml: [String] = []
     for each in dropped {
       switch each {
       case .link(let url): link(url)
       case .textFile(let file): text.append(file)
       case .mediaFile(let file): media.append(file)
       case .bookFile(let file): books.append(file)
+      case .opmlFile(let contents): opml.append(contents)
       }
     }
-    files(media: media, text: text, books: books)
+    files(media: media, text: text, books: books, opml: opml)
   }
 
   @MainActor

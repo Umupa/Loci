@@ -94,6 +94,7 @@ enum Symbols {
   static let network = "network"
   static let disk = "internaldrive"
   static let online = "dot.radiowaves.left.and.right"
+  static let rss = "dot.radiowaves.up.forward"
   static let why = "quote.opening"
   static let star = "star"
   static let starFilled = "star.fill"

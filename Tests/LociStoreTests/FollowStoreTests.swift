@@ -109,4 +109,23 @@ struct FollowStoreTests {
     #expect(try database.episodes(of: id).isEmpty)
     #expect(try database.followState(id) == .init())
   }
+
+  @Test func articleFeedFollowAndEpisodeSummaryPersistAcrossReload() throws {
+    try withStore { store in
+      let feedURL = URL(string: "https://blog.example.com/atom.xml")!
+      let follow = Follow(
+        id: Fixture.id(9), source: .articleFeed(feedURL), name: "Example Blog", handle: "blog.example.com",
+        page: URL(string: "https://blog.example.com/")!, followed: Fixture.instant)
+      try store.changeFollows { $0.append(follow) }
+      let reopened = Store(root: store.root, discard: .permanently)
+      #expect(reopened.follows() == [follow])
+
+      let database = try StoreDatabase.inMemory()
+      let entry = Episode(
+        title: "First Post", link: URL(string: "https://blog.example.com/1")!,
+        published: Self.later(1), summary: "A short excerpt.")
+      try database.keepEpisodes([entry], of: follow, at: Self.later(2), fresh: false)
+      #expect(try database.episodes(of: follow.id).first?.episode.summary == "A short excerpt.")
+    }
+  }
 }

@@ -57,10 +57,28 @@ public struct FollowReader: FollowReading {
       return FollowPreview(
         source: .apple(id), name: show.name, picture: show.picture, page: show.page, episodes: show.episodes)
     case .feed(let url):
-      guard let feed = FeedContents(try await get(url)) else { throw FollowFailure(.gone, "\(url): not a feed") }
+      let data = try await get(url)
+      let resolvedURL: URL
+      let feed: FeedContents
+      var discoveredIcon: URL?
+      if let parsed = FeedContents(data, at: url) {
+        resolvedURL = url
+        feed = parsed
+      } else {
+        let html = String(decoding: data, as: UTF8.self)
+        guard let discovered = FeedDiscovery.feedURL(in: html, at: url),
+          let parsed = FeedContents(try await get(discovered), at: discovered)
+        else { throw FollowFailure(.gone, "\(url): not a feed") }
+        resolvedURL = discovered
+        feed = parsed
+        discoveredIcon = FeedDiscovery.iconURL(in: html, at: url)
+      }
+      let source: FollowSource = feed.kind == .article ? .articleFeed(resolvedURL) : .feed(resolvedURL)
+      let page = feed.kind == .article ? (feed.site ?? resolvedURL) : resolvedURL
+      let handle = feed.kind == .article ? PageMeta.domain(of: page) : nil
       return FollowPreview(
-        source: .feed(url), name: feed.title.isEmpty ? PageMeta.domain(of: url) : feed.title, picture: feed.picture,
-        page: url, episodes: feed.episodes)
+        source: source, name: feed.title.isEmpty ? PageMeta.domain(of: page) : feed.title, handle: handle,
+        picture: feed.picture ?? discoveredIcon, page: page, episodes: feed.episodes)
     }
   }
 
@@ -115,11 +133,11 @@ public struct FollowReader: FollowReading {
         return .unchanged(cache)
       }
       return .episodes(try AppleShow(json: data, at: url).episodes, nextCache)
-    case .feed(let url):
+    case .feed(let url), .articleFeed(let url):
       guard case .body(let data, let nextCache) = try await conditionalGet(url, cache: cache) else {
         return .unchanged(cache)
       }
-      guard let feed = FeedContents(data) else { throw FollowFailure(.gone, "\(url): not a feed") }
+      guard let feed = FeedContents(data, at: url) else { throw FollowFailure(.gone, "\(url): not a feed") }
       return .episodes(feed.episodes, nextCache)
     }
   }
@@ -141,7 +159,7 @@ public struct FollowReader: FollowReading {
     case .apple(let id):
       let url = AppleShow.lookup(id, most: 200)
       return try AppleShow(json: try await get(url), at: url).episodes
-    case .xiaoyuzhou, .feed:
+    case .xiaoyuzhou, .feed, .articleFeed:
       return try await latest(follow.source)
     }
   }
@@ -163,7 +181,10 @@ public struct FollowReader: FollowReading {
     case "xiaoyuzhou" where host.hasSuffix("xiaoyuzhoufm.com"):
       return try await text(link).firstMatch(of: /"pid":\s*"([0-9a-f]{24})"/).map { .xiaoyuzhou(String($0.1)) }
     default:
-      return nil
+      guard link.isWebLink, let html = try? await text(link),
+        let feed = FeedDiscovery.feedURL(in: html, at: link)
+      else { return nil }
+      return .feed(feed)
     }
   }
 

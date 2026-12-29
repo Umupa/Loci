@@ -79,6 +79,7 @@ final class BrowserTab: Identifiable {
     if facts.videos != reported.videos { facts.videos = reported.videos }
     if facts.papers != reported.papers { facts.papers = reported.papers }
     if facts.hasArticle != reported.hasArticle { facts.hasArticle = reported.hasArticle }
+    if facts.feed != reported.feed { facts.feed = reported.feed }
   }
 
   func showingPDF() {

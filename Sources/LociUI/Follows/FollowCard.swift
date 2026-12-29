@@ -53,7 +53,7 @@ struct FollowCard: View {
 
   private var who: some View {
     HStack(spacing: Spacing.s) {
-      FollowFace(picture: preview?.picture, isChannel: isChannel, side: 56)
+      FollowFace(picture: preview?.picture, name: preview?.name ?? "", isChannel: isChannel, side: 56)
         .flightMark(.followCard)
       VStack(alignment: .leading, spacing: 4) {
         if let preview {

@@ -184,5 +184,59 @@ struct FollowScenarioTests {
     }
   }
 
+  /// FO-S1, FO-S2, FO-S4: an article RSS feed ticks saved articles ignoring tracking parameters, and an article
+  /// with a saved feed URL offers to follow its blog.
+  @Test func anArticleFeedTicksSavedArticlesAndCanBeFollowedFromAnArticle() async throws {
+    try await withHost(follows: Self.reader(FollowSamples.simon)) { host, place, _ in
+      let item = try Item(
+        id: EntityID(), kind: .article, title: "Designing Local-First Apps",
+        source: URL(string: "https://www.simonwillison.net/2026/Nov/local-first")!)
+      try place.store.add(item, content: "# Designing Local-First Apps\n\nBody.")
+      _ = try place.store.saveWork(Data(FollowSamples.blogFeed.absoluteString.utf8), named: JobRun.feed, of: item.id)
+      _ = await value(host.subscribe(AllItems())) { !$0.isEmpty }
+
+      let offered = try #require(try await host.run(FollowOfItem(item.id)))
+      #expect(offered.link == FollowSamples.blogFeed)
+      #expect(offered.following == nil)
+
+      let follow = try await host.run(StartFollowing(offered.link))
+      #expect(follow.source == .articleFeed(FollowSamples.blogFeed))
+      #expect(try await host.run(FollowOfItem(item.id))?.following == follow.id)
+
+      let page = try #require(try await host.followPage(follow.id))
+      #expect(page.entries.first?.item == item.id)
+      #expect(page.entries.first?.episode.summary == "Files plus SQLite.")
+      #expect(page.entries.last?.item == nil)
+    }
+  }
+
+  /// FO-S8: importing an OPML file follows new feeds, skips already followed ones, and reports failures without
+  /// dropping valid feeds.
+  @Test func importingOPMLFollowsNewFeedsSkipsExistingAndCountsFailures() async throws {
+    let secondURL = URL(string: "https://oxide.computer/atom.xml")!
+    let oxide = ScriptedFollows.Show(
+      preview: FollowPreview(
+        source: .articleFeed(secondURL), name: "Oxide Blog", handle: "oxide.computer",
+        page: URL(string: "https://oxide.computer/")!, episodes: []),
+      latest: [])
+    try await withHost(follows: Self.reader(FollowSamples.simon, oxide)) { host, _, _ in
+      _ = try await host.run(StartFollowing(FollowSamples.blogFeed))
+      let opml = """
+        <opml version="2.0">
+          <body>
+            <outline text="Simon" xmlUrl="https://simonwillison.net/atom/everything/" />
+            <outline text="Oxide" xmlUrl="https://oxide.computer/atom.xml" />
+            <outline text="Broken" xmlUrl="https://broken.example.com/feed.xml" />
+          </body>
+        </opml>
+        """
+      let report = try await host.run(ImportOPML(opml))
+      #expect(report.added.map(\.name) == ["Oxide Blog"])
+      #expect(report.existing == 1)
+      #expect(report.failed == 1)
+      #expect(place(host).follows().count == 2)
+    }
+  }
+
   private func place(_ host: LocalHost) -> Store { host.store }
 }

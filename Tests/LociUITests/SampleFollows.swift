@@ -32,6 +32,23 @@ enum SampleFollows {
       published: time(days), length: .seconds(minutes * 60))
   }
 
+  static func article(
+    _ slug: String, _ title: String, summary: String? = nil, days: Int64, picture: String? = nil
+  ) -> Episode {
+    Episode(
+      title: title, link: URL(string: "https://simonwillison.net/2026/Nov/\(slug)") ?? URL(filePath: "/"),
+      published: time(days), picture: picture.flatMap(Self.picture), summary: summary)
+  }
+
+  static func articleFollow(
+    _ seed: UInt64, _ name: String, domain: String, picture: String?
+  ) -> Follow {
+    Follow(
+      id: id(seed), source: .articleFeed(URL(string: "https://\(domain)/feed.xml") ?? URL(filePath: "/")),
+      name: name, handle: domain, picture: picture.flatMap(Self.picture),
+      page: URL(string: "https://\(domain)/") ?? URL(filePath: "/"), followed: time(-90), opened: opened)
+  }
+
   static func follow(_ seed: UInt64, _ name: String, handle: String?, picture: String, channel: Bool) -> Follow {
     Follow(
       id: id(seed), source: channel ? .youtube(channel: "UC\(seed)") : .xiaoyuzhou(podcast: "p\(seed)", apple: nil),
@@ -59,6 +76,9 @@ enum SampleFollows {
     let oxide = follow(3, "Oxide Computer", handle: "@oxidecomputer", picture: "oxide", channel: true)
     let latent = follow(4, "Latent Space", handle: nil, picture: "latent", channel: false)
     let log = follow(5, "商业访谈录", handle: nil, picture: "log", channel: false)
+    let simon = articleFollow(6, "Simon Willison's Weblog", domain: "simonwillison.net", picture: "attention")
+    let pg = articleFollow(7, "Paul Graham", domain: "paulgraham.com", picture: nil)
+    let ruan = articleFollow(8, "阮一峰的网络日志", domain: "ruanyifeng.com", picture: nil)
     return [
       page(
         cncf,
@@ -84,6 +104,44 @@ enum SampleFollows {
           episode(199, "Agents at Work: Evals, Memory and Cost", days: -13, minutes: 64),
           episode(198, "Tokenizers Are Not Boring", days: -20, minutes: 58),
         ], fresh: 1, problem: .refused),
+      page(
+        simon,
+        [
+          article(
+            "local-first", "Designing Local-First Apps That Feel Instant",
+            summary:
+              "Plain files on disk paired with SQLite WAL indexes keep native tools fast, inspectable, and resilient.",
+            days: 1, picture: "kueue"),
+          article(
+            "rss-revival", "Why Plain RSS Still Outlasts Every Platform Feed",
+            summary:
+              "Conditional GET requests, simple XML, and zero algorithmic noise remain surprisingly hard to beat.",
+            days: 0),
+          article(
+            "textkit2", "Notes on High-Frequency TextKit 2 Layout",
+            summary:
+              "Keeping long bilingual articles at 120fps by isolating incremental edits to the visible viewport.",
+            days: -3, picture: "tokenizer"),
+          article(
+            "sqlite-cache", "A Small SQLite Cache for LLM Translations",
+            summary:
+              "Deduplicating paragraph translations across retries without complicating the local storage layout.",
+            days: -9),
+        ], fresh: 2, kept: [2: item]),
+      page(
+        pg,
+        [
+          article(
+            "taste", "Taste for Makers",
+            summary: "Good design is simple, timeless, and solves the right problem cleanly.", days: -2)
+        ], fresh: 1),
+      page(
+        ruan,
+        [
+          article(
+            "weekly-380", "科技爱好者周刊（第 380 期）：本地优先软件的回归",
+            summary: "记录每周值得分享的科技内容，周五发布。", days: -4)
+        ], fresh: 0),
       page(
         log,
         [

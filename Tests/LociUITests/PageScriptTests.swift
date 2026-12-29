@@ -132,4 +132,17 @@ struct PageScriptTests {
     #expect(facts.videos.first?.thumbnail?.absoluteString == "https://i.ytimg.com/vi/vYp4LYbnnW8/mqdefault.jpg")
     #expect(facts.papers.map(\.title) == [name])
   }
+
+  /// FO-S2: a blog page with an alternate syndication link reports its primary feed, skipping comments feeds.
+  @Test func aBlogPageReportsItsPrimarySyndicationFeed() async throws {
+    let facts = try await Self.facts(
+      of: """
+        <html><head>
+        <link rel="alternate" type="application/rss+xml" title="Comments" href="/comments/feed/" />
+        <link rel="alternate" type="application/atom+xml" title="Posts" href="/atom.xml" />
+        </head><body><p>Hello</p></body></html>
+        """,
+      at: "https://blog.example.com/post")
+    #expect(facts.feed?.absoluteString == "https://blog.example.com/atom.xml")
+  }
 }

@@ -19,7 +19,7 @@ struct FollowEntries: View {
     let entries = shownEntries
     let fresh = entries.prefix { $0.isNew(since: seenBefore) }.count
     if entries.isEmpty, filter != .all {
-      Text(.loci("follow.filterEmpty"))
+      Text(page.follow.source.kind == .article ? .loci("follow.filterEmptyArticles") : .loci("follow.filterEmpty"))
         .font(Typography.body)
         .foregroundStyle(Palette.inkMuted)
         .padding(.vertical, Spacing.l)
@@ -71,16 +71,21 @@ private struct FollowEntryRow: View {
 
   var body: some View {
     Button(action: act) {
-      HStack(alignment: .center, spacing: Spacing.m) {
-        if follow.source.isChannel { video } else { episode }
+      HStack(alignment: follow.source.kind == .article ? .top : .center, spacing: Spacing.m) {
+        switch follow.source.kind {
+        case .video: video
+        case .audio: episode
+        case .article: article
+        }
         Spacer(minLength: Spacing.s)
         action
       }
       .padding(.vertical, follow.source.isChannel ? 4 : 12)
       .padding(.trailing, Spacing.xs)
-      .overlay(alignment: .leading) {
+      .overlay(alignment: follow.source.kind == .article ? .topLeading : .leading) {
         if isNew {
-          Circle().fill(Palette.ink).frame(width: Size.dot, height: Size.dot).offset(x: -Spacing.l + Size.dot / 2)
+          Circle().fill(Palette.ink).frame(width: Size.dot, height: Size.dot)
+            .offset(x: -Spacing.l + Size.dot / 2, y: follow.source.kind == .article ? 18 : 0)
         }
       }
       .background(
@@ -94,6 +99,15 @@ private struct FollowEntryRow: View {
     .onHover { hovering = $0 }
     .animation(Motion.quick, value: hovering)
     .disabled(entry.item == nil && takeIn == nil)
+    .contextMenu {
+      if let item = entry.item {
+        Button(.loci("follow.open")) { openPage(.item(item)) }
+      } else if let takeIn {
+        Button(.loci("follow.take")) { takeIn.link(entry.episode.link) }
+      }
+      Link(destination: entry.episode.link) { Text(.loci("follow.openInBrowser")) }
+      Button(.loci("item.copyLink")) { copyLink(entry.episode.link) }
+    }
   }
 
   private var video: some View {
@@ -131,11 +145,48 @@ private struct FollowEntryRow: View {
     }
   }
 
+  private var article: some View {
+    HStack(alignment: .top, spacing: Spacing.m) {
+      Text(verbatim: entry.episode.published.map { EpisodeDate.short($0) } ?? "")
+        .font(Typography.clock)
+        .foregroundStyle(Palette.inkMuted)
+        .frame(width: 44, alignment: .leading)
+        .padding(.top, 2)
+        .background {
+          Color.clear.frame(width: 36, height: 36).flightMark(.episode(entry.episode.key))
+        }
+      VStack(alignment: .leading, spacing: 4) {
+        Text(verbatim: entry.episode.title)
+          .font(Typography.cardTitle)
+          .foregroundStyle(Palette.ink)
+          .lineLimit(2)
+          .multilineTextAlignment(.leading)
+        if let summary = entry.episode.summary, !summary.isEmpty {
+          Text(verbatim: summary)
+            .font(Typography.caption)
+            .foregroundStyle(Palette.inkMuted)
+            .lineLimit(2)
+            .multilineTextAlignment(.leading)
+        }
+      }
+      Spacer(minLength: Spacing.s)
+      if entry.episode.picture != nil {
+        EpisodeThumbnail(episode: entry.episode, fallback: nil, width: 88, ratio: 10 / 16)
+      }
+    }
+  }
+
+  private func copyLink(_ url: URL) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(url.absoluteString, forType: .string)
+  }
+
   @ViewBuilder private var action: some View {
     if entry.item != nil {
       Image(systemName: "checkmark.circle")
         .font(.system(size: 19, weight: .regular))
         .foregroundStyle(Palette.inkMuted)
+        .frame(width: 26, height: 26)
         .transition(.scale(scale: 0.4).combined(with: .opacity))
         .help(Text(.loci("follow.inLibrary")))
     } else {

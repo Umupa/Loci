@@ -35,17 +35,23 @@ extension LocalHost {
 
   public func followOfItem(_ command: FollowOfItem) async throws(HostError) -> ItemFollow? {
     let item = try attempt { try store.item(command.item) }
-    guard let source = item.source, item.kind.isMedia else { return nil }
+    guard let source = item.source, item.kind.canFollowSource else { return nil }
     let link: FollowLink?
-    if let channel = channel(ofVideo: item.id),
+    if item.kind.isMedia, let channel = channel(ofVideo: item.id),
       let page = URL(string: "https://www.youtube.com/channel/\(channel)")
     {
       link = .youtube(page)
+    } else if !item.kind.isMedia, let feed = feed(ofArticle: item.id) {
+      link = .feed(feed)
     } else {
       link = try? await environment.media.follows.show(ofEpisode: source)
     }
     guard let link else { return nil }
     return ItemFollow(link: link.url, following: store.follows().first { link.leads(to: $0.source) }?.id)
+  }
+
+  public func importOPML(_ command: ImportOPML) async throws(HostError) -> OPMLImportReport {
+    try await follows.importOPML(command.text)
   }
 
   public func followSummaries() async throws(HostError) -> [FollowSummary] {
@@ -78,11 +84,20 @@ extension LocalHost {
     (summary.latest?.published ?? summary.follow.followed).millisecondsSince1970
   }
 
-  /// The video and audio items, by the episode each was taken in from.
+  /// The library items with web sources, by the episode or article each was taken in from.
   private func keptEpisodes() -> [EpisodeKey: Item] {
-    let items = ((try? database.items()) ?? []).filter(\.kind.isMedia)
+    let items = ((try? database.items()) ?? []).filter(\.kind.canFollowSource)
     return Dictionary(
       items.compactMap { item in item.source.map { (EpisodeKey($0), item) } }, uniquingKeysWith: { first, _ in first })
+  }
+
+  /// The syndication feed saved when an article's page was fetched.
+  private func feed(ofArticle item: EntityID) -> URL? {
+    guard let text = try? store.workText(named: JobRun.feed, of: item),
+      let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+      url.isWebLink
+    else { return nil }
+    return url
   }
 
   /// The YouTube channel yt-dlp named when the video was taken in.
@@ -104,6 +119,13 @@ extension Item.Kind {
     switch self {
     case .video, .audio: true
     case .article, .paper, .repository, .book: false
+    }
+  }
+
+  var canFollowSource: Bool {
+    switch self {
+    case .video, .audio, .article, .paper: true
+    case .repository, .book: false
     }
   }
 }

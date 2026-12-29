@@ -2,11 +2,13 @@ import AppKit
 import LociModel
 import SwiftUI
 
-/// A follow's picture: a channel's round, a show's a rounded square.
+/// A follow's picture: a video channel's round, a podcast show's or article feed's a rounded square, with a warm
+/// paper seal monogram when no picture is given.
 struct FollowFace: View {
   @Environment(\.host) private var host
   @Environment(\.webPictures) private var pictures
   let picture: URL?
+  var name: String = ""
   let isChannel: Bool
   let side: CGFloat
   /// Stands off the page with a soft shadow, cast by its outline rather than by the picture inside it.
@@ -22,10 +24,18 @@ struct FollowFace: View {
 
   var body: some View {
     let shape = Self.shape(side: side, rounding: Self.rounding(isChannel))
+    let loaded = picture.flatMap { pictures?.image(of: $0) }
     ZStack {
-      Palette.coverPlaceholder
-      if let image = picture.flatMap({ pictures?.image(of: $0) }) {
-        Image(nsImage: image).resizable().scaledToFill().transition(.opacity)
+      if loaded == nil, !name.isEmpty {
+        LinearGradient(colors: [Palette.paper, Palette.paperFoot], startPoint: .top, endPoint: .bottom)
+          .overlay {
+            SiteSeal(letter: SiteSeal.letter(for: name), side: side * 0.56)
+          }
+      } else {
+        Palette.coverPlaceholder
+      }
+      if let loaded {
+        Image(nsImage: loaded).resizable().scaledToFill().transition(.opacity)
       }
     }
     .frame(width: side, height: side)
@@ -34,18 +44,19 @@ struct FollowFace: View {
     .background {
       if lifted { shape.fill(Palette.canvas).shadow(color: Palette.warmShadow.opacity(0.18), radius: 16, y: 8) }
     }
-    .animation(.easeOut(duration: 0.25), value: picture.flatMap { pictures?.image(of: $0) } != nil)
+    .animation(.easeOut(duration: 0.25), value: loaded != nil)
     .task(id: picture) { if let picture { await pictures?.load(picture, from: host) } }
   }
 }
 
-/// An episode's picture at 16:9, with its length on the corner when it is known.
+/// An episode's picture at `ratio` (16:9 by default), with its length on the corner when it is known.
 struct EpisodeThumbnail: View {
   @Environment(\.host) private var host
   @Environment(\.webPictures) private var pictures
   let episode: Episode
   var fallback: URL?
   var width: CGFloat = 176
+  var ratio: CGFloat = 9 / 16
 
   var picture: URL? { episode.picture ?? fallback }
 
@@ -57,7 +68,7 @@ struct EpisodeThumbnail: View {
         Image(nsImage: image).resizable().scaledToFill()
       }
     }
-    .frame(width: width, height: width * 9 / 16)
+    .frame(width: width, height: width * ratio)
     .clipShape(shape)
     .overlay(alignment: .bottomTrailing) {
       if let length = episode.length {

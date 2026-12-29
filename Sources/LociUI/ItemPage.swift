@@ -50,10 +50,15 @@ struct ItemScreen: View {
 struct ItemView: View {
   @Environment(\.host) private var host
   @Environment(\.itemPages) private var itemPages
+  @Environment(\.peekLink) private var peekLink
+  @Environment(\.openPage) private var openPage
+  @Environment(\.takeIn) private var takeIn
+  @Environment(\.changesAllowed) private var changesAllowed
   let page: ItemPage
   let openingQuote: TextQuote?
   @State private var images: [String: NSImage] = [:]
   @State private var job: Feed<Job?>?
+  @State private var itemFollow: ItemFollow?
   @State private var openedWhileFetching = false
 
   private var resolvedImages: [String: NSImage] {
@@ -64,11 +69,12 @@ struct ItemView: View {
 
   var body: some View {
     let activeImages = resolvedImages
+    let offeredFollow = itemFollow.flatMap { $0.following != nil || changesAllowed ? $0 : nil }
     Group {
       if let text = page.text {
         ContentReader(
           content: .item(page.item.id), item: page.item, title: page.item.title, markdown: text,
-          byline: Byline.of(page.item),
+          byline: Byline.of(page.item, follow: offeredFollow),
           images: activeImages,
           serif: true, pane: .itemPanel,
           language: page.translatable
@@ -78,6 +84,19 @@ struct ItemView: View {
           placeholder: openedWhileFetching ? FetchingItem(item: page.item, job: nil) : nil,
           showsProgress: true
         )
+        .environment(
+          \.peekLink,
+          PeekLink { url in
+            if let offeredFollow, url == offeredFollow.link {
+              if let followed = offeredFollow.following {
+                openPage(.follow(followed))
+              } else {
+                takeIn?.follow(offeredFollow.link)
+              }
+            } else {
+              peekLink?(url)
+            }
+          })
       } else {
         FetchingItem(item: page.item, job: job?.value ?? nil)
           .onAppear { openedWhileFetching = true }
@@ -85,6 +104,7 @@ struct ItemView: View {
     }
     .subscribing(ItemJob(item: page.item.id), into: $job)
     .task(id: page.text) { await loadImages() }
+    .task(id: page.item.id) { itemFollow = (try? await host.run(FollowOfItem(page.item.id))) ?? nil }
   }
 
   private static let imageConcurrency = 6
@@ -233,7 +253,7 @@ struct FetchingItem: View {
 /// The line under an article's title: its authors, then site and date, then a link to the
 /// original; below it, why the reader took it in, in the serif's italic.
 enum Byline {
-  static func of(_ item: Item) -> NSAttributedString? {
+  static func of(_ item: Item, follow: ItemFollow? = nil) -> NSAttributedString? {
     let line = NSMutableAttributedString()
     let small = NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .regular)
     let muted: [NSAttributedString.Key: Any] = [.font: small, .foregroundColor: Tones.inkMuted]
@@ -267,6 +287,20 @@ enum Byline {
       line.append(NSAttributedString(string: "  ", attributes: muted))
       let link = NSMutableAttributedString(attachment: attachment)
       link.addAttribute(.link, value: source, range: link.fullRange)
+      line.append(link)
+    }
+    if let follow,
+      let symbol = NSImage(systemSymbolName: Symbols.rss, accessibilityDescription: nil)?
+        .withSymbolConfiguration(
+          .init(pointSize: 12, weight: .regular)
+            .applying(.init(hierarchicalColor: follow.following != nil ? Tones.ink : Tones.inkMuted)))
+    {
+      let attachment = NSTextAttachment()
+      attachment.image = symbol
+      attachment.bounds = CGRect(x: 0, y: -2, width: symbol.size.width, height: symbol.size.height)
+      line.append(NSAttributedString(string: "  ", attributes: muted))
+      let link = NSMutableAttributedString(attachment: attachment)
+      link.addAttribute(.link, value: follow.link, range: link.fullRange)
       line.append(link)
     }
     if let why = item.why {

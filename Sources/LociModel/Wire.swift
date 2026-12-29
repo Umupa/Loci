@@ -30,6 +30,7 @@ public enum Wire {
     .writes(AskAboutItem.self), .writes(AnswerAgain.self), .writes(ClearChat.self),
     .reads(PreviewFollow.self), .writes(StartFollowing.self), .writes(StopFollowing.self),
     .writes(RestoreFollowing.self), .writes(SawFollow.self), .writes(RefreshFollow.self), .reads(FollowOfItem.self),
+    .writes(ImportOPML.self),
   ]
 
   public static let subscriptions: [any Subscription.Type] = [

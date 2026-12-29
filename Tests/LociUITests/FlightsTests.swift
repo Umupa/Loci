@@ -127,6 +127,12 @@ struct EpisodeFlightTests {
     let videoFrame = try await Self.episodeFrame(in: video, for: videoEpisode)
     #expect(videoFrame.width == 176)
     #expect(abs(videoFrame.height - 99) < 1)
+
+    let article = try #require(pages.first { $0.follow.source.kind == .article })
+    let articleEntry = try #require(article.entries.first?.episode)
+    let articleFrame = try await Self.episodeFrame(in: article, for: articleEntry)
+    #expect(articleFrame.width <= 44)
+    #expect(abs(articleFrame.width - articleFrame.height) < 1)
   }
 
   @Test(arguments: [false, true])

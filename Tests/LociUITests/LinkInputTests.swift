@@ -150,4 +150,16 @@ struct LinkInputTests {
     let mail = URL(string: "mailto:someone@example.com")!
     #expect(await Dropped.collect(Dropped.reading([NSItemProvider(object: mail as NSURL)])).isEmpty)
   }
+
+  /// FO-S8: a dragged `.opml` file is recognized as a subscription list rather than an article.
+  @Test func aDraggedOPMLFileIsReadAsSubscriptions() async throws {
+    let opml = "<opml version=\"2.0\"><body><outline xmlUrl=\"https://example.com/feed.xml\"/></body></opml>"
+    let file = FileManager.default.temporaryDirectory.appending(path: "loci-drop-\(UUID().uuidString).opml")
+    try Data(opml.utf8).write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+
+    let dropped = await Dropped.collect(Dropped.reading([try #require(NSItemProvider(contentsOf: file))]))
+
+    #expect(dropped == [.opmlFile(opml)])
+  }
 }

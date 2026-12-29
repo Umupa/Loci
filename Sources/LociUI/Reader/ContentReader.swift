@@ -138,6 +138,7 @@ struct ContentReader: View {
       remark()
     }
     .onChange(of: markdown) { refreshText() }
+    .onChange(of: byline) { refreshText() }
     .onChange(of: images.keys.sorted()) { refreshText() }
     .task(id: shownTranslation) { await refreshTranslation() }
     .onChange(of: mermaidImages) { refreshText() }
@@ -242,11 +243,10 @@ struct ContentReader: View {
     if onlyKeyPoints {
       let number = (points.firstIndex(of: point) ?? 0) + 1
       revealedKey = (number, (revealedKey?.serial ?? 0) + 1)
-    } else if let text {
-      let original = text.map.isIdentity ? text.plain : text.map.original
-      if let range = KeyPassageLayout.range(of: passage.text, in: original) {
-        show(text.map.shown(range), original: range)
-      }
+    } else if let text,
+      let range = KeyPassageLayout.range(of: passage.text, in: text.map.isIdentity ? text.plain : text.map.original)
+    {
+      show(text.map.shown(range), original: range)
     }
   }
 

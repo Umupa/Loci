@@ -28,6 +28,12 @@ struct FollowSnapshots {
   }
 
   @Test(arguments: Snapshot.Appearance.allCases)
+  func articlesWithTheirFollows(appearance: Snapshot.Appearance) async throws {
+    try await LibrarySnapshots.shoot(
+      "follow-row-articles", try Self.library(), at: WindowState(place: .library(.article)), appearance: appearance)
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
   func aChannelsFollowPage(appearance: Snapshot.Appearance) async throws {
     try await LibrarySnapshots.shoot(
       "follow-page-video", try Self.library(),
@@ -39,6 +45,13 @@ struct FollowSnapshots {
     try await LibrarySnapshots.shoot(
       "follow-page-podcast", try Self.library(),
       at: WindowState(place: .library(.audio), pages: [.follow(SampleFollows.id(4))]), appearance: appearance)
+  }
+
+  @Test(arguments: Snapshot.Appearance.allCases)
+  func anArticleFeedsFollowPage(appearance: Snapshot.Appearance) async throws {
+    try await LibrarySnapshots.shoot(
+      "follow-page-article", try Self.library(),
+      at: WindowState(place: .library(.article), pages: [.follow(SampleFollows.id(6))]), appearance: appearance)
   }
 
   @Test(arguments: Snapshot.Appearance.allCases)

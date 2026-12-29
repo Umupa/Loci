@@ -5,6 +5,7 @@ import LociStore
 
 extension JobRun {
   static let articleHTML = "article.html"
+  static let feed = "feed.txt"
 
   /// Known multi-form media, social, and podcast domains that may resolve to video or audio via yt-dlp.
   private static let mediaHostDomains: Set<String> = [
@@ -46,6 +47,9 @@ extension JobRun {
       throw .failed(error.localizedDescription)
     }
     guard !Task.isCancelled else { return nil }
+    if let feedURL = page.preview.feedURL {
+      _ = try? context.store.saveWork(Data(feedURL.absoluteString.utf8), named: Self.feed, of: item.id)
+    }
     if html == nil, !Self.mightHostMedia(source), page.preview.hasEmbeddedMedia, try await recognize(item) {
       return nil
     }

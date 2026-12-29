@@ -37,8 +37,13 @@ public struct Follow: Hashable, Codable, Sendable, Identifiable {
   }
 }
 
+/// What kind of material a follow brings: videos, podcast episodes, or articles.
+public enum FollowKind: String, Hashable, Codable, Sendable {
+  case video, audio, article
+}
+
 /// Where a follow's episodes are read from. It decides how they are fetched and whether the follow is a
-/// channel of videos or a show of episodes.
+/// channel of videos, a podcast show, or an article feed.
 public enum FollowSource: Hashable, Codable, Sendable {
   /// A YouTube channel, by its `UC…` id.
   case youtube(channel: String)
@@ -48,37 +53,48 @@ public enum FollowSource: Hashable, Codable, Sendable {
   case apple(Int)
   /// A podcast feed, RSS or Atom.
   case feed(URL)
+  /// An article feed: RSS, Atom, RDF, or JSON Feed.
+  case articleFeed(URL)
 
-  /// Videos or episodes.
-  public var isChannel: Bool {
-    if case .youtube = self { return true }
-    return false
+  /// What kind of library material this follow brings.
+  public var kind: FollowKind {
+    switch self {
+    case .youtube: .video
+    case .xiaoyuzhou, .apple, .feed: .audio
+    case .articleFeed: .article
+    }
   }
 
-  /// The same show whoever's link it was read from; a 小宇宙 show is the same with or without Apple's.
+  /// Whether this follow is a video channel.
+  public var isChannel: Bool { kind == .video }
+
+  /// The same show or feed whoever's link it was read from; a 小宇宙 show is the same with or without Apple's,
+  /// and a feed keeps one identity whether it is read as a podcast or as articles.
   public var identity: String {
     switch self {
     case .youtube(let channel): "youtube/\(channel)"
     case .xiaoyuzhou(let podcast, _): "xiaoyuzhou/\(podcast)"
     case .apple(let id): "apple/\(id)"
-    case .feed(let url): "feed/\(url.absoluteString)"
+    case .feed(let url), .articleFeed(let url): "feed/\(url.absoluteString)"
     }
   }
 }
 
-/// One video or episode of a follow, as its source lists it.
+/// One video, podcast episode, or article of a follow, as its source lists it.
 public struct Episode: Hashable, Codable, Sendable {
   public let key: EpisodeKey
   public let title: String
-  /// What the import card is given to take it in.
+  /// What the import card or article fetcher is given to take it in.
   public let link: URL
   public let published: Timestamp?
   public let length: Duration?
   public let picture: URL?
+  /// A short plain-text excerpt from the feed, for article feeds.
+  public let summary: String?
 
   public init(
     title: String, link: URL, published: Timestamp? = nil, length: Duration? = nil, picture: URL? = nil,
-    key: EpisodeKey? = nil
+    summary: String? = nil, key: EpisodeKey? = nil
   ) {
     self.key = key ?? EpisodeKey(link)
     self.title = title
@@ -86,13 +102,15 @@ public struct Episode: Hashable, Codable, Sendable {
     self.published = published
     self.length = length
     self.picture = picture
+    self.summary = summary
   }
 
-  /// The same episode with what `other` knows and this one does not, such as a length the feed leaves out.
+  /// The same episode with what `other` knows and this one does not, such as a length or summary the first
+  /// read left out.
   public func filled(from other: Episode) -> Episode {
     Episode(
       title: title, link: link, published: published ?? other.published, length: length ?? other.length,
-      picture: picture ?? other.picture, key: key)
+      picture: picture ?? other.picture, summary: summary ?? other.summary, key: key)
   }
 }
 

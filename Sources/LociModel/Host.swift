@@ -160,6 +160,7 @@ public protocol CommandHandler: Sendable {
   func sawFollow(_ command: SawFollow) async throws(HostError) -> Done
   func refreshFollow(_ command: RefreshFollow) async throws(HostError) -> Done
   func followOfItem(_ command: FollowOfItem) async throws(HostError) -> ItemFollow?
+  func importOPML(_ command: ImportOPML) async throws(HostError) -> OPMLImportReport
   func followSummaries() async throws(HostError) -> [FollowSummary]
   func followPage(_ follow: EntityID) async throws(HostError) -> FollowPage?
 }

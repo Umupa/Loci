@@ -11,6 +11,8 @@ struct PageFacts: Equatable {
   var hasArticle = false
   /// The page is a PDF the browser is showing.
   var isPDF = false
+  /// The site's primary RSS, Atom, RDF, or JSON Feed linked from `<head>`, when present.
+  var feed: URL?
 }
 
 /// A video linked from a channel or list page.
